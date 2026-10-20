@@ -46,7 +46,12 @@ private:
         if (!active()) return !viewport && !position.content();
         if (!content || viewport->widget()!=content || content->parentWidget()!=viewport->viewport() ||
             (!ownerDying && (!destination || viewport->parentWidget()!=destination || !destinationLayout || destinationLayout->indexOf(viewport)<0))) {
-            logEvent("accessory.release.rejected",{{"reason","attachment-ownership-changed"}}); return false;
+            logEvent("accessory.release.rejected",{{"reason","attachment-ownership-changed"},
+                {"content_exists",bool(content)},{"viewport_content_matches",viewport->widget()==content},
+                {"content_parent_matches",content && content->parentWidget()==viewport->viewport()},
+                {"owner_exists",bool(destination)},{"viewport_parent_matches",viewport->parentWidget()==destination},
+                {"layout_exists",bool(destinationLayout)},{"layout_contains_viewport",destinationLayout && destinationLayout->indexOf(viewport)>=0},
+                {"owner_dying",ownerDying}}); return false;
         }
         auto widget=viewport->takeWidget(); widget->setParent(position.contentParking()); widget->hide();
         if (!position.restore()) { viewport->setWidget(widget); widget->show(); return false; }

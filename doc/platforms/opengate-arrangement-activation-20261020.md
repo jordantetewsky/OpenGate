@@ -60,3 +60,20 @@ The native-arrangement fixture passes a new scoped Program/Timeline arrangement,
 adding Source to Program, rejection of a foreign-page panel without mutation,
 and restoration of original panel parentage. This fix is not installed or merged
 to main; it does not resolve footer ownership or prove live acceptance.
+
+## Footer preflight follow-up — not ready
+
+Source transfer fix 71a2886 is pushed independently. Local footer work is split
+onto fix/macos-footer-restore-preflight. FooterPanel.dock returns failure, and
+Dock All checks it before dismantling native layout ownership. Arrangement restore
+propagates the blocked footer result. Rejected lease logging names individual
+ownership predicates without taking content from a foreign owner.
+
+PASS: accessory fixture including rejected dock preserving state/parentage and
+valid recovery; workspace-restoration ordering/failure fixture.
+The full panel-session suite compiled but reported five failures: second backtick
+restore, grip-to-group, saved group identity/split geometry, workspace reload and
+named preset after Dock All. Their cause is not established. Do not dismiss them
+as environment noise or call this footer change ready. It remains uninstalled,
+unmerged and unpushed pending isolation/reproduction of the original footer loss.
+No user Resolve session or stored arrangement was changed by this investigation.

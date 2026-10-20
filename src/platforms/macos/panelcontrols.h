@@ -79,7 +79,8 @@ public:
             return nativeWorkspace->validate(value["native_arrangement"].toObject(),value["groups"].toArray());
         };
         workspaceRestore->dock=[this] {
-            ++bulkVersion; ++groupVersion; restoreExpanded(); dockAll();
+            ++bulkVersion; ++groupVersion; restoreExpanded();
+            const auto transitionError=dockAll();if(!transitionError.isEmpty())return transitionError;
             for (const auto &panel:panels) if (panel.session->active()) return panel.name;
             return QString();
         };
@@ -799,13 +800,20 @@ private:
         if (error.isEmpty()) p.desired = false;
         outcome("dock", i, error); updateRow(i); save();
     }
-    void dockAll() {
+    QString dockAll() {
         if (workspaceRestore) workspaceRestore->cancel();
-        if (nativeWorkspace && !nativeWorkspace->release(true)) { status->setText("The native layout changed; restoration was stopped."); return; }
+        // Return the accessory while its owner and original slot still exist.
+        // Do not partially dismantle the workspace after a rejected release.
+        if (footer && !footer->dock()) {
+            status->setText("Could not release Page Navigation safely; workspace restoration stopped.");
+            Unbound::logEvent("workspace.dock-all.blocked",{{"stage","footer-release"}});return QStringLiteral("m_PageSwitcherContainer");
+        }
+        if (nativeWorkspace && !nativeWorkspace->release(true)) { status->setText("The native layout changed; restoration was stopped."); return QStringLiteral("native workspace"); }
         nativePresentation.restore();
         if (nativeSizing) nativeSizing->restore();
-        if (footer) footer->dock(); background->setChecked(false); ++groupVersion; pendingGroups = {};
+        background->setChecked(false); ++groupVersion; pendingGroups = {};
         for (int i = panels.size() - 1; i >= 0; --i) dockOne(i);
+        return {};
     }
     bool applyBackgroundVisibility(bool hidden)
     {

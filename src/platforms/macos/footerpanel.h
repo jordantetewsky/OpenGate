@@ -124,16 +124,16 @@ public:
         logEvent("footer.visibility",{{"hidden",true},{"origin","manager-hide"}});
         publish(); return {};
     }
-    void dock()
+    bool dock()
     {
         auto next=snapshot();
-        if (!accessory.release()) { logEvent("footer.dock.failed",{{"reason","attachment-ownership-changed"}}); return; }
+        if (!accessory.release()) { logEvent("footer.dock.failed",{{"reason","attachment-ownership-changed"}}); return false; }
         if (session.active()) {
             const auto error=session.dock();
-            if (!error.isEmpty()) { logEvent("footer.dock.failed",{{"error",error}}); return; }
+            if (!error.isEmpty()) { logEvent("footer.dock.failed",{{"error",error}}); return false; }
         }
         state=next; state["floating"] = false; state["attachment"]="native";
-        publish();
+        publish(); return true;
     }
     void restore()
     {

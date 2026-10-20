@@ -77,7 +77,13 @@ int main(int argc,char **argv)
             "switching workspace owners moves the same footer and preserves its hidden state");
         owner=timeline;panel.syncAttachment();
         check(timeline->isAncestorOf(footer) && otherLayout->count()==0,"old workspace retains no orphaned footer viewport");
-        panel.dock(); panel.syncAttachment();
+        auto attachedView=timeline->findChild<QScrollArea *>("unboundAttachedAccessory_m_PageSwitcherContainer");
+        const auto beforeRejectedDock=panel.snapshot();QWidget foreignOwner(&main);
+        footer->setParent(&foreignOwner);
+        check(!panel.dock()&&panel.snapshot()==beforeRejectedDock&&footer->parentWidget()==&foreignOwner,
+            "failed footer dock is returned to caller without changing state or stealing native content");
+        attachedView->takeWidget();attachedView->setWidget(footer);footer->show();
+        check(panel.dock(),"valid footer ownership permits docking after recovery");panel.syncAttachment();
         check(footer->parentWidget()==&main && panel.snapshot()["attachment"]=="native","explicit native placement suppresses automatic attachment");
         panel.hidePanel(); check(footer->isHidden(),"manager can hide native Page Navigation");
         check(panel.showPanel().isEmpty() && footer->isVisible() && footer->parentWidget()==&main,
