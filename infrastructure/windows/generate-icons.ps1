@@ -1,8 +1,8 @@
 function Build-UnboundIcons {
     param([string]$repoRoot)
-    $Source = Join-Path $repoRoot 'src\assets\unbound-symbol.svg'
+    $Source = Join-Path $repoRoot 'src\assets\opengate-symbol.svg'
     $Destination = Join-Path $repoRoot 'src\assets'
-    $Icon = Join-Path $repoRoot 'src\platforms\windows\resources\unbound.ico'
+    $Icon = Join-Path $repoRoot 'src\platforms\windows\resources\opengate.ico'
     Add-Type -AssemblyName System.Drawing
     [xml]$svg = Get-Content -LiteralPath $Source -Raw
     $group = $svg.DocumentElement.g
@@ -48,36 +48,19 @@ function Build-UnboundIcons {
                 $draw.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::Half
                 $scale = $size / 20.0
                 for ($index=0; $index -lt $paths.Count; $index++) {
-                    $points = $paths[$index].PathPoints
-                    if ($index -eq 0) { $xs = @(1.75,3.25,14.75,16.25); $ys = @(2.75,4.25,15.75,17.25) }
-                    else { $xs = @(11.75,13.25,17.75,19.25); $ys = @(6.25,7.75,12.25,13.75) }
-                    # Small icons get integer-aligned straight edges and the same
-                    # integer stroke width on all four sides. Curves retain AA.
-                    $thickness = [Math]::Max(1,[Math]::Round(1.5*$scale))
-                    foreach ($pointIndex in 0..($points.Count-1)) {
-                        $coords = @([double]$points[$pointIndex].X,[double]$points[$pointIndex].Y)
-                        for ($axis=0; $axis -lt 2; $axis++) {
-                            $value = $coords[$axis]*$scale
-                            if ($size -le 64) {
-                                $knots = if ($axis -eq 0) { $xs } else { $ys }
-                                $low = [Math]::Round($knots[0]*$scale)
-                                $high = [Math]::Round($knots[3]*$scale)
-                                $aligned = @($low,($low+$thickness),($high-$thickness),$high)
-                                $segment = 0
-                                while ($segment -lt 2 -and $coords[$axis] -gt $knots[$segment+1]) { $segment++ }
-                                $fraction = ($coords[$axis]-$knots[$segment])/($knots[$segment+1]-$knots[$segment])
-                                $value = $aligned[$segment]+$fraction*($aligned[$segment+1]-$aligned[$segment])
-                            }
-                            $coords[$axis] = $value
-                        }
-                        $points[$pointIndex] = [Drawing.PointF]::new($coords[0],$coords[1])
-                    }
-                    $renderPath = [Drawing.Drawing2D.GraphicsPath]::new($points,$paths[$index].PathTypes,[Drawing.Drawing2D.FillMode]::Alternate)
+                    # Render OpenGate's geometry directly. The old per-rectangle
+                    # knot alignment encoded Unbound's distinct symbol artwork.
+                    $renderPath = [Drawing.Drawing2D.GraphicsPath]$paths[$index].Clone()
+                    $transform = [Drawing.Drawing2D.Matrix]::new()
+                    try {
+                        $transform.Scale([float]$scale,[float]$scale)
+                        $renderPath.Transform($transform)
+                    } finally { $transform.Dispose() }
                     try { $draw.FillPath($brush,$renderPath) } finally { $renderPath.Dispose() }
                 }
                 $bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
                 $bytes = $stream.ToArray()
-                [IO.File]::WriteAllBytes((Join-Path $Destination "unbound-$size.png"),$bytes)
+                [IO.File]::WriteAllBytes((Join-Path $Destination "opengate-$size.png"),$bytes)
                 $frames += ,$bytes
             } finally {
                 $stream.Dispose(); $brush.Dispose(); $draw.Dispose(); $bitmap.Dispose()

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 20 20">
+  <!-- OpenGate's open gate and outward placement arrow. -->
+  <g fill="#A0A0A0" fill-rule="evenodd">
+    <path d="M 2.25 4 L 3.75 4 L 3.75 16.25 L 16.25 16.25 L 16.25 12 L 17.75 12 L 17.75 17.75 L 2.25 17.75 Z"/>
+    <path d="M 7.47 10.47 L 14.19 3.75 L 11 3.75 L 11 2.25 L 16.75 2.25 L 16.75 8 L 15.25 8 L 15.25 4.81 L 8.53 11.53 Z"/>
+  </g>
+</svg>

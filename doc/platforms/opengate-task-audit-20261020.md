@@ -412,3 +412,14 @@ notes now distinguish implemented fixes, live acceptance, missing Fusion/Timelin
 capability evidence, platform limitations and standalone GitHub status. GitHub read-only
 check confirms default main and isFork=true. No installation, main merge or release.
 Run the final assembled rebuild and hidden matrix after committing this checkpoint.
+
+## Isolated Windows branding cleanup
+
+`chore/opengate-windows-branding` moves the existing OpenGate placement glyph into a
+shared Qt module, uses it in the Windows/core decoration and switches the Windows icon
+resource/generator to an OpenGate gate-and-arrow asset. Legacy Unbound artwork and MIT
+notices remain for history, but the new resource no longer references that artwork.
+Qt development renderer verifies both glyph states and ten transparent ICO frames;
+ICO directory/offset/dimensions validate and the Mac session fixture compiles. PowerShell
+native generation and Windows build remain untested. This branch is deliberately NOT
+merged into the already verified Mac candidate and is not a Windows release/parity claim.

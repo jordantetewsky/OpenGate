@@ -17,7 +17,7 @@ set(UNBOUND_FILENAME Unbound.dll)
 configure_file(resources/version.rc.in helper.rc @ONLY)
 configure_file(resources/icon.rc.in icon.rc @ONLY)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/icon.rc PROPERTIES
-    OBJECT_DEPENDS "${UNBOUND_ROOT}/src/platforms/windows/resources/unbound.ico")
+    OBJECT_DEPENDS "${UNBOUND_ROOT}/src/platforms/windows/resources/opengate.ico")
 add_executable(Unbound WIN32 launcher.cpp ${CMAKE_CURRENT_BINARY_DIR}/launcher.rc ${CMAKE_CURRENT_BINARY_DIR}/icon.rc)
 set_property(TARGET Unbound PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
 target_compile_definitions(Unbound PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX UNBOUND_VERSION=L"${UNBOUND_VERSION}")

@@ -1,13 +1,13 @@
-# Application icon
+# Application artwork
 
-The master is `unbound-symbol.svg`: a transparent 256×256 vector rendition
-of the pane's dock/undock button, with uniform #848484 outlines and inner curves offset from the outer curves.
-Small PNG sizes align straight edges to whole pixels and rasterize directly
-from vectors, with antialiasing confined to the curves and fractional edges.
-The symbol and its generated icons are covered by the root MIT license.
+OpenGate's placement artwork is the open gate and directional arrow. Runtime vector
+painting lives in `src/core/panelplacementglyph.h`; `opengate-symbol.svg` is the static
+outward-arrow rendition for application icons. The Windows generator reads that SVG
+and writes `opengate-*.png` and `src/platforms/windows/resources/opengate.ico`.
 
-The Windows release build regenerates the icons automatically through
-`infrastructure/windows/generate-icons.ps1`. The generated Windows resource
-`src/platforms/windows/resources/unbound.ico` contains transparent frames at 16, 20, 24, 32, 40, 48, 64, 96,
-128 and 256 pixels. It is embedded in the EXE. Individual PNGs
-are included for inspection; they are not required alongside the executable.
+The legacy `unbound-symbol.svg`, PNGs and `unbound.ico` are retained with their MIT
+notices for source/history attribution. OpenGate's current icon resource and placement
+controls must not use that artwork, respecting Wolfgang Woehl's request for a distinct
+visual identity. Native Resolve icons/content remain Resolve's own controls.
+
+Windows branding source changes require a real Windows build before distribution.

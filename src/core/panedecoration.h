@@ -12,29 +12,17 @@
 #include <QPainterPath>
 #include <QMouseEvent>
 #include "windowintegration.h"
+#include "panelplacementglyph.h"
 #include "paneheaderdrag.h"
 #include <functional>
 namespace Unbound {
-// Proposal 5, rendered as vectors without adding a QtSvg runtime dependency.
-class UndockIconEngine : public QIconEngine
+// Use OpenGate's shared placement glyph on every platform. This changes artwork
+// only; the established docking and drag callbacks below remain authoritative.
+class UndockIconEngine : public PanelPlacementGlyph
 {
 public:
-    QIconEngine *clone() const override { return new UndockIconEngine; }
-    void paint(QPainter *p,const QRect &r,QIcon::Mode mode,QIcon::State) override
-    {
-        p->save(); p->setRenderHint(QPainter::Antialiasing);
-        const qreal scale=qMin(r.width(),r.height())/20.0;
-        p->translate(r.x()+(r.width()-20*scale)/2,r.y()+(r.height()-20*scale)/2); p->scale(scale,scale);
-        const int brightness=mode==QIcon::Disabled ? 90 : mode==QIcon::Active ? 220 : 132;
-        p->setPen(QPen(QColor(brightness,brightness,brightness),1.5,Qt::SolidLine,Qt::FlatCap,Qt::MiterJoin));
-        p->setBrush(Qt::NoBrush);
-        QPainterPath large; large.moveTo(15.5,7); large.lineTo(15.5,4.75); large.quadTo(15.5,3.5,14.25,3.5);
-        large.lineTo(3.75,3.5); large.quadTo(2.5,3.5,2.5,4.75); large.lineTo(2.5,15.25);
-        large.quadTo(2.5,16.5,3.75,16.5); large.lineTo(14.25,16.5); large.quadTo(15.5,16.5,15.5,15.25); large.lineTo(15.5,13);
-        p->drawPath(large); p->drawRoundedRect(QRectF(12.5,7,6,6),.75,.75); p->restore();
-    }
-    QPixmap pixmap(const QSize &size,QIcon::Mode mode,QIcon::State state) override
-    { QPixmap pm(size); pm.fill(Qt::transparent); QPainter p(&pm); paint(&p,QRect(QPoint(),size),mode,state); return pm; }
+    UndockIconEngine():PanelPlacementGlyph(false,true) {}
+    QIconEngine *clone() const override {return new UndockIconEngine;}
 };
 // Paint only the glyph: Resolve's inherited button styles must not add a
 // hover/checked background. QToolButton still supplies clicks and tooltips.
