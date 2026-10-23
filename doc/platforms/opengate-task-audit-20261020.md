@@ -1,5 +1,22 @@
 ## Navigation destination repair — 2026-10-23
 
+Clean runtime `eb59502bce` compiles universally (arm64/x86_64), including the IO
+bootstrap and launcher. Its complete unchanged-source matrices pass 54/54 hidden
+and 9/9 serial displayed suites. Receipts are under
+`build/macos/verification/eb59502bce-hidden-20261023T074042Z` and
+`eb59502bce-displayed-20261023T074733Z`. The assembled caller flow verifies real
+native QAction activation -> same hidden floating host/frame, and nested tab
+selection through a hidden retained group. The existing selected-clip Stabilize
+fixture passes with Inspector hidden. These are fixtures; native footage and
+selection results remain live checks after installation. Windows registration
+is implemented, but this change has not been compiled on a Windows runner yet.
+
+Jordan explicitly authorized installation and confirmed Resolve closed. Current
+`37519d2` settings, native keyboard preferences and installed-file hashes are
+backed up at Desktop/OpenGate Before Navigation Reveal 20261023-024331. Retain
+that installation through the normal installer rollback transaction. No main
+merge, GitHub push/publication or final v5 release is authorized by this trial.
+
 Jordan requests building and installing the agreed command-reveal behavior.
 Find in Media Pool -> Media Pool; Match Frame -> Source; Reverse Match Frame ->
 Timeline. Use existing showPanel/native arrangement/group visibility paths so
