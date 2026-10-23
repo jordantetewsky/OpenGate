@@ -264,10 +264,13 @@ int main(int argc,char **argv){
  check(nativePanels["frameEditPageMediaPool"]->isHidden(),"floating Media Pool leaves no visible native placeholder");
  nativePanels["frameEditPageMediaPool"]->show();settle();check(nativePanels["frameEditPageMediaPool"]->isHidden(),"native visibility refresh cannot reopen placeholder");
  check(main.geometry()==frame,"detachment does not resize primary workspace");
- QPointer<QWidget> closedPool=main.findChild<QWidget *>("unboundFloating_frameEditPageMediaPool");const auto closedPoolFrame=closedPool?closedPool->geometry():QRect();if(closedPool)closedPool->close();settle(250);
+ Unbound::ManagedPanelSession *poolSession=nullptr;
+ for(auto object:controls.children())if(auto session=dynamic_cast<Unbound::ManagedPanelSession *>(object))if(session->panelTitle()=="Media Pool")poolSession=session;
+ QPointer<QWidget> closedPool=poolSession?poolSession->window():nullptr;const auto closedPoolFrame=closedPool?closedPool->geometry():QRect();if(closedPool)closedPool->close();settle(250);
  check(closedPool&&closedPool!=&main&&!closedPool->isVisible()&&nativePanels["frameEditPageMediaPool"]->isHidden(),"OpenGate Media Pool X keeps the floating lease and native vacancy closed");
  if(closedPool){QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.toggle.frameEditPageMediaPool");settle(250);}
- check(closedPool&&main.findChild<QWidget *>("unboundFloating_frameEditPageMediaPool")==closedPool&&closedPool->isVisible()&&closedPool->geometry()==closedPoolFrame,"Media Pool recalls the same host and placement after X");
+ if(closedPool&&closedPool->geometry()!=closedPoolFrame)std::fprintf(stderr,"Media Pool frame before=%d,%d %dx%d after=%d,%d %dx%d\n",closedPoolFrame.x(),closedPoolFrame.y(),closedPoolFrame.width(),closedPoolFrame.height(),closedPool->x(),closedPool->y(),closedPool->width(),closedPool->height());
+ check(closedPool&&poolSession&&poolSession->window()==closedPool&&closedPool->isVisible()&&closedPool->geometry()==closedPoolFrame,"Media Pool recalls the same host and placement after X");
  auto callers=component<Unbound::PanelCallerMenu>(&controls);
  auto visibility=[&](const char *label){QMenu flat;callers->populateFlat(&flat);bool found=false;for(auto action:flat.actions()){check(!action->menu(),"Panels inventory has no subtrees");check(action->text()!="Timeline Toolbar","Timeline toolbar is not separately arranged");if(action->text()==label){action->trigger();found=true;}}settle();check(found,label);
   if(auto body=page->findChild<QWidget *>("unboundNativeArrangement"))check(Unbound::workspaceViewportBounds(&main,page)==QRect(body->mapToGlobal(QPoint()),body->size()),"each band visibility combination updates maximize to actual content bounds");};
