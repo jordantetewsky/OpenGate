@@ -1,5 +1,14 @@
 ## Navigation destination repair — 2026-10-23
 
+Installed with Jordan's authorization: runtime `eb59502bce12cee429c1d45616fd4604838c2669`,
+package `eb59502-pkg599e221`. Both runtime hashes verified. Workspace/settings and
+native keyboard preferences match the pre-install backup byte-for-byte. Rollback
+transaction `C719DD4A-6554-4430-A3A7-AF4EEA4934BA` retains `37519d2`. Resolve opened
+normally and diagnostics confirm `eb59502` in session
+`246d80b9-8543-461f-99eb-dc8176bd6fae`, PID 83795. Live navigation/selection and
+Stabilize exception results remain pending Jordan's focused test. Nothing merged,
+pushed or published; no Windows compilation claimed.
+
 Clean runtime `eb59502bce` compiles universally (arm64/x86_64), including the IO
 bootstrap and launcher. Its complete unchanged-source matrices pass 54/54 hidden
 and 9/9 serial displayed suites. Receipts are under
