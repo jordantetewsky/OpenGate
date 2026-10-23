@@ -101,6 +101,7 @@ try {
     Invoke-Fixture (Join-Path $build 'Release\OpenGateLayoutPolicyTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateOwnershipTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateManagedSessionTests.exe') @()
+    Invoke-Fixture (Join-Path $build 'Release\OpenGateCommandDestinationTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateStackDockingTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceRestorationTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePinnedHeaderTests.exe') @()

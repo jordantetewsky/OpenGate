@@ -36,6 +36,11 @@ Panels or its shortcut recalls the retained window at the same position and size
 Dragging or an explicit placement control changes docking. Docked hide/show keeps
 its existing placement. This change is not in the linked prototype.4 download.
 
+The repair source also reveals the existing destination for native **Find in
+Media Pool**, **Match Frame**, and **Reverse Match Frame** commands, including
+selecting nested tabs and recalling a hidden floating group. **Stabilize** keeps
+Inspector hidden and leaves the current tab selected.
+
 Assign commands in Resolve's **Keyboard Customization → Workspace → Workflow
 Integrations**. The hovered-panel command is **OpenGate - Maximize-Restore Hovered
 Panel**. Physical/remapped keys and GPU rendering require live testing on Windows.

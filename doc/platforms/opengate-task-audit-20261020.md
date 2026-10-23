@@ -1,3 +1,22 @@
+## Navigation destination repair — 2026-10-23
+
+Jordan requests building and installing the agreed command-reveal behavior.
+Find in Media Pool -> Media Pool; Match Frame -> Source; Reverse Match Frame ->
+Timeline. Use existing showPanel/native arrangement/group visibility paths so
+hidden floats retain placement and nested tabs select their destination face.
+Stabilize must not reveal Inspector or change the selected tab. Existing native
+QActions execute once and keep their shortcuts/menu ownership; the new focused
+observer only requests presentation after the native handler. Native mode and
+unmapped processing commands keep their behavior.
+
+The assembled caller fixture exercises native command -> hidden floating recall
+and native command -> hidden group -> both nested tab levels. Its first Stabilize
+assertion mistakenly toggled an inactive Inspector tab on through Panels; the
+corrected setup explicitly hides Inspector before testing the exception. The
+failed log remains retained. Windows uses the same shared code and now registers
+the same focused command fixture in its build; native Windows compilation remains
+separate evidence. Jordan's tentative thought about merging is not merge approval.
+
 ## Authorized focused live trial — 2026-10-23, 02:12 local
 
 Jordan explicitly requested installation. Runtime `37519d2` was installed from

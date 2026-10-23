@@ -51,6 +51,7 @@
 #include "panelcommandcatalog.h"
 #include "panelcommandmenu.h"
 #include "nativeeditcommands.h"
+#include "nativecommanddestinations.h"
 #include "nativepaneltoggles.h"
 #include "pagecontext.h"
 #include "editpagelifecycle.h"
@@ -420,6 +421,14 @@ public:
         workspaceMenu->hiddenArrangements=[this]{return presetsUi->hasHidden();};
         workspaceMenu->currentPage = [] { return Unbound::currentWorkspacePage(Unbound::resolveMainWindow()); };
         workspaceMenu->nativeActive = [this] { return Unbound::currentWorkspacePage(Unbound::resolveMainWindow())!="edit" || layoutMode=="native"; };
+        auto destinations=new Unbound::NativeCommandDestinations(this);
+        destinations->managed=[this] {return !quitting && layoutMode=="managed" && page() && page()->isVisible() && !QApplication::activeModalWidget();};
+        destinations->reveal=[this](const QString &id) {
+            for(int i=0;i<panels.size();++i)if(panels[i].name==id) {
+                if(expansionController->index()>=0)restoreExpanded();
+                showPanel(i,true);syncNativeToggles();save();return;
+            }
+        };
         workspaceMenu->selected = [this] { return presets->currentData().toString(); };
         workspaceMenu->invoke = [this](const QString &operation, const QString &id) {
             if (operation == "Reorder") { showNormal(); raise(); activateWindow(); }

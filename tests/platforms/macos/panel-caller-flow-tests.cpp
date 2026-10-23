@@ -18,6 +18,11 @@ int main(int argc,char **argv){
  int failures=0;auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
  QWidget main;main.setAttribute(Qt::WA_DontShowOnScreen);main.setObjectName("UiMainWindow");main.resize(1400,900);auto outer=new QVBoxLayout(&main);
  auto bar=new QMenuBar(&main);bar->setNativeMenuBar(false);outer->setMenuBar(bar);auto workspace=bar->addMenu("Workspace");workspace->setObjectName("workspace");
+ auto nativeCommands=bar->addMenu("Native navigation");
+ auto findMedia=nativeCommands->addAction("Find in Media Pool");findMedia->setObjectName("clipFindClipInMediaPool");
+ auto matchFrame=nativeCommands->addAction("Match Frame");matchFrame->setObjectName("timelineMatchFrame");
+ auto stabilize=nativeCommands->addAction("OpenGate - Edit - Stabilize");stabilize->setObjectName("workspaceWIPlugins_0");
+ int finds=0,matches=0,stabilizations=0;QObject::connect(findMedia,&QAction::triggered,[&]{++finds;});QObject::connect(matchFrame,&QAction::triggered,[&]{++matches;});QObject::connect(stabilize,&QAction::triggered,[&]{++stabilizations;});
  auto toolbar=new QStackedWidget(&main);auto tools=new QWidget;tools->setObjectName("pageSingleScreenModeTools");toolbar->addWidget(tools);outer->addWidget(toolbar);auto toolrow=new QHBoxLayout(tools);auto left=new QWidget(tools);left->setObjectName("frameEditTopBarLeftSSM");toolrow->addWidget(left);auto leftrow=new QHBoxLayout(left);leftrow->addWidget(new QPushButton("Media Pool",left));auto right=new QWidget(tools);right->setObjectName("frameEditTopBarRightSSM");right->setLayout(new QHBoxLayout);toolrow->addWidget(right);
  auto pageStack=new QStackedWidget(&main);outer->addWidget(pageStack,1);auto page=new QWidget(pageStack);page->setObjectName("WStackPage_Conform");pageStack->addWidget(page);auto fusion=new QWidget(pageStack);fusion->setObjectName("WStackPage_Fusion");pageStack->addWidget(fusion);auto color=new QWidget(pageStack);color->setObjectName("WStackPage_Color");pageStack->addWidget(color);auto native=new QHBoxLayout(page);
  QHash<QString,QWidget *> nativePanels;for(const auto &id:{"frameConformTimelines","widgetEditSourcePlayer","widgetEditTimelinePlayer","frameEditPageMediaPool","frameEditPageEditIndex","widgetEditInspector","frameEditPageMetadata"}){
@@ -62,6 +67,33 @@ int main(int argc,char **argv){
   press(buttons["MediaPool"]);QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.toggle.frameEditPageMediaPool");settle(250);
   check(pool->window()==host&&host->geometry()==frame&&!pool->hiddenByUser(),"workflow shortcut recalls the same hidden float");
   call("Media Pool");press(buttons["MediaPool"]);check(pool->window()==host&&host->geometry()==frame&&!pool->hiddenByUser(),"header recalls the same hidden float");
+  call("Media Pool");findMedia->trigger();settle(250);
+  check(finds==1&&pool->window()==host&&host->geometry()==frame&&!pool->hiddenByUser()&&!binding->contains("frameEditPageMediaPool"),"native Find in Media Pool recalls its same hidden float and executes once");
+  for(const auto &id:{"widgetEditSourcePlayer","widgetEditInspector"}){auto detach=controls.findChild<QPushButton *>("undock_"+QString(id));if(detach)detach->click();}settle(350);
+  Unbound::ManagedPanelSession *source=nullptr,*inspector=nullptr;
+  for(auto object:controls.children())if(auto session=dynamic_cast<Unbound::ManagedPanelSession *>(object)){
+   if(session->panelTitle()=="Source Monitor")source=session;
+   if(session->panelTitle()=="Inspector")inspector=session;
+  }
+  auto sourceHost=source?dynamic_cast<Unbound::WorkspaceFloatingHost *>(source->window()):nullptr;
+  if(sourceHost&&sourceHost->attachRequested)sourceHost->attachRequested(pool->window(),Qt::Edge(0));settle(300);
+  auto inspectorHost=inspector?dynamic_cast<Unbound::WorkspaceFloatingHost *>(inspector->window()):nullptr;
+  if(inspectorHost&&inspectorHost->attachRequested)inspectorHost->attachRequested(pool->window(),Qt::Edge(0));settle(300);
+  Unbound::PanelGroup *navigationGroup=nullptr;
+  for(auto object:controls.children())if(auto group=dynamic_cast<Unbound::PanelGroup *>(object))if(group->contains(pool)&&group->contains(source)&&group->contains(inspector))navigationGroup=group;
+  check(navigationGroup,"native navigation fixture retains three real panel sessions in one floating group");
+  if(navigationGroup){
+   const auto inner=Unbound::splitGroupTree({{"panel","widgetEditSourcePlayer"}},{{"panel","frameEditPageMediaPool"}},Qt::Orientation(0));
+   const auto nested=Unbound::splitGroupTree({{"panel","widgetEditInspector"}},inner,Qt::Orientation(0));
+   auto saved=navigationGroup->snapshot();saved["tree"]=nested;check(navigationGroup->restore(saved),"navigation fixture establishes nested retained tabs");settle(250);
+   navigationGroup->syncVisibility(inspector);settle(150);auto retainedGroup=navigationGroup->window();const auto groupFrame=retainedGroup->geometry();
+   matchFrame->trigger();settle(250);
+   check(matches==1&&navigationGroup->selected(source)&&!navigationGroup->selected(pool)&&!navigationGroup->selected(inspector)&&navigationGroup->window()==retainedGroup&&retainedGroup->geometry()==groupFrame,"native Match Frame turns both nested tabs to Source without moving the group or replaying the command");
+   navigationGroup->setWindowHidden(true);findMedia->trigger();settle(250);
+   check(finds==2&&!navigationGroup->windowHidden()&&navigationGroup->selected(pool)&&navigationGroup->window()==retainedGroup&&retainedGroup->geometry()==groupFrame,"Find in Media Pool reveals its hidden group and selects the correct nested face");
+   controls.findChild<QPushButton *>("hide_widgetEditInspector")->click();stabilize->trigger();settle(250);
+   check(stabilizations==1&&inspector->hiddenByUser()&&navigationGroup->selected(pool),"Stabilize leaves Inspector hidden and does not turn the current tab face");
+  }
  }
  const QJsonValue before=binding->saved()["tree"];settle(700);check(before==binding->saved()["tree"],"idle arrangement stays selected without automatic cycling");
  if(checked("Media Pool"))call("Media Pool");

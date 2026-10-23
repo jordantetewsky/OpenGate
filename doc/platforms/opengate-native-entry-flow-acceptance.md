@@ -49,6 +49,13 @@ in opengate-workspace-flow-v2.md and opengate-task-audit-20261020.md.
    remain one arranged element; use overflow when narrow. Mixer keeps its own
    existing placement control/title drag even while nested in Timeline. Each panel
    has one readable title; no internal widget identifiers or duplicate title rows.
+   Explicit navigation commands reveal their destination using this same panel
+   visibility model: Find in Media Pool reveals Media Pool, Match Frame reveals
+   Source, and Reverse Match Frame reveals Timeline. Retain floating geometry and
+   group membership; show a hidden group and select every nested tab on the path
+   to the destination. Resolve executes the native command once; OpenGate never
+   replays it. Ordinary background updates do not reveal panels. Stabilize is an
+   operation, not navigation: keep Inspector hidden and the selected tab unchanged.
 10. Native painting must remain correct throughout resize, stacked timelines,
     docking and maximize. A blank timeline until a width threshold is a live bug;
     dummy-widget fixtures cannot prove this fixed. Preserve native minima or
