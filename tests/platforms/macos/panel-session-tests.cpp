@@ -521,8 +521,11 @@ int main(int argc, char **argv)
         sourceDock->click(); settle();
         check(source->parentWidget() == stack && !sourceDock->isEnabled() && sourceUndock->isEnabled(), "source Dock button restores correct child");
         sourceUndock->click(); settle();
-        check(source->window()->close(), "source close-to-dock"); settle();
-        check(source->parentWidget() == stack && !sourceDock->isEnabled(), "closing host refreshes Dock button state");
+        QPointer<QWidget> closedSource=source->window();const auto closedFrame=closedSource->geometry();
+        closedSource->close();settle();
+        check(closedSource&&!closedSource->isVisible()&&source->window()==closedSource&&sourceDock->isEnabled(),"OpenGate Source X hides its retained floating host and keeps explicit Dock available");
+        controls.findChild<QPushButton *>("show_widgetEditSourcePlayer")->click();settle();
+        check(closedSource&&closedSource->isVisible()&&source->window()==closedSource&&closedSource->geometry()==closedFrame,"Source recall after X retains its floating host and frame");
         auto presetSelector = controls.findChild<QComboBox *>("arrangements");
         presetSelector->setCurrentIndex(presetSelector->findData(presetId));
         controls.findChild<QPushButton *>("restoreArrangement")->click(); settle();

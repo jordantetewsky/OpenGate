@@ -266,6 +266,10 @@ int main(int argc,char **argv){
  check(main.geometry()==frame,"detachment does not resize primary workspace");
  Unbound::ManagedPanelSession *poolSession=nullptr;
  for(auto object:controls.children())if(auto session=dynamic_cast<Unbound::ManagedPanelSession *>(object))if(session->panelTitle()=="Media Pool")poolSession=session;
+ // Synthetic title dragging can leave most of the host below the display.
+ // Check retained placement from a valid frame; off-screen recall deliberately
+ // rescues the window and is covered by the existing Center/restore fixtures.
+ if(poolSession){poolSession->setFloatingGeometry(QRect(180,160,480,420));settle(150);}
  QPointer<QWidget> closedPool=poolSession?poolSession->window():nullptr;const auto closedPoolFrame=closedPool?closedPool->geometry():QRect();if(closedPool)closedPool->close();settle(250);
  check(closedPool&&closedPool!=&main&&!closedPool->isVisible()&&nativePanels["frameEditPageMediaPool"]->isHidden(),"OpenGate Media Pool X keeps the floating lease and native vacancy closed");
  if(closedPool){QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.toggle.frameEditPageMediaPool");settle(250);}
