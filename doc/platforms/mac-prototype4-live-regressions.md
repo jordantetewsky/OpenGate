@@ -7,6 +7,15 @@ accepted. Earlier fixture passes do not supersede these reports.
 
 ## Failed trial and subsequent local repair
 
+Update at 02:12 local: Jordan explicitly requested installing the local repair
+candidate. Runtime `37519d2` is installed, runtime hashes verified, settings and
+keyboard preferences preserved. Rollback transaction
+`BF84B30D-571C-403A-9E87-BD9146AB6640` retains the prior `d749352` installation.
+Automatic loading is observed in Resolve session
+`c07a91bd-8980-4f25-bdfd-419068fda022`. Actual Source footage loading is awaiting
+the focused two-clip live check. This supersedes older not-installed statements
+below; no v5 publication or Windows build is claimed.
+
 Jordan authorized installation of `2b6c5c8`; the live trial failed with blank
 maximized Source and missing Workspace Toolbar. Transaction
 `95EDBB83-676E-453C-8FAD-D68A8EAA3727` restored `d749352`. The rollback verification

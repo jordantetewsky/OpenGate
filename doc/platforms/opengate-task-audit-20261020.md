@@ -1,3 +1,30 @@
+## Authorized focused live trial — 2026-10-23, 02:12 local
+
+Jordan explicitly requested installation. Runtime `37519d2` was installed from
+local candidate `37519d2-pkg4597c53`, preserving settings and native keyboard
+preferences byte-for-byte. Both installed runtime hashes match the manifest.
+Rollback transaction: `BF84B30D-571C-403A-9E87-BD9146AB6640`. Current settings and
+native preferences are backed up at Desktop/OpenGate Before Source Loading Check
+20261023-021102. Earlier installed baseline `d749352` is retained by that transaction.
+
+Resolve was closed before installation, then opened normally; diagnostics confirm
+runtime `37519d2` in session `c07a91bd-8980-4f25-bdfd-419068fda022`, PID 81612.
+The sole immediate live gate is double-clicking two different Media Pool clips
+and confirming the actual Source title and picture for each. **Pending Jordan's
+result; no successful footage loading or overall acceptance is claimed.**
+
+53 hidden suites are verified across source-equivalent clean checkpoints, with
+the original failure and four corrected-fixture reruns retained. Native displayed
+verification has seven original passes plus two corrected passes: panel-sessions
+now asserts the agreed X hide/recall policy; mixer-mounted establishes an on-screen
+frame before testing exact recall (the original synthetic drag left it mostly
+off-screen, invoking existing window rescue). Production source remains exactly
+`37519d2`; these later changes are tests only. No threshold was weakened.
+
+After live behavior confirmation, Jordan requests Mac/Windows distribution,
+v5 download-page/GitHub updates, uninstall/install rehearsal and a working
+tutorial. Those follow acceptance; no publication or uninstall has occurred.
+
 ## Current repair build scope — 2026-10-23
 
 Installed baseline is `d749352`; authorized trial `2b6c5c8` failed live and was
