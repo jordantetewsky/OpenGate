@@ -75,6 +75,10 @@ int main(int argc,char **argv){
   QMouseEvent up(QEvent::MouseButtonRelease,dragPoint+QPoint(90,0),keyDoor->mapToGlobal(dragPoint+QPoint(90,0)),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QApplication::sendEvent(keyDoor,&up);settle(350);
   check(keySession->floating(),"dragging the native Keyframes title floats its existing session without firing a door click");
   auto host=keySession->window();host->setGeometry(160,150,480,340);settle(150);const auto frame=host->geometry();
+  QPointer<QWidget> closedHost=host;host->close();settle(250);
+  check(closedHost&&keySession->active()&&keySession->window()==closedHost&&!closedHost->isVisible()&&keyframes->isHidden()&&!checked("Keyframes"),"OpenGate Keyframes X hides without releasing its floating placement");
+  call("Keyframes");
+  check(closedHost&&keySession->window()==closedHost&&closedHost->isVisible()&&closedHost->geometry()==frame,"Panels recalls the same Keyframes floating host and frame after X");
   call("Keyframes");press(buttons["KeyframeEditor"]);check(keySession->window()==host&&host->geometry()==frame&&checked("Keyframes"),"Keyframes hide/recall preserves floating window and position");
   QApplication::setActiveWindow(&main);check(controls.invokeWorkflowCommand("panel.expand.frameEditPageKeyframeEditor"),"registered Keyframes maximize command dispatches");settle(300);
   check(keySession->window()->geometry()!=frame,"Keyframes uses ordinary workspace maximize geometry");
@@ -90,6 +94,10 @@ int main(int argc,char **argv){
   check(keySession->grouped()&&keySession->window()->window()!=&main,"Keyframes can tab with another floating panel through the existing controller");
   call("Media Pool");if(!checked("Keyframes"))press(buttons["KeyframeEditor"]);settle(200);
   auto groupHost=keySession->window()->window();const auto groupFrame=groupHost->geometry();
+  QPointer<QWidget> closedGroup=groupHost;groupHost->close();settle(250);
+  check(closedGroup&&keySession->grouped()&&!closedGroup->isVisible()&&!checked("Keyframes"),"OpenGate group X hides its retained tab group without docking members");
+  call("Keyframes");
+  check(closedGroup&&keySession->grouped()&&keySession->window()->window()==closedGroup&&closedGroup->isVisible()&&closedGroup->geometry()==groupFrame,"Keyframes recall restores the same closed group and frame");
   QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.expand.frameEditPageKeyframeEditor");settle(300);
   QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.expand.frameEditPageKeyframeEditor");settle(300);
   check(keySession->grouped()&&keySession->window()->window()==groupHost&&groupHost->geometry()==groupFrame,"grouped Keyframes maximize restores its same group and frame");

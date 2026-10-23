@@ -32,6 +32,9 @@ int main(int argc,char **argv) {
     a.setHiddenByUser(true);turn();check(!retained->isVisible()&&a.active(),"hiding keeps the lease active");
     page->hide();turn();page->show();turn();check(!retained->isVisible(),"page return preserves explicit user hide");
     a.setHiddenByUser(false);turn();check(a.window()==retained&&retained->geometry()==frame&&source->window()==retained,"recall retains actual host, frame and native content");
+    bool managed=true;a.closeRequested=[&]{if(!managed)return false;a.setHiddenByUser(true);return true;};
+    retained->close();turn();check(a.active()&&a.hiddenByUser()&&a.window()==retained&&!retained->isVisible(),"OpenGate close keeps the same floating lease on both platforms");
+    a.setHiddenByUser(false);turn();check(a.window()==retained&&retained->geometry()==frame,"closed panel recalls at its retained floating frame");
     source->click();check(edits==1,"native source signals survive floating recall");
     WorkspaceFloatingHost group(&main);group.setObjectName("unboundFloating_group_fixture");group.resize(900,600);auto column=new QVBoxLayout(&group);
     auto left=new QWidget(&group),right=new QWidget(&group);left->setProperty("groupPanel",source->objectName());right->setProperty("groupPanel",mixer->objectName());
@@ -45,9 +48,13 @@ int main(int argc,char **argv) {
     check(source->window()==&group&&mixer->window()==&group&&group.geometry()==groupFrame,"tab selection leaves native content in its retained group");
     check(b.beginGroupedExpansion(),"same session supports temporary grouped expansion");turn();
     auto expanded=b.expandedWindow();check(expanded&&mixer->window()==expanded,"temporary expansion leases the same real Mixer content");
+    mixer->hide();turn();
+    check(mixer->isVisible()&&mixer->window()==expanded,"native hide recovers content into its active expansion on both platforms");
     b.endGroupedExpansion();turn();check(!b.expandedWindow()&&mixer->window()==&group,"temporary restore returns Mixer to its retained group");
     a.detachFromGroup();b.detachFromGroup();group.hide();turn();check(a.window()==retained&&retained->geometry()==frame,"group detach returns the original retained host and floating frame");
-    check(a.dock().isEmpty()&&b.dock().isEmpty(),"Native return succeeds through the common session");turn();
+    managed=false;retained->close();turn();
+    check(!a.active()&&source->parentWidget()==page,"Original Resolve UI keeps its existing close-to-native behavior");
+    check(b.dock().isEmpty(),"Native return succeeds through the common session");turn();
     check(page->layout()==original&&source->parentWidget()==page&&mixer->parentWidget()==page,"Native return restores exact original widget/layout ownership");
     check(source->minimumSize()==sourceMinimum&&mixer->minimumSize()==mixerMinimum&&source->sizePolicy()==policy&&main.geometry()==mainFrame,"constraints and primary frame survive the assembled session sequence");
     source->click();check(edits==2,"native signal still works after ownership return");

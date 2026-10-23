@@ -5,6 +5,50 @@ Current repair branch: `fix/mac-v4-source-mixer-regression`, based on release ta
 `d749352`. Jordan installed prototype.4 and reports failures; it is not live
 accepted. Earlier fixture passes do not supersede these reports.
 
+## Failed trial and subsequent local repair
+
+Jordan authorized installation of `2b6c5c8`; the live trial failed with blank
+maximized Source and missing Workspace Toolbar. Transaction
+`95EDBB83-676E-453C-8FAD-D68A8EAA3727` restored `d749352`. The rollback verification
+records every inventoried installed file matching its pre-trial hash and no
+settings reset. Failure logs and settings snapshots remain in
+`build/regression-evidence/trial-live-failure-20261023-011815`.
+
+The trial logs record 124 reserved-band layout failures. Its inventory shows
+the outer Edit page has a QHBoxLayout, whereas the earlier assembled nested-owner
+fixture modeled QVBoxLayout. The fixture now models the horizontal outer row;
+the existing toolbar lease targets the actual managed layout owner. The initial
+horizontal-owner run fails; its corrected assembled rerun passes.
+
+Trial sequence 1005 shows the Source stack explicitly hidden during expansion.
+The session skipped recovery whenever an expanded host existed, and ignored
+synchronous native hiding inside its guarded ownership transfer. Recovery now
+targets the actual expanded presentation and is queued after transfer/return.
+The Source regression covers both synchronous and subsequent native hides, retains
+the selected Source page, yields to Cinema Viewer, and restores exact ownership.
+This does not assert decoded footage or repair Native-mode GPU painting.
+
+Jordan subsequently agreed the OpenGate X policy recorded in the numbered
+contract: hide floating panels/groups and recall the same placement. The shared
+session dispatches X through the existing show/hide coordinator, including restore
+before hiding a temporarily expanded panel. Original Resolve UI retains its
+existing close-to-native path. Tests cover actual close events, Mixer/Media Pool/
+Keyframes recall, group retention and Native fallback. Windows reuses these shared
+modules and fixtures; this candidate has no Windows build or live acceptance yet.
+
+Focused logs are retained under `build/regression-evidence/`. The first added
+Media Pool close check incorrectly targeted its main-window toolbar button's
+window, causing cascading fixture failures; it now locates the actual floating
+host by its established name. No production assertion or threshold was weakened.
+The first expanded-X assertion retained a Qt JSON reference into a temporary
+snapshot and crashed in `QJsonObject::valueAt`; it now takes an owning QJsonValue.
+The crash report and failed fixture log are retained; this was a test bug.
+The complete matrices and production build status must be recorded separately.
+
+Media Pool double-click loading, Native backtick GPU painting and the Source
+shortcut's recorded native-preset conflict remain open. No native preset was
+rewritten or conflict guard bypassed. Local repair code has not been installed.
+
 ## Reproduction evidence
 
 - Double-clicking Media Pool media does not load it into Source Monitor in
@@ -18,8 +62,10 @@ accepted. Earlier fixture passes do not supersede these reports.
   clarified that the title accessory belongs only in OpenGate workspaces. The
   numbered contract now reflects this; native menu access remains available.
 - Floating Mixer then closing its host returns it to its native slot. That is
-  also the v3 implementation. Jordan's question about X was not approval to
-  redefine its behavior. No X behavior change is part of this repair.
+  also the v3 implementation. Jordan subsequently clarified and agreed that X
+  should hide and retain floating placement in OpenGate mode, consistently for
+  Mixer, Keyframes and other panels. Docked hide/show remains as accepted; explicit
+  dragging/placement changes docking. This supersedes the earlier no-change hold.
 - Source Monitor shortcut does not fire. Live records show Shift+W blocked by
   `native-preset-conflict: viewReferenceWipeStyleCycle`. This conflict also exists
   in older logs; no preset has been changed and no conflict guard bypassed.

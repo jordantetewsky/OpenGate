@@ -35,6 +35,12 @@ in opengate-workspace-flow-v2.md and opengate-task-audit-20261020.md.
    retain their behavior. Remaining docked content reclaims vacated space; native
    visibility updates cannot reopen empty leased slots. Detach does not shrink
    the user's primary window. Native return restores exact owners and constraints.
+   In OpenGate mode, X on a floating panel or group hides its retained placement;
+   Panels or its shortcut recalls the same host, geometry and group. Closing must
+   not dock into a native slot. Docked hide/show keeps its existing behavior;
+   dragging or an explicit placement control changes docking. This is Jordan's
+   agreed 2026-10-23 clarification and supersedes earlier close-to-dock policy for
+   OpenGate mode. Original Resolve UI retains its existing close behavior.
 9. Panels is a flat current-page inventory including Workspace Toolbar and Page
    Navigation. Optional parked panels must be reachable. No All Panels, Edit,
    Workspace or Floating Windows inventory subtrees. Header controls cannot overlap

@@ -25,7 +25,9 @@ int main(int argc,char **argv){
  auto bar=new QMenuBar(&main);bar->setNativeMenuBar(false);outer->setMenuBar(bar);auto workspace=bar->addMenu("Workspace");workspace->setObjectName("workspace");
  auto toolbar=new QStackedWidget(&main);auto tools=new QWidget;tools->setObjectName("pageSingleScreenModeTools");toolbar->addWidget(tools);outer->addWidget(toolbar);auto toolrow=new QHBoxLayout(tools);auto left=new QWidget(tools);left->setObjectName("frameEditTopBarLeftSSM");toolrow->addWidget(left);auto leftrow=new QHBoxLayout(left);leftrow->addWidget(new QPushButton("Media Pool",left));auto right=new QWidget(tools);right->setObjectName("frameEditTopBarRightSSM");right->setLayout(new QHBoxLayout);toolrow->addWidget(right);
  auto pageStack=new QStackedWidget(&main);outer->addWidget(pageStack,1);auto page=new QWidget(pageStack);page->setObjectName("WStackPage_Conform");pageStack->addWidget(page);auto fusion=new QWidget(pageStack);fusion->setObjectName("WStackPage_Fusion");pageStack->addWidget(fusion);auto color=new QWidget(pageStack);color->setObjectName("WStackPage_Color");pageStack->addWidget(color);auto nativeOwner=page;
- if(qEnvironmentVariableIntValue("OPENGATE_TEST_NATIVE_EDIT_CONTROLLER")){auto pageLayout=new QVBoxLayout(page);nativeOwner=new QWidget(page);nativeOwner->setObjectName("m_pConformPanel");pageLayout->addWidget(nativeOwner);}
+ // Captured Resolve 21.1.1 topology: the outer page has a horizontal layout.
+ // Reserved bands belong to the leased controller layout, not that outer row.
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_NATIVE_EDIT_CONTROLLER")){auto pageLayout=new QHBoxLayout(page);nativeOwner=new QWidget(page);nativeOwner->setObjectName("m_pConformPanel");pageLayout->addWidget(nativeOwner);}
  auto native=new QHBoxLayout(nativeOwner);
  QHash<QString,QWidget *> nativePanels;for(const auto &id:{"frameConformTimelines","widgetEditSourcePlayer","widgetEditTimelinePlayer","frameEditPageMediaPool","frameEditPageEditIndex","widgetEditInspector","frameEditPageMetadata"}){
   auto panel=new QWidget(page);panel->setObjectName(id);auto layout=new QVBoxLayout(panel);layout->addWidget(new QPushButton(id,panel));native->addWidget(panel);nativePanels[id]=panel;if(QString(id)=="frameEditPageMetadata")panel->hide();
@@ -174,6 +176,10 @@ int main(int argc,char **argv){
  dragMixerTitle();
  check(mixerTitle->window()!=&main,"custom native Mixer title drags its existing session independently of Timeline");
  auto mixerHost=mixerTitle->window();mixerHost->setGeometry(180,140,420,360);settle(150);const auto mixerFrame=mixerHost->geometry();
+ QPointer<QWidget> closedMixer=mixerHost;closedMixer->close();settle(250);
+ check(closedMixer&&!closedMixer->isVisible()&&mixerTitle->window()==closedMixer&&mixer->isHidden(),"OpenGate Mixer X hides its floating content without returning to Timeline");
+ if(closedMixer){QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.toggle.frameEditAudioMeter");settle(250);}
+ check(closedMixer&&mixerTitle->window()==closedMixer&&closedMixer->isVisible()&&closedMixer->geometry()==mixerFrame,"Mixer shortcut recalls the same closed floating host and frame");
  QApplication::setActiveWindow(&main);
  check(controls.invokeWorkflowCommand("panel.toggle.frameEditAudioMeter"),"Mixer hotkey command dispatches with an active Resolve window");settle(200);
  check(!mixerTitle->isVisible(),"Mixer hotkey hides its retained floating panel");
@@ -217,6 +223,18 @@ int main(int argc,char **argv){
  auto primary=component<Unbound::FooterPanel>(&controls);check(primary&&primary->primarySurface()==&main,"primary band owner is the main workspace");
  check(toolbar->window()==&main&&footer->window()==&main,"native header and footer stay in primary window");
  check(toolbar->isVisible()&&page->isAncestorOf(toolbar),"parked native toolbar is reclaimed into the primary page's reserved top band");
+ if(nativeOwner!=page)check(nativeOwner->isAncestorOf(toolbar),"nested controller owns the reserved toolbar band without changing the outer native page layout");
+ {
+  const QJsonValue tree=binding->saved().value("tree");
+  QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.expand.widgetEditSourcePlayer");settle(250);
+  QPointer<QWidget> expandedSource=nativePanels["widgetEditSourcePlayer"]->window();
+  check(expandedSource&&expandedSource!=&main,"managed Source owns a temporary maximize host before X");
+  if(expandedSource&&expandedSource!=&main)expandedSource->close();settle(250);
+  check(binding->contains("widgetEditSourcePlayer")&&!nativePanels["widgetEditSourcePlayer"]->isVisible(),"expanded Source X restores then hides its retained managed placement");
+  auto sourceCallers=component<Unbound::PanelCallerMenu>(&controls);QMenu sourceMenu;sourceCallers->populateFlat(&sourceMenu);
+  for(auto action:sourceMenu.actions())if(action->text()=="Source Monitor")action->trigger();settle(250);
+  check(nativePanels["widgetEditSourcePlayer"]->isVisible()&&nativePanels["widgetEditSourcePlayer"]->window()==&main&&binding->saved().value("tree")==tree,"Source recalls into its unchanged managed tree after expanded X");
+ }
  auto panelsButton=right->findChild<QToolButton *>("openGatePrimaryPanels");check(!panelsButton,"Panels uses the persistent main title bar instead of a hideable toolbar slot");
  // Exercise the actual assembled layout at several widths, rather than merely
  // checking its initial size. Native GPU painting remains a separate live gate.
@@ -246,6 +264,10 @@ int main(int argc,char **argv){
  check(nativePanels["frameEditPageMediaPool"]->isHidden(),"floating Media Pool leaves no visible native placeholder");
  nativePanels["frameEditPageMediaPool"]->show();settle();check(nativePanels["frameEditPageMediaPool"]->isHidden(),"native visibility refresh cannot reopen placeholder");
  check(main.geometry()==frame,"detachment does not resize primary workspace");
+ QPointer<QWidget> closedPool=main.findChild<QWidget *>("unboundFloating_frameEditPageMediaPool");const auto closedPoolFrame=closedPool?closedPool->geometry():QRect();if(closedPool)closedPool->close();settle(250);
+ check(closedPool&&closedPool!=&main&&!closedPool->isVisible()&&nativePanels["frameEditPageMediaPool"]->isHidden(),"OpenGate Media Pool X keeps the floating lease and native vacancy closed");
+ if(closedPool){QApplication::setActiveWindow(&main);controls.invokeWorkflowCommand("panel.toggle.frameEditPageMediaPool");settle(250);}
+ check(closedPool&&main.findChild<QWidget *>("unboundFloating_frameEditPageMediaPool")==closedPool&&closedPool->isVisible()&&closedPool->geometry()==closedPoolFrame,"Media Pool recalls the same host and placement after X");
  auto callers=component<Unbound::PanelCallerMenu>(&controls);
  auto visibility=[&](const char *label){QMenu flat;callers->populateFlat(&flat);bool found=false;for(auto action:flat.actions()){check(!action->menu(),"Panels inventory has no subtrees");check(action->text()!="Timeline Toolbar","Timeline toolbar is not separately arranged");if(action->text()==label){action->trigger();found=true;}}settle();check(found,label);
   if(auto body=page->findChild<QWidget *>("unboundNativeArrangement"))check(Unbound::workspaceViewportBounds(&main,page)==QRect(body->mapToGlobal(QPoint()),body->size()),"each band visibility combination updates maximize to actual content bounds");};

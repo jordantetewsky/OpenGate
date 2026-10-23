@@ -50,6 +50,7 @@ public:
             frame.size() - (host->frameGeometry().size() - host->size()))); keepOnDisplay(host);
     }
     std::function<void()> changed;
+    std::function<bool()> closeHides;
     std::function<void(QWidget *, Qt::Edge)> attachRequested;
     QString join(ManagedPanelSession *a, ManagedPanelSession *b, Qt::Orientation orientation, const QRect &destination = {})
     {
@@ -283,7 +284,12 @@ protected:
             }
             if (event->type() == QEvent::MouseButtonRelease || event->type()==QEvent::Hide || event->type()==QEvent::UngrabMouse) {headerPressed = false;pressedHeader=nullptr;}
         }
-        if (object == host && event->type() == QEvent::Close) { static_cast<QCloseEvent *>(event)->accept(); dissolve(true); return true; }
+        if (object == host && event->type() == QEvent::Close) {
+            if (closeHides && closeHides()) {
+                static_cast<QCloseEvent *>(event)->ignore();setWindowHidden(true);
+            } else { static_cast<QCloseEvent *>(event)->accept(); dissolve(true); }
+            return true;
+        }
         if (object==host && event->type()==QEvent::DynamicPropertyChange &&
             static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName()=="unboundPinned") timer.start();
         if (object == host && (event->type() == QEvent::Move || event->type() == QEvent::Resize)) timer.start();

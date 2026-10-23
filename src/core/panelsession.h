@@ -59,6 +59,7 @@ public:
     QWidget *window() const { return grouped() ? groupContainer.data() : host.data(); }
     std::function<void()> changed;
     std::function<void()> expandedClosed;
+    std::function<bool()> closeRequested;
     std::function<void()> arrangementChanged;
     std::function<void()> releaseGroup;
     // Workspace bands belong to the outer host, never to a donated panel layout.
@@ -158,7 +159,10 @@ public:
         static_cast<WorkspaceFloatingHost *>(expandedHost.data())->setChrome(chrome);
         expandedHost->setGeometry(QRect(groupContainer->mapToGlobal(QPoint()), groupContainer->size()));
         refreshMetricScale();
-        expandedHost->installEventFilter(this); expandedHost->show(); return true;
+        expandedHost->installEventFilter(this); expandedHost->show();
+        // Native callbacks may hide content synchronously during this guarded
+        // transfer, before ordinary Hide observation can enqueue recovery.
+        queueRecovery(); return true;
     }
     void endGroupedExpansion()
     {
@@ -168,6 +172,7 @@ public:
         if (groupContainer && expandedHost->layout()) groupContainer->setLayout(expandedHost->layout());
         expandedHost->removeEventFilter(this); expandedHost->hide(); expandedHost->deleteLater(); expandedHost = nullptr;
         refreshMetricScale();
+        queueRecovery();
     }
     void setChrome(WindowChrome value) { chrome = value; if (host && !grouped()) static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(value); }
     bool pinned() const { return host && host->property("unboundPinned").toBool(); }
@@ -523,6 +528,13 @@ public:
 protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
+        if ((object==host || object==expandedHost) && event->type()==QEvent::Close && closeRequested && closeRequested()) {
+            // OpenGate visibility preserves the existing lease and placement.
+            // Restore temporary expansion first, then use the ordinary door.
+            static_cast<QCloseEvent *>(event)->ignore();
+            logEvent("panel.close.result",{{"success",true},{"action","hide-retained"},{"panel",panelTitle()}});
+            return true;
+        }
         if (object == expandedHost && event->type() == QEvent::Close) {
             if (expandedClosed) expandedClosed(); else endGroupedExpansion(); return true;
         }
@@ -562,7 +574,7 @@ private:
     }
     void queueRecovery()
     {
-        if (recoveryQueued || docking || !host || expandedHost) return;
+        if (recoveryQueued || docking || !host) return;
         recoveryQueued = true;
         const unsigned token = generation;
         QTimer::singleShot(0, this, [this, token] {
@@ -581,7 +593,10 @@ private:
                 return;
             }
             QScopedValueRollback<bool> recovery(recovering, true);
-            QWidget *surface = window();
+            // Temporary expansion borrows the retained cell's layout. Native
+            // hide/reparent notifications still need recovery into that actual
+            // presentation; the original group cell is empty until restore.
+            QWidget *surface = expandedHost ? expandedHost.data() : window();
             if(transferredLayout && surface==host && (!surface->layout() || surface->layout()->count()==0)) {
                 logEvent("panel.recover.deferred",{{"reason","empty-transfer-host"},{"host",host->objectName()}});return;
             }

@@ -1,3 +1,23 @@
+## Current repair build scope — 2026-10-23
+
+Installed baseline is `d749352`; authorized trial `2b6c5c8` failed live and was
+byte-verified back to that baseline, preserving settings. Jordan says the current
+OpenGate experience is close. Preserve it and repair the specific regressions.
+
+Agreed repairs: actual Media Pool double-click -> Source loading; consistent
+floating X hide/recall (including Mixer and Keyframes); failed-trial toolbar and
+Source-maximize regressions; Native backtick painting/Panels overlay; Source
+shortcut conflict. Full delivery acceptance also covers installation, automatic
+loading, workspace persistence, ordinary-launch/remapped shortcuts, the command
+submenu and Windows support export. Responsiveness and tab scrolling stay held.
+
+This local candidate implements shared X hide/recall and the two failed-trial
+repairs. It retains the prior Native-only Panels correction. Source footage
+loading, Native GPU painting and the recorded shortcut conflict are not verified
+fixed. Build, fixtures, package, installation, live acceptance and publication are
+separate. No installation, live-project change, main merge or publication is part
+of this build instruction. The numbered entry contract records the X clarification.
+
 ## Panel/stack docking and tab titles — 2026-10-22
 
 Isolated repair derives section targets from the existing retained split/tab tree.

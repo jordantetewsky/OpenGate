@@ -1,5 +1,10 @@
 # Unbound settings
 
+In OpenGate mode, closing a floating panel with X saves it as hidden while keeping
+its floating placement. Closing a group preserves its tree and marks the group
+hidden. Panels or the panel shortcut recalls the retained placement. Explicit
+docking and Original Resolve UI keep their own existing ownership transitions.
+
 Location: `%LOCALAPPDATA%\Unbound\Unbound.json`.
 
 The file is readable JSON (format version 5). If you want to edit it directly

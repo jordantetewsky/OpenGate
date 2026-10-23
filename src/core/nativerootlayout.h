@@ -14,6 +14,16 @@ public:
     explicit NativeRootLayout(QObject *owner=nullptr) : QObject(owner) {}
     ~NativeRootLayout() override { restore(); }
     bool active() const { return page && nativeLayout && customLayout; }
+    static QWidget *presentationOwner(QWidget *nativePage) {
+        if (!nativePage) return nullptr;
+        for (auto body:nativePage->findChildren<QWidget *>("unboundNativeArrangement")) {
+            auto owner=body->parentWidget();
+            if (body->property("unboundNativeArrangementRoot").toBool() &&
+                body->property("unboundNativeArrangementPage").value<QObject *>()==nativePage &&
+                owner && owner->layout() && owner->layout()->indexOf(body)>=0) return owner;
+        }
+        return nativePage;
+    }
     static bool ownsParkedWidget(QWidget *widget,QWidget *nativePage) {
         if(!widget || !nativePage || widget==nativePage)return false;
         for(auto parent=widget->parentWidget();parent;parent=parent->parentWidget())

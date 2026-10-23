@@ -31,6 +31,11 @@ Navigation** hide independently. **Use Original Resolve UI** restores native
 ownership while preserving the OpenGate arrangement. The built-in Resolve Layout
 is immutable; use **Save as New** for a writable preset.
 
+In the current repair source, X hides a floating panel or group in OpenGate mode.
+Panels or its shortcut recalls the retained window at the same position and size.
+Dragging or an explicit placement control changes docking. Docked hide/show keeps
+its existing placement. This change is not in the linked prototype.4 download.
+
 Assign commands in Resolve's **Keyboard Customization → Workspace → Workflow
 Integrations**. The hovered-panel command is **OpenGate - Maximize-Restore Hovered
 Panel**. Physical/remapped keys and GPU rendering require live testing on Windows.

@@ -291,6 +291,11 @@ public:
                 updateRow(i); updateNativeSizing(); readyNativeDrag(i); if (!quitting) saveTimer.start();
             };
             panel.session->expandedClosed = [this, i] { if (expansionController->index() == i) restoreExpanded(); };
+            panel.session->closeRequested = [this,i] {
+                if (!workspaceMenu || workspaceMenu->nativeActive()) return false;
+                if (expansionController->index()==i) restoreExpanded();
+                showPanel(i,false);syncNativeToggles();save();return true;
+            };
             panel.session->arrangementChanged = [this] { if (!quitting) saveTimer.start(); };
             connect(panel.undock, &QPushButton::clicked, this, [this, i] { action("undock", panels[i].label); if (nativeWorkspace->contains(panels[i].name)) nativeWorkspace->detach(panels[i].name); else requestUndock(i); });
             connect(panel.dock, &QPushButton::clicked, this, [this, i] { action("dock", panels[i].label); dockOne(i); });
@@ -526,7 +531,7 @@ public:
         qDeleteAll(groups); groups.clear();
         delete nativeMenus;
         qApp->removeEventFilter(this);
-        for (auto &panel : panels) { panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
+        for (auto &panel : panels) { panel.session->expandedClosed = {}; panel.session->closeRequested = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
     }
 protected:
     void closeEvent(QCloseEvent *event) override
@@ -1011,6 +1016,7 @@ private:
     }
     void configureGroup(Unbound::PanelGroup *group)
     {
+        group->closeHides = [this] { return workspaceMenu && !workspaceMenu->nativeActive(); };
         Unbound::UiWorkTiming timing("group.configure",group->window());
         groups.append(group);
         group->sectionDetached = [this](Unbound::PanelGroup *section) { configureGroup(section); };

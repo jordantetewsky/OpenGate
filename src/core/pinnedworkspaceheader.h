@@ -42,14 +42,15 @@ public:
         if(!context || !context->isVisible()){if(!lease.release())report("Could not restore workspace header before changing pages.");return;}
         QPointer<QWidget> host=primary?primary():nullptr;
         auto source=toolbar?toolbar():nullptr;
+        auto bandOwner=NativeRootLayout::presentationOwner(context);
         // A complete embedded layout parks the original toolbar with the
         // native page tree. Same native window does not mean a visible layout slot.
         if(host && host->window()==context->window() && source &&
-           (NativeRootLayout::ownsParkedWidget(source,context) || (lease.active()&&lease.ownerSurface()==context)))host=context;
+           (NativeRootLayout::ownsParkedWidget(source,context) || (lease.active()&&lease.ownerSurface()==bandOwner)))host=bandOwner;
         if(!host || host->window()==context->window()) {
-            if(host==context && (lease.active() || (source&&NativeRootLayout::ownsParkedWidget(source,context)))) {
+            if(host==bandOwner && (lease.active() || (source&&NativeRootLayout::ownsParkedWidget(source,context)))) {
                 if(!lease.active()) {
-                    const auto error=lease.attach(source,context->window(),context,Qt::TopEdge,true,true);
+                    const auto error=lease.attach(source,context->window(),bandOwner,Qt::TopEdge,true,true);
                     if(!error.isEmpty()){report(error);return;}
                     observedToolbar=source;
                 }
