@@ -309,6 +309,51 @@ preserving native visibility/readiness, exact saved layout and failure recovery.
 Do not simply hide native content: prior Source-loading failures make that an
 unsafe assumption. Accepted installed `ffc7c98` remains the rollback checkpoint.
 
+## Next reopening experiment: passive initial host presentation
+
+The additional toolbar title-scan baseline measured 0.759 ms/pass in a synthetic
+11-binding/500-label fixture. No batching change was made: that local measurement
+does not establish a worthwhile live bottleneck. Research source and results are
+retained under `reopen-title-preparation/build/macos/title-research` and
+`title-before.log`, not added as another production abstraction.
+
+The installed `ffc7c98` session shows activation/window-order activity between
+panel acquisitions. This does not establish its causal cost. The bounded next
+experiment keeps native content visible but sets Qt's ShowWithoutActivating only
+around a restored panel host's initial `show()`. It then restores the previous
+attribute, so later manual shows retain their original behavior. Both whole-widget
+and contents-transfer acquisitions use one session helper. No opacity trick,
+hidden-native-root change, persistent controller or new settings model is added.
+
+`PanelControls` passes an explicit InitialPresentation reason through immediate
+and delayed acquisition. This is separate from its older `restoring` boolean,
+which also serves manual maximize/group commands; those commands retain the
+interactive presentation default. WorkspaceRestoration's acquisition callback
+is the sole caller opting into passive initial presentation.
+
+Predicted result: fewer initial focus changes/window-order reactions while saved
+panels are acquired. It does not suppress the intermediate floating windows,
+change final group presentation, or promise faster reopening. If native activation
+activity does not fall or final focus/Source picture behavior regresses, the
+experiment is not accepted. Actual native behavior requires a live comparison.
+
+The focused fixture checks the attribute during Show, visible native content,
+restoration of the attribute afterward, manual recall, and exact native docking
+for both transfer paths. Those checks pass. The first native-focus run could not
+activate its baseline window because it inherited the hidden-test foreground
+suppression; that failed log is retained. With normal foreground activation,
+macOS native-key checks pass: interactive initial opening changes the key window,
+automatic initial opening preserves it, and explicit recall activates the panel,
+for both whole-widget and contents-transfer paths. This is native-window fixture
+evidence, not Resolve playback or Source-picture acceptance. Final first-open,
+delayed-Index and retained-Close suites pass. All five saved-output checkpoints
+match the accepted menu-optimization fixture with fixed hash seed and only preset
+UUID normalization. See `build/macos/*-final.log`, `snapshot-comparison.json` and
+`restore-host-displayed-foreground.log`. Windows fixture registration shares the same test, but
+Windows runtime verification remains pending. Assembled startup/readiness/Close
+checks and compilation are separate from live performance acceptance. Installed
+`ffc7c98` stays unchanged until Jordan explicitly authorizes another installation.
+
 # Remaining repair order
 
 **Next code-organization task:** give workspace capture and saving a focused owner outside `PanelControls`, reusing `WorkspaceSnapshot`, `WorkspaceSettings`, and `PageWorkspaceState`. Replace the coordinator's existing implementation rather than adding a parallel save path. Preserve file schemas, incomplete-restoration guards, native-return checkpoints and temporary-expansion snapshots. Verify production startup, named/unsaved restoration and restart before accepting the extraction. The local extraction is implemented; acceptance evidence is still being reviewed.

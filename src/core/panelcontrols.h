@@ -855,7 +855,8 @@ private:
             (panels[i].session->dockPending() ? " will dock when Edit returns." : " returned to Resolve.") : " is floating.")
             : panels[i].label + ": " + error);
     }
-    void requestUndock(int i, bool restoring = false)
+    void requestUndock(int i, bool restoring = false,
+        Unbound::ManagedPanelSession::InitialPresentation presentation=Unbound::ManagedPanelSession::InitialPresentation::Interactive)
     {
         if(panels[i].name=="frameEditToolbarTop"){panels[i].desired=false;return;}
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar" && !(restoring && nativeWorkspace->requiredPanels().contains(panels[i].name))){if(!restoring)workspaceHeader->setShown(true);workspaceHeader->schedule();return;}
@@ -875,14 +876,14 @@ private:
         }
         if(target && Unbound::NativeRootLayout::ownsParkedWidget(target,root)) {
             Unbound::setNativePanelVisibility(Unbound::resolveMainWindow(),p.toggle,true);
-            finishUndock(i);return;
+            finishUndock(i,presentation);return;
         }
         if (nativeSizing && expansionController->index()<0 && root && root->isVisible()) nativeSizing->prepare(root->window(),root);
         if (p.name == QLatin1String("widgetEditSourcePlayer") && root && root->isVisible() &&
             Unbound::prepareSourceViewer(root, target)) {
             p.pending = true; updateRow(i);
             const unsigned request = ++p.requestVersion;
-            awaitUndockSurface(i, request, root);
+            awaitUndockSurface(i, request, root,presentation);
             return;
         }
         if (root && root->isVisible() && ((!target && restoring) || (target && !target->isVisible())) && !p.toggle.isEmpty()) {
@@ -893,16 +894,17 @@ private:
                 // A queued native visibility update can hide Index again before
                 // the first deferred readiness poll, leaving startup half-built.
                 target=Unbound::panelSurface(root,p.name);
-                if(target && target->isVisible()){finishUndock(i);return;}
+                if(target && target->isVisible()){finishUndock(i,presentation);return;}
                 p.pending = true; updateRow(i);
                 const unsigned request = ++p.requestVersion;
-                awaitUndockSurface(i, request, root,restoring?10000:1000);
+                awaitUndockSurface(i, request, root,presentation,restoring?10000:1000);
                 return;
             }
         }
-        finishUndock(i);
+        finishUndock(i,presentation);
     }
-    void awaitUndockSurface(int i, unsigned request, QWidget *root,int timeoutMs=1000)
+    void awaitUndockSurface(int i, unsigned request, QWidget *root,
+        Unbound::ManagedPanelSession::InitialPresentation presentation,int timeoutMs=1000)
     {
         new Unbound::SurfaceReadiness(this,root,
             [this,i,request] { return !quitting && panels[i].requestVersion==request; },
@@ -910,7 +912,7 @@ private:
                 auto surface=Unbound::panelSurface(page(),panels[i].name);
                 if (panels[i].name==QLatin1String("widgetEditSourcePlayer")) surface=Unbound::sourceViewerSurface(surface);
                 return page() && page()->isVisible() && surface && surface->isVisible();
-            }, [this,i,request](bool ready) {
+            }, [this,i,request,presentation](bool ready) {
                 if (quitting || panels[i].requestVersion!=request) return;
                 Unbound::logEvent("panel.undock.readiness",{{"panel",panels[i].name},{"ready",ready}});
                 panels[i].pending=false;
@@ -920,10 +922,10 @@ private:
                     if(!workspaceRestore->failPreset(error))status->setText(error);
                     return;
                 }
-                finishUndock(i);
+                finishUndock(i,presentation);
             },timeoutMs);
     }
-    void finishUndock(int i)
+    void finishUndock(int i,Unbound::ManagedPanelSession::InitialPresentation presentation)
     {
         if (quitting) return;
         auto &p = panels[i]; QWidget *root = page();
@@ -936,8 +938,8 @@ private:
         QWidget *managedOwner=managedOwnerFor(target);
         Unbound::logEvent("panel.undock.scope",{{"panel",p.name},{"managed_owner",Unbound::widgetState(managedOwner)},
             {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
-        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer"),false,managedOwner);
+        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,presentation) :
+            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer"),false,managedOwner,presentation);
         if (error.isEmpty()) {
             groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
@@ -1167,7 +1169,8 @@ private:
             nativeSurfaceDoors.set(panel.name,Unbound::panelSurface(root,panel.name),!panel.saved["native_hidden"].toBool());
         QList<Unbound::WorkspaceRestoration::Panel> restoring;
         for (const auto &panel:panels) restoring.append({panel.name,panel.saved,panel.desired,panel.session});
-        const auto result=workspaceRestore->native(root,nativeWorkspace,restoring,[this](int i) { requestUndock(i,true); });
+        const auto result=workspaceRestore->native(root,nativeWorkspace,restoring,[this](int i) {
+            requestUndock(i,true,Unbound::ManagedPanelSession::InitialPresentation::Restore); });
         if (!result.error.isEmpty()) {status->setText(result.error);workspaceRestore->failPreset(result.error);}
         if (!result.prepared) return;
         workspaceRestore->finishPreset();

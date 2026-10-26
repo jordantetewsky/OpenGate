@@ -36,6 +36,7 @@ namespace Unbound {
 class ManagedPanelSession : public QObject
 {
 public:
+    enum class InitialPresentation { Interactive, Restore };
     explicit ManagedPanelSession(QObject *owner = nullptr) : QObject(owner)
     {
         arrangeTimer.setSingleShot(true);
@@ -239,7 +240,7 @@ public:
         if (arrangementChanged) arrangementChanged();
     }
 
-    QString undockContents(QWidget *slot, QWidget *page, const QString &title,QWidget *managedOwner=nullptr)
+    QString undockContents(QWidget *slot, QWidget *page, const QString &title,QWidget *managedOwner=nullptr,InitialPresentation initialPresentation=InitialPresentation::Interactive)
     {
         if (active()) return QStringLiteral("This panel is already floating.");
         if (!panelInManagedScope(slot,page,managedOwner) || (!slot->isVisible() && !NativeRootLayout::ownsParkedWidget(slot,page)) || !slot->layout())
@@ -283,7 +284,7 @@ public:
             if (host) host->deleteLater();
             clear();
         });
-        host->show();
+        showNewHost(initialPresentation);
         static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(chrome);
         if (constrain) keepOnDisplay(host);
         refreshMetricScale();
@@ -292,7 +293,7 @@ public:
         return {};
     }
 
-    QString undock(QWidget *widget, QWidget *page, const QString &title, bool retainHiddenSurface = false,bool deferHostShow = false,QWidget *managedOwner=nullptr)
+    QString undock(QWidget *widget, QWidget *page, const QString &title, bool retainHiddenSurface = false,bool deferHostShow = false,QWidget *managedOwner=nullptr,InitialPresentation initialPresentation=InitialPresentation::Interactive)
     {
         logEvent(QStringLiteral("panel.undock.request"), {{"panel", title}, {"widget", widgetState(widget)}});
         if (active()) return QStringLiteral("This panel is already floating.");
@@ -390,7 +391,7 @@ public:
             clear();
         });
         if (widget->findChild<QWidget *>("pageSingleScreenModeTools")) host->setProperty("unboundToolbarStrip",true);
-        if (!deferHostShow) host->show();
+        if (!deferHostShow) showNewHost(initialPresentation);
         static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(chrome);
         if (widget->findChild<QWidget *>("pageSingleScreenModeTools")) new CompactToolbar(host,widget);
         if (constrain) keepOnDisplay(host);
@@ -563,6 +564,16 @@ protected:
         return false;
     }
 private:
+    // Automatic acquisition still needs visible native content. Suppress only
+    // the initial activation request, then restore normal manual-show behavior.
+    void showNewHost(InitialPresentation presentation) {
+        const bool previous=host->testAttribute(Qt::WA_ShowWithoutActivating);
+        if (presentation==InitialPresentation::Restore) host->setAttribute(Qt::WA_ShowWithoutActivating);
+        host->show();
+        if (host && presentation==InitialPresentation::Restore)
+            host->setAttribute(Qt::WA_ShowWithoutActivating,previous);
+    }
+
     void reconcileOwnedSourcePresentation(const QString &boundary)
     {
         // A native callback can explicitly hide the outer Source stack while
