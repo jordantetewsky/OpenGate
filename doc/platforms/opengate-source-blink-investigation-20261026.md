@@ -108,3 +108,23 @@ checks pass with loading trace on and off. Logs: blink-pointer-build.log,
 blink-pointer-io.log, blink-pointer-navigation.log, blink-pointer-trace-on.log and
 blink-pointer-trace-off.log. Live no-blink acceptance and Windows execution remain
 pending. The source is checkpointed locally; no candidate installation yet.
+
+## Authorized behavior-candidate installation
+
+Jordan authorized installation of 0f092e38559f9e719c3c24942d5ebb81d0688c6d.
+Resolve was verified closed. All four installed payload files match the clean
+checkpoint; all 24 protected settings/preferences remain unchanged. Receipt:
+build/macos/blink-repair-install/receipt.json. Recovery transaction:
+/Library/Application Support/CineWaltz/OpenGate/Transactions/20E2CEBB-C644-4FEF-9E87-1A1531730433
+Actual floating no-blink acceptance is pending. Ordinary launch; test visible
+floating Source by double-clicking A then B, verifying both pictures and continuity.
+No merge/push of the blink branch and no Windows runtime acceptance.
+
+## Live repair result and deferral
+
+Jordan reports 0f092e3 feels no different and authorizes moving on to Mixer,
+with blinking deferred as polish. Do not merge this ineffective behavior repair.
+The requirement remains open; retain this isolated branch and evidence. Accepted
+loading/Source recall/Match Frame/Find fixes remain merged and pushed on main
+6833b68. Mixer work starts separately from that accepted checkpoint. The installed
+0f092e3 payload is not changed merely by switching source worktrees.
