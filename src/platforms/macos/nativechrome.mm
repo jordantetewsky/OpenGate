@@ -359,6 +359,10 @@ int nativeChromeFlags(QWidget *widget)
         ((window.styleMask & NSWindowStyleMaskResizable) ? 2 : 0) |
         ((window.styleMask & NSWindowStyleMaskFullSizeContentView) ? 4 : 0);
 }
+#ifdef UNBOUND_NATIVE_TESTS
+static std::function<void()> orderStepObserver;
+void observeNativeOrderStepsForTest(std::function<void()> observer) { orderStepObserver=std::move(observer); }
+#endif
 void orderNativeWindows(const QList<QWidget *> &bottomToTop)
 {
     NSWindow *anchor = NSApp.keyWindow;
@@ -373,6 +377,9 @@ void orderNativeWindows(const QList<QWidget *> &bottomToTop)
             [window orderWindow:NSWindowBelow relativeTo:anchor.windowNumber];
         else [window orderWindow:NSWindowAbove relativeTo:(previous && previous.level == window.level ? previous.windowNumber : 0)];
         previous = window;
+#ifdef UNBOUND_NATIVE_TESTS
+        if (orderStepObserver) orderStepObserver();
+#endif
     }
 }
 // Own one clipping NSView per group cell. Resolve's original widgets, GPU

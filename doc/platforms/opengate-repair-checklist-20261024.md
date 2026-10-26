@@ -466,3 +466,14 @@ merging/pushing their fixes, then investigating floating Source blinking. This
 supersedes the earlier pending Find result. No full contract acceptance is claimed.
 See [checkpoint scope and evidence](opengate-native-navigation-checkpoint-20261026.md).
 Installed payload and user settings remain unchanged by this source checkpoint.
+
+## Floating Source follow-up and deferred layout issues — October 26
+
+Jordan confirms floating Source blinks while docked Source does not. Focus current
+work on that interruption; see opengate-source-blink-investigation-20261026.md.
+The compressed Timeline on load and clipped maximized Mixer are explicitly still
+open, alongside proper independent Mixer behavior and built-in Resolve Layout
+corrections. Mixer crash evidence is preserved separately; no layout reset or
+Mixer repair is included in the Source candidate. Native navigation checkpoint
+6833b68 is on GitHub; diagnostic installation and blink repair acceptance remain
+separate from that checkpoint and from the broader product contract.

@@ -3,6 +3,7 @@
 #include "../../platform/nativewindowcontract.h"
 namespace Unbound {
 #ifdef UNBOUND_NATIVE_TESTS
+void observeNativeOrderStepsForTest(std::function<void()> observer);
 QRect nativeHeaderMenuFrameForTest(QWidget *widget);
 void clickNativeHeaderMenuForTest(QWidget *widget);
 void postNativeCommandRequestForTest();

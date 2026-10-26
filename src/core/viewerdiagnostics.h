@@ -7,6 +7,7 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include "diagnostics.h"
+#include "sourcepresentationtrace.h"
 #include "../platform/diagnosticplatform.h"
 
 namespace Unbound {
@@ -16,6 +17,7 @@ class ViewerDiagnostics : public QObject
 public:
     explicit ViewerDiagnostics(QObject *parent) : QObject(parent)
     {
+        sourcePresentation=new SourcePresentationTrace(this);
         if(loadingTrace)qApp->installEventFilter(this);
         presentationTimer.setSingleShot(true); presentationTimer.setInterval(100);
         connect(&presentationTimer,&QTimer::timeout,this,[this] { flushPresentation(); });
@@ -26,6 +28,9 @@ public:
     }
     ~ViewerDiagnostics() override { flushPresentation(); if(qApp)qApp->removeEventFilter(this); }
     bool nativeLoadingTraceEnabled() const { return loadingTrace; }
+    void traceSourceGesture() {
+        for(auto player:players)if(player->objectName()=="widgetEditSourcePlayer") {sourcePresentation->begin(player);break;}
+    }
     void scan()
     {
         for (auto widget : QApplication::allWidgets()) observe(widget);
@@ -177,6 +182,7 @@ private:
         const auto pending=presentationChanges;presentationChanges.clear();presentationTimer.stop();
         for(auto state:pending)logEvent("viewer.presentation.events",state);
     }
+    SourcePresentationTrace *sourcePresentation=nullptr;
     const bool loadingTrace = qEnvironmentVariableIntValue("OPENGATE_TRACE_NATIVE_LOADING")==1;
     QHash<QString,QJsonObject> presentationChanges;
     QTimer presentationTimer;

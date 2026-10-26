@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <QApplication>
+#include <QEventLoop>
 #include <QTemporaryDir>
 #include <QStackedWidget>
 #include <QPushButton>
@@ -46,12 +47,23 @@ int main(int argc,char **argv) {
  hidden->click();auto dynamic=new QPushButton("Dynamic hidden command",edit);dynamic->setObjectName("dynamicNative");dynamic->hide();
  QApplication::processEvents();dynamic->click();
  auto action=new QAction("Dynamic native action",&main);action->setObjectName("dynamicNativeAction");main.addAction(action);action->trigger();
+ QWidget clipView(edit);clipView.setObjectName("mediaPoolClipView");NativeInputReceiver viewport(&clipView);
+ const auto sourceGeometry=source.geometry();const auto sourceNativeId=source.internalWinId();
+ QApplication::sendEvent(&viewport,&doubleClick);
+ source.hide();source.show();
+ QEventLoop capture;QTimer::singleShot(800,&capture,&QEventLoop::quit);capture.exec();
+ const bool presentationUnchanged=source.geometry()==sourceGeometry&&source.internalWinId()==sourceNativeId&&source.isVisible()&&viewport.doubleClicks==1;
  stack->setCurrentWidget(fusion);QApplication::processEvents();
  Unbound::flushDiagnostics();QFile file(dir.path()+"/events.jsonl");file.open(QIODevice::ReadOnly);
- int hiddenCount=0,dynamicCount=0,actionCount=0,navigationCount=0,lateInventories=0,toggleObserved=0,toggleSettled=0;bool fusionSeen=false,ok=true;QString session;double sequence=0;
+ int hiddenCount=0,dynamicCount=0,actionCount=0,navigationCount=0,lateInventories=0,toggleObserved=0,toggleSettled=0;bool fusionSeen=false,ok=true,presentationSeen=false;QString session;double sequence=0;
  while(!file.atEnd()) {auto line=file.readLine();ok &= !line.contains("private-fixture-clip-payload");auto record=QJsonDocument::fromJson(line).object();
   auto id=record["session"].toString();if(session.isEmpty())session=id;
   ok &= !id.isEmpty() && id==session && record["event_sequence"].toDouble()>sequence;sequence=record["event_sequence"].toDouble();
+  if(record["event"]=="source.presentation.gesture") {
+   const auto samples=record["samples"].toArray();bool hiddenEvent=false,shownEvent=false;
+   for(auto sample:samples){const auto event=sample.toObject()["event_type"].toInt();hiddenEvent|=event==QEvent::Hide;shownEvent|=event==QEvent::Show;}
+   presentationSeen=hiddenEvent&&shownEvent&&samples.size()<=256&&record["dropped"].toInt()==0;
+  }
   if(record["event"]=="viewer.native-methods" && record["object"].toObject()["name"]=="widgetEditTimelinePlayer") {
    ++lateInventories;ok &= !record["native_receiver_execution_observed"].toBool();
    const auto methods=record["methods"].toArray();ok &= methods.size()==5;
@@ -69,7 +81,9 @@ int main(int argc,char **argv) {
  }
  ok &= toggleObserved==(trace?1:0) && toggleSettled==(trace?1:0);
  ok &= lateInventories==(trace?1:0);
- ok &= navigationCount==(trace?3:0) && source.drops==1 && source.doubleClicks==1 && drop.isAccepted() && doubleClick.isAccepted();
+ ok &= navigationCount==(trace?4:0) && source.drops==1 && source.doubleClicks==1 && drop.isAccepted() && doubleClick.isAccepted();
+ ok &= presentationSeen && presentationUnchanged;
  ok &= hiddenCount==1 && dynamicCount==1 && actionCount==1 && fusionSeen;
+ std::printf("capture=%d unchanged=%d navigation=%d inventory=%d toggles=%d/%d\n",presentationSeen,presentationUnchanged,navigationCount,lateInventories,toggleObserved,toggleSettled);
  std::printf("interaction audit %s hidden=%d dynamic=%d fusion=%d\n",ok?"PASS":"FAIL",hiddenCount,dynamicCount,fusionSeen);return ok?0:1;
 }

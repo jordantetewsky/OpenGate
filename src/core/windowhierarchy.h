@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QTimer>
+#include <QScopedValueRollback>
 #include <algorithm>
 #include "diagnostics.h"
 #include "../platform/nativewindowcontract.h"
@@ -30,6 +31,7 @@ public:
     {
         if (!enabled || ordering || QApplication::activeModalWidget() || QApplication::activePopupWidget()) return;
         if (visibleCinemaViewer()) return;
+        QScopedValueRollback<bool> guard(ordering,true);
         UiWorkTiming timing("window.order",nullptr);
         QList<QWidget *> floating;
         QWidget *main = nullptr, *controls = nullptr;
@@ -57,7 +59,7 @@ public:
             auto expanded = windows.takeAt(i); windows.append(expanded); break;
         }
         const qint64 key = nativeKeyWindowNumber();
-        ordering = true; orderNativeWindows(windows); ordering = false;
+        orderNativeWindows(windows);
         QJsonArray names,identities;
         for (auto widget : windows) {
             names.append(widget->objectName());
@@ -72,6 +74,18 @@ protected:
     {
         if (!enabled || ordering) return false;
         const auto type = event->type();
+        // Native activation is complete when pointer delivery starts. Finish
+        // already-pending stacking work here so the main window cannot cover a
+        // floating viewer until a later event turn. Never consume/replay input.
+        if (type==QEvent::MouseButtonPress && timer.isActive() &&
+            QGuiApplication::applicationState()==Qt::ApplicationActive) {
+            auto target=qobject_cast<QWidget *>(object);
+            const QString host=target ? target->window()->objectName() : QString();
+            if(host=="UiMainWindow" || host.startsWith("unboundFloating_")) {
+                timer.stop();apply();
+            }
+            return false;
+        }
         if (type != QEvent::ApplicationStateChange && type != QEvent::WindowActivate && type != QEvent::DynamicPropertyChange &&
             type != QEvent::Show && type != QEvent::Hide && type != QEvent::WindowStateChange && type != QEvent::ZOrderChange) return false;
         if (event->type() == QEvent::ApplicationStateChange) { timer.start(0); return false; }

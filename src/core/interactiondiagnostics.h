@@ -54,6 +54,11 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         const auto type = event->type();
+        if(type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick) {
+            auto viewport=qobject_cast<QWidget *>(object);
+            if(viewport && viewport->parentWidget() && viewport->parentWidget()->objectName()=="mediaPoolClipView")
+                viewerDiagnostics->traceSourceGesture();
+        }
         const bool navigationInput=type==QEvent::DragEnter || type==QEvent::Drop || type==QEvent::MouseButtonDblClick;
         if(navigationInput && !viewerDiagnostics->nativeLoadingTraceEnabled())return false;
         if (type != QEvent::ActionAdded && type != QEvent::Shortcut && type != QEvent::Show && type != QEvent::Polish &&
