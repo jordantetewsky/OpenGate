@@ -47,6 +47,10 @@ int main(int argc,char **argv) {
         check(logged()==2,"actual API failure also produces completion evidence");
         auto invalid=record;invalid["command"]="arbitrary.code";publish(invalid);
         check(logged()==2&&attempts==2,"result files cannot execute arbitrary commands");
+        auto audio=record;audio["command"]="edit.audio.next-channel";audio["changed"]=2;audio["skipped"]=1;
+        publish(audio);
+        QFile evidence(files.path()+"/events.jsonl");evidence.open(QIODevice::ReadOnly);const auto bytes=evidence.readAll();
+        check(bytes.count("command.audio-channel.result")==1&&attempts==2,"audio completion is consumed without replay and records its own result");
     }
     {
         QWidget popup(nullptr,Qt::Popup);popup.setAttribute(Qt::WA_DontShowOnScreen);popup.show();settle();

@@ -10,7 +10,7 @@ else:
     subprocess.run([sys.executable,str(root/'infrastructure/macos/build-workflow-commands.py')],check=True)
 output=root/('build/'+platform+'/workflow-commands')
 manifest=json.loads((output/'manifest.json').read_text())
-assert len({entry['command'] for entry in manifest})==len(manifest)==30
+assert len({entry['command'] for entry in manifest})==len(manifest)==32
 with tempfile.TemporaryDirectory() as directory:
     old=os.environ.get('UNBOUND_LAUNCH_DIRECTORY'); os.environ['UNBOUND_LAUNCH_DIRECTORY']=directory
     try:
@@ -23,10 +23,10 @@ with tempfile.TemporaryDirectory() as directory:
             runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
         requests=list((Path(directory)/'command-requests').glob('*.json'))
         assert len(requests)==29
-        assert {json.loads(p.read_text())['command'] for p in requests}=={e['command'] for e in manifest if e['command']!='edit.inspector.stabilize'}
+        assert {json.loads(p.read_text())['command'] for p in requests}=={e['command'] for e in manifest if e['command'] not in ('edit.inspector.stabilize','edit.audio.previous-channel','edit.audio.next-channel')}
         results=list((Path(directory)/'command-results').glob('*.json'))
-        assert calls==['stabilize'] and len(results)==1
-        result=json.loads(results[0].read_text())
+        assert calls==['stabilize'] and len(results)==3
+        result=next(json.loads(p.read_text()) for p in results if json.loads(p.read_text())['command']=='edit.inspector.stabilize')
         assert result['success'] and result['completed']==1 and result['command']=='edit.inspector.stabilize'
         assert not list((Path(directory)/'command-requests').glob('*.tmp'))
         # Resolve's embedded Python may lack the optional ctypes extension.
@@ -45,7 +45,21 @@ with tempfile.TemporaryDirectory() as directory:
         # a legacy registry request or to the clip underneath the playhead.
         runpy.run_path(str(output/stabilize['file']))
         results=[json.loads(p.read_text()) for p in (Path(directory)/'command-results').glob('*.json')]
-        assert len(results)==2 and any(r.get('reason')=='resolve-context-unavailable' for r in results)
+        assert len(results)==4 and any(r.get('reason')=='resolve-context-unavailable' for r in results)
+        assert len(list((Path(directory)/'command-requests').glob('*.json')))==30
+        # Exercise generated audio wrappers against the same operation fixture,
+        # including repeated fresh reads and independent per-clip wraparound.
+        Clip=runpy.run_path(str(root/'tests/core/operations/test_audio_channel.py'))['Clip']
+        audio_a,audio_b=Clip('a',4,4),Clip('b',2,3)
+        media=Path(directory)/'fixture.wav';media.write_bytes(b'fixture availability only')
+        audio_a.path=audio_b.path=str(media)
+        timeline.GetSelectedClips=lambda:[audio_a,audio_b]
+        next_entry=next(e for e in manifest if e['command']=='edit.audio.next-channel')
+        previous_entry=next(e for e in manifest if e['command']=='edit.audio.previous-channel')
+        for entry,expected in [(next_entry,(1,3)),(next_entry,(2,1)),(previous_entry,(1,3))]:
+            runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
+            assert (audio_a.channel(),audio_b.channel())==expected
+        assert len(audio_a.writes)==len(audio_b.writes)==3
         assert len(list((Path(directory)/'command-requests').glob('*.json')))==30
         if platform=='windows':
             runpy.run_path(str(output/'OpenGate.py'))
@@ -60,4 +74,4 @@ with tempfile.TemporaryDirectory() as directory:
     finally:
         if old is None: os.environ.pop('UNBOUND_LAUNCH_DIRECTORY',None)
         else: os.environ['UNBOUND_LAUNCH_DIRECTORY']=old
-print('PASS: 29 atomic workflow requests and one direct selected-clip API command, without recursive requests')
+print('PASS: 29 atomic workflow requests and three direct API commands, without recursive requests')

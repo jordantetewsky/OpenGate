@@ -45,6 +45,18 @@ int main(int argc,char **argv) {
     check(!commands.stabilize()&&nativeStabilizations==2,"missing API wrapper cannot fall back to a visible button");
     writeScript("# opengate-command-route: selected-timeline-api-v1\n");
     check(commands.stabilize()&&nativeStabilizations==3&&clicks==0,"restored direct API wrapper routes once with Inspector hidden");
+    int audioCalls=0;
+    for(const auto &name:{QString("Previous Audio Channel"),QString("Next Audio Channel")}) {
+        QFile script(scripts.path()+"/OpenGate - "+name+".py");script.open(QIODevice::WriteOnly);
+        script.write("# opengate-command-route: selected-audio-channel-api-v1\n");script.close();
+        auto action=workflow.addAction("OpenGate - "+name);action->setObjectName("workspaceWIPlugins_"+name);
+        QObject::connect(action,&QAction::triggered,[&] {++audioCalls;});
+    }
+    check(commands.audioChannel(-1)&&commands.audioChannel(1)&&audioCalls==2,"both channel directions invoke their native workflow exactly once");
+    check(!commands.audioChannel(0)&&audioCalls==2,"invalid direction cannot invoke an audio command");
+    page.hide();QApplication::processEvents();
+    check(!commands.audioChannel(1)&&audioCalls==2,"audio command respects inactive Edit page");
+    page.show();QApplication::processEvents();
     QMenu unrelated; auto wrong=unrelated.addAction("Fixed Playhead"); wrong->setCheckable(true);
     check(!commands.fixedPlayhead() && !wrong->isChecked(),"unrelated same-label action is not invoked");
     QMenu timeline; timeline.addAction("Display Stacked Timelines"); auto fixed=timeline.addAction("Fixed Playhead"); fixed->setCheckable(true);

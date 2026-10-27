@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build individual Resolve Workflow Integration shortcut targets (no install)."""
 import json
+import runpy
 import argparse
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
+build_operation_wrapper=runpy.run_path(str(Path(__file__).with_name('workflow_operation_wrapper.py')))['build_operation_wrapper']
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--platform',choices=('macos','windows'),default='macos')
 parser.add_argument('--output',type=Path)
@@ -18,7 +20,8 @@ panels=[('frameConformTimelines','Timeline'),('widgetEditInspector','Inspector')
 commands=[('panel.toggle.'+id,'Show-Hide '+label) for id,label in panels]
 commands += [('panel.expand.'+id,'Maximize-Restore '+label) for id,label in panels]
 commands += [('panel.expand.hovered','Maximize-Restore Hovered Panel'),('panel.toggle.page-navigation','Show-Hide Page Navigation'),
-             ('edit.timeline.fixed-playhead','Edit - Toggle Fixed Playhead'),('edit.inspector.stabilize','Edit - Stabilize')]
+             ('edit.timeline.fixed-playhead','Edit - Toggle Fixed Playhead'),('edit.inspector.stabilize','Edit - Stabilize'),
+             ('edit.audio.previous-channel','Previous Audio Channel'),('edit.audio.next-channel','Next Audio Channel')]
 manifest=[]
 for command,label in commands:
     filename='OpenGate - '+label+'.py'
@@ -59,33 +62,14 @@ except (ImportError,AttributeError,OSError):
         # Both menu and native-preset hotkey enter this one operation. Never post
         # another stabilization request to the Qt registry (which would recurse).
         operation=(root/'infrastructure/macos/selected-clip-stabilization.py').read_text()
-        source='''# OpenGate by CineWaltz.
-# opengate-command-route: selected-timeline-api-v1
-import json, os, pathlib, time, uuid
-'''+operation+'''
-_started_ms=int(time.time()*1000)
-try:
-    import builtins
-    if getattr(builtins,"_opengate_stabilizing",False):
-        _result={"success":False,"reason":"stabilization-already-running"}
-    else:
-        builtins._opengate_stabilizing=True
-        try:
-            _resolve=globals().get("resolve")
-            _result=stabilize_selected(_resolve) if _resolve is not None else {"success":False,"reason":"resolve-context-unavailable"}
-        finally:
-            builtins._opengate_stabilizing=False
-except Exception as _error:
-    _result={"success":False,"reason":"scripting-api-error","error_type":type(_error).__name__}
-_result.update({"command":"edit.inspector.stabilize","issued_ms":int(time.time()*1000),"started_ms":_started_ms})
-base=pathlib.Path(os.environ.get("UNBOUND_LAUNCH_DIRECTORY",str(pathlib.Path.home()/"Library/Logs/OpenGate")))
-directory=base/"command-results"
-directory.mkdir(parents=True,exist_ok=True)
-token=str(uuid.uuid4())
-temporary=directory/(token+".tmp")
-temporary.write_text(json.dumps(_result))
-os.replace(temporary,directory/(token+".json"))
-'''
+        source=build_operation_wrapper(command,'selected-timeline-api-v1',operation,
+            'stabilize_selected(_resolve)','_opengate_stabilizing')
+        source=source.replace('operation-already-running','stabilization-already-running')
+    if command in ('edit.audio.previous-channel','edit.audio.next-channel'):
+        operation=(root/'src/core/operations/audio_channel.py').read_text()
+        direction=-1 if command=='edit.audio.previous-channel' else 1
+        source=build_operation_wrapper(command,'selected-audio-channel-api-v1',operation,
+            'cycle_selected_audio(_resolve,'+str(direction)+')','_opengate_audio_channel_running')
     if args.platform=='windows':
         source=source.replace('str(pathlib.Path.home()/"Library/Logs/OpenGate")',
             'str(pathlib.Path(os.environ.get("LOCALAPPDATA",str(pathlib.Path.home()/"AppData/Local")))/"OpenGate/Logs")')

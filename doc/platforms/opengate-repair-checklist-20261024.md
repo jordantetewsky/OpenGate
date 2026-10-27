@@ -8,7 +8,7 @@ this checklist throughout the work; a progress message is not a stopping point.
 
 ### Ordered work queue
 
-1. **Previous Audio Channel / Next Audio Channel** — native API investigated read-only; not implemented yet. These exact user-facing names must be assignable through
+1. **Previous Audio Channel / Next Audio Channel** — implemented on an isolated branch; local checks pass, live acceptance pending. These exact user-facing names must be assignable through
    the existing command system. Previous cycles 4 → 3 → 2 → 1 → 4 for a four-channel
    source; Next cycles 1 → 2 → 3 → 4 → 1. Primary use: a selected audio clip backed
    by multichannel media such as a polywav. Change the source-channel selection,
@@ -160,6 +160,61 @@ No second shortcut listener, visibility controller or audio implementation.
   possible future input integration. Feedback should follow actual operation
   results, not merely key presses. Neither animation nor Selection blocks the two
   commands; detailed presentation choices remain unaccepted.
+
+### Audio candidate implementation and evidence — October 27
+
+Worktree `selected-audio-channel`, branch `feature/selected-audio-channel`, based
+on documentation checkpoint `7783084`; dispatch extraction checkpoint `5223f60`.
+The two command entries now share `src/core/operations/audio_channel.py`, with
+fresh native selection and mapping reads on each invocation. Eligible mono clips
+cycle independently across embedded source channels, preserving mute and track
+format. No Media Pool setter, selection writer, panel door or native key replay
+is used. Duplicate/missing selected-item identities reject before any mutation.
+Video selection is unchanged; unavailable original files, single-channel media,
+unconnected channels, linked-source audio and non-mono mappings are skipped.
+A successful setter is checked by mapping readback; that is NOT audible proof.
+Partial setter failures are counted; successful earlier changes are not silently
+rolled back. Native undo grouping remains unknown and must be live-tested.
+
+Production responsibilities reviewed:
+- NativeWorkflowOperation owns validated action lookup/invocation; the replaced
+  inline Stabilize path was removed, and the real caller uses the extraction.
+- NativeEditCommands registers and routes Edit operations; no audio mapping lives
+  there. PanelCommandCatalog and the existing preset/input ownership are unchanged.
+- Shared audio_channel.py owns the selected-instance audio operation only.
+- workflow_operation_wrapper.py owns direct-operation execution guards and atomic
+  result transport for both Stabilize and audio; the old inline wrapper was removed.
+- PanelCommandMenu presents registered non-panel operations using catalog labels,
+  so adding an operation no longer requires another hand-written menu entry.
+- WorkflowCommandResults consumes bounded diagnostics only; it cannot dispatch.
+  Audio result counts/reasons are currently diagnostic, not a new visible panel,
+  toast, or animation. User-facing result presentation remains unfinished.
+- PanelControls, selection ownership and OS adapters were not changed. No new
+  persistent state, shortcut listeners or visibility controllers were introduced.
+  Windows and Mac generators use the same operation and wrapper implementation.
+
+Verification executed locally:
+- Six production-operation tests pass: both wraps/repeated fresh reads; independent
+  multiselection/video/unselected isolation; skipped mappings/offline files/mute;
+  duplicate identity rejection; setter refusal/readback mismatch; empty/page guards.
+- Actual generated Mac and Windows wrapper tests pass, including repeated audio
+  invocation and independent wrap, no recursive requests, and preserved Stabilize.
+- Mac hidden native-edit-command, native-preset-bindings, workflow-command and
+  panel-command-menu fixtures pass (zero failures), including audio assignment,
+  removal of old bindings, conflicts, exact menu labels and once-only dispatch.
+- Full universal Mac helper compilation/link/signing passed. This is a development
+  build, not an installer, installation, Windows build, or live acceptance result.
+- The first Mac wrapper test caught an extracted-module import-path failure;
+  resolved through explicit file-based module loading, and its rerun passed.
+- Shared operation tests are registered in the Mac wrapper suite and Windows
+  release test entry. Windows script tests ran on Mac; Windows C++ compilation,
+  native execution and live acceptance remain unverified for this candidate.
+
+Next precise gate: obtain permission for a disposable live project and verify
+native menu/API equivalence, actual distinguishable channel audio, other-instance
+and Media Pool isolation, repeated/multiple selection and undo. No project switch,
+live mutation, installation or publication has occurred. The new audio behavior
+stays isolated until verified and accepted. The broader ordered queue is retained.
 
 ### Working and integration discipline
 

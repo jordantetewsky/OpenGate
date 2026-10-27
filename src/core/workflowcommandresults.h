@@ -27,8 +27,19 @@ private:
             const auto bytes=file.read(4097);file.close();if(!file.remove())continue;
             const auto result=QJsonDocument::fromJson(bytes).object();
             const auto age=QDateTime::currentMSecsSinceEpoch()-result["issued_ms"].toDouble(-1);
-            if(bytes.size()>4096 || result["command"]!="edit.inspector.stabilize" ||
+            const auto command=result["command"].toString();
+            const bool audio=command=="edit.audio.previous-channel" || command=="edit.audio.next-channel";
+            if(bytes.size()>4096 || (!audio && command!="edit.inspector.stabilize") ||
                !result["success"].isBool() || !qIsFinite(age) || age<0 || age>15000)continue;
+            if(audio) {
+                logEvent("command.audio-channel.result",{{"command",command},{"success",result["success"].toBool()},
+                    {"changed",result["changed"].toInt()},{"skipped",result["skipped"].toInt()},
+                    {"failed",result["failed"].toInt()},{"audio_selected",result["audio_selected"].toInt()},
+                    {"video_selected",result["video_selected"].toInt()},
+                    {"reason",result["reason"].toString().left(128)},{"reasons",result["reasons"].toObject()},
+                    {"completion","audio-operation-returned"},{"audible_result_verified",false}});
+                continue;
+            }
             logEvent("command.edit-target.result",{{"command","stabilize"},{"success",result["success"].toBool()},
                 {"completion","selected-timeline-api-returned"},{"method",result["method"].toString().left(64)},
                 {"reason",result["reason"].toString().left(128)},{"error_type",result["error_type"].toString().left(64)},

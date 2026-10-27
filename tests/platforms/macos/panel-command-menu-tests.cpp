@@ -10,11 +10,13 @@ int main(int argc,char **argv){
     auto settle=[] {QElapsedTimer timer;timer.start();while(timer.elapsed()<100){QApplication::processEvents();QThread::msleep(1);}};
     QWidget main;main.setObjectName("UiMainWindow");main.setAttribute(Qt::WA_DontShowOnScreen);main.show();QApplication::setActiveWindow(&main);settle();
     Unbound::PanelCommands registry(nullptr);registry.context=[] {return true;};
-    int stabilizations=0,fixed=0,expanded=0,shown=0;bool available=true;
+    int stabilizations=0,fixed=0,expanded=0,shown=0,audio=0;bool available=true;
     registry.add({"edit.inspector.stabilize","Edit Inspector / Stabilize",[&]{return available;},[&]{++stabilizations;}});
     registry.add({"edit.timeline.fixed-playhead","Edit Timeline / Toggle Fixed Playhead",[&]{return available;},[&]{++fixed;}});
     registry.add({"panel.expand.source","Maximize / Restore Source Monitor",[&]{return available;},[&]{++expanded;}});
     registry.add({"panel.toggle.source","Show / Hide Source Monitor",[&]{return available;},[&]{++shown;}});
+    registry.add({"edit.audio.previous-channel","Previous Audio Channel",[&]{return available;},[&]{--audio;}});
+    registry.add({"edit.audio.next-channel","Next Audio Channel",[&]{return available;},[&]{++audio;}});
     QMenu native;auto original=native.addAction("OpenGate - Edit - Stabilize");original->setObjectName("workspaceWIPlugins_0");
     const auto originalActions=native.actions();const auto hosts=original->associatedWidgets();
     QMenu root;QPointer<QMenu> retained;
@@ -30,6 +32,9 @@ int main(int argc,char **argv){
         settle();check(stabilizations==1,"deferred menu callback cannot replay");
         fixedAction->trigger();find("panel.expand.source")->trigger();find("panel.toggle.source")->trigger();settle();
         check(fixed==1&&expanded==1&&shown==1,"menu uses existing fixed, expansion and visibility command operations");
+        auto next=find("edit.audio.next-channel"),previous=find("edit.audio.previous-channel");
+        check(next&&previous&&next->text()=="Next Audio Channel"&&previous->text()=="Previous Audio Channel","audio menu uses exact catalog labels");
+        if(next&&previous){next->trigger();settle();check(audio==1,"next menu command dispatches once");previous->trigger();settle();check(audio==0,"previous menu command dispatches once");}
         available=false;QMetaObject::invokeMethod(menu,"aboutToShow",Qt::DirectConnection);
         check(!stabilize->isEnabled()&&!fixedAction->isEnabled(),"unavailable page commands are disabled without native action relocation");
         check(native.actions()==originalActions&&original->parent()==&native&&original->associatedWidgets()==hosts,"native workflow ordering, ownership and hosts remain untouched");
