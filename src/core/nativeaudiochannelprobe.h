@@ -5,6 +5,7 @@
 #include <QMetaMethod>
 #include <QSet>
 #include "diagnostics.h"
+#include "nativeaudiochannelchoice.h"
 namespace Unbound {
 // Read-only, bounded evidence for the native channel-menu/undo investigation.
 // Uses existing Show observations; never prepares, opens or invokes a menu.
@@ -44,10 +45,14 @@ public:
                 }
                 ancestors.append(QJsonObject{{"class",meta->className()},{"name",focus->objectName()},{"methods",methods}});
             }
+            const auto previous=NativeAudioChannelChoice::inspect(channel,-1);
+            const auto next=NativeAudioChannelChoice::inspect(channel,1);
             logEvent("audio.native-menu.inventory",{{"menu_class",channel->metaObject()->className()},
                 {"menu_name",channel->objectName()},{"parent_class",channel->parent()?channel->parent()->metaObject()->className():""},
                 {"parent_name",channel->parent()?channel->parent()->objectName():QString()},
-                {"actions",rows},{"focus_ancestry",ancestors},{"read_only",true}});
+                {"actions",rows},{"focus_ancestry",ancestors},{"read_only",true},
+                {"previous_target",previous.target},{"next_target",next.target},
+                {"choice_rejection",next.reason},{"dispatch_verified",false}});
         }
     }
 private:
