@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QSaveFile>
 #include <QLineEdit>
+#include <QGraphicsView>
 #include <QElapsedTimer>
 #include <QThread>
 #include <cstdio>
@@ -82,6 +83,26 @@ int main(int argc,char **argv){
  QApplication::setActiveWindow(&main);typing.setFocus();QApplication::processEvents();
  press(&typing,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);check(calls==6,"modified native Edit command works with text-field focus");
  typing.clearFocus();
+ // Reproduce the observed J/Fusion conflict through the real registry and input
+ // filter. Only native Timeline focus makes this particular owner inapplicable.
+ const QString fusionReverse="FusionWidget.fuHotkey_FuFrame_Playback_Mode{ play = true, reverse = true}";
+ const QKeySequence j("J");
+ save("keyboard.preset.xml",nativePresetFixture({{stabilize,{j}},{fusionReverse,{j}}}));settle();
+ QGraphicsView timeline(&edit);timeline.setObjectName("m_TiTimelineView");timeline.show();
+ QApplication::setActiveWindow(&main);timeline.setFocus();QApplication::processEvents();
+ press(timeline.viewport(),Qt::Key_J,Qt::NoModifier,7,2);
+ check(calls==7,"native Timeline dispatch is not blocked by Fusion reverse playback owner");
+ QLineEdit timelineText(&timeline);timelineText.show();timelineText.setFocus();QApplication::processEvents();
+ press(&timelineText,Qt::Key_J,Qt::NoModifier,7,2);
+ check(calls==7,"timeline text editor does not inherit Fusion conflict exception");
+ typing.setFocus();QApplication::processEvents();
+ check(commands.nativeMatch(j).command.isEmpty(),"Edit page alone cannot waive Fusion conflict");
+ timeline.setFocus();QApplication::processEvents();
+ save("keyboard.preset.xml",nativePresetFixture({{stabilize,{j}},{fusionReverse,{j}},{"EditTimeline.nativePlayback",{j}}}));settle();
+ press(timeline.viewport(),Qt::Key_J,Qt::NoModifier,7,2);
+ check(calls==7,"genuine Edit conflict still blocks alongside inactive Fusion owner");
+ save("keyboard.preset.xml",nativePresetFixture({{stabilize,{j}},{"FusionWidget.unknownCommand",{j}}}));settle();
+ check(commands.nativeMatch(j).command.isEmpty(),"unknown Fusion commands remain conflicts");
  if(failures){Unbound::flushDiagnostics();dir.setAutoRemove(false);std::fprintf(stderr,"Native preset diagnostics retained: %s; calls=%d expanded=%d active=%s\n",qPrintable(dir.path()),calls,expanded,qPrintable(QApplication::activeWindow()?QApplication::activeWindow()->objectName():QString("none")));}
  std::printf("native preset failures=%d\n",failures);return failures?1:0;
 }
