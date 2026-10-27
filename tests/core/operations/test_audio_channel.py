@@ -1,11 +1,14 @@
 """Behavior checks of the production operation with an explicit native API fake."""
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace as Obj
 import unittest
 
 root = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(root/'src/core/operations'))
+import audio_channel_plan as planning
 spec = importlib.util.spec_from_file_location('audio_channel', root/'src/core/operations/audio_channel.py')
 operation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(operation)
@@ -37,11 +40,37 @@ class Clip:
 class AudioChannelTests(unittest.TestCase):
     def setUp(self):
         self.selected = []
-        timeline = Obj(GetSelectedClips=lambda: self.selected)
-        project = Obj(GetCurrentTimeline=lambda: timeline)
+        timeline = Obj(GetSelectedClips=lambda: self.selected, GetUniqueId=lambda:"timeline-1")
+        project = Obj(GetCurrentTimeline=lambda: timeline, GetUniqueId=lambda:"project-1")
         self.resolve = Obj(GetCurrentPage=lambda:'edit', GetProjectManager=lambda:Obj(GetCurrentProject=lambda:project))
     def run_command(self, direction):
         return operation.cycle_selected_audio(self.resolve, direction, lambda path:path == '/available.wav')
+    def test_native_plan_is_read_only_and_independent_per_instance(self):
+        a, b, video = Clip('a', 3, 5), Clip('b', 5, 5), Clip('v', kind='video')
+        self.selected = [a, b, video]
+        for clip in self.selected:
+            clip.SetSourceAudioChannelMapping = lambda value: self.fail('planning called a setter')
+        plan = planning.plan_selected_audio(self.resolve, 1, lambda path: True)
+        self.assertEqual([(i['item_id'], i['before'], i['after']) for i in plan['items']], [('a',3,4),('b',5,1)])
+        self.assertEqual((plan['phase'],plan['changed'],plan['video_selected']),('plan-only',0,1))
+        self.assertEqual([a.channel(),b.channel()],[3,5])
+        self.assertEqual((plan['project_id'],plan['timeline_id']),('project-1','timeline-1'))
+        json.dumps(plan)  # Transport contains data, never retained native handles.
+        a.mapping['track_mapping']['1']['channel_idx'] = [1]
+        fresh = planning.plan_selected_audio(self.resolve, -1, lambda path: True)
+        self.assertEqual(fresh['items'][0]['after'],5)
+        self.assertEqual(plan['items'][0]['before'],3)
+    def test_native_plan_preserves_exclusions_and_rejects_ambiguous_selection(self):
+        a = Clip('a',2,5); self.selected=[a]
+        a.source_mapping['track_mapping']={str(i):{'channel_idx':[i],'mute':False,'type':'mono'} for i in (3,4,5)}
+        original=json.dumps(a.source_mapping)
+        for direction, target in ((1,3),(-1,5)):
+            plan=planning.plan_selected_audio(self.resolve,direction,lambda path:True,scope='skip-excluded')
+            self.assertEqual(plan['items'][0]['after'],target)
+        self.assertEqual(json.dumps(a.source_mapping),original)
+        self.assertEqual(a.writes,[])
+        self.selected=[a,Clip('a')]
+        self.assertEqual(planning.plan_selected_audio(self.resolve,1)['reason'],'ambiguous-audio-selection')
     def test_directions_wrap_and_repeated_fresh_reads(self):
         item = Clip('a'); self.selected = [item]
         for direction, expected in [(1,2),(1,3),(1,4),(1,1),(-1,4),(-1,3),(-1,2),(-1,1)]:
