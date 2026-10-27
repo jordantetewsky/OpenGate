@@ -21,8 +21,10 @@ public:
     void addTo(PanelCommands *commands) {
         commands->add({"edit.timeline.fixed-playhead","Edit Timeline / Toggle Fixed Playhead",[this] { return ready(); },[this] { fixedPlayhead(); }});
         commands->add({"edit.inspector.stabilize","Edit Inspector / Stabilize",[this] { return ready(); },[this] { stabilize(); }});
-        commands->add({"edit.audio.previous-channel","Previous Audio Channel",[this] { return ready(); },[this] { audioChannel(-1); }});
-        commands->add({"edit.audio.next-channel","Next Audio Channel",[this] { return ready(); },[this] { audioChannel(1); }});
+        commands->add({"edit.audio.previous-channel","Previous Audio Channel — Skip Excluded Channels",[this] { return ready(); },[this] { audioChannel(-1); }});
+        commands->add({"edit.audio.next-channel","Next Audio Channel — Skip Excluded Channels",[this] { return ready(); },[this] { audioChannel(1); }});
+        commands->add({"edit.audio.previous-channel-all-source","Previous Audio Channel — All Source Channels",[this] { return ready(); },[this] { audioChannel(-1,false); }});
+        commands->add({"edit.audio.next-channel-all-source","Next Audio Channel — All Source Channels",[this] { return ready(); },[this] { audioChannel(1,false); }});
     }
     // Edit-page presentation command: no clip-selection or focused-panel requirement.
     bool fixedPlayhead() {
@@ -68,11 +70,12 @@ public:
             {"checked_after",retained ? retained->isChecked():false},{"action_retained",bool(retained)},{"native_target",targetName},{"completion","native-action-triggered"},{"native_mode_verified",false}});
         return true;
     }
-    bool audioChannel(int direction) {
+    bool audioChannel(int direction,bool skipExcluded=true) {
         if(direction!=-1 && direction!=1)return unavailable("audio-channel",0,"Invalid channel direction.");
         if(!ready())return unavailable("audio-channel",0,"Audio channel cycling requires the Edit page.");
         return NativeWorkflowOperation::invoke("audio-channel",
-            direction<0 ? "OpenGate - Previous Audio Channel" : "OpenGate - Next Audio Channel",
+            QString(direction<0 ? "OpenGate - Previous Audio Channel" : "OpenGate - Next Audio Channel") +
+                (skipExcluded ? " — Skip Excluded Channels" : " — All Source Channels"),
             "# opengate-command-route: selected-audio-channel-api-v1",
             [this](int matches,const QString &message) { return unavailable("audio-channel",matches,message); });
     }

@@ -7,7 +7,7 @@ import json
 import os
 
 
-def _channel_change(raw, direction):
+def _channel_change(raw, direction, scope="all-source", source_raw=None):
     mapping = json.loads(raw)
     count = mapping.get("embedded_audio_channels")
     tracks = mapping.get("track_mapping")
@@ -28,16 +28,42 @@ def _channel_change(raw, direction):
         return None, "invalid-mute-state"
     if count == 1:
         return None, "single-channel-source"
+    eligible = list(range(1, count + 1))
+    if scope == "skip-excluded":
+        if not source_raw:
+            return None, "source-configuration-unavailable"
+        source = json.loads(source_raw)
+        source_tracks = source.get("track_mapping")
+        if (source.get("embedded_audio_channels") != count or source.get("linked_audio")
+                or not isinstance(source_tracks, dict) or not source_tracks):
+            return None, "source-configuration-unsupported"
+        configured = set()
+        for row in source_tracks.values():
+            indices = row.get("channel_idx") if isinstance(row, dict) else None
+            if (not isinstance(row, dict) or str(row.get("type", "")).lower() != "mono"
+                    or not isinstance(indices, list) or len(indices) != 1
+                    or type(indices[0]) is not int or not 0 <= indices[0] <= count):
+                return None, "source-configuration-unsupported"
+            if indices[0]:
+                configured.add(indices[0])
+        eligible = sorted(configured)
+        if not eligible:
+            return None, "no-configured-channels"
     before = channels[0]
-    after = (before - 1 + direction) % count + 1
+    candidates = [c for c in eligible if c > before] if direction > 0 else [c for c in eligible if c < before]
+    after = (candidates[0] if candidates else eligible[0]) if direction > 0 else (candidates[-1] if candidates else eligible[-1])
+    if after == before:
+        return None, "single-eligible-channel"
     track["channel_idx"] = [after]
     return ({"track_mapping": tracks}, before, after), None
 
 
-def cycle_selected_audio(resolve, direction, file_available=os.path.isfile):
+def cycle_selected_audio(resolve, direction, file_available=os.path.isfile, scope="all-source"):
     """Snapshot selection per invocation and advance each eligible item once."""
     if type(direction) is not int or direction not in (-1, 1):
         return {"success": False, "reason": "invalid-direction"}
+    if scope not in ("all-source", "skip-excluded"):
+        return {"success": False, "reason": "invalid-channel-scope"}
     if resolve.GetCurrentPage() != "edit":
         return {"success": False, "reason": "edit-page-required"}
     manager = resolve.GetProjectManager()
@@ -71,7 +97,8 @@ def cycle_selected_audio(resolve, direction, file_available=os.path.isfile):
             if not isinstance(path, str) or not path or not file_available(path):
                 entry["reason"] = "source-file-unavailable"
             else:
-                change, reason = _channel_change(item.GetSourceAudioChannelMapping(), direction)
+                source_raw = media.GetAudioMapping() if scope == "skip-excluded" else None
+                change, reason = _channel_change(item.GetSourceAudioChannelMapping(), direction, scope, source_raw)
                 if reason:
                     entry["reason"] = reason
                 else:
@@ -99,4 +126,4 @@ def cycle_selected_audio(resolve, direction, file_available=os.path.isfile):
             "skipped": skipped, "failed": failed, "audio_selected": len(results),
             "video_selected": video_count, "reasons": reasons,
             "reason": "" if changed else ("no-selected-audio-clips" if not results else "no-clips-changed"),
-            "method": "timeline-item-audio-mapping", "audible_result_verified": False}
+            "channel_scope": scope, "method": "timeline-item-audio-mapping", "audible_result_verified": False}

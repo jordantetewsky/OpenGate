@@ -28,7 +28,8 @@ private:
             const auto result=QJsonDocument::fromJson(bytes).object();
             const auto age=QDateTime::currentMSecsSinceEpoch()-result["issued_ms"].toDouble(-1);
             const auto command=result["command"].toString();
-            const bool audio=command=="edit.audio.previous-channel" || command=="edit.audio.next-channel";
+            const bool audio=command=="edit.audio.previous-channel" || command=="edit.audio.next-channel" ||
+                command=="edit.audio.previous-channel-all-source" || command=="edit.audio.next-channel-all-source";
             if(bytes.size()>4096 || (!audio && command!="edit.inspector.stabilize") ||
                !result["success"].isBool() || !qIsFinite(age) || age<0 || age>15000)continue;
             if(audio) {

@@ -16,13 +16,15 @@ class Clip:
         self.identity, self.kind = identity, kind
         self.mapping = {'embedded_audio_channels': count, 'linked_audio': {},
                         'track_mapping': {'1': {'channel_idx': [channel], 'mute': False, 'type': 'mono'}}}
+        self.source_mapping = {"embedded_audio_channels": count, "linked_audio": {},
+                               "track_mapping": {str(i): {"channel_idx": [i], "mute": False, "type": "mono"} for i in range(1, count + 1)}}
         self.writes = []
         self.path = '/available.wav'
         self.reject = False
         self.stale = False
     def GetUniqueId(self): return self.identity
     def GetTrackTypeAndIndex(self): return [self.kind, 1]
-    def GetMediaPoolItem(self): return Obj(GetClipProperty=lambda name: self.path)
+    def GetMediaPoolItem(self): return Obj(GetClipProperty=lambda name: self.path, GetAudioMapping=lambda: json.dumps(self.source_mapping))
     def GetSourceAudioChannelMapping(self): return json.dumps(self.mapping)
     def SetSourceAudioChannelMapping(self, value):
         self.writes.append(json.loads(value))
@@ -72,6 +74,31 @@ class AudioChannelTests(unittest.TestCase):
         self.assertEqual(self.run_command(-1)['changed'], 1)
         self.assertEqual([first.channel(), second.channel(), unselected.channel()], [4, 5, 4])
         self.assertEqual([len(c.writes) for c in (first, second, unselected)], [1, 1, 0])
+
+    def test_skip_excluded_uses_source_configuration_without_writing_it(self):
+        item = Clip('a', 3, 5); self.selected = [item]
+        item.source_mapping['track_mapping'] = {str(i): {'channel_idx': [i], 'mute': False, 'type': 'mono'} for i in [3, 4, 5]}
+        before = json.dumps(item.source_mapping)
+        for direction, expected in [(-1,5),(1,3),(1,4),(1,5),(1,3)]:
+            result = operation.cycle_selected_audio(self.resolve, direction, lambda p: True, scope='skip-excluded')
+            self.assertEqual(result['changed'], 1); self.assertEqual(item.channel(), expected)
+        self.assertEqual(json.dumps(item.source_mapping), before)
+        # All-source can reach excluded channels without rewriting exclusions.
+        self.assertEqual(self.run_command(-1)['changed'], 1); self.assertEqual(item.channel(), 2)
+        result = operation.cycle_selected_audio(self.resolve, -1, lambda p: True, scope='skip-excluded')
+        self.assertEqual(item.channel(), 5); self.assertEqual(result['changed'], 1)
+        item.source_mapping['track_mapping'] = {'1': {'channel_idx': [4], 'mute': False, 'type': 'mono'}}
+        operation.cycle_selected_audio(self.resolve, 1, lambda p: True, scope='skip-excluded')
+        self.assertEqual(item.channel(), 4)  # fresh source configuration, not cached eligibility
+        result = operation.cycle_selected_audio(self.resolve, 1, lambda p: True, scope='skip-excluded')
+        self.assertEqual(result['reasons'], {'single-eligible-channel': 1})
+    def test_skip_excluded_does_not_guess_for_unsupported_source_configuration(self):
+        item = Clip('a', 3, 5); self.selected = [item]
+        item.source_mapping['track_mapping'] = {'1': {'channel_idx': [3,4], 'type': 'stereo'}}
+        result = operation.cycle_selected_audio(self.resolve, 1, lambda p: True, scope='skip-excluded')
+        self.assertEqual(result['reasons'], {'source-configuration-unsupported': 1})
+        self.assertEqual(item.writes, [])
+        self.assertEqual(operation.cycle_selected_audio(self.resolve, 1, scope='guess')['reason'], 'invalid-channel-scope')
 
     def test_skips_preserve_mapping_and_mute(self):
         mono,offline,stereo,linked,zero=Clip('m',1,1),Clip('o'),Clip('s'),Clip('l'),Clip('z',0)

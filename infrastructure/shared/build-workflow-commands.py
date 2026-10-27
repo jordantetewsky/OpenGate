@@ -21,7 +21,10 @@ commands=[('panel.toggle.'+id,'Show-Hide '+label) for id,label in panels]
 commands += [('panel.expand.'+id,'Maximize-Restore '+label) for id,label in panels]
 commands += [('panel.expand.hovered','Maximize-Restore Hovered Panel'),('panel.toggle.page-navigation','Show-Hide Page Navigation'),
              ('edit.timeline.fixed-playhead','Edit - Toggle Fixed Playhead'),('edit.inspector.stabilize','Edit - Stabilize'),
-             ('edit.audio.previous-channel','Previous Audio Channel'),('edit.audio.next-channel','Next Audio Channel')]
+             ('edit.audio.previous-channel','Previous Audio Channel — Skip Excluded Channels'),
+             ('edit.audio.next-channel','Next Audio Channel — Skip Excluded Channels'),
+             ('edit.audio.previous-channel-all-source','Previous Audio Channel — All Source Channels'),
+             ('edit.audio.next-channel-all-source','Next Audio Channel — All Source Channels')]
 manifest=[]
 for command,label in commands:
     filename='OpenGate - '+label+'.py'
@@ -65,11 +68,12 @@ except (ImportError,AttributeError,OSError):
         source=build_operation_wrapper(command,'selected-timeline-api-v1',operation,
             'stabilize_selected(_resolve)','_opengate_stabilizing')
         source=source.replace('operation-already-running','stabilization-already-running')
-    if command in ('edit.audio.previous-channel','edit.audio.next-channel'):
+    if command.startswith('edit.audio.'):
         operation=(root/'src/core/operations/audio_channel.py').read_text()
-        direction=-1 if command=='edit.audio.previous-channel' else 1
+        direction=-1 if command.startswith('edit.audio.previous-channel') else 1
+        scope='all-source' if command.endswith('-all-source') else 'skip-excluded'
         source=build_operation_wrapper(command,'selected-audio-channel-api-v1',operation,
-            'cycle_selected_audio(_resolve,'+str(direction)+')','_opengate_audio_channel_running')
+            'cycle_selected_audio(_resolve,'+str(direction)+',scope='+repr(scope)+')','_opengate_audio_channel_running')
     if args.platform=='windows':
         source=source.replace('str(pathlib.Path.home()/"Library/Logs/OpenGate")',
             'str(pathlib.Path(os.environ.get("LOCALAPPDATA",str(pathlib.Path.home()/"AppData/Local")))/"OpenGate/Logs")')
