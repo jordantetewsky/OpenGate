@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QScopedValueRollback>
+#include <QTimer>
 #include "diagnostics.h"
 namespace Unbound {
 // Observe Resolve-owned commands without changing menus, ownership, shortcuts or
@@ -31,6 +32,7 @@ public:
             for (auto action:menu->actions()) actions.append(action);
             for (const auto &action:actions) {
                 if (!action || !isCommand(action)) continue;
+                observeMenu(menu);
                 if (!observed.contains(action)) {
                     observed.insert(action);
                     connect(action,&QAction::changed,this,[this,action] { if (action) recordBinding(action); });
@@ -67,6 +69,32 @@ protected:
         return false;
     }
 private:
+    void observeMenu(QMenu *menu) {
+        if(observedMenus.contains(menu))return;
+        observedMenus.insert(menu);
+        connect(menu,&QObject::destroyed,this,[this,menu]{observedMenus.remove(menu);});
+        connect(menu,&QMenu::aboutToShow,this,[this,menu] {
+            if(menuCaptures>=32)return;
+            ++menuCaptures;
+            recordMenu(menu,"about-to-show");
+            QPointer<QMenu> retained=menu;
+            QTimer::singleShot(0,this,[retained] {
+                if(retained)recordMenu(retained,"next-event-turn");
+            });
+        });
+    }
+    static void recordMenu(QMenu *menu,const QString &phase) {
+        QJsonArray commands;
+        for(auto action:menu->actions()) {
+            if(!isCommand(action))continue;
+            if(commands.size()>=64)break;
+            commands.append(QJsonObject{{"name",action->objectName()},
+                {"label",action->text()},{"enabled",action->isEnabled()},
+                {"visible",action->isVisible()}});
+        }
+        logEvent("command.native.menu-preparation",{{"menu",menu->objectName()},
+            {"phase",phase},{"commands",commands},{"read_only",true}});
+    }
     void recordBinding(QAction *action) {
         if (!action) return;
         QStringList keys,hosts;
@@ -86,6 +114,8 @@ private:
         return action->objectName().startsWith("workspaceWIPlugins_") && action->text().startsWith("OpenGate - ");
     }
     QSet<QAction *> observed;
+    QSet<QMenu *> observedMenus;
+    int menuCaptures=0;
     QHash<QAction *,QString> bindingStates;
     bool wiring=false,dirty=true;
 };

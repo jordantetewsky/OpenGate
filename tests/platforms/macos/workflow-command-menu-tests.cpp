@@ -18,6 +18,18 @@ int main(int argc,char **argv) {
     bool ok=true;
     {
         Unbound::WorkflowCommandMenu observer(nullptr);
+        observer.wire(&root);
+        // Simulate native preparation changing availability after the observer's
+        // first snapshot. The observer itself must never invoke the operation.
+        action->setEnabled(false);
+        auto prepare=QObject::connect(&native,&QMenu::aboutToShow,[&]{action->setEnabled(true);});
+        QMetaObject::invokeMethod(&native,"aboutToShow",Qt::DirectConnection);
+        QApplication::processEvents();QObject::disconnect(prepare);
+        Unbound::flushDiagnostics();QFile preparation(logs.path()+"/events.jsonl");preparation.open(QIODevice::ReadOnly);
+        const auto prepared=preparation.readAll();
+        ok &= calls==0 && action->isEnabled() && !native.isVisible();
+        ok &= prepared.contains("about-to-show") && prepared.contains("next-event-turn");
+        ok &= prepared.contains("\"enabled\":false") && prepared.contains("\"enabled\":true");
         // Repeated discovery during opening must not emit menu changes, reorder
         // actions, install shortcuts or associate native actions with new hosts.
         int changes=0;QObject::connect(action,&QAction::changed,[&] { ++changes; });
@@ -44,7 +56,7 @@ int main(int argc,char **argv) {
         ok &= action->isEnabled() && changes==3 && calls==1;
         Unbound::flushDiagnostics();discovery.seek(0);const auto availability=discovery.readAll();
         ok &= availability.contains("\"enabled\":false") && availability.contains("\"enabled\":true");
-        ok &= availability.count("\"event\":\"command.native.binding\"")==4;
+        ok &= availability.count("\"event\":\"command.native.binding\"")==6;
         auto keyboard=native.addAction("Keyboard Customization...");keyboard->setObjectName("resolveCustomizedActions");
         ok &= Unbound::openNativeKeyboardCustomization();
         ok &= native.actions().mid(0,3)==original;
