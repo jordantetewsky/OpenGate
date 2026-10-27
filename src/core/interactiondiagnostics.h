@@ -20,6 +20,7 @@
 #include "viewerdiagnostics.h"
 #include "editcontrolinspection.h"
 #include "pagecontext.h"
+#include "nativeaudiochannelprobe.h"
 
 
 namespace Unbound {
@@ -41,6 +42,7 @@ public:
     explicit InteractionDiagnostics(QObject *parent) : QObject(parent)
     {
         viewerDiagnostics = new ViewerDiagnostics(this);
+        audioChannelProbe = new NativeAudioChannelProbe(this);
         qApp->installEventFilter(this);
         connect(qApp, &QApplication::focusChanged, this, [](QWidget *before, QWidget *after) {
             if (!related(before) && !related(after)) return;
@@ -66,7 +68,10 @@ protected:
             pageScanQueued=true;
             QTimer::singleShot(0,this,[this] { pageScanQueued=false; recordPage(); });
         }
-        if (type == QEvent::Show) inspectTimelineOptions(qobject_cast<QMenu *>(widget));
+        if (type == QEvent::Show) {
+            inspectTimelineOptions(qobject_cast<QMenu *>(widget));
+            audioChannelProbe->inspectShownMenu(qobject_cast<QMenu *>(widget));
+        }
         if (event->type() == QEvent::ActionAdded && related(widget)) {
             observe(static_cast<QActionEvent *>(event)->action());
         }
@@ -300,6 +305,7 @@ private:
         logEvent(QStringLiteral("activation.state"), {{"panels", panels}, {"focus", widgetState(QApplication::focusWidget(),false)},
             {"active_window", widgetState(QApplication::activeWindow(),false)}, {"native_key", diagnosticNativeKeyWindowNumber()}});
     }
+    NativeAudioChannelProbe *audioChannelProbe=nullptr;
     ViewerDiagnostics *viewerDiagnostics = nullptr;
     QSet<QAction *> tracked;
     QSet<QAbstractButton *> buttons;
