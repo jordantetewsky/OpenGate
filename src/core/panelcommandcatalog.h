@@ -4,6 +4,7 @@
 #include "panelshortcuteditor.h"
 #include "nativekeyboardnavigation.h"
 #include "nativepresetbindings.h"
+#include "nativepresetcontext.h"
 #include "pagecontext.h"
 #include <QPointer>
 
@@ -81,8 +82,7 @@ private:
         if(pressed.count()!=1)return {{},"multi-chord-not-supported"};
         for(const auto &other:snapshot.owners.value(pressed.toString(QKeySequence::PortableText))) {
             if(other==label)continue;
-            // This known Fairlight-scoped command cannot run on the Edit page.
-            if(other.startsWith("FairlightTimeline."))continue;
+            if(nativePresetOwnerInactiveOnEdit(other))continue;
             return {{},"native-preset-conflict: "+other};
         }
         return {id,{}};
