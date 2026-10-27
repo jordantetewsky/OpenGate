@@ -69,7 +69,8 @@ except (ImportError,AttributeError,OSError):
             'stabilize_selected(_resolve)','_opengate_stabilizing')
         source=source.replace('operation-already-running','stabilization-already-running')
     if command.startswith('edit.audio.'):
-        operation=(root/'src/core/operations/audio_channel.py').read_text()
+        operation=(root/'src/core/operations/audio_channel_plan.py').read_text()+'\n'+(root/'src/core/operations/audio_channel.py').read_text().replace(
+            'from audio_channel_plan import selected_audio_context, plan_audio_item\n','')
         direction=-1 if command.startswith('edit.audio.previous-channel') else 1
         scope='all-source' if command.endswith('-all-source') else 'skip-excluded'
         source=build_operation_wrapper(command,'selected-audio-channel-api-v1',operation,
