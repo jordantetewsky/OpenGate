@@ -82,7 +82,7 @@ private:
         if(pressed.count()!=1)return {{},"multi-chord-not-supported"};
         for(const auto &other:snapshot.owners.value(pressed.toString(QKeySequence::PortableText))) {
             if(other==label)continue;
-            if(nativePresetOwnerInactiveOnEdit(other))continue;
+            if(nativePresetOwnerInactiveOnEdit(other,QApplication::focusWidget()))continue;
             return {{},"native-preset-conflict: "+other};
         }
         return {id,{}};
