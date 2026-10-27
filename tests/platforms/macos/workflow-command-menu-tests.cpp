@@ -36,6 +36,15 @@ int main(int argc,char **argv) {
         // Native-owned binding changes remain observable without OpenGate modifying them.
         action->setShortcut(QKeySequence("Alt+Shift+S"));observer.wire(&root);
         ok &= action->shortcut()==QKeySequence("Alt+Shift+S") && changes==1;
+        // Native availability changes used to disappear from the signature,
+        // hiding the transition that makes a shortcut work after menu use.
+        action->setEnabled(false);observer.wire(&root);
+        ok &= !action->isEnabled() && changes==2 && calls==1;
+        action->setEnabled(true);observer.wire(&root);
+        ok &= action->isEnabled() && changes==3 && calls==1;
+        Unbound::flushDiagnostics();discovery.seek(0);const auto availability=discovery.readAll();
+        ok &= availability.contains("\"enabled\":false") && availability.contains("\"enabled\":true");
+        ok &= availability.count("\"event\":\"command.native.binding\"")==4;
         auto keyboard=native.addAction("Keyboard Customization...");keyboard->setObjectName("resolveCustomizedActions");
         ok &= Unbound::openNativeKeyboardCustomization();
         ok &= native.actions().mid(0,3)==original;
