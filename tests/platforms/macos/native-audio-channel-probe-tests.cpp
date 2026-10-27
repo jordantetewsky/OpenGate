@@ -6,6 +6,7 @@
 #include "../../../src/core/nativeclipattributesprobe.h"
 #include <QTableWidget>
 #include <QDialog>
+#include <QVBoxLayout>
 int main(int argc,char **argv) {
  QApplication app(argc,argv);QTemporaryDir dir;qputenv("UNBOUND_DIAGNOSTICS_DIR",dir.path().toUtf8());
  int calls=0,failures=0;
@@ -60,5 +61,22 @@ int main(int argc,char **argv) {
  dialog.hide();attributes.inspectShownWidget(&dialog);QApplication::processEvents();
  Unbound::flushDiagnostics();f.seek(0);bytes=f.readAll();
  if(bytes.count("audio.native-attributes.inventory")!=1)++failures;
+ QDialog native;native.setObjectName("UiClipAttributesDialog");
+ QTreeWidget tracks(&native);tracks.setObjectName("m_TracksConfigWidget");tracks.setColumnCount(6);
+ auto mono=new QTreeWidgetItem(&tracks);mono->setText(4,"Mono");
+ auto cell=new QWidget;auto cellLayout=new QVBoxLayout(cell);auto source=new QComboBox(cell);cellLayout->addWidget(source);
+ source->addItems({"<none>","1 - MixL","2 - MixR","3 - Hannah","4 - Sam","5 - Boom"});source->setCurrentIndex(3);
+ tracks.setItemWidget(mono,1,cell);
+ auto unrelatedFormat=new QComboBox(&native);unrelatedFormat->addItems({"Mono","Stereo"});
+ using Editor=Unbound::NativeAudioChannelEditor;
+ const auto found=Editor::inspect(&native);
+ if(found.combo!=source || found.current!=3 || found.count!=5 || !found.reason.isEmpty())++failures;
+ mono->setText(4,"Stereo");if(Editor::inspect(&native).combo)++failures;mono->setText(4,"Mono");
+ auto extra=new QTreeWidgetItem(&tracks);if(Editor::inspect(&native).combo)++failures;delete extra;
+ source->setCurrentIndex(0);if(Editor::inspect(&native).combo)++failures;source->setCurrentIndex(3);
+ source->setEnabled(false);if(Editor::inspect(&native).combo)++failures;source->setEnabled(true);
+ source->setItemText(4,"6 - wrong");if(Editor::inspect(&native).combo)++failures;
+ source->setItemText(4,"4 - Sam");
+ if(Editor::inspect(&native).current!=3 || source->currentIndex()!=3)++failures;
  std::printf("native audio probe failures=%d\n",failures);return failures?1:0;
 }

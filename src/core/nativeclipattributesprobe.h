@@ -8,6 +8,7 @@
 #include <QSet>
 #include <QTimer>
 #include "diagnostics.h"
+#include "nativeaudiochanneleditor.h"
 
 namespace Unbound {
 // Bounded read-only native dialog schema capture. Never edits a model, opens a
@@ -59,8 +60,11 @@ public:
                 }
                 controls.append(control);
             }
+            const auto editor=NativeAudioChannelEditor::inspect(guard);
             logEvent("audio.native-attributes.inventory",{{"dialog_class",guard->metaObject()->className()},
                 {"dialog_name",guard->objectName()},{"controls",controls},
+                {"channel_editor_found",bool(editor.combo)},{"current_channel",editor.current},
+                {"source_channel_count",editor.count},{"channel_editor_rejection",editor.reason},
                 {"controls_truncated",children.size()>192},{"read_only",true}});
         });
     }
