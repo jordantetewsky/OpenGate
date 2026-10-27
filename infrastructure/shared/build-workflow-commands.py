@@ -68,7 +68,7 @@ except (ImportError,AttributeError,OSError):
         source=build_operation_wrapper(command,'selected-timeline-api-v1',operation,
             'stabilize_selected(_resolve)','_opengate_stabilizing')
         source=source.replace('operation-already-running','stabilization-already-running')
-    if command.startswith('edit.audio.'):
+    if command.startswith('edit.audio.') and not command.endswith('-all-source'):
         operation=(root/'src/core/operations/audio_channel.py').read_text()
         direction=-1 if command.startswith('edit.audio.previous-channel') else 1
         scope='all-source' if command.endswith('-all-source') else 'skip-excluded'

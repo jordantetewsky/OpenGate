@@ -106,7 +106,7 @@ int main(int argc,char **argv){
  save("keyboard.preset.xml",nativePresetFixture({{nextAll,{s}},{previousAll,{t}}}));settle();
  press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
  press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
- check(audioCalls==5&&calls==6,"all-source pair is independently assignable through the same native preset path");
+ check(audioCalls==3&&calls==6,"all-source pair cannot fall back to API without native Timeline selection");
  // Reproduce the observed J/Fusion conflict through the real registry and input
  // filter. Only native Timeline focus makes this particular owner inapplicable.
  const QString fusionReverse="FusionWidget.fuHotkey_FuFrame_Playback_Mode{ play = true, reverse = true}";
@@ -129,7 +129,7 @@ int main(int argc,char **argv){
  check(commands.nativeMatch(j).command.isEmpty(),"unknown Fusion commands remain conflicts");
  save("keyboard.preset.xml",nativePresetFixture({{previousAll,{j}},{fusionReverse,{j}}}));settle();
  press(timeline.viewport(),Qt::Key_J,Qt::NoModifier,7,2);
- check(audioCalls==6&&calls==7,"J reaches Previous All Source Channels exactly once from native Timeline");
+ check(audioCalls==3&&calls==7,"J does not invoke an API wrapper when native Timeline has no selection");
  if(failures){Unbound::flushDiagnostics();dir.setAutoRemove(false);std::fprintf(stderr,"Native preset diagnostics retained: %s; calls=%d expanded=%d active=%s\n",qPrintable(dir.path()),calls,expanded,qPrintable(QApplication::activeWindow()?QApplication::activeWindow()->objectName():QString("none")));}
  std::printf("native preset failures=%d\n",failures);return failures?1:0;
 }

@@ -57,9 +57,9 @@ int main(int argc,char **argv) {
     }
     check(commands.audioChannel(-1)&&commands.audioChannel(1)&&audioCalls==2,"both channel directions invoke their native workflow exactly once");
     check(!commands.audioChannel(0)&&audioCalls==2,"invalid direction cannot invoke an audio command");
-    check(commands.audioChannel(-1,false)&&commands.audioChannel(1,false)&&audioCalls==4,"all-source commands use distinct workflow targets");
+    check(!commands.audioChannel(-1,false)&&!commands.audioChannel(1,false)&&audioCalls==2,"all-source requires native Timeline selection and never falls back to API workflow");
     page.hide();QApplication::processEvents();
-    check(!commands.audioChannel(1)&&audioCalls==4,"audio command respects inactive Edit page");
+    check(!commands.audioChannel(1)&&audioCalls==2,"audio command respects inactive Edit page");
     page.show();QApplication::processEvents();
     QMenu unrelated; auto wrong=unrelated.addAction("Fixed Playhead"); wrong->setCheckable(true);
     check(!commands.fixedPlayhead() && !wrong->isChecked(),"unrelated same-label action is not invoked");
