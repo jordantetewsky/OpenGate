@@ -22,6 +22,7 @@
 #include "pagecontext.h"
 #include "nativeaudiochannelprobe.h"
 #include "timelinepresentationprobe.h"
+#include "nativeclipattributesprobe.h"
 
 
 namespace Unbound {
@@ -45,6 +46,7 @@ public:
         viewerDiagnostics = new ViewerDiagnostics(this);
         audioChannelProbe = new NativeAudioChannelProbe(this);
         timelineProbe = new TimelinePresentationProbe(this);
+        clipAttributesProbe = new NativeClipAttributesProbe(this);
         qApp->installEventFilter(this);
         connect(qApp, &QApplication::focusChanged, this, [](QWidget *before, QWidget *after) {
             if (!related(before) && !related(after)) return;
@@ -72,6 +74,7 @@ protected:
             QTimer::singleShot(0,this,[this] { pageScanQueued=false; recordPage(); });
         }
         if (type == QEvent::Show) {
+            clipAttributesProbe->inspectShownWidget(widget);
             inspectTimelineOptions(qobject_cast<QMenu *>(widget));
             audioChannelProbe->inspectShownMenu(qobject_cast<QMenu *>(widget));
         }
@@ -310,6 +313,7 @@ private:
     }
     NativeAudioChannelProbe *audioChannelProbe=nullptr;
     TimelinePresentationProbe *timelineProbe=nullptr;
+    NativeClipAttributesProbe *clipAttributesProbe=nullptr;
     ViewerDiagnostics *viewerDiagnostics = nullptr;
     QSet<QAction *> tracked;
     QSet<QAbstractButton *> buttons;
