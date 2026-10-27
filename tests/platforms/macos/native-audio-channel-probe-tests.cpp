@@ -3,6 +3,9 @@
 #include <QTemporaryDir>
 #include <cstdio>
 #include "../../../src/core/nativeaudiochannelprobe.h"
+#include "../../../src/core/nativeclipattributesprobe.h"
+#include <QTableWidget>
+#include <QDialog>
 int main(int argc,char **argv) {
  QApplication app(argc,argv);QTemporaryDir dir;qputenv("UNBOUND_DIAGNOSTICS_DIR",dir.path().toUtf8());
  int calls=0,failures=0;
@@ -39,5 +42,23 @@ int main(int argc,char **argv) {
  if(bytes.count("audio.native-menu.inventory")!=2 || bytes.count("audio.native-menu.triggered")!=1)++failures;
  for(int i=0;i<100;++i)probe.inspectShownMenu(&root);
  Unbound::flushDiagnostics();f.seek(0);bytes=f.readAll();if(bytes.count("audio.native-menu.inventory")!=32)++failures;
+ // Dialog inspection uses existing Show forwarding and must not alter the
+ // native model or combo selection, including after deferred destruction.
+ Unbound::NativeClipAttributesProbe attributes(nullptr);
+ QDialog dialog;dialog.setAttribute(Qt::WA_DontShowOnScreen);dialog.setWindowTitle("Clip Attributes");
+ QTableWidget table(1,2,&dialog);table.setHorizontalHeaderLabels({"Format","Source Channel"});
+ table.setItem(0,0,new QTableWidgetItem("Mono"));table.setItem(0,1,new QTableWidgetItem("1 - MixL"));
+ QComboBox combo(&dialog);combo.addItems({"1 - MixL","2 - MixR"});combo.setCurrentIndex(1);
+ int edits=0;QObject::connect(&table,&QTableWidget::itemChanged,[&]{++edits;});
+ QObject::connect(&combo,QOverload<int>::of(&QComboBox::currentIndexChanged),[&]{++edits;});
+ dialog.show();attributes.inspectShownWidget(&dialog);attributes.inspectShownWidget(&combo);
+ QApplication::processEvents();Unbound::flushDiagnostics();f.seek(0);bytes=f.readAll();
+ if(bytes.count("audio.native-attributes.inventory")!=1 || !bytes.contains("Source Channel") ||
+    edits || combo.currentIndex()!=1 || table.item(0,1)->text()!="1 - MixL")++failures;
+ auto deleted=new QDialog;deleted->setWindowTitle("Clip Attributes");
+ attributes.inspectShownWidget(deleted);delete deleted;QApplication::processEvents();
+ dialog.hide();attributes.inspectShownWidget(&dialog);QApplication::processEvents();
+ Unbound::flushDiagnostics();f.seek(0);bytes=f.readAll();
+ if(bytes.count("audio.native-attributes.inventory")!=1)++failures;
  std::printf("native audio probe failures=%d\n",failures);return failures?1:0;
 }
