@@ -73,12 +73,14 @@ private:
         for (auto key:action->shortcuts()) keys.append(key.toString(QKeySequence::PortableText));
         for (auto host:action->associatedWidgets()) if (host->isWindow() && !qobject_cast<QMenu *>(host)) hosts.append(host->objectName());
         hosts.sort();
-        const auto signature=keys.join('|')+":"+hosts.join('|')+":"+QString::number(action->shortcutContext());
+        const auto signature=keys.join('|')+":"+hosts.join('|')+":"+QString::number(action->shortcutContext())+
+            ":"+QString::number(action->isEnabled())+":"+QString::number(action->isVisible());
         if (bindingStates.value(action)==signature) return;
         bindingStates[action]=signature;
         logEvent("command.native.binding",{{"action",action->objectName()},{"label",action->text()},
             {"keys",QJsonArray::fromStringList(keys)},{"hosts",QJsonArray::fromStringList(hosts)},
-            {"context",int(action->shortcutContext())},{"binding_store","resolve-native"}});
+            {"context",int(action->shortcutContext())},{"binding_store","resolve-native"},
+            {"enabled",action->isEnabled()},{"visible",action->isVisible()}});
     }
     static bool isCommand(QAction *action) {
         return action->objectName().startsWith("workspaceWIPlugins_") && action->text().startsWith("OpenGate - ");
