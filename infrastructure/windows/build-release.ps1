@@ -95,6 +95,7 @@ try {
     $env:QT_QPA_PLATFORM = 'offscreen'
     $env:OPENGATE_FIXTURE_ROOT = Join-Path $repoRoot 'build\windows\fixtures'
     Invoke-Fixture 'python' @((Join-Path $repoRoot 'tests\platforms\macos\test-workflow-command-wrappers.py'), '--windows')
+    Invoke-Fixture 'python' @((Join-Path $repoRoot 'tests\core\operations\test_audio_channel.py'))
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceCallerTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateDiagnosticTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateControlLaunchTests.exe') @()

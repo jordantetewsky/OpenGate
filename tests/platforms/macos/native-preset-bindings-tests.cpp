@@ -82,6 +82,30 @@ int main(int argc,char **argv){
  QApplication::setActiveWindow(&main);typing.setFocus();QApplication::processEvents();
  press(&typing,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);check(calls==6,"modified native Edit command works with text-field focus");
  typing.clearFocus();
+ int audioCalls=0;
+ const QString nextAudio="OpenGate - Next Audio Channel — Skip Excluded Channels",previousAudio="OpenGate - Previous Audio Channel — Skip Excluded Channels";
+ const QString nextAll="OpenGate - Next Audio Channel — All Source Channels",previousAll="OpenGate - Previous Audio Channel — All Source Channels";
+ for(const auto &name:{nextAudio,previousAudio,nextAll,previousAll}) {
+  save(name+".py","# opengate-command-route: selected-audio-channel-api-v1\n");
+  auto action=workflow.addAction(name);action->setObjectName("workspaceWIPlugins_"+name);
+  QObject::connect(action,&QAction::triggered,[&] {++audioCalls;});
+ }
+ save("keyboard.preset.xml",nativePresetFixture({{nextAudio,{s}},{previousAudio,{t}}}));settle();
+ press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ check(audioCalls==2&&calls==6,"both audio directions use native preset assignments without invoking Stabilize");
+ save("keyboard.preset.xml",nativePresetFixture({{nextAudio,{t}}}));settle();
+ press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ check(audioCalls==2,"audio reassignment removes the old key");
+ press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ check(audioCalls==3,"remapped audio command executes once");
+ save("keyboard.preset.xml",nativePresetFixture({{nextAudio,{t}},{"nativeConflict",{t}}}));settle();
+ press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ check(audioCalls==3,"conflicting native assignment prevents audio command interception");
+ save("keyboard.preset.xml",nativePresetFixture({{nextAll,{s}},{previousAll,{t}}}));settle();
+ press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
+ check(audioCalls==5&&calls==6,"all-source pair is independently assignable through the same native preset path");
  if(failures){Unbound::flushDiagnostics();dir.setAutoRemove(false);std::fprintf(stderr,"Native preset diagnostics retained: %s; calls=%d expanded=%d active=%s\n",qPrintable(dir.path()),calls,expanded,qPrintable(QApplication::activeWindow()?QApplication::activeWindow()->objectName():QString("none")));}
  std::printf("native preset failures=%d\n",failures);return failures?1:0;
 }

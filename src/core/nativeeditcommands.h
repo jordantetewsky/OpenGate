@@ -9,6 +9,7 @@
 #include "panelcommands.h"
 #include "nativeeditmenutarget.h"
 #include "editcontrolinspection.h"
+#include "nativeworkflowoperation.h"
 namespace Unbound {
 // Dispatch the actual native action/signal; never hardcode an internal address,
 // mouse coordinate, keyboard mapping or a second implementation of stabilization.
@@ -20,6 +21,10 @@ public:
     void addTo(PanelCommands *commands) {
         commands->add({"edit.timeline.fixed-playhead","Edit Timeline / Toggle Fixed Playhead",[this] { return ready(); },[this] { fixedPlayhead(); }});
         commands->add({"edit.inspector.stabilize","Edit Inspector / Stabilize",[this] { return ready(); },[this] { stabilize(); }});
+        commands->add({"edit.audio.previous-channel","Previous Audio Channel — Skip Excluded Channels",[this] { return ready(); },[this] { audioChannel(-1); }});
+        commands->add({"edit.audio.next-channel","Next Audio Channel — Skip Excluded Channels",[this] { return ready(); },[this] { audioChannel(1); }});
+        commands->add({"edit.audio.previous-channel-all-source","Previous Audio Channel — All Source Channels",[this] { return ready(); },[this] { audioChannel(-1,false); }});
+        commands->add({"edit.audio.next-channel-all-source","Next Audio Channel — All Source Channels",[this] { return ready(); },[this] { audioChannel(1,false); }});
     }
     // Edit-page presentation command: no clip-selection or focused-panel requirement.
     bool fixedPlayhead() {
@@ -65,35 +70,24 @@ public:
             {"checked_after",retained ? retained->isChecked():false},{"action_retained",bool(retained)},{"native_target",targetName},{"completion","native-action-triggered"},{"native_mode_verified",false}});
         return true;
     }
+    bool audioChannel(int direction,bool skipExcluded=true) {
+        if(direction!=-1 && direction!=1)return unavailable("audio-channel",0,"Invalid channel direction.");
+        if(!ready())return unavailable("audio-channel",0,"Audio channel cycling requires the Edit page.");
+        return NativeWorkflowOperation::invoke("audio-channel",
+            QString(direction<0 ? "OpenGate - Previous Audio Channel" : "OpenGate - Next Audio Channel") +
+                (skipExcluded ? " — Skip Excluded Channels" : " — All Source Channels"),
+            "# opengate-command-route: selected-audio-channel-api-v1",
+            [this](int matches,const QString &message) { return unavailable("audio-channel",matches,message); });
+    }
     bool stabilize() {
         if(!ready())return unavailable("stabilize",0,"Stabilize requires the Edit page.");
-        QString directory=nativeWorkflowDirectory();
-#ifdef UNBOUND_NATIVE_TESTS
-        directory=qEnvironmentVariable("OPENGATE_WORKFLOW_SCRIPT_DIRECTORY",directory);
-#endif
-        if(directory.isEmpty())return unavailable("stabilize",0,"Resolve's Workflow Integration directory is unavailable.");
-        QFile script(directory+"/OpenGate - Edit - Stabilize.py");
-        if(!script.open(QIODevice::ReadOnly) || !script.read(8192).contains("# opengate-command-route: selected-timeline-api-v1"))
-            return unavailable("stabilize",0,"The matching selected-clip Stabilize script must be installed with this helper; no legacy button fallback was used.");
-        QSet<QAction *> matches;
-        for(auto widget:QApplication::allWidgets()) {
-            auto actions=widget->actions();actions.append(widget->findChildren<QAction *>(QString(),Qt::FindDirectChildrenOnly));
-            for(auto action:actions)
-                if(action->objectName().startsWith("workspaceWIPlugins_") && label(action->text())=="OpenGate - Edit - Stabilize")matches.insert(action);
-        }
-        if(matches.size()!=1 || !(*matches.begin())->isEnabled())
-            return unavailable("stabilize",matches.size(),"Resolve's native OpenGate Stabilize workflow command is unavailable or ambiguous.");
-        auto action=*matches.begin();
-        logEvent("command.edit-target.invoke",{{"command","stabilize"},{"object",action->objectName()},{"method","native-workflow-selected-timeline-api"}});
-        action->trigger();
-        // Completion comes from the API script, not from a Qt checked flag or
-        // merely observing that QAction::trigger() returned.
-        return true;
+        return NativeWorkflowOperation::invoke("stabilize","OpenGate - Edit - Stabilize",
+            "# opengate-command-route: selected-timeline-api-v1",
+            [this](int matches,const QString &message) { return unavailable("stabilize",matches,message); });
     }
 private:
     std::function<QWidget *()> editPage;
     bool ready() const { if(editActive)return editActive(); auto page=editPage ? editPage() : nullptr; return page && page->isVisible(); }
-    static QString label(QString text) { text=text.section('\t',0,0); text.remove('&'); return text.trimmed(); }
     bool unavailable(const QString &command,int matches,const QString &message) {
         logEvent("command.edit-target.unavailable",{{"command",command},{"matches",matches},{"reason",message}});
         logEvent("command.edit-target.result",{{"command",command},{"success",false},{"reason",message}});
