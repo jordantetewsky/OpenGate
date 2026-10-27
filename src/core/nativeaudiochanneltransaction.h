@@ -11,7 +11,7 @@
 #include "diagnostics.h"
 namespace Unbound {
 // One native selected-item menu transaction. No API mapping setter, cached menu,
-// focus movement, track selection, or synthetic pointer position is used.
+// focus movement, track selection, or cursor movement is used.
 class NativeAudioChannelTransaction : public QObject {
 public:
     explicit NativeAudioChannelTransaction(QObject *owner):QObject(owner),deadline(this) {
@@ -20,13 +20,21 @@ public:
     }
     ~NativeAudioChannelTransaction() override { if(qApp){finish("native-channel-owner-destroyed");qApp->removeEventFilter(this);} }
     bool start(int step) {
-        if(active || (step!=-1 && step!=1) || QApplication::activeModalWidget() || QApplication::activePopupWidget())return false;
+        auto reject=[](const QString &reason) {
+            logEvent("command.audio-channel.native-rejected",{{"reason",reason}});return false;
+        };
+        if(active)return reject("native-channel-request-already-active");
+        if(step!=-1 && step!=1)return reject("invalid-direction");
+        if(QApplication::activeModalWidget() || QApplication::activePopupWidget())return reject("native-dialog-or-popup-active");
         QGraphicsView *view=nullptr;
         for(auto widget=QApplication::focusWidget();widget;widget=widget->parentWidget())
             if(widget->objectName()=="m_TiTimelineView") {view=qobject_cast<QGraphicsView *>(widget);break;}
-        if(!view || !view->isVisible() || !view->scene())return false;
+        if(!view || !view->isVisible() || !view->scene())return reject("focused-native-timeline-scene-unavailable");
         const auto selected=view->scene()->selectedItems();
-        if(selected.size()!=1 || !selected.front()->isVisible() || !selected.front()->isEnabled())return false;
+        logEvent("command.audio-channel.native-selection",{{"selected_graphics_items",selected.size()},
+            {"view_class",view->metaObject()->className()},{"scene_class",view->scene()->metaObject()->className()}});
+        if(selected.size()!=1)return reject("single-native-selected-item-required");
+        if(!selected.front()->isVisible() || !selected.front()->isEnabled())return reject("native-selected-item-unavailable");
         scene=view->scene();item=selected.front();direction=step;active=true;issued=false;
         selectionWatch=connect(scene,&QGraphicsScene::selectionChanged,this,[this] {
             if(active && !sameSelection())finish("native-selection-changed");
