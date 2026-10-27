@@ -72,6 +72,26 @@ int main(int argc,char **argv) {
     commands.audioChannel(1,false);
     check(item.commits==8 && other.commits==0,"selection change cancels pending transaction");
     check(!QApplication::activePopupWidget(),"cancellation closes only the transaction popup");
+    item.beforeChoice={};other.setSelected(false);item.setSelected(false);
+    // A Timeline can contain a proxy-embedded tracks view with its own scene.
+    // The focused outer scene has no selectedItems, as observed in Resolve.
+    QGraphicsScene tracks;
+    auto inner=new QGraphicsView(&tracks);inner->resize(200,100);
+    auto proxy=scene.addWidget(inner);proxy->setPos(0,140);inner->show();
+    AudioItem nested;tracks.addItem(&nested);nested.setSelected(true);
+    QApplication::setActiveWindow(&page);view->setFocus();app.processEvents();
+    auto snapshot=Unbound::NativeTimelineSelection::inspect(view);
+    check(snapshot.reason.isEmpty() && snapshot.scene==&tracks && snapshot.item==&nested,
+        "proxy tracks selection resolves without outer scene selection");
+    commands.audioChannel(1,false);
+    check(nested.channel==4 && nested.commits==1,"production transaction commits nested selected clip");
+    item.setSelected(true);
+    check(!commands.audioChannel(1,false),"selection across outer and nested scenes is ambiguous");
+    item.setSelected(false);nested.beforeChoice=[&]{other.setSelected(true);};
+    QApplication::setActiveWindow(&page);view->setFocus();app.processEvents();
+    commands.audioChannel(1,false);
+    check(nested.commits==1,"selection added in another contained scene cancels pending operation");
+    tracks.removeItem(&nested);scene.removeItem(proxy);delete proxy;
     // Stack-owned native items must be removed before scene destruction.
     scene.removeItem(&item);scene.removeItem(&other);
     std::printf("native audio transaction failures=%d\n",failures);return failures?1:0;

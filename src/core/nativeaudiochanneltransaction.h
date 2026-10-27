@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QTimer>
 #include "nativeaudiochannelchoice.h"
+#include "nativetimelineselection.h"
 #include "diagnostics.h"
 namespace Unbound {
 // One native selected-item menu transaction. No API mapping setter, cached menu,
@@ -30,15 +31,15 @@ public:
         for(auto widget=QApplication::focusWidget();widget;widget=widget->parentWidget())
             if(widget->objectName()=="m_TiTimelineView") {view=qobject_cast<QGraphicsView *>(widget);break;}
         if(!view || !view->isVisible() || !view->scene())return reject("focused-native-timeline-scene-unavailable");
-        const auto selected=view->scene()->selectedItems();
-        logEvent("command.audio-channel.native-selection",{{"selected_graphics_items",selected.size()},
-            {"view_class",view->metaObject()->className()},{"scene_class",view->scene()->metaObject()->className()}});
-        if(selected.size()!=1)return reject("single-native-selected-item-required");
-        if(!selected.front()->isVisible() || !selected.front()->isEnabled())return reject("native-selected-item-unavailable");
-        scene=view->scene();item=selected.front();direction=step;active=true;issued=false;
-        selectionWatch=connect(scene,&QGraphicsScene::selectionChanged,this,[this] {
+        const auto selected=NativeTimelineSelection::inspect(view);
+        logEvent("command.audio-channel.native-selection",{{"inspected_scenes",selected.scenes.size()},
+            {"view_class",view->metaObject()->className()},{"scene_class",view->scene()->metaObject()->className()},
+            {"selection_scene_class",selected.scene?selected.scene->metaObject()->className():""}});
+        if(!selected.reason.isEmpty())return reject(selected.reason);
+        timeline=view;scene=selected.scene;item=selected.item;direction=step;active=true;issued=false;
+        for(auto observed:selected.scenes)selectionWatches.append(connect(observed,&QGraphicsScene::selectionChanged,this,[this] {
             if(active && !sameSelection())finish("native-selection-changed");
-        });
+        }));
         root=nullptr;channelMenu=nullptr;
         qApp->installEventFilter(this);deadline.start(2000);
         // Deliver to the selected native item itself, not to an arbitrary point
@@ -47,7 +48,7 @@ public:
         event.setReason(QGraphicsSceneContextMenuEvent::Keyboard);
         event.setPos(item->boundingRect().center());
         event.setScenePos(item->mapToScene(event.pos()));
-        event.setScreenPos(view->viewport()->mapToGlobal(view->mapFromScene(event.scenePos())));
+        event.setScreenPos(selected.view->viewport()->mapToGlobal(selected.view->mapFromScene(event.scenePos())));
         scene->sendEvent(item,&event);
         return true;
     }
@@ -89,7 +90,11 @@ protected:
         return false;
     }
 private:
-    bool sameSelection() const {return scene && scene->selectedItems()==QList<QGraphicsItem *>{item};}
+    bool sameSelection() const {
+        if(!timeline || !scene)return false;
+        const auto current=NativeTimelineSelection::inspect(timeline);
+        return current.reason.isEmpty() && current.scene==scene && current.item==item;
+    }
     void sendKey(QWidget *target,int key) {
         sending=true;
         QKeyEvent press(QEvent::KeyPress,key,Qt::NoModifier);
@@ -112,19 +117,21 @@ private:
     void finish(const QString &reason) {
         if(!active)return;
         active=false;deadline.stop();qApp->removeEventFilter(this);
-        disconnect(selectionWatch);
+        for(auto connection:selectionWatches)disconnect(connection);
+        selectionWatches.clear();
         if(!reason.isEmpty()) {
             if(channelMenu)channelMenu->close();
             if(root)root->close();
             logEvent("command.audio-channel.native-rejected",{{"reason",reason}});
         }
-        scene=nullptr;item=nullptr;root=nullptr;channelMenu=nullptr;
+        timeline=nullptr;scene=nullptr;item=nullptr;root=nullptr;channelMenu=nullptr;
     }
+    QPointer<QGraphicsView> timeline;
     QPointer<QGraphicsScene> scene;
     QGraphicsItem *item=nullptr; // Compared only while retained scene owns selection.
     QPointer<QMenu> root,channelMenu;
     QTimer deadline;
-    QMetaObject::Connection selectionWatch;
+    QList<QMetaObject::Connection> selectionWatches;
     int direction=0;
     bool active=false,sending=false,issued=false;
 };
