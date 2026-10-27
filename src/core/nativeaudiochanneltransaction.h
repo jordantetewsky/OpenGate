@@ -9,18 +9,19 @@
 #include <QTimer>
 #include "nativeaudiochannelchoice.h"
 #include "nativetimelineselection.h"
+#include "audiochannelplanrequest.h"
 #include "diagnostics.h"
 namespace Unbound {
 // One native selected-item menu transaction. No API mapping setter, cached menu,
 // focus movement, track selection, or cursor movement is used.
 class NativeAudioChannelTransaction : public QObject {
 public:
-    explicit NativeAudioChannelTransaction(QObject *owner):QObject(owner),deadline(this) {
+    explicit NativeAudioChannelTransaction(QObject *owner):QObject(owner),deadline(this),planning(this) {
         deadline.setSingleShot(true);
         connect(&deadline,&QTimer::timeout,this,[this]{finish("native-menu-timeout");});
     }
     ~NativeAudioChannelTransaction() override { if(qApp){finish("native-channel-owner-destroyed");qApp->removeEventFilter(this);} }
-    bool start(int step) {
+    bool start(int step,bool skipExcluded=false) {
         auto reject=[](const QString &reason) {
             logEvent("command.audio-channel.native-rejected",{{"reason",reason}});return false;
         };
@@ -42,14 +43,22 @@ public:
         }));
         root=nullptr;channelMenu=nullptr;
         qApp->installEventFilter(this);deadline.start(2000);
-        // Deliver to the selected native item itself, not to an arbitrary point
-        // in the viewport (which could target a different clip).
-        QGraphicsSceneContextMenuEvent event(QEvent::GraphicsSceneContextMenu);
-        event.setReason(QGraphicsSceneContextMenuEvent::Keyboard);
-        event.setPos(item->boundingRect().center());
-        event.setScenePos(item->mapToScene(event.pos()));
-        event.setScreenPos(selected.view->viewport()->mapToGlobal(selected.view->mapFromScene(event.scenePos())));
-        scene->sendEvent(item,&event);
+        pendingView=selected.view;
+        if(!planning.start(step,skipExcluded,[this](QJsonObject plan){
+            if(!active)return;
+            const auto entries=plan["items"].toArray();
+            if(!plan["success"].toBool() || plan["phase"].toString()!="plan-only" ||
+               plan["audio_selected"].toInt()!=1 || plan["video_selected"].toInt()!=0 || entries.size()!=1 ||
+               !sameSelection()) {finish("unsupported-or-changed-audio-plan");return;}
+            const auto entry=entries.at(0).toObject();
+            if(entry["status"].toString()!="ready") {finish(entry["reason"].toString());return;}
+            expectedCurrent=entry["before"].toInt();plannedTarget=entry["after"].toInt();sourceCount=entry["source_channels"].toInt();
+            if(expectedCurrent<1 || plannedTarget<1 || sourceCount<2 || expectedCurrent>sourceCount || plannedTarget>sourceCount) {
+                finish("invalid-audio-plan-channels");return;
+            }
+            openMenu();
+        })) {finish("native-audio-planner-unavailable");return false;}
+
         return true;
     }
 protected:
@@ -90,6 +99,15 @@ protected:
         return false;
     }
 private:
+    void openMenu() {
+        if(!sameSelection() || !pendingView){finish("native-selection-changed");return;}
+        QGraphicsSceneContextMenuEvent event(QEvent::GraphicsSceneContextMenu);
+        event.setReason(QGraphicsSceneContextMenuEvent::Keyboard);
+        event.setPos(item->boundingRect().center());
+        event.setScenePos(item->mapToScene(event.pos()));
+        event.setScreenPos(pendingView->viewport()->mapToGlobal(pendingView->mapFromScene(event.scenePos())));
+        scene->sendEvent(item,&event);
+    }
     bool sameSelection() const {
         if(!timeline || !scene)return false;
         const auto current=NativeTimelineSelection::inspect(timeline);
@@ -104,7 +122,7 @@ private:
     void choose(QMenu *menu) {
         if(issued)return;
         if(!sameSelection()){finish("native-selection-changed");return;}
-        const auto choice=NativeAudioChannelChoice::inspect(menu,direction);
+        const auto choice=NativeAudioChannelChoice::inspect(menu,direction,expectedCurrent,plannedTarget,sourceCount);
         if(!choice.action){finish(choice.reason);return;}
         issued=true;menu->setActiveAction(choice.action);
         // Use native QMenu activation so exec()-return handlers as well as
@@ -116,7 +134,7 @@ private:
     }
     void finish(const QString &reason) {
         if(!active)return;
-        active=false;deadline.stop();qApp->removeEventFilter(this);
+        active=false;deadline.stop();planning.cancel();qApp->removeEventFilter(this);
         for(auto connection:selectionWatches)disconnect(connection);
         selectionWatches.clear();
         if(!reason.isEmpty()) {
@@ -126,13 +144,14 @@ private:
         }
         timeline=nullptr;scene=nullptr;item=nullptr;root=nullptr;channelMenu=nullptr;
     }
-    QPointer<QGraphicsView> timeline;
+    QPointer<QGraphicsView> timeline,pendingView;
     QPointer<QGraphicsScene> scene;
     QGraphicsItem *item=nullptr; // Compared only while retained scene owns selection.
     QPointer<QMenu> root,channelMenu;
     QTimer deadline;
+    AudioChannelPlanRequest planning;
     QList<QMetaObject::Connection> selectionWatches;
-    int direction=0;
+    int direction=0,expectedCurrent=0,plannedTarget=0,sourceCount=0;
     bool active=false,sending=false,issued=false;
 };
 }

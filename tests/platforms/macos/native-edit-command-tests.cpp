@@ -51,15 +51,15 @@ int main(int argc,char **argv) {
     int audioCalls=0;
     for(const auto &name:{QString("Previous Audio Channel — Skip Excluded Channels"),QString("Next Audio Channel — Skip Excluded Channels"),QString("Previous Audio Channel — All Source Channels"),QString("Next Audio Channel — All Source Channels")}) {
         QFile script(scripts.path()+"/OpenGate - "+name+".py");script.open(QIODevice::WriteOnly);
-        script.write("# opengate-command-route: selected-audio-channel-api-v1\n");script.close();
+        script.write("# opengate-command-route: native-audio-plan-v2\n");script.close();
         auto action=workflow.addAction("OpenGate - "+name);action->setObjectName("workspaceWIPlugins_"+name);
         QObject::connect(action,&QAction::triggered,[&] {++audioCalls;});
     }
-    check(commands.audioChannel(-1)&&commands.audioChannel(1)&&audioCalls==2,"both channel directions invoke their native workflow exactly once");
-    check(!commands.audioChannel(0)&&audioCalls==2,"invalid direction cannot invoke an audio command");
-    check(!commands.audioChannel(-1,false)&&!commands.audioChannel(1,false)&&audioCalls==2,"all-source requires native Timeline selection and never falls back to API workflow");
+    check(!commands.audioChannel(-1)&&!commands.audioChannel(1)&&audioCalls==0,"both channel directions require a native selected Timeline item before planning");
+    check(!commands.audioChannel(0)&&audioCalls==0,"invalid direction cannot invoke an audio command");
+    check(!commands.audioChannel(-1,false)&&!commands.audioChannel(1,false)&&audioCalls==0,"all-source requires native Timeline selection and never falls back to API workflow");
     page.hide();QApplication::processEvents();
-    check(!commands.audioChannel(1)&&audioCalls==2,"audio command respects inactive Edit page");
+    check(!commands.audioChannel(1)&&audioCalls==0,"audio command respects inactive Edit page");
     page.show();QApplication::processEvents();
     QMenu unrelated; auto wrong=unrelated.addAction("Fixed Playhead"); wrong->setCheckable(true);
     check(!commands.fixedPlayhead() && !wrong->isChecked(),"unrelated same-label action is not invoked");

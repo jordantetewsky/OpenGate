@@ -87,26 +87,26 @@ int main(int argc,char **argv){
  const QString nextAudio="OpenGate - Next Audio Channel — Skip Excluded Channels",previousAudio="OpenGate - Previous Audio Channel — Skip Excluded Channels";
  const QString nextAll="OpenGate - Next Audio Channel — All Source Channels",previousAll="OpenGate - Previous Audio Channel — All Source Channels";
  for(const auto &name:{nextAudio,previousAudio,nextAll,previousAll}) {
-  save(name+".py","# opengate-command-route: selected-audio-channel-api-v1\n");
+  save(name+".py","# opengate-command-route: native-audio-plan-v2\n");
   auto action=workflow.addAction(name);action->setObjectName("workspaceWIPlugins_"+name);
   QObject::connect(action,&QAction::triggered,[&] {++audioCalls;});
  }
  save("keyboard.preset.xml",nativePresetFixture({{nextAudio,{s}},{previousAudio,{t}}}));settle();
  press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
  press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
- check(audioCalls==2&&calls==6,"both audio directions use native preset assignments without invoking Stabilize");
+ check(audioCalls==0&&calls==6,"audio bindings do not invoke Stabilize or plan without native selection");
  save("keyboard.preset.xml",nativePresetFixture({{nextAudio,{t}}}));settle();
  press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
- check(audioCalls==2,"audio reassignment removes the old key");
+ check(audioCalls==0,"audio reassignment removes the old key");
  press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
- check(audioCalls==3,"remapped audio command executes once");
+ check(audioCalls==0,"remapped audio command still requires native selection");
  save("keyboard.preset.xml",nativePresetFixture({{nextAudio,{t}},{"nativeConflict",{t}}}));settle();
  press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
- check(audioCalls==3,"conflicting native assignment prevents audio command interception");
+ check(audioCalls==0,"conflicting native assignment prevents audio command interception");
  save("keyboard.preset.xml",nativePresetFixture({{nextAll,{s}},{previousAll,{t}}}));settle();
  press(&main,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,6,2);
  press(&main,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
- check(audioCalls==3&&calls==6,"all-source pair cannot fall back to API without native Timeline selection");
+ check(audioCalls==0&&calls==6,"all-source pair cannot fall back to API without native Timeline selection");
  // Reproduce the observed J/Fusion conflict through the real registry and input
  // filter. Only native Timeline focus makes this particular owner inapplicable.
  const QString fusionReverse="FusionWidget.fuHotkey_FuFrame_Playback_Mode{ play = true, reverse = true}";
@@ -129,7 +129,7 @@ int main(int argc,char **argv){
  check(commands.nativeMatch(j).command.isEmpty(),"unknown Fusion commands remain conflicts");
  save("keyboard.preset.xml",nativePresetFixture({{previousAll,{j}},{fusionReverse,{j}}}));settle();
  press(timeline.viewport(),Qt::Key_J,Qt::NoModifier,7,2);
- check(audioCalls==3&&calls==7,"J does not invoke an API wrapper when native Timeline has no selection");
+ check(audioCalls==0&&calls==7,"J does not invoke an API wrapper when native Timeline has no selection");
  if(failures){Unbound::flushDiagnostics();dir.setAutoRemove(false);std::fprintf(stderr,"Native preset diagnostics retained: %s; calls=%d expanded=%d active=%s\n",qPrintable(dir.path()),calls,expanded,qPrintable(QApplication::activeWindow()?QApplication::activeWindow()->objectName():QString("none")));}
  std::printf("native preset failures=%d\n",failures);return failures?1:0;
 }

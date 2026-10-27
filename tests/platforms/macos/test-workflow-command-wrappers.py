@@ -22,10 +22,10 @@ with tempfile.TemporaryDirectory() as directory:
         for entry in manifest:
             runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
         requests=list((Path(directory)/'command-requests').glob('*.json'))
-        assert len(requests)==31
-        assert {json.loads(p.read_text())['command'] for p in requests}=={e['command'] for e in manifest if e['command']!='edit.inspector.stabilize' and (not e['command'].startswith('edit.audio.') or e['command'].endswith('-all-source'))}
+        assert len(requests)==33
+        assert {json.loads(p.read_text())['command'] for p in requests}=={e['command'] for e in manifest if e['command']!='edit.inspector.stabilize'}
         results=list((Path(directory)/'command-results').glob('*.json'))
-        assert calls==['stabilize'] and len(results)==3
+        assert calls==['stabilize'] and len(results)==1
         result=next(json.loads(p.read_text()) for p in results if json.loads(p.read_text())['command']=='edit.inspector.stabilize')
         assert result['success'] and result['completed']==1 and result['command']=='edit.inspector.stabilize'
         assert not list((Path(directory)/'command-requests').glob('*.tmp'))
@@ -39,34 +39,38 @@ with tempfile.TemporaryDirectory() as directory:
             if had_ctypes:sys.modules['ctypes']=original_ctypes
             else:sys.modules.pop('ctypes',None)
         fallback=list((Path(directory)/'command-requests').glob('*.json'))
-        assert len(fallback)==32
+        assert len(fallback)==34
         stabilize=next(e for e in manifest if e['command']=='edit.inspector.stabilize')
         # No initialized Resolve context fails explicitly; it cannot fall back to
         # a legacy registry request or to the clip underneath the playhead.
         runpy.run_path(str(output/stabilize['file']))
         results=[json.loads(p.read_text()) for p in (Path(directory)/'command-results').glob('*.json')]
-        assert len(results)==4 and any(r.get('reason')=='resolve-context-unavailable' for r in results)
-        assert len(list((Path(directory)/'command-requests').glob('*.json')))==32
-        # Exercise generated audio wrappers against the same operation fixture,
-        # including repeated fresh reads and independent per-clip wraparound.
+        assert len(results)==2 and any(r.get('reason')=='resolve-context-unavailable' for r in results)
+        assert len(list((Path(directory)/'command-requests').glob('*.json')))==34
+        # All four commands use the same read-only planner and never write media.
         Clip=runpy.run_path(str(root/'tests/core/operations/test_audio_channel.py'))['Clip']
-        audio_a,audio_b=Clip('a',4,4),Clip('b',2,3)
-        media=Path(directory)/'fixture.wav';media.write_bytes(b'fixture availability only')
-        audio_a.path=audio_b.path=str(media)
-        timeline.GetSelectedClips=lambda:[audio_a,audio_b]
-        next_entry=next(e for e in manifest if e['command']=='edit.audio.next-channel')
-        previous_entry=next(e for e in manifest if e['command']=='edit.audio.previous-channel')
-        for entry,expected in [(next_entry,(1,3)),(next_entry,(2,1)),(previous_entry,(1,3))]:
+        audio=Clip('a',1,5);media=Path(directory)/'fixture.wav';media.write_bytes(b'availability fixture')
+        audio.path=str(media)
+        audio.source_mapping['track_mapping']={str(i):{'channel_idx':[i],'type':'mono','mute':False} for i in (3,4,5)}
+        timeline.GetSelectedClips=lambda:[audio];timeline.GetUniqueId=lambda:'timeline'
+        project.GetUniqueId=lambda:'project'
+        import time,uuid
+        for entry in [e for e in manifest if e['command'].startswith('edit.audio.')]:
+            token=str(uuid.uuid4())
+            (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'token':token,'command':entry['command'],'issued_ms':int(time.time()*1000)}))
             runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
-            assert (audio_a.channel(),audio_b.channel())==expected
-        assert len(audio_a.writes)==len(audio_b.writes)==3
-        audio_a.source_mapping['track_mapping']={'1':{'channel_idx':[3],'type':'mono','mute':False},'2':{'channel_idx':[4],'type':'mono','mute':False}}
-        runpy.run_path(str(output/next_entry['file']),init_globals={'resolve':resolve})
-        assert audio_a.channel()==3
-        for command, expected in [('edit.audio.previous-channel-all-source',2),('edit.audio.next-channel-all-source',3)]:
-            entry=next(e for e in manifest if e['command']==command)
-            runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
-            assert audio_a.channel()==3  # Native all-source requests must never call the API setter.
+            plan=json.loads((Path(directory)/'audio-channel-plans'/(token+'.json')).read_text())
+            assert plan['success'] and plan['phase']=='plan-only' and plan['changed']==0
+            previous='previous' in entry['command'];all_source=entry['command'].endswith('-all-source')
+            assert plan['items'][0]['after']==(5 if previous else (2 if all_source else 3))
+            assert audio.channel()==1 and audio.writes==[]
+        # A queued planner arriving after cancellation cannot replay the command.
+        entry=next(e for e in manifest if e['command'].startswith('edit.audio.'))
+        token=str(uuid.uuid4())
+        (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'token':token,'command':entry['command'],'issued_ms':int(time.time()*1000),'cancelled':True}))
+        runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
+        assert not (Path(directory)/'audio-channel-plans'/(token+'.json')).exists()
+        assert audio.writes==[]
         assert len(list((Path(directory)/'command-requests').glob('*.json')))==34
         if platform=='windows':
             runpy.run_path(str(output/'OpenGate.py'))
@@ -81,4 +85,4 @@ with tempfile.TemporaryDirectory() as directory:
     finally:
         if old is None: os.environ.pop('UNBOUND_LAUNCH_DIRECTORY',None)
         else: os.environ['UNBOUND_LAUNCH_DIRECTORY']=old
-print('PASS: 31 atomic workflow requests and three direct API commands, without recursive requests')
+print('PASS: 33 registry requests, four read-only native audio plans and one stabilization API wrapper')

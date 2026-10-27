@@ -10,7 +10,7 @@ struct NativeAudioChannelChoice {
     QPointer<QAction> action;
     int current=0,target=0;
     QString reason;
-    static NativeAudioChannelChoice inspect(QMenu *menu,int direction) {
+    static NativeAudioChannelChoice inspect(QMenu *menu,int direction,int expectedCurrent=0,int plannedTarget=0,int sourceCount=0) {
         auto reject=[](const QString &reason){return NativeAudioChannelChoice{nullptr,0,0,reason};};
         if(direction!=1 && direction!=-1)return reject("invalid-direction");
         if(!menu || menu->property("unboundOwnMenu").toBool())return reject("native-menu-required");
@@ -32,7 +32,11 @@ struct NativeAudioChannelChoice {
         }
         if(checked<0)return reject("unknown-current-channel");
         if(actions.size()==1)return reject("single-channel-source");
-        const int next=(checked+direction+actions.size())%actions.size();
+        if(expectedCurrent && (checked+1!=expectedCurrent || sourceCount!=actions.size()))
+            return reject("native-plan-mapping-mismatch");
+        if(plannedTarget && (plannedTarget<1 || plannedTarget>actions.size() || plannedTarget==checked+1))
+            return reject("invalid-planned-channel");
+        const int next=plannedTarget?plannedTarget-1:(checked+direction+actions.size())%actions.size();
         return {actions[next],checked+1,next+1,{}};
     }
 };

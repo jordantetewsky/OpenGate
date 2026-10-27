@@ -74,15 +74,8 @@ public:
     bool audioChannel(int direction,bool skipExcluded=true) {
         if(direction!=-1 && direction!=1)return unavailable("audio-channel",0,"Invalid channel direction.");
         if(!ready())return unavailable("audio-channel",0,"Audio channel cycling requires the Edit page.");
-        if(!skipExcluded) {
-            if(audioTransaction.start(direction))return true;
-            return unavailable("audio-channel",0,"Native channel cycling currently requires one selected item in the focused Timeline; no API fallback was used.");
-        }
-        return NativeWorkflowOperation::invoke("audio-channel",
-            QString(direction<0 ? "OpenGate - Previous Audio Channel" : "OpenGate - Next Audio Channel") +
-                (skipExcluded ? " — Skip Excluded Channels" : " — All Source Channels"),
-            "# opengate-command-route: selected-audio-channel-api-v1",
-            [this](int matches,const QString &message) { return unavailable("audio-channel",matches,message); });
+        if(audioTransaction.start(direction,skipExcluded))return true;
+        return unavailable("audio-channel",0,"Native channel cycling requires one supported selected audio item and an available read-only planner.");
     }
     bool stabilize() {
         if(!ready())return unavailable("stabilize",0,"Stabilize requires the Edit page.");

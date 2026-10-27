@@ -68,14 +68,14 @@ except (ImportError,AttributeError,OSError):
         source=build_operation_wrapper(command,'selected-timeline-api-v1',operation,
             'stabilize_selected(_resolve)','_opengate_stabilizing')
         source=source.replace('operation-already-running','stabilization-already-running')
-    if command.startswith('edit.audio.') and not command.endswith('-all-source'):
-        planning=(root/'src/core/operations/audio_channel_plan.py').read_text()
-        executor=(root/'src/core/operations/audio_channel.py').read_text().replace('from audio_channel_plan import selected_audio_context, plan_audio_item\n','')
-        operation=planning+'\n'+executor
+    if command.startswith('edit.audio.'):
+        operation=(root/'src/core/operations/audio_channel_plan.py').read_text()
+        transport=(root/'src/core/operations/audio_channel_native_wrapper.py').read_text()
         direction=-1 if command.startswith('edit.audio.previous-channel') else 1
         scope='all-source' if command.endswith('-all-source') else 'skip-excluded'
-        source=build_operation_wrapper(command,'selected-audio-channel-api-v1',operation,
-            'cycle_selected_audio(_resolve,'+str(direction)+',scope='+repr(scope)+')','_opengate_audio_channel_running')
+        source='# OpenGate by CineWaltz.\n# opengate-command-route: native-audio-plan-v2\n'+operation+'\n'+transport
+        source+='\nbase=pathlib.Path(os.environ.get("UNBOUND_LAUNCH_DIRECTORY",str(pathlib.Path.home()/"Library/Logs/OpenGate")))\n'
+        source+='dispatch_native_audio_plan(globals().get("resolve"),'+repr(command)+','+str(direction)+','+repr(scope)+',base)\n'
     if args.platform=='windows':
         source=source.replace('str(pathlib.Path.home()/"Library/Logs/OpenGate")',
             'str(pathlib.Path(os.environ.get("LOCALAPPDATA",str(pathlib.Path.home()/"AppData/Local")))/"OpenGate/Logs")')
