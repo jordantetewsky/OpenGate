@@ -35,10 +35,13 @@ int main(int argc,char **argv) {
     nativeStabilize->setObjectName("workspaceWIPlugins_99");
     check(commands.stabilize()&&nativeStabilizations==2,"native workflow position can change without changing command identity");
     nativeStabilize->setEnabled(false);
+    QString failureReason;commands.report=[&](QString reason){failureReason=reason;};
     check(!commands.stabilize()&&nativeStabilizations==2,"disabled native workflow command is respected");
+    check(failureReason.contains("disabled")&&!nativeStabilize->isEnabled(),"disabled target is identified precisely without force-enabling");
     nativeStabilize->setEnabled(true);
     auto duplicate=workflow.addAction("OpenGate - Edit - Stabilize");duplicate->setObjectName("workspaceWIPlugins_duplicate");
     check(!commands.stabilize()&&nativeStabilizations==2,"ambiguous workflow actions are refused");delete duplicate;
+    check(failureReason.contains("ambiguous"),"ambiguous target is distinguished from a disabled action");
     writeScript("# legacy wrapper posts registry requests\n");
     check(!commands.stabilize()&&nativeStabilizations==2,"legacy wrapper cannot create recursive stabilization requests");
     QFile::remove(scriptPath);

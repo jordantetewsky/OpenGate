@@ -25,8 +25,10 @@ public:
             for(auto action:actions)
                 if(action->objectName().startsWith("workspaceWIPlugins_") && label(action->text())==nativeLabel)matches.insert(action);
         }
-        if(matches.size()!=1 || !(*matches.begin())->isEnabled())
-            return fail(matches.size(),"Resolve's native workflow command is unavailable or ambiguous.");
+        if(matches.isEmpty())return fail(0,"Resolve's native workflow command was not found.");
+        if(matches.size()!=1)return fail(matches.size(),"Resolve's native workflow command is ambiguous.");
+        if(!(*matches.begin())->isEnabled())
+            return fail(1,"Resolve's native workflow command is disabled; the assigned shortcut was recognized, but the operation did not run.");
         auto action=*matches.begin();
         logEvent("command.edit-target.invoke",{{"command",command},{"object",action->objectName()},{"method","native-workflow-selected-timeline-api"}});
         action->trigger();
