@@ -216,6 +216,42 @@ and Media Pool isolation, repeated/multiple selection and undo. No project switc
 live mutation, installation or publication has occurred. The new audio behavior
 stays isolated until verified and accepted. The broader ordered queue is retained.
 
+### Authorized live test and toolbar observation — October 27
+
+Jordan approved disposable live testing, then identified the already-open
+`DEMO OPENGATE` project as temporary. Added a separate `OpenGate Audio Channel
+Verification 20261027` timeline with two instances of generated four-channel
+330/550/770/990 Hz audio. Existing `OpenGate_Demo` timeline was not edited.
+The initial dictionary-form ImportMedia call returned None; a path-list import
+succeeded. The test source's Media Pool mapping was configured mono during fixture
+setup only; production channel cycling never uses that setter.
+
+No-selection production operation passed in real Resolve 21.1.1.10. A baseline
+WAV render job was added, but StartRendering returned false; no output/audio proof
+was obtained. Render setup moved Resolve to Deliver; the agent returned it to Edit.
+Do not describe this failed render attempt as successful signal verification.
+
+Jordan reported the toolbar disappearing, then reported it returned. Installed
+runtime logs identify `9038591`, session `ff9d3953-eace-45e7-a9ad-9824a36c8416`.
+Edit→Deliver occurred at 16:39:21 UTC and return at 16:39:40; header controls logged
+zero width during Deliver and positive width after return. Workspace snapshot says
+header visible=true. Which toolbar disappeared and exact recovery trigger remain
+unconfirmed; temporal proximity does not prove cause. Preserve this as an unresolved
+page-return presentation observation, with recovered visibility, not a proven fix.
+Logs/settings snapshot: `build/audio-live-20261027/toolbar-incident/` in the feature
+worktree. No layout reset, installation or toolbar-state mutation was performed.
+
+Jordan pasted a known five-channel polywav and selected its mono Hannah/channel-3
+instance. The actual production operation was loaded from source through the
+Resolve connector, then Next changed it to channel 4. Readback confirms exactly
+one timeline item changed across the project's audio-item snapshots, selection
+identity stayed the same and Media Pool mapping stayed byte-identical. Receipt:
+`build/audio-live-20261027/polywav-next.json`. This establishes the tested setter's
+instance scope, not audible output, undo, installed shortcut execution or overall
+acceptance. Jordan is checking playback and one native Undo before further writes.
+New audio command binaries/wrappers remain uninstalled; live source-operation
+execution is distinct from the assignment fixtures and installed user experience.
+
 ### Working and integration discipline
 
 - Before implementation, map each task to the relevant contract, production entry
