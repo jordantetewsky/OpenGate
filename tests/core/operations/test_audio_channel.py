@@ -55,6 +55,24 @@ class AudioChannelTests(unittest.TestCase):
         self.assertEqual([a.channel(),b.channel(),c.channel()],[4,1,1])
         self.assertEqual((result['changed'],result['video_selected']),(3,1))
         self.assertEqual(video.writes+other.writes,[])
+    def test_active_timeline_resolved_again_each_invocation(self):
+        # Two instances can share a source while belonging to different timelines.
+        # No project-wide enumeration or cached item may decide the next target.
+        shared_media = Obj(GetClipProperty=lambda name: '/available.wav')
+        first, second, unselected = Clip('first', 3, 5), Clip('second', 1, 5), Clip('unselected', 4, 5)
+        for clip in (first, second, unselected):
+            clip.GetMediaPoolItem = lambda: shared_media
+        timelines = [Obj(GetSelectedClips=lambda: [first]), Obj(GetSelectedClips=lambda: [second])]
+        active = [0]
+        project = Obj(GetCurrentTimeline=lambda: timelines[active[0]])
+        self.resolve.GetProjectManager = lambda: Obj(GetCurrentProject=lambda: project)
+        self.assertEqual(self.run_command(1)['changed'], 1)
+        self.assertEqual([first.channel(), second.channel(), unselected.channel()], [4, 1, 4])
+        active[0] = 1
+        self.assertEqual(self.run_command(-1)['changed'], 1)
+        self.assertEqual([first.channel(), second.channel(), unselected.channel()], [4, 5, 4])
+        self.assertEqual([len(c.writes) for c in (first, second, unselected)], [1, 1, 0])
+
     def test_skips_preserve_mapping_and_mute(self):
         mono,offline,stereo,linked,zero=Clip('m',1,1),Clip('o'),Clip('s'),Clip('l'),Clip('z',0)
         offline.path='/missing.wav'
