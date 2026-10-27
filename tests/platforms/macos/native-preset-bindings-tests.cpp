@@ -127,6 +127,9 @@ int main(int argc,char **argv){
  check(calls==7,"genuine Edit conflict still blocks alongside inactive Fusion owner");
  save("keyboard.preset.xml",nativePresetFixture({{stabilize,{j}},{"FusionWidget.unknownCommand",{j}}}));settle();
  check(commands.nativeMatch(j).command.isEmpty(),"unknown Fusion commands remain conflicts");
+ save("keyboard.preset.xml",nativePresetFixture({{previousAll,{j}},{fusionReverse,{j}}}));settle();
+ press(timeline.viewport(),Qt::Key_J,Qt::NoModifier,7,2);
+ check(audioCalls==6&&calls==7,"J reaches Previous All Source Channels exactly once from native Timeline");
  if(failures){Unbound::flushDiagnostics();dir.setAutoRemove(false);std::fprintf(stderr,"Native preset diagnostics retained: %s; calls=%d expanded=%d active=%s\n",qPrintable(dir.path()),calls,expanded,qPrintable(QApplication::activeWindow()?QApplication::activeWindow()->objectName():QString("none")));}
  std::printf("native preset failures=%d\n",failures);return failures?1:0;
 }
