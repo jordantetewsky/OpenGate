@@ -120,6 +120,47 @@ this checklist throughout the work; a progress message is not a stopping point.
   Audio mapping will have one focused shared operation with a direction argument;
   reveal/path resolution and native OS reveal remain separate responsibilities.
 
+### Agreed command flow and next implementation checkpoint
+
+Jordan clarified the target with the October 27 12:04:49 screenshot: the selected
+Timeline audio clip's native **Audio Channel** submenu (MixL, MixR, Hannah, Sam,
+Boom in the example). Cycle these source channels, preserving each clip instance.
+Multiple selected audio items advance independently from their current channel
+with their own wrap limits; selected video is unchanged. This supersedes the
+initial single-selection-only interpretation. Single-channel and unsupported or
+offline items are skipped with explicit reasons. Stereo/adaptive semantics remain
+an investigation gate: never silently collapse outputs to mono.
+
+All new OpenGate commands must use the existing assignment/dispatch system, with
+stable IDs, exact names and the same native keyboard customization entry path.
+Previous/Next are separate entries calling one audio operation with direction.
+Catalog identity, native shortcut integration, workflow dispatch, audio operation
+and completion reporting have separate jobs. PanelControls only wires components.
+No second shortcut listener, visibility controller or audio implementation.
+
+- Dispatcher extraction is implemented on `feature/selected-audio-channel`:
+  NativeWorkflowOperation now owns the existing validated workflow-action invocation;
+  NativeEditCommands' Stabilize caller delegates to it and its inline path is removed.
+  Mac hidden native-edit-command fixture compiled and passed (zero failures).
+  Initial fresh-worktree header setup and sandbox window-service failures preceded
+  that passing run; they are not production failures. Windows execution is pending.
+  Not installed, live-tested, merged or published.
+- Next: shared audio selection/mapping operation, previous/next catalog entries,
+  generated workflow targets and meaningful wrap/repeated/multiselection/failure
+  tests; preserve Stabilize, Fixed Playhead and native keyboard behavior.
+- Live mutation testing is NOT authorized yet: the disposable project proposal
+  remains unanswered. No working timeline or selection is to be changed to test.
+  Audible output, per-instance isolation and native undo remain live gates.
+- Deferred follow-up: an OpenGate-created Qt **Selection** panel (working name),
+  dockable/floatable/tabbable through existing panel mechanisms, showing selected
+  video/audio counts and operation results. Hidden panels should do no rendering
+  or panel-only refresh work. This is an explicit proposed addition to the usual
+  native-content panel definition, not permission to replace native Resolve panels.
+- Deferred discussion: ShuttleGlide-style optional command/result animation and
+  possible future input integration. Feedback should follow actual operation
+  results, not merely key presses. Neither animation nor Selection blocks the two
+  commands; detailed presentation choices remain unaccepted.
+
 ### Working and integration discipline
 
 - Before implementation, map each task to the relevant contract, production entry

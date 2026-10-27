@@ -9,6 +9,7 @@
 #include "panelcommands.h"
 #include "nativeeditmenutarget.h"
 #include "editcontrolinspection.h"
+#include "nativeworkflowoperation.h"
 namespace Unbound {
 // Dispatch the actual native action/signal; never hardcode an internal address,
 // mouse coordinate, keyboard mapping or a second implementation of stabilization.
@@ -67,33 +68,13 @@ public:
     }
     bool stabilize() {
         if(!ready())return unavailable("stabilize",0,"Stabilize requires the Edit page.");
-        QString directory=nativeWorkflowDirectory();
-#ifdef UNBOUND_NATIVE_TESTS
-        directory=qEnvironmentVariable("OPENGATE_WORKFLOW_SCRIPT_DIRECTORY",directory);
-#endif
-        if(directory.isEmpty())return unavailable("stabilize",0,"Resolve's Workflow Integration directory is unavailable.");
-        QFile script(directory+"/OpenGate - Edit - Stabilize.py");
-        if(!script.open(QIODevice::ReadOnly) || !script.read(8192).contains("# opengate-command-route: selected-timeline-api-v1"))
-            return unavailable("stabilize",0,"The matching selected-clip Stabilize script must be installed with this helper; no legacy button fallback was used.");
-        QSet<QAction *> matches;
-        for(auto widget:QApplication::allWidgets()) {
-            auto actions=widget->actions();actions.append(widget->findChildren<QAction *>(QString(),Qt::FindDirectChildrenOnly));
-            for(auto action:actions)
-                if(action->objectName().startsWith("workspaceWIPlugins_") && label(action->text())=="OpenGate - Edit - Stabilize")matches.insert(action);
-        }
-        if(matches.size()!=1 || !(*matches.begin())->isEnabled())
-            return unavailable("stabilize",matches.size(),"Resolve's native OpenGate Stabilize workflow command is unavailable or ambiguous.");
-        auto action=*matches.begin();
-        logEvent("command.edit-target.invoke",{{"command","stabilize"},{"object",action->objectName()},{"method","native-workflow-selected-timeline-api"}});
-        action->trigger();
-        // Completion comes from the API script, not from a Qt checked flag or
-        // merely observing that QAction::trigger() returned.
-        return true;
+        return NativeWorkflowOperation::invoke("stabilize","OpenGate - Edit - Stabilize",
+            "# opengate-command-route: selected-timeline-api-v1",
+            [this](int matches,const QString &message) { return unavailable("stabilize",matches,message); });
     }
 private:
     std::function<QWidget *()> editPage;
     bool ready() const { if(editActive)return editActive(); auto page=editPage ? editPage() : nullptr; return page && page->isVisible(); }
-    static QString label(QString text) { text=text.section('\t',0,0); text.remove('&'); return text.trimmed(); }
     bool unavailable(const QString &command,int matches,const QString &message) {
         logEvent("command.edit-target.unavailable",{{"command",command},{"matches",matches},{"reason",message}});
         logEvent("command.edit-target.result",{{"command",command},{"success",false},{"reason",message}});
