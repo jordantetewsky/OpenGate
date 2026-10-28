@@ -66,9 +66,7 @@ public:
                 ancestors.append(QJsonObject{{"class",meta->className()},{"name",focus->objectName()},{"methods",methods}});
             }
             QJsonArray sceneOwners;
-            QGraphicsView *timeline=nullptr;
-            for(auto widget=QApplication::focusWidget();widget;widget=widget->parentWidget())
-                if(widget->objectName()=="m_TiTimelineView"){timeline=qobject_cast<QGraphicsView *>(widget);break;}
+            auto timeline=NativeTimelineSelection::focusedView();
             if(timeline) {
                 const auto selection=NativeTimelineSelection::inspect(timeline);
                 QList<QGraphicsScene *> owners;

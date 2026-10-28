@@ -28,9 +28,7 @@ public:
         if(active)return reject("native-channel-request-already-active");
         if(step!=-1 && step!=1)return reject("invalid-direction");
         if(QApplication::activeModalWidget() || QApplication::activePopupWidget())return reject("native-dialog-or-popup-active");
-        QGraphicsView *view=nullptr;
-        for(auto widget=QApplication::focusWidget();widget;widget=widget->parentWidget())
-            if(widget->objectName()=="m_TiTimelineView") {view=qobject_cast<QGraphicsView *>(widget);break;}
+        auto view=NativeTimelineSelection::focusedView();
         if(!view || !view->isVisible() || !view->scene())return reject("focused-native-timeline-scene-unavailable");
         const auto selected=NativeTimelineSelection::inspect(view);
         logEvent("command.audio-channel.native-selection",{{"inspected_scenes",selected.scenes.size()},
