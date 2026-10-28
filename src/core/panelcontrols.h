@@ -70,6 +70,7 @@ class PanelControls : public QWidget
         QJsonObject saved = {};
     };
 public:
+    std::function<bool(int,bool)> audioExperiment;
     PanelControls() : QWidget(nullptr, Qt::Window)
     {
         setObjectName(QStringLiteral("unboundPanelTest"));
@@ -386,6 +387,7 @@ public:
             return error;
         });
         auto editCommands=new Unbound::NativeEditCommands(this,[this] { return page(); });
+        editCommands->audioExperiment=[this](int direction,bool skip){return audioExperiment && audioExperiment(direction,skip);};
         editCommands->editActive=[] { return Unbound::currentWorkspacePage(Unbound::resolveMainWindow())=="edit"; };
         editCommands->report=[this](QString message) { status->setText(message); };
         editCommands->addTo(commands);

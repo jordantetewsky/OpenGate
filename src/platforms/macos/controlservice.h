@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "../../core/nativeaudioactionexperiment.h"
 #include <QFileSystemWatcher>
 #include <QSaveFile>
 #include "panelcontrols.h"
@@ -25,7 +26,11 @@ public:
     {
         setObjectName(QStringLiteral("unboundControlService"));
         journal=new CrashSession(this);
-        new InteractionDiagnostics(this);
+        const auto permit=qEnvironmentVariable("OPENGATE_AUDIO_ACTION_PERMIT");
+        experiment=permit.isEmpty()?nullptr:new Unbound::NativeAudioActionExperiment(this,permit);
+        auto diagnostics=new InteractionDiagnostics(this);
+        QPointer<Unbound::NativeAudioActionExperiment> retained=experiment;
+        if(retained)diagnostics->audioExperimentObserver=[retained](QObject *object,QEvent *event){if(retained)retained->observe(object,event);};
         new ResolveActivationBridge(this);
         new ResponsivenessProbe(this);
         new SurfaceTrace(this);
@@ -45,6 +50,7 @@ public:
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
         controls = new PanelControls;
+        if(retained)controls->audioExperiment=[retained](int direction,bool skip){return retained && retained->invoke(direction,skip);};
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
         new WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls && controls->invokeWorkflowCommand(id);
@@ -56,7 +62,11 @@ public:
     ~ControlService() override { delete controls.data(); }
     void showControls()
     {
-        if (!controls) controls = new PanelControls;
+        if (!controls) {
+            controls = new PanelControls;
+            QPointer<NativeAudioActionExperiment> retained=experiment;
+            if(retained)controls->audioExperiment=[retained](int direction,bool skip){return retained && retained->invoke(direction,skip);};
+        }
         controls->showNormal();
         keepOnDisplay(controls);
         controls->raise();
@@ -64,6 +74,7 @@ public:
         logEvent(QStringLiteral("controls.show"));
     }
 private:
+    NativeAudioActionExperiment *experiment=nullptr;
     CrashSession *journal=nullptr;
     ControlLaunchRequests *launches=nullptr;
     QPointer<PanelControls> controls;

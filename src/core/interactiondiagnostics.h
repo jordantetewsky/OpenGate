@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include <functional>
 #include <QAbstractSpinBox>
 #include <QAbstractButton>
 #include <QAction>
@@ -55,10 +56,12 @@ public:
         });
         QTimer::singleShot(0, this, [this] { scanActions(); recordPage(); });
     }
+    std::function<void(QObject *,QEvent *)> audioExperimentObserver;
     ~InteractionDiagnostics() override { qApp->removeEventFilter(this); }
 protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
+        if(audioExperimentObserver)audioExperimentObserver(object,event);
         const auto type = event->type();
         if(type==QEvent::ActionAdded)audioChannelProbe->inspectPreparation(qobject_cast<QMenu *>(object));
         timelineProbe->observe(qobject_cast<QWidget *>(object),type);

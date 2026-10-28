@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../core/nativeaudioactionexperiment.h"
 #include <QApplication>
 #include <QPointer>
 #include <atomic>
@@ -20,7 +21,11 @@ public:
     explicit ManagedWorkspaceService(QObject *app):QObject(app) {
         setObjectName("openGateManagedWorkspaceService");
         journal=new Unbound::CrashSession(this);
-        new Unbound::InteractionDiagnostics(this);
+        const auto permit=qEnvironmentVariable("OPENGATE_AUDIO_ACTION_PERMIT");
+        auto experiment=permit.isEmpty()?nullptr:new Unbound::NativeAudioActionExperiment(this,permit);
+        auto diagnostics=new Unbound::InteractionDiagnostics(this);
+        QPointer<Unbound::NativeAudioActionExperiment> retained=experiment;
+        if(retained)diagnostics->audioExperimentObserver=[retained](QObject *object,QEvent *event){if(retained)retained->observe(object,event);};
         new Unbound::SurfaceTrace(this);
         auto windows=new Unbound::WindowDiagnostics(this);qApp->installEventFilter(windows);
         new Unbound::PagePanelInventory(this);
@@ -36,6 +41,7 @@ public:
         const auto seedError=Unbound::seedBundledPresets(Unbound::settingsProfilePath("Arrangements.json"),":/OpenGate/BundledArrangements.json");
         if(!seedError.isEmpty())Unbound::logEvent("workspace.preset.seed.failed",{{"error",seedError}});
         controls=new PanelControls;
+        if(retained)controls->audioExperiment=[retained](int direction,bool skip){return retained && retained->invoke(direction,skip);};
         Unbound::logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","managed-workspace"}});
         new Unbound::WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls&&controls->invokeWorkflowCommand(id);

@@ -18,6 +18,7 @@ public:
     NativeEditCommands(QObject *owner,std::function<QWidget *()> page) : QObject(owner),editPage(std::move(page)) {}
     std::function<void(QString)> report;
     std::function<bool()> editActive;
+    std::function<bool(int,bool)> audioExperiment;
     void addTo(PanelCommands *commands) {
         commands->add({"edit.timeline.fixed-playhead","Edit Timeline / Toggle Fixed Playhead",[this] { return ready(); },[this] { fixedPlayhead(); }});
         commands->add({"edit.inspector.stabilize","Edit Inspector / Stabilize",[this] { return ready(); },[this] { stabilize(); }});
@@ -73,8 +74,8 @@ public:
     bool audioChannel(int direction,bool skipExcluded=true) {
         if(direction!=-1 && direction!=1)return unavailable("audio-channel",0,"Invalid channel direction.");
         if(!ready())return unavailable("audio-channel",0,"Audio channel cycling requires the Edit page.");
-        Q_UNUSED(skipExcluded);
-        return unavailable("audio-channel",0,"Audio channel execution is blocked in this read-only preparation probe; assignments are preserved.");
+        if(audioExperiment && audioExperiment(direction,skipExcluded))return true;
+        return unavailable("audio-channel",0,"Audio channel execution is unarmed or its diagnostic safety checks refused the request; no action was invoked.");
     }
     bool stabilize() {
         if(!ready())return unavailable("stabilize",0,"Stabilize requires the Edit page.");
