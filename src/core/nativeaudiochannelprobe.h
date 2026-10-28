@@ -62,10 +62,12 @@ public:
                 if(widget->objectName()=="m_TiTimelineView"){timeline=qobject_cast<QGraphicsView *>(widget);break;}
             if(timeline) {
                 const auto selection=NativeTimelineSelection::inspect(timeline);
-                for(auto scene:selection.scenes) {
-                    if(sceneOwners.size()>=16)break;
-                    sceneOwners.append(NativeMenuPreparationProbe::describe(scene));
-                }
+                QList<QGraphicsScene *> owners;
+                if(selection.scene)owners.append(selection.scene);
+                if(timeline->scene() && !owners.contains(timeline->scene()))owners.append(timeline->scene());
+                for(auto scene:owners)sceneOwners.append(QJsonObject{
+                    {"scene",NativeMenuPreparationProbe::describe(scene)},
+                    {"owners",NativeMenuPreparationProbe::owners(scene)}});
             }
             const auto previous=NativeAudioChannelChoice::inspect(channel,-1);
             const auto next=NativeAudioChannelChoice::inspect(channel,1);

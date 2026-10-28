@@ -23,6 +23,12 @@ public:
                 {"class",className},{"read_only",true}});
         });
     }
+    static QJsonArray owners(QObject *object) {
+        QJsonArray result;
+        for(auto owner=object?object->parent():nullptr;owner && result.size()<12;owner=owner->parent())
+            result.append(describe(owner));
+        return result;
+    }
     static QJsonObject describe(QObject *object) {
         if(!object)return {{"exists",false}};
         QJsonArray methods;
@@ -38,14 +44,13 @@ public:
 private:
     QSet<QMenu *> watched;int inventories=0,transitions=0;
     void record(QMenu *menu,int id,const QString &phase) {
-        QJsonArray owners,associated;
-        for(auto owner=menu->parent();owner && owners.size()<12;owner=owner->parent())owners.append(describe(owner));
+        QJsonArray associated;
         for(auto widget:menu->menuAction()->associatedWidgets()) {
             if(associated.size()>=16)break;
             associated.append(describe(widget));
         }
         logEvent("audio.native-menu.preparation",{{"menu_id",id},{"phase",phase},
-            {"menu",describe(menu)},{"owners",owners},{"associated_widgets",associated},
+            {"menu",describe(menu)},{"owners",owners(menu)},{"associated_widgets",associated},
             {"visible",menu->isVisible()},{"hidden",menu->isHidden()},{"read_only",true},
             {"preparation_invoked",false},{"action_invoked",false}});
     }
