@@ -8,7 +8,7 @@
 #include <cstdio>
 #include "nativeeditcommands.h"
 
-// Models a native item's context-menu contract, including its exec() return
+// Models a native scene-owned context menu, including its exec() return
 // path. Merely emitting QAction::triggered would not change this item's channel.
 class AudioItem : public QGraphicsRectItem {
 public:
@@ -16,8 +16,7 @@ public:
     int channel=3,count=5,commits=0,menus=0;
     bool unsupported=false;
     std::function<void()> beforeChoice;
-protected:
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override {
+    void showMenu(QGraphicsSceneContextMenuEvent *event) {
         ++menus;
         QMenu root;root.setAttribute(Qt::WA_DontShowOnScreen);
         root.addAction("Clip Attributes...");
@@ -35,11 +34,29 @@ protected:
         event->accept();
     }
 };
+// Observe the real Qt scene event boundary without subclassing QGraphicsScene;
+// A scene subclass in this fixture received paint dispatch at its context-menu
+// override; avoid that observed ABI mismatch in the test harness.
+class SceneMenuHandler : public QObject {
+public:
+    explicit SceneMenuHandler(QGraphicsScene &scene):QObject(&scene),scene(scene){scene.installEventFilter(this);}
+protected:
+    bool eventFilter(QObject *,QEvent *event) override {
+        if(event->type()!=QEvent::GraphicsSceneContextMenu)return false;
+        if(!static_cast<QGraphicsSceneContextMenuEvent *>(event)->widget())qFatal("missing originating viewport");
+        const auto selected=scene.selectedItems();
+        if(selected.size()==1)if(auto clip=dynamic_cast<AudioItem *>(selected.front()))
+            clip->showMenu(static_cast<QGraphicsSceneContextMenuEvent *>(event));
+        return true;
+    }
+private:
+    QGraphicsScene &scene;
+};
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir logs;qputenv("UNBOUND_DIAGNOSTICS_DIR",logs.path().toUtf8());
     qputenv("UNBOUND_SHORTCUTS_FILE",(logs.path()+"/Shortcuts.json").toUtf8());
     QWidget page;page.setAttribute(Qt::WA_DontShowOnScreen);page.setObjectName("UiMainWindow");
-    auto layout=new QVBoxLayout(&page);QGraphicsScene scene;
+    auto layout=new QVBoxLayout(&page);QGraphicsScene scene;SceneMenuHandler sceneMenu(scene);
     auto view=new QGraphicsView(&scene,&page);view->setObjectName("m_TiTimelineView");layout->addWidget(view);
     AudioItem item,other;other.setPos(0,80);scene.addItem(&item);scene.addItem(&other);item.setSelected(true);
     page.resize(400,300);page.show();QApplication::setActiveWindow(&page);view->setFocus();app.processEvents();
@@ -99,7 +116,7 @@ int main(int argc,char **argv) {
     item.beforeChoice={};other.setSelected(false);item.setSelected(false);
     // A Timeline can contain a proxy-embedded tracks view with its own scene.
     // The focused outer scene has no selectedItems, as observed in Resolve.
-    QGraphicsScene tracks;
+    QGraphicsScene tracks;SceneMenuHandler tracksMenu(tracks);
     auto inner=new QGraphicsView(&tracks);inner->resize(200,100);
     auto proxy=scene.addWidget(inner);proxy->setPos(0,140);inner->show();
     AudioItem nested;tracks.addItem(&nested);nested.setSelected(true);

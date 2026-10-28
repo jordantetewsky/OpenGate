@@ -18,7 +18,7 @@ class NativeAudioChannelTransaction : public QObject {
 public:
     explicit NativeAudioChannelTransaction(QObject *owner):QObject(owner),deadline(this),planning(this) {
         deadline.setSingleShot(true);
-        connect(&deadline,&QTimer::timeout,this,[this]{finish("native-menu-timeout");});
+        connect(&deadline,&QTimer::timeout,this,[this]{finish(awaitingPlan?"audio-plan-timeout":"native-menu-timeout");});
     }
     ~NativeAudioChannelTransaction() override { if(qApp){finish("native-channel-owner-destroyed");qApp->removeEventFilter(this);} }
     bool start(int step,bool skipExcluded=false) {
@@ -37,7 +37,7 @@ public:
             {"view_class",view->metaObject()->className()},{"scene_class",view->scene()->metaObject()->className()},
             {"selection_scene_class",selected.scene?selected.scene->metaObject()->className():""}});
         if(!selected.reason.isEmpty())return reject(selected.reason);
-        timeline=view;scene=selected.scene;item=selected.item;direction=step;active=true;issued=false;
+        timeline=view;scene=selected.scene;item=selected.item;direction=step;active=true;issued=false;awaitingPlan=true;
         for(auto observed:selected.scenes)selectionWatches.append(connect(observed,&QGraphicsScene::selectionChanged,this,[this] {
             if(active && !sameSelection())finish("native-selection-changed");
         }));
@@ -46,6 +46,9 @@ public:
         pendingView=selected.view;
         if(!planning.start(step,skipExcluded,[this](QJsonObject plan){
             if(!active)return;
+            awaitingPlan=false;
+            logEvent("command.audio-channel.plan-received",{{"success",plan["success"]},
+                {"phase",plan["phase"]},{"reason",plan["reason"]}});
             const auto entries=plan["items"].toArray();
             if(!plan["success"].toBool() || plan["phase"].toString()!="plan-only" ||
                plan["audio_selected"].toInt()!=1 || plan["video_selected"].toInt()!=0 || entries.size()!=1 ||
@@ -103,10 +106,18 @@ private:
         if(!sameSelection() || !pendingView){finish("native-selection-changed");return;}
         QGraphicsSceneContextMenuEvent event(QEvent::GraphicsSceneContextMenu);
         event.setReason(QGraphicsSceneContextMenuEvent::Keyboard);
+        event.setWidget(pendingView->viewport());
+        event.setModifiers(Qt::NoModifier);
         event.setPos(item->boundingRect().center());
         event.setScenePos(item->mapToScene(event.pos()));
         event.setScreenPos(pendingView->viewport()->mapToGlobal(pendingView->mapFromScene(event.scenePos())));
-        scene->sendEvent(item,&event);
+        // QGraphicsView normally delivers this event to its scene. Resolve's
+        // tracks scene owns context-menu construction; sending directly to an
+        // item bypasses that handler, even when selection is correct.
+        logEvent("command.audio-channel.native-context",{{"receiver_class",scene->metaObject()->className()},
+            {"delivery","owning-scene"}});
+        QApplication::sendEvent(scene,&event);
+
     }
     bool sameSelection() const {
         if(!timeline || !scene)return false;
@@ -152,6 +163,6 @@ private:
     AudioChannelPlanRequest planning;
     QList<QMetaObject::Connection> selectionWatches;
     int direction=0,expectedCurrent=0,plannedTarget=0,sourceCount=0;
-    bool active=false,sending=false,issued=false;
+    bool active=false,sending=false,issued=false,awaitingPlan=false;
 };
 }
