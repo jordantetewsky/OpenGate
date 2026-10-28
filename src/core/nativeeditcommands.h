@@ -10,13 +10,12 @@
 #include "nativeeditmenutarget.h"
 #include "editcontrolinspection.h"
 #include "nativeworkflowoperation.h"
-#include "nativeaudiochanneltransaction.h"
 namespace Unbound {
 // Dispatch the actual native action/signal; never hardcode an internal address,
 // mouse coordinate, keyboard mapping or a second implementation of stabilization.
 class NativeEditCommands : public QObject {
 public:
-    NativeEditCommands(QObject *owner,std::function<QWidget *()> page) : QObject(owner),editPage(std::move(page)),audioTransaction(this) {}
+    NativeEditCommands(QObject *owner,std::function<QWidget *()> page) : QObject(owner),editPage(std::move(page)) {}
     std::function<void(QString)> report;
     std::function<bool()> editActive;
     void addTo(PanelCommands *commands) {
@@ -74,8 +73,8 @@ public:
     bool audioChannel(int direction,bool skipExcluded=true) {
         if(direction!=-1 && direction!=1)return unavailable("audio-channel",0,"Invalid channel direction.");
         if(!ready())return unavailable("audio-channel",0,"Audio channel cycling requires the Edit page.");
-        if(audioTransaction.start(direction,skipExcluded))return true;
-        return unavailable("audio-channel",0,"Native channel cycling requires one supported selected audio item and an available read-only planner.");
+        Q_UNUSED(skipExcluded);
+        return unavailable("audio-channel",0,"Audio channel execution is blocked in this read-only preparation probe; assignments are preserved.");
     }
     bool stabilize() {
         if(!ready())return unavailable("stabilize",0,"Stabilize requires the Edit page.");
@@ -85,7 +84,6 @@ public:
     }
 private:
     std::function<QWidget *()> editPage;
-    NativeAudioChannelTransaction audioTransaction;
     bool ready() const { if(editActive)return editActive(); auto page=editPage ? editPage() : nullptr; return page && page->isVisible(); }
     bool unavailable(const QString &command,int matches,const QString &message) {
         logEvent("command.edit-target.unavailable",{{"command",command},{"matches",matches},{"reason",message}});
