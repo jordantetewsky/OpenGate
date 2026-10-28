@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as directory:
         import time,uuid
         for entry in [e for e in manifest if e['command'].startswith('edit.audio.')]:
             token=str(uuid.uuid4())
-            (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'token':token,'command':entry['command'],'issued_ms':int(time.time()*1000)}))
+            (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'protocol':'native-audio-plan-v3','token':token,'command':entry['command'],'issued_ms':int(time.time()*1000)}))
             runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
             plan=json.loads((Path(directory)/'audio-channel-plans'/(token+'.json')).read_text())
             assert plan['success'] and plan['phase']=='plan-only' and plan['changed']==0
@@ -67,9 +67,19 @@ with tempfile.TemporaryDirectory() as directory:
         # A queued planner arriving after cancellation cannot replay the command.
         entry=next(e for e in manifest if e['command'].startswith('edit.audio.'))
         token=str(uuid.uuid4())
-        (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'token':token,'command':entry['command'],'issued_ms':int(time.time()*1000),'cancelled':True}))
+        (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'protocol':'native-audio-plan-v3','token':token,'command':entry['command'],'issued_ms':int(time.time()*1000),'cancelled':True}))
         runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
         assert not (Path(directory)/'audio-channel-plans'/(token+'.json')).exists()
+        assert audio.writes==[]
+        (Path(directory)/'audio-channel-plan-job.json').write_text(json.dumps({'protocol':'native-audio-plan-v3','token':token,'command':entry['command'],'issued_ms':int(time.time()*1000),'inactive':True}))
+        runpy.run_path(str(output/entry['file']),init_globals={'resolve':resolve})
+        assert not (Path(directory)/'audio-channel-plans'/(token+'.json')).exists()
+        # A different late script cannot turn an existing inactive ticket into
+        # a fresh registry request, and malformed tickets fail closed as well.
+        different=next(e for e in manifest if e['command'].startswith('edit.audio.') and e['command']!=entry['command'])
+        runpy.run_path(str(output/different['file']),init_globals={'resolve':resolve})
+        (Path(directory)/'audio-channel-plan-job.json').write_text('{broken')
+        runpy.run_path(str(output/different['file']),init_globals={'resolve':resolve})
         assert audio.writes==[]
         assert len(list((Path(directory)/'command-requests').glob('*.json')))==34
         if platform=='windows':

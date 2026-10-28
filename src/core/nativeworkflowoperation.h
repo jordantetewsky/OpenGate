@@ -2,6 +2,8 @@
 #pragma once
 #include "../platform/resolveintegration.h"
 #include <QAction>
+#include <QApplication>
+#include "diagnostics.h"
 #include <QFile>
 #include <QSet>
 namespace Unbound {

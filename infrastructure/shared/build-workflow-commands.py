@@ -73,7 +73,7 @@ except (ImportError,AttributeError,OSError):
         transport=(root/'src/core/operations/audio_channel_native_wrapper.py').read_text()
         direction=-1 if command.startswith('edit.audio.previous-channel') else 1
         scope='all-source' if command.endswith('-all-source') else 'skip-excluded'
-        source='# OpenGate by CineWaltz.\n# opengate-command-route: native-audio-plan-v2\n'+operation+'\n'+transport
+        source='# OpenGate by CineWaltz.\n# opengate-command-route: native-audio-plan-v3\n'+operation+'\n'+transport
         source+='\nbase=pathlib.Path(os.environ.get("UNBOUND_LAUNCH_DIRECTORY",str(pathlib.Path.home()/"Library/Logs/OpenGate")))\n'
         source+='dispatch_native_audio_plan(globals().get("resolve"),'+repr(command)+','+str(direction)+','+repr(scope)+',base)\n'
     if args.platform=='windows':
