@@ -2,6 +2,7 @@
 #pragma once
 #include <QMenu>
 #include <QMetaMethod>
+#include <QDebug>
 #include <QPointer>
 #include <QSet>
 #include "diagnostics.h"
@@ -23,6 +24,19 @@ public:
                 {"class",className},{"read_only",true}});
         });
     }
+    void inspectConnections(QObject *object,const QString &role) {
+        if(!object || dumped.contains(object) || connectionDumps>=16)return;
+        dumped.insert(object);const int id=++connectionDumps;
+        connect(object,&QObject::destroyed,this,[this,object]{dumped.remove(object);});
+        logEvent("audio.native-menu.connections",{{"connection_dump_id",id},{"role",role},
+            {"object",describe(object)},{"output","Qt debug stream"},{"read_only",true},
+            {"native_operation_invoked",false},{"functor_receivers_may_be_opaque",true}});
+        // Use Qt's own public introspection, not private connection structures
+        // or a process-wide message handler. Capture its normal debug stream.
+        qDebug("OpenGate native connections BEGIN id=%d role=%s",id,qPrintable(role));
+        object->dumpObjectInfo();
+        qDebug("OpenGate native connections END id=%d",id);
+    }
     static QJsonArray owners(QObject *object) {
         QJsonArray result;
         for(auto owner=object?object->parent():nullptr;owner && result.size()<12;owner=owner->parent())
@@ -39,19 +53,29 @@ public:
                 methods.append(QJsonObject{{"signature",QString::fromLatin1(signature)},
                     {"kind",int(method.methodType())},{"access",int(method.access())}});
         }
-        return {{"exists",true},{"class",meta->className()},{"name",object->objectName()},{"methods",methods}};
+        QJsonObject result{{"exists",true},{"class",meta->className()},{"name",object->objectName()},{"methods",methods}};
+        if(auto menu=qobject_cast<QMenu *>(object))result["title"]=menu->title();
+        return result;
     }
 private:
-    QSet<QMenu *> watched;int inventories=0,transitions=0;
+    QSet<QMenu *> watched;QSet<QObject *> dumped;int inventories=0,transitions=0,connectionDumps=0;
     void record(QMenu *menu,int id,const QString &phase) {
-        QJsonArray associated;
+        if(phase=="about-to-show") {
+            inspectConnections(menu,"audio-menu");
+            if(menu->title().trimmed()=="Audio Channel")for(auto action:menu->actions().mid(0,8))
+                inspectConnections(action,"audio-channel-action");
+        }
+        QJsonArray associated,actions;
+        for(auto action:menu->actions().mid(0,64))actions.append(QJsonObject{
+            {"name",action->objectName()},{"label",action->text().left(128)},
+            {"submenu",action->menu()?action->menu()->title():QString()},{"enabled",action->isEnabled()}});
         for(auto widget:menu->menuAction()->associatedWidgets()) {
             if(associated.size()>=16)break;
             associated.append(describe(widget));
         }
         logEvent("audio.native-menu.preparation",{{"menu_id",id},{"phase",phase},
             {"menu",describe(menu)},{"owners",owners(menu)},{"associated_widgets",associated},
-            {"visible",menu->isVisible()},{"hidden",menu->isHidden()},{"read_only",true},
+            {"actions",actions},{"visible",menu->isVisible()},{"hidden",menu->isHidden()},{"read_only",true},
             {"preparation_invoked",false},{"action_invoked",false}});
     }
 };

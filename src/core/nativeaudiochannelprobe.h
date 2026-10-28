@@ -31,6 +31,15 @@ public:
             if(action->menu() && label(action->text())=="Audio Channel")channels.append(action->menu());
         for(auto channel:channels) {
             if(captures++>=32)break;
+            if(!clipMenuInspected) {
+                clipMenuInspected=true;
+                // Inspect the actual native Clip menu's connections, not just
+                // a method whose name suggests it might prepare that menu.
+                for(auto widget:QApplication::allWidgets())if(auto native=qobject_cast<QMenu *>(widget))
+                    if(!native->property("unboundOwnMenu").toBool() && label(native->title())=="Clip") {
+                        preparation.inspectConnections(native,"native-clip-menu");preparation.observe(native);
+                    }
+            }
             QJsonArray rows,ancestors;
             for(auto action:channel->actions().mid(0,64)) {
                 rows.append(actionState(action));
@@ -65,6 +74,7 @@ public:
                 QList<QGraphicsScene *> owners;
                 if(selection.scene)owners.append(selection.scene);
                 if(timeline->scene() && !owners.contains(timeline->scene()))owners.append(timeline->scene());
+                for(auto scene:owners)preparation.inspectConnections(scene,"timeline-scene");
                 for(auto scene:owners)sceneOwners.append(QJsonObject{
                     {"scene",NativeMenuPreparationProbe::describe(scene)},
                     {"owners",NativeMenuPreparationProbe::owners(scene)}});
@@ -80,7 +90,7 @@ public:
         }
     }
 private:
-    NativeMenuPreparationProbe preparation;
+    NativeMenuPreparationProbe preparation;bool clipMenuInspected=false;
     int captures=0,triggers=0;QSet<QAction *> tracked;
     static QString label(QString value){value.remove('&');return value.trimmed();}
     static QJsonObject actionState(QAction *action) {
