@@ -60,6 +60,7 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         const auto type = event->type();
+        if(type==QEvent::ActionAdded)audioChannelProbe->inspectPreparation(qobject_cast<QMenu *>(object));
         timelineProbe->observe(qobject_cast<QWidget *>(object),type);
         const bool navigationInput=type==QEvent::DragEnter || type==QEvent::Drop || type==QEvent::MouseButtonDblClick;
         if(navigationInput && !viewerDiagnostics->nativeLoadingTraceEnabled())return false;

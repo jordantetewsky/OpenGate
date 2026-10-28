@@ -6,13 +6,24 @@
 #include <QSet>
 #include "diagnostics.h"
 #include "nativeaudiochannelchoice.h"
+#include "nativemenupreparationprobe.h"
+#include "nativetimelineselection.h"
 namespace Unbound {
 // Read-only, bounded evidence for the native channel-menu/undo investigation.
 // Uses existing Show observations; never prepares, opens or invokes a menu.
 class NativeAudioChannelProbe : public QObject {
 public:
-    explicit NativeAudioChannelProbe(QObject *owner):QObject(owner) {}
+    explicit NativeAudioChannelProbe(QObject *owner):QObject(owner),preparation(this) {}
+    void inspectPreparation(QMenu *menu) {
+        if(!menu || menu->property("unboundOwnMenu").toBool())return;
+        bool relevant=label(menu->title())=="Audio Channel";
+        for(auto action:menu->actions())if(action->menu() && label(action->text())=="Audio Channel") {
+            relevant=true;preparation.observe(action->menu());
+        }
+        if(relevant)preparation.observe(menu);
+    }
     void inspectShownMenu(QMenu *menu) {
+        inspectPreparation(menu);
         if(!menu || captures>=32 || menu->property("unboundOwnMenu").toBool())return;
         QList<QMenu *> channels;
         if(label(menu->title())=="Audio Channel")channels.append(menu);
@@ -45,17 +56,29 @@ public:
                 }
                 ancestors.append(QJsonObject{{"class",meta->className()},{"name",focus->objectName()},{"methods",methods}});
             }
+            QJsonArray sceneOwners;
+            QGraphicsView *timeline=nullptr;
+            for(auto widget=QApplication::focusWidget();widget;widget=widget->parentWidget())
+                if(widget->objectName()=="m_TiTimelineView"){timeline=qobject_cast<QGraphicsView *>(widget);break;}
+            if(timeline) {
+                const auto selection=NativeTimelineSelection::inspect(timeline);
+                for(auto scene:selection.scenes) {
+                    if(sceneOwners.size()>=16)break;
+                    sceneOwners.append(NativeMenuPreparationProbe::describe(scene));
+                }
+            }
             const auto previous=NativeAudioChannelChoice::inspect(channel,-1);
             const auto next=NativeAudioChannelChoice::inspect(channel,1);
             logEvent("audio.native-menu.inventory",{{"menu_class",channel->metaObject()->className()},
                 {"menu_name",channel->objectName()},{"parent_class",channel->parent()?channel->parent()->metaObject()->className():""},
                 {"parent_name",channel->parent()?channel->parent()->objectName():QString()},
-                {"actions",rows},{"focus_ancestry",ancestors},{"read_only",true},
+                {"actions",rows},{"focus_ancestry",ancestors},{"scene_owners",sceneOwners},{"read_only",true},
                 {"previous_target",previous.target},{"next_target",next.target},
                 {"choice_rejection",next.reason},{"dispatch_verified",false}});
         }
     }
 private:
+    NativeMenuPreparationProbe preparation;
     int captures=0,triggers=0;QSet<QAction *> tracked;
     static QString label(QString value){value.remove('&');return value.trimmed();}
     static QJsonObject actionState(QAction *action) {
