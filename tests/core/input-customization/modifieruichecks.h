@@ -26,7 +26,7 @@ template<class SelectCommand,class Check> void modifierUiChecks(Unbound::SpeedEd
     if(const auto path=qEnvironmentVariable("OPENGATE_MODIFIER_SNAPSHOT");!path.isEmpty()) {
         QApplication::processEvents();check(view.grab().save(path),"modifier rows captured for visual review");
     }
-    const auto layered=owner->current()["controls"].toObject()["shtl"];
+    const auto layered=owner->current()["controls"].toObject()["shtl"].toObject();
     selectKey("cut");
     dialogs.expected=[&](QMessageBox *message){
         check(message->informativeText().contains("SHTL") && message->informativeText().contains("saved but inactive") &&

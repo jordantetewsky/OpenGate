@@ -29,7 +29,7 @@ template<class Check> void modifierProfileChecks(const QString &directory,Check 
     check(controls["cut"].toObject()["previous_behavior"]=="actions" &&
         controls["cut"].toObject()["gestures"].toObject()["press"]==originalCut &&
         controls["ripl_owr"].toObject()["gestures"].toObject()["left"]==zoomOut,"converting a modifier preserves prior key behavior and normal wheel assignments");
-    const auto layers=controls["ripl_owr"].toObject()["modifiers"];
+    const auto layers=controls["ripl_owr"].toObject()["modifiers"].toObject();
     check(profiles.setBehavior("cut","actions").isEmpty(),"modifier can return to its prior behavior");
     controls=profiles.current()["controls"].toObject();
     check(controls["cut"].toObject()["gestures"].toObject()["press"]==originalCut &&
