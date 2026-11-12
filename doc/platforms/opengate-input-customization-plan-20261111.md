@@ -91,6 +91,29 @@ locations and those implementations were removed. Profile schema, persistence
 and Qt preset dialogs have focused owners. No parallel workspace/keyboard writer,
 new native command dispatcher, color change, firmware write or main merge.
 
+### Color-preserving candidate prepared — November 12
+
+Main-derived source commits: `c46a815` (shared atomic replacement), `f8d597f`
+(menu repair), `5ab728c` (profile persistence/UI). No main merge or push.
+The separate combined worktree `keyboard-speed-editor-colors-20261112`, branch
+`trial/keyboard-speed-editor-colors-20261112`, starts at installed `cee2ef8` and
+cherry-picks only those changes. Compiled source: clean `07c349f`. Conflicts were
+limited to historical planning/audit prose; the combined color ancestry and all
+color production files remain intact.
+
+Universal arm64/x86_64 runtime build passed with the input preview enabled.
+Candidate runtime SHA-256:
+`c4b24b8559f656515553c4117dc39a22817953a0e5721ef233620506914ee92f`.
+The combined profile and assembled panel-caller fixtures pass. The prepared
+25-file payload passes strict bundle signature verification. Existing installer,
+rollback and protected-state scripts were reused; a temporary-root installation
+and exact rollback rehearsal passes without changing its settings sentinel.
+Stage: `build/speed-editor-profiles-20261112/` in the combined worktree; receipts
+are `build-receipt.json` and `transaction-test.json` there. This is preparation,
+not installation or live acceptance. The installed runtime hash still matches
+`cee2ef8`. Waiting for Jordan to save and quit Resolve before closed-session
+protected-state capture and installation; no process was terminated.
+
 ## UI repair checkpoint after planning consolidation
 
 ### Live follow-up and keyboard-only merge scope
