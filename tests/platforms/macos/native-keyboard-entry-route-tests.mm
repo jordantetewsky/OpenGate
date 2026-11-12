@@ -12,6 +12,8 @@ int main(int argc,char **argv) {
     int failures=0;auto check=[&](bool condition,const char *message){
         if(!condition){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}
     };
+    auto settle=[] {for(int i=0;i<5;++i)QApplication::processEvents();};
+    OpenGateTest::nativeKeyboardQtCocoaChecks(check,settle);
     QWidget window;window.setAttribute(Qt::WA_DontShowOnScreen);window.show();
     QMenu menu(&window);auto before=menu.addAction("Before");
     auto original=menu.addAction("Keyboard Customization...");
@@ -24,7 +26,6 @@ int main(int argc,char **argv) {
     QShortcut shortcut(QKeySequence("Alt+Shift+J"),&window);
     QObject::connect(&shortcut,&QShortcut::activated,[&]{++nativeCalls;});
     QStringList owners{original->objectName()};
-    auto settle=[] {for(int i=0;i<5;++i)QApplication::processEvents();};
     OpenGateTest::nativeKeyboardMenuChecks(check,settle);
     {
         Unbound::NativeKeyboardEntryRoute route;
