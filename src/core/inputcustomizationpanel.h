@@ -4,6 +4,7 @@
 #include "speededitorcustomization.h"
 #include "inputcustomizationtabs.h"
 #include "embeddeddialoganchor.h"
+#include "nativekeyboardinputguard.h"
 #include <QPointer>
 #include <QTabWidget>
 #include <QTabBar>
@@ -47,6 +48,7 @@ public:
         editor->setMinimumSize(nativeSize);
         tabs->addTab(editor,"Keyboard Customization");
         new EmbeddedDialogAnchor(editor);
+        NativeKeyboardInputGuard::install(editor);
         if(!deviceProfiles)deviceProfiles=std::make_shared<SpeedEditorProfiles>();
         auto device=new SpeedEditorCustomization(deviceProfiles,tabs);speedEditor=device;
         tabs->addTab(device,"Speed Editor Customization");
