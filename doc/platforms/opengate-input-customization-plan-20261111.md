@@ -7,6 +7,58 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 follow-up — direct assignment fields and front-edge legends
+
+Jordan rejected the original dropdown/remote Assign-button flow. The agreed
+replacement has a command field with a separate Native / Disabled / Custom
+selector pinned to its right. Clicking the field or choosing Custom starts
+picking from the existing command browser; clicking a command fills the field and
+sets Custom immediately. Escape or changing target rows cancels the pending pick
+without mutating the profile. Native restores that gesture; Disabled is explicit.
+Modifier layers additionally support Inherit. No remote Assign button remains.
+
+Rows have vertical gaps. No Normally heading appears without modifiers; groups
+use Without CUT held / While CUT is held when needed. Selecting Use as modifier
+hides the empty assignment table/header/divider and keeps the explanation beneath
+Button behavior. The surrounding editor keeps its geometry. Red configured-mode
+indicators now use a filled illuminated appearance without claiming live LED state.
+
+Keycap geometry has a deeper sloped front face. Single press is on top; double
+press replaces the secondary legend on the front edge. Both can show Disabled.
+Neither hold-only bindings nor physical names replace those gesture labels. Native
+restores physical legends. Text wraps to two lines and elides overflow; hover
+retains physical identity and all full gesture assignments. A rendered long-name
+fixture was inspected, including its two-line front-edge ellipsis.
+
+Installed `66c5474` live logs establish a real assignment blocker, not user error:
+`keyboard.device.command-identities` reports `native-command-identity-ambiguous`,
+zero commands, with the QStandardItemModel successfully bound (38 root rows),
+PID 87836/session `12fc1454-c6cc-4fd4-9fa1-734227d1ed57`. The source repair permits
+multiple model rows only when they reference the same validated owned ActionEntry.
+Two distinct records sharing an ID remain rejected. Shared catalog preserves all
+alias indices with one label. Focused tests exercise both cases. This is a bounded
+repair candidate, not proof the actual live duplicate uses that alias pattern;
+repeat catalog validation after loading the candidate before claiming assignment
+works. Unresolved competing identities include the ID in diagnostic status.
+
+Organization: SpeedEditorAssignmentField owns the command field and selector;
+SpeedEditorAssignmentRows owns grouping/selection. NativeCommandBrowser owns the
+pick interaction and cancellation, with no source writes. SpeedEditorCustomization
+only wires selection to the existing profile owner. The old single dropdown and
+separate Assign-button path were removed, including its unused selection callback.
+SpeedEditorAssignmentPreview formats separate primary/secondary labels; the existing
+keycap renderer owns faces, wrapping and indicator paint. Native identity checking
+stays in the platform adapter and copied-ID catalog. No new profile writer, input
+interpreter, firmware call or keyboard preset mutation was added. Shared code is
+covered on macOS; Windows runtime remains unverified.
+
+Profile/field fixtures pass including pick/cancel, automatic Custom state, Native
+protection, modifier rows, double/single Disabled previews, import/export and restart.
+The native identity fixture passes alias acceptance and competing-record rejection.
+Hosted layout checks also pass before the final addition of modifier geometry
+coverage; the final combined checks/build are recorded separately. Installed
+`66c5474`, its color work and accepted native menu remain unchanged during source work.
+
 ## November 12 assignment/modifier candidate installed
 
 Loaded runtime confirmed: build `66c5474`, PID 87836, session

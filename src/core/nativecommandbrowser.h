@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
+#include <QShortcut>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include "diagnostics.h"
@@ -54,37 +55,50 @@ public:
         connect(filter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index){
             commandView->setRootIndex({});commands->setAssignmentFilter(index);commandView->expandToDepth(0);
         });
-        connect(commandView->selectionModel(),&QItemSelectionModel::currentChanged,this,[this]{if(selectionChanged)selectionChanged();});
-        connect(commandView,&QTreeView::doubleClicked,this,[this]{if(assignRequested && !selectedCommand().isEmpty())assignRequested();});
+        const auto accept=[this]{
+            if(!choosing || selectedCommand().isEmpty())return;
+            choosing=false;updatePrompt();if(assignRequested)assignRequested();
+        };
+        connect(commandView,&QTreeView::clicked,this,accept);
+        connect(commandView,&QTreeView::activated,this,accept);
+        auto cancel=new QShortcut(QKeySequence(Qt::Key_Escape),this);
+        cancel->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(cancel,&QShortcut::activated,this,[this]{cancelChoosing();if(choiceCanceled)choiceCanceled();});
         unavailable=new QLabel("Open the native keyboard editor to load its command catalog.",this);
-        unavailable->setWordWrap(true);unavailable->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
-        layout->addWidget(unavailable);
+        unavailable->setWordWrap(true);unavailable->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        unavailable->setFixedHeight(fontMetrics().height()*3);
+        layout->insertWidget(1,unavailable);
         // Catalog status changes do not resize the command area.
         auto policy=unavailable->sizePolicy();policy.setRetainSizeWhenHidden(true);unavailable->setSizePolicy(policy);
         catalogRefresh.setSingleShot(true);
         connect(&catalogRefresh,&QTimer::timeout,this,[this]{
             commands->catalogChanged();filter->setEnabled(catalog->available());
             if(!catalog->available())filter->setCurrentIndex(0);
-            unavailable->setVisible(!catalog->available());unavailable->setText("Command assignment is unavailable for this Resolve session.");
-            unavailable->setToolTip(catalog->status());
-            if(selectionChanged)selectionChanged();
+            if(!catalog->available())choosing=false;
+            updatePrompt();
             if(catalogChanged)catalogChanged();
         });
         catalog->changed=[this]{
             // Clear eligibility immediately, but never invalidate a proxy inside
             // the source model's begin/end row-removal or reset transaction.
             filter->setEnabled(catalog->available());
-            if(selectionChanged)selectionChanged();
             catalogRefresh.start(0);
         };
     }
     ~NativeCommandBrowser() override {
-        selectionChanged={};assignRequested={};catalogChanged={};catalog->changed={};catalogRefresh.stop();
+        assignRequested={};catalogChanged={};choiceCanceled={};catalog->changed={};catalogRefresh.stop();
     }
     QString selectedCommand() const {return catalog->identity(commands->mapToSource(commandView->currentIndex().sibling(commandView->currentIndex().row(),0)));}
+    void chooseFor(const QString &target) {
+        choosing=catalog->available();destination=target;updatePrompt();
+        if(choosing){search->setFocus(Qt::OtherFocusReason);search->selectAll();}
+    }
+    void cancelChoosing() {choosing=false;updatePrompt();}
+    bool choosingCommand() const {return choosing;}
+    bool assignmentAvailable() const {return catalog->available();}
     QString commandLabel(const QString &id) const {return catalog->label(id);}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
-    std::function<void()> selectionChanged,assignRequested,catalogChanged;
+    std::function<void()> assignRequested,catalogChanged,choiceCanceled;
     bool bind(QWidget *nativeEditor) {
         QAbstractItemModel *source=nullptr;
         if(nativeEditor)for(auto view:nativeEditor->findChildren<QTreeView *>()) {
@@ -120,6 +134,14 @@ public:
         commandView->header()->setSectionResizeMode(0,QHeaderView::Stretch);
     }
 private:
+    bool choosing=false;
+    QString destination;
+    void updatePrompt() {
+        unavailable->setText(!catalog->available()?"Command assignment is unavailable for this Resolve session.":
+            choosing?"Choose a command for "+destination+". Click a command to fill the assignment; Esc cancels.":
+            "Click an assignment field on the left to choose its command.");
+        unavailable->setToolTip(catalog->available()?QString():catalog->status());
+    }
     NativeCommandCatalog *catalog;
     QTimer catalogRefresh;
     QComboBox *filter;

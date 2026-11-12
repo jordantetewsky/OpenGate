@@ -36,7 +36,7 @@ template<class Check> void speedEditorSelectionLayoutChecks(QTabWidget *tabs,Unb
         };
         for(const auto &id:{"smart_insrt","in","jog","dial"}) {diagram->button(id)->click();stable();}
         diagram->button("smart_insrt")->click();stable();
-        behavior->setCurrentIndex(1);stable();behavior->setCurrentIndex(0);stable();
+        behavior->setCurrentIndex(1);stable();behavior->setCurrentIndex(2);stable();behavior->setCurrentIndex(0);stable();
         check(session.window()->isVisible() && diagram->selectedKey()=="smart_insrt",
             "changing button behavior keeps the editor and selected control open");
         selectAssignmentRow(page,"hold");stable();

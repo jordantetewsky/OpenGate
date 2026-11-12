@@ -15,8 +15,9 @@ struct SpeedEditorAssignmentPreview {
             const auto behavior=control["behavior"].toString(SpeedEditorProfile::defaultBehavior(id));
             const auto gestures=control["gestures"].toObject();
             QStringList details{button->text().simplified()},summary;
+            QString primary,secondary=behavior=="actions"?button->secondaryLegend():QString();
             if(behavior=="modifier") {
-                button->setAssignmentPreview("Modifier",details.first()+"\nHold to access alternate Speed Editor functions. Release to return to normal functions. This key's previous action is retained but inactive.",false);
+                button->setAssignmentPreview("Modifier",QString(),details.first()+"\nHold to access alternate Speed Editor functions. Release to return to normal functions. This key's previous action is retained but inactive.",false);
                 continue;
             }
             if(behavior=="mode" && id!="dial")details.append("Jogwheel mode — press to select; remains active after release.");
@@ -31,7 +32,10 @@ struct SpeedEditorAssignmentPreview {
                 if(binding.contains("increment"))line+=" · increment "+QString::number(binding["increment"].toDouble());
                 details.append(line);
                 if(behavior=="mode")summary.append((gesture=="left"?QString::fromUtf8("◀ "):QString::fromUtf8("▶ "))+title);
-                else if((disabled || !command.isEmpty()) && summary.isEmpty())summary.append(gesture=="press"?title:SpeedEditorProfile::gestureLabel(gesture)+": "+title);
+                else if(disabled || !command.isEmpty()) {
+                    if(gesture=="press")primary=title;
+                    else if(gesture=="double_press")secondary=title;
+                }
             }
             if(gestures.isEmpty())summary.clear();
             const auto modifiers=control["modifiers"].toObject();
@@ -48,7 +52,7 @@ struct SpeedEditorAssignmentPreview {
                 }
             }
             if(behavior=="mode" && id!="dial")details.append("Red indicator marks a mode assignment; live state is not shown.");
-            button->setAssignmentPreview(summary.join('\n'),details.join('\n'),behavior=="mode" && id!="dial");
+            button->setAssignmentPreview(behavior=="mode"?summary.join('\n'):primary,secondary,details.join('\n'),behavior=="mode" && id!="dial");
         }
     }
 };
