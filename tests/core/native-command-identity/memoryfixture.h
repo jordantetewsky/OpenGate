@@ -29,8 +29,10 @@ struct NativeCommandMemory {
         Owner owner{};owner.vtable=expectedVtable;owner.previous=nodeAddress;owner.next=nodeAddress;
         owner.count=1;owner.commandModel=expectedModel;put(ownerAddress,owner);
         put(nodeAddress,Node{ownerAddress+0x10,ownerAddress+0x10,entryAddress});
-        Entry entry{};entry.id=0x4000;entry.label=0x5000;entry.persistentIndex=0x6000;put(entryAddress,entry);
+        Entry entry{};entry.id=0x4000;entry.label=0x5000;entry.persistentIndex=0x6000;
+        entry.category=0x7000;entry.auxiliary=0x8000;entry.contextA=entry.contextB=-1;put(entryAddress,entry);
         string(entry.id,"timelineZoomIn");string(entry.label,"Zoom In");
+        string(entry.category,"view");string(entry.auxiliary,{});
     }
     bool read(Address address,void *out,std::size_t size) const {
         ++reads;if(beforeRead)beforeRead(address,size);
@@ -44,8 +46,8 @@ struct NativeCommandMemory {
     Unbound::MacNativeCommandRecords::Reader reader() const {
         return [this](Address address,void *out,std::size_t size){return read(address,out,size);};
     }
-    auto snapshot() const {
-        return Unbound::MacNativeCommandRecords::snapshot(reader(),ownerAddress,expectedVtable,expectedModel);
+    auto snapshot(const Unbound::MacNativeCommandRecords::Registry &registry={}) const {
+        return Unbound::MacNativeCommandRecords::snapshot(reader(),ownerAddress,expectedVtable,expectedModel,registry);
     }
 };
 }

@@ -2,6 +2,7 @@
 #include "../../../src/platform/nativecommandidentity.h"
 #include "../../../src/core/nativecommandcatalog.h"
 #include "../../core/native-command-identity/memoryfixture.h"
+#include "../../core/native-command-identity/contextchecks.h"
 #include <QApplication>
 #include <QStandardItemModel>
 #include <cstdio>
@@ -34,7 +35,7 @@ int main(int argc,char **argv) {
         Memory memory;auto owner=memory.get<Memory::Owner>(memory.ownerAddress);owner.count=2;
         auto node=memory.get<Memory::Node>(memory.nodeAddress);node.next=memory.nodeAddress;
         memory.put(memory.nodeAddress,node);memory.put(memory.ownerAddress,owner);
-        check(!memory.snapshot().status.isEmpty() && memory.reads<10,"cyclic native list is bounded");
+        check(!memory.snapshot().status.isEmpty() && memory.reads<20,"cyclic native list is bounded");
     }
     {
         Memory memory;auto owner=memory.get<Memory::Owner>(memory.ownerAddress);owner.count=MacNativeCommandRecords::maximumEntries+1;
@@ -123,5 +124,6 @@ int main(int argc,char **argv) {
         QStandardItemModel unrelated;
         check(!NativeCommandIdentity::snapshot(&unrelated).status.isEmpty(),"public adapter rejects an unrelated model before private memory reads");
     }
+    OpenGateTest::checkNativeContexts(check);
     std::printf("native command identity failures=%d\n",failures);return failures?1:0;
 }
