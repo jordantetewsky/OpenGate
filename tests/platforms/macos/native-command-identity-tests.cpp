@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platform/nativecommandidentity.h"
+#include "../../../src/core/nativecommandcatalog.h"
 #include "../../core/native-command-identity/memoryfixture.h"
 #include <QApplication>
 #include <QStandardItemModel>
@@ -107,7 +108,15 @@ int main(int argc,char **argv) {
         check(!NativeCommandIdentity::Detail::project(&model,records).status.isEmpty(),"role membership with a mismatched row label is rejected");
         command->setText("Zoom In");
         auto duplicate=command->clone();category->appendRow(duplicate);
-        check(!NativeCommandIdentity::Detail::project(&model,records).status.isEmpty(),"ambiguous duplicate command identity fails closed");
+        const auto aliases=NativeCommandIdentity::Detail::project(&model,records);
+        check(aliases.status.isEmpty() && aliases.ids.size()==2,"two native rows referencing the same owned record remain assignable aliases");
+        NativeCommandCatalog catalog(nullptr,[&](QAbstractItemModel *source){return NativeCommandIdentity::Detail::project(source,records);});
+        catalog.bind(&model);
+        check(catalog.available() && catalog.identity(command->index())==catalog.identity(duplicate->index()) &&
+            catalog.label("timelineZoomIn")=="Zoom In","shared catalog retains both validated alias indices and one label");
+        auto competing=records;competing.records.insert(0x9000,records.records.value(memory.entryAddress));
+        duplicate->setData(QVariant::fromValue<qulonglong>(0x9000),357);
+        check(!NativeCommandIdentity::Detail::project(&model,competing).status.isEmpty(),"different native records with the same identity still fail closed");
         model.clear();check(!result.ids.begin().key().isValid(),"returned Qt index invalidates on model destruction/reset");
     }
     {

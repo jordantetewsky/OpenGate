@@ -29,7 +29,7 @@ inline bool codeVerified() {
 }
 // Mapping uses only live Qt-owned indices; no private pointer escapes this scope.
 inline Snapshot project(QAbstractItemModel *source,const MacNativeCommandRecords::Snapshot &records) {
-    Snapshot result;QSet<QString> ids;
+    Snapshot result;QHash<QString,std::uintptr_t> owners;
     struct Parent {QModelIndex index;int depth;};QVector<Parent> pending{{{},0}};
     std::size_t nodes=0;
     while(!pending.isEmpty()) {
@@ -46,8 +46,12 @@ inline Snapshot project(QAbstractItemModel *source,const MacNativeCommandRecords
             const auto record=records.records.constFind(std::uintptr_t(value.toULongLong()));
             if(record==records.records.end() || !record->entry.persistentIndex || record->id.isEmpty() ||
                record->label!=index.data(Qt::DisplayRole).toString())return {{},"native-command-row-record-mismatch"};
-            if(ids.contains(record->id))return {{},"native-command-identity-ambiguous"};
-            ids.insert(record->id);result.ids.insert(QPersistentModelIndex(index),record->id);
+            // The native hierarchy may expose the same owned ActionEntry in
+            // more than one category. Those are aliases, not competing IDs.
+            const auto address=std::uintptr_t(value.toULongLong());
+            if(owners.contains(record->id) && owners.value(record->id)!=address)
+                return {{},"native-command-identity-ambiguous: "+record->id};
+            owners.insert(record->id,address);result.ids.insert(QPersistentModelIndex(index),record->id);
         }
     }
     return result;
