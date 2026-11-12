@@ -49,6 +49,12 @@ public:
         return ids.value(QPersistentModelIndex(index));
     }
     QString label(const QString &id) const {return labels.value(id);}
+    QModelIndex index(const QString &id) const {
+        for(auto it=ids.begin();it!=ids.end();++it)if(it.value()==id && it.key().isValid())return it.key();
+        return {};
+    }
+    NativeCommandIdentity::Context context(const QString &id) const {return contexts.value(id,{{},"Application"});}
+    QList<NativeCommandIdentity::Context> scopes() const {return contextList;}
     QString status() const {return problem;}
     bool available() const {return model && problem.isEmpty() && !resetting;}
     std::function<void()> changed;
@@ -58,16 +64,18 @@ private:
     QList<QMetaObject::Connection> connections;
     QHash<QPersistentModelIndex,QString> ids;
     QHash<QString,QString> labels;
+    QHash<QString,NativeCommandIdentity::Context> contexts;
+    QList<NativeCommandIdentity::Context> contextList;
     QTimer rebuild;
     bool resetting=false;
     QString problem;
-    void clear() {ids.clear();labels.clear();problem="Command identities are unavailable while the catalog changes.";}
+    void clear() {ids.clear();labels.clear();contexts.clear();contextList.clear();problem="Command identities are unavailable while the catalog changes.";}
     void refresh() {
         if(resetting)return;
         clear();
         if(model) {
             const auto result=loader(model);
-            problem=result.status;
+            problem=result.status;contexts=result.contexts;contextList=result.scopes;
             if(problem.isEmpty())for(auto it=result.ids.cbegin();it!=result.ids.cend();++it) {
                 const auto index=it.key();
                 if(!index.isValid() || index.model()!=model || index.column()!=0 ||

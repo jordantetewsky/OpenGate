@@ -40,7 +40,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     auto filter=view.findChild<QComboBox *>("openGateDeviceCommandFilter");
     check(!view.findChild<QPushButton *>("openGateSpeedEditorAssign"),"no distant Assign button remains");
     auto projection=dynamic_cast<DeviceCommandProjection *>(commands->model());
-    const auto selectCommand=[&](int row){const auto index=projection->mapFromSource(source.index(row,0,source.index(0,0)));commands->setCurrentIndex(index);commands->clicked(index);};
+    const auto selectCommand=[&](int row){const auto index=projection->mapFromSource(dynamic_cast<DeviceNativeCommandModel *>(projection->sourceModel())->mapFromSource(source.index(row,0,source.index(0,0))));commands->setCurrentIndex(index);commands->clicked(index);QApplication::processEvents();};
     const auto control=[&](QString key){if(diagram->selectedKey()!=key)diagram->button(key)->click();};
     const auto savedGesture=[&](QString key,QString action){return owner->current()["controls"].toObject()[key].toObject()["gestures"].toObject()[action].toObject()["command"].toString();};
     control("cam_1");
@@ -48,8 +48,8 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     auto single=assignmentChoice(&view,"press");
     check(single->count()==3 && single->findData("custom")>=0,"each row separates Native, Disabled and Custom from its command field");
     chooseAssignment(&view,"press");
-    check(owner->current()==beforeChoosing && single->currentData()=="custom" && browser->choosingCommand() &&
-        assignmentCommand(&view,"press")->placeholderText().contains("Choose"),
+    check(owner->current()==beforeChoosing && single->currentData()=="native" && browser->choosingCommand() &&
+        assignmentCommand(&view,"press")->text().contains("Native"),
         "clicking the assignment starts picking without changing the stored native action");
     browser->cancelChoosing();browser->choiceCanceled();
     check(owner->current()==beforeChoosing && single->currentData()=="native","cancel restores the displayed assignment without profile changes");
@@ -62,7 +62,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     check(single->parentWidget()->layout()->contentsMargins().top()>0 && single->parentWidget()->layout()->contentsMargins().bottom()>0,
         "assignment controls have visible vertical separation");
     selectCommand(0);
-    check(savedGesture("cam_1","press")=="fixture.command.0" && assignmentCommand(&view,"press")->text()==labels[0] && assignmentChoice(&view,"press")->currentData()=="custom",
+    check(savedGesture("cam_1","press")=="fixture.command.0" && assignmentDisplays(&view,"press",labels[0]) && assignmentChoice(&view,"press")->currentData()=="custom",
         "Assign stores stable identity through real profile owner and displays authoritative label");
     chooseAssignment(&view,"double_press");selectCommand(1);
     check(savedGesture("cam_1","double_press")=="fixture.command.1" && savedGesture("cam_1","press")=="fixture.command.0",
@@ -96,17 +96,17 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     control("cam_1");selectAssignmentRow(&view,"press");QApplication::processEvents();
     const auto geometry=diagram->geometry(),browserGeometry=browser->geometry();const auto minimum=view.minimumSizeHint();
     presets->setCurrentIndex(presets->findData("native"));QApplication::processEvents();
-    check(!assignmentCommand(&view,"press")->isEnabled() && assignmentChoice(&view,"press")->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
+    check(!assignmentChoice(&view,"press")->isEnabled() && assignmentChoice(&view,"press")->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
         "Native preset shows native assignments and cannot accept custom commands");
     check(diagram->button("cam_1")->assignmentLabel().isEmpty(),"Native restores original keycap legends");
     presets->setCurrentIndex(presets->findData(id));QApplication::processEvents();
-    check(assignmentCommand(&view,"press")->text()==labels[0] && assignmentChoice(&view,"press")->currentData()=="custom" && owner->current()==expected && diagram->geometry()==geometry &&
+    check(assignmentDisplays(&view,"press",labels[0]) && assignmentChoice(&view,"press")->currentData()=="custom" && owner->current()==expected && diagram->geometry()==geometry &&
         browser->geometry()==browserGeometry && view.minimumSizeHint()==minimum,
         "return to custom preset restores assignment with stable layout");
     if(const auto path=qEnvironmentVariable("OPENGATE_ASSIGNMENT_SNAPSHOT");!path.isEmpty())
         check(view.grab().save(path),"mapped keycap preview is captured for visual review");
     filter->setCurrentIndex(1);check(projection->rowCount(projection->index(0,0))==6,"Assigned filter uses device mappings");
-    filter->setCurrentIndex(2);check(projection->rowCount()==0,"Unassigned filter excludes device-bound commands");filter->setCurrentIndex(0);
+    filter->setCurrentIndex(2);check(projection->rowCount()==1 && projection->index(0,0).data()=="Speed Editor","Unassigned filter excludes device-bound commands and keeps unassigned native operations");filter->setCurrentIndex(0);
     check(owner->exportProfile(exportPath).isEmpty(),"assigned custom preset exports");
     QProcess restart;restart.start(QCoreApplication::applicationFilePath(),{"--verify-saved-profile",path,
         QString::fromLatin1(QJsonDocument(expected).toJson().toBase64())});

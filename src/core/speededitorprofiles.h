@@ -85,14 +85,15 @@ public:
            (key=="dial" && behavior!="mode"))return "Invalid Speed Editor behavior.";
         return edit(SpeedEditorProfileEdits::behavior(current()["controls"].toObject(),key,behavior));
     }
-    QString assign(const QString &key,const QString &gesture,const QJsonObject &assignment,const QString &modifier={}) {
+    QString assign(const QString &key,const QString &gesture,const QJsonObject &assignment,const QString &modifier={},const QString &context={}) {
         auto controls=current()["controls"].toObject();auto control=controls[key].toObject();
         const auto behavior=control["behavior"].toString(SpeedEditorProfile::defaultBehavior(key));
         if(!speedEditorControlIds().contains(key) || !SpeedEditorProfile::gestures(behavior).contains(gesture))
             return "Invalid Speed Editor control or gesture.";
         if(!modifier.isEmpty() && (modifier==key || modifier=="dial" || !speedEditorControlIds().contains(modifier)))
             return "Invalid modifier key.";
-        return edit(SpeedEditorProfileEdits::assign(controls,key,gesture,assignment,modifier));
+        if(!context.isEmpty() && !SpeedEditorProfile::validContext(context))return "Invalid native assignment context.";
+        return edit(SpeedEditorProfileEdits::assign(controls,key,gesture,assignment,modifier,context));
     }
     QString save() {
         if(!writable())return protectedError();
@@ -122,11 +123,11 @@ public:
         QJsonParseError parse;const auto doc=QJsonDocument::fromJson(bytes,&parse);const auto object=doc.object();
         if(parse.error!=QJsonParseError::NoError || !doc.isObject() ||
            !SpeedEditorProfile::fields(object,{"format","version","profile"}) ||
-           object["format"]!="opengate-speed-editor-profile" || (object["version"]!=1 && object["version"]!=2) || !object["profile"].isObject())
+           object["format"]!="opengate-speed-editor-profile" || (object["version"]!=1 && object["version"]!=2 && object["version"]!=3) || !object["profile"].isObject())
             return "Invalid or unsupported Speed Editor export.";
         auto profile=object["profile"].toObject();problem=SpeedEditorProfile::validate(profile);
         if(!problem.isEmpty())return problem;
-        if(SpeedEditorProfile::controlsVersion(profile["controls"].toObject())>object["version"].toInt())return "Extended assignments require profile version 2.";
+        if(SpeedEditorProfile::controlsVersion(profile["controls"].toObject())>object["version"].toInt())return "Assignments require a newer profile version.";
         problem=validName(profile["name"].toString());if(!problem.isEmpty())return problem;
         // Import is additive. Never overwrite an existing profile by imported ID.
         profile["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);return append(profile);
@@ -154,7 +155,7 @@ private:
     }
     static QString decode(const QByteArray &bytes,QJsonObject &result) {
         QJsonParseError parse;const auto doc=QJsonDocument::fromJson(bytes,&parse);const auto root=doc.object();
-        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || (root["version"]!=1 && root["version"]!=2) ||
+        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || (root["version"]!=1 && root["version"]!=2 && root["version"]!=3) ||
            !SpeedEditorProfile::fields(root,{"version","active","profiles","drafts"}) ||
            !root["profiles"].isArray() || !root["drafts"].isObject() || root["profiles"].toArray().size()>128)
             return "Invalid or unsupported Speed Editor profile file; original preserved.";
@@ -163,7 +164,7 @@ private:
             if(!value.isObject())return "Invalid device profile entry.";
             const auto entry=value.toObject();auto problem=SpeedEditorProfile::validate(entry);
             if(!problem.isEmpty())return problem;
-            if(SpeedEditorProfile::controlsVersion(entry["controls"].toObject())>root["version"].toInt())return "Extended assignments require profile version 2.";
+            if(SpeedEditorProfile::controlsVersion(entry["controls"].toObject())>root["version"].toInt())return "Assignments require a newer profile version.";
             const auto id=entry["id"].toString(),name=entry["name"].toString().trimmed().toCaseFolded();
             if(ids.contains(id)||names.contains(name))return "Duplicate Speed Editor profile identity or name.";
             ids.insert(id);names.insert(name);
@@ -173,7 +174,7 @@ private:
         for(auto it=drafts.begin();it!=drafts.end();++it) {
             if(it.key()==SpeedEditorProfile::nativeId() || !ids.contains(it.key()) || !it.value().isObject())return "Invalid profile draft.";
             const auto problem=SpeedEditorProfile::validateControls(it.value().toObject());if(!problem.isEmpty())return problem;
-            if(SpeedEditorProfile::controlsVersion(it.value().toObject())>root["version"].toInt())return "Extended assignments require profile version 2.";
+            if(SpeedEditorProfile::controlsVersion(it.value().toObject())>root["version"].toInt())return "Assignments require a newer profile version.";
         }
         result=root;return {};
     }
@@ -206,9 +207,9 @@ private:
         if(disk!=original)return "Speed Editor profiles changed on disk. Reopen the editor before saving.";
         // Keep the pre-upgrade file beyond the rolling .previous checkpoint so
         // an older installed build can recover its supported schema unchanged.
-        if(state["version"]==1 && next["version"]==2 && !original.isEmpty() &&
-           !AtomicJsonFile::replace(path+".version-1-"+QUuid::createUuid().toString(QUuid::WithoutBraces),original))
-            return "Cannot preserve the version-1 profile file before upgrading.";
+        if(state["version"].toInt()<next["version"].toInt() && !original.isEmpty() &&
+           !AtomicJsonFile::replace(path+".version-"+QString::number(state["version"].toInt())+"-"+QUuid::createUuid().toString(QUuid::WithoutBraces),original))
+            return "Cannot preserve the previous profile format before upgrading.";
         if(!original.isEmpty() && !AtomicJsonFile::replace(path+".previous",original))return "Cannot preserve previous device profiles.";
         if(!AtomicJsonFile::replace(path,bytes))return "Cannot save Speed Editor profiles.";
         state=next;original=bytes;return {};

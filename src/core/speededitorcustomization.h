@@ -19,7 +19,11 @@ public:
         setObjectName("openGateSpeedEditorCustomization");
         auto layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
         auto header=new QHBoxLayout;
-        header->addWidget(new QLabel("Speed Editor Customization",this));header->addStretch();
+        header->addWidget(new QLabel("Speed Editor Customization",this));
+        header->addStretch();header->addWidget(new QLabel("Context",this));
+        contextChoice=new QComboBox(this);contextChoice->setObjectName("openGateSpeedEditorPreviewContext");
+        contextChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);contextChoice->setMinimumContentsLength(18);
+        contextChoice->setToolTip("Choose the page or panel whose assignments are shown below.");header->addWidget(contextChoice);
         profileControls=new SpeedEditorProfileControls(profileOwner,this);header->addWidget(profileControls);layout->addLayout(header);
         auto splitter=new QSplitter(Qt::Vertical,this);
         splitter->setObjectName("openGateSpeedEditorDivider");splitter->setProperty("openGatePersistSplitter",true);
@@ -46,17 +50,36 @@ public:
             if(behaviorControls->confirmReset())profileControls->report(profileOwner->resetKey(diagram->selectedKey()));
         });
         browser->catalogChanged=[this]{refreshRows();refreshDiagram();};
+        rows->selectionUpdated=[this]{
+            const QSignalBlocker block(contextChoice);contextChoice->setCurrentIndex(contextChoice->findData(rows->selectedContext()));
+            browser->cancelChoosing();refreshDiagram();
+        };
+        connect(contextChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{rows->selectContext(contextChoice->currentData().toString());});
         browser->assignRequested=[this]{assignCommand();};
-        rows->selectionUpdated=[this]{browser->cancelChoosing();};
         rows->chooseCommandRequested=[this]{
             auto target=speedEditorControlName(diagram->selectedKey())+" · "+SpeedEditorProfile::gestureLabel(rows->selectedGesture());
             if(!rows->selectedModifier().isEmpty())target+=" · while "+speedEditorControlName(rows->selectedModifier())+" held";
-            browser->chooseFor(target);
+            browser->chooseFor(target+" · "+rows->selectedLabel(),false);
             if(!browser->assignmentAvailable())refreshRows();
+        };
+        rows->revealRequested=[this](const QString &key,const QString &gesture,const QString &modifier){
+            const auto control=editingControls()[key].toObject();
+            const auto bindings=modifier.isEmpty()?control["gestures"].toObject():control["modifiers"].toObject()[modifier].toObject();
+            const auto assignment=bindings[gesture].toObject();auto id=assignment["command"].toString();
+            if(id.isEmpty() && assignment.isEmpty()) {
+                const auto effective=SpeedEditorProfile::previewControls(profileOwner->current()["controls"].toObject(),rows->selectedContext())[key].toObject();
+                auto inherited=effective["gestures"].toObject()[gesture].toObject();
+                const auto layer=effective["modifiers"].toObject()[modifier].toObject();
+                if(!modifier.isEmpty() && layer.contains(gesture))inherited=layer[gesture].toObject();
+                id=inherited["command"].toString();
+            }
+            if(id.isEmpty() && assignment["disabled"]!=true && assignment["unassigned"]!=true)
+                if(const auto native=SpeedEditorNativeCommands::forKey(key))id=native->id;
+            browser->revealCommand(id);
         };
         browser->choiceCanceled=[this]{refreshRows();};
         rows->editRequested=[this](const QString &gesture,const QString &modifier,const QJsonObject &value){
-            profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,value,modifier));
+            profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,value,modifier,rows->selectedContext()));
         };
         behaviorControls->behaviorRequested=[this](const QString &type){
             if(profileOwner->writable())profileControls->report(profileOwner->setBehavior(diagram->selectedKey(),type));
@@ -68,7 +91,7 @@ public:
     }
     ~SpeedEditorCustomization() override {
         browser->assignRequested={};browser->catalogChanged={};browser->choiceCanceled={};
-        rows->selectionUpdated={};rows->chooseCommandRequested={};rows->editRequested={};behaviorControls->behaviorRequested={};
+        rows->revealRequested={};rows->selectionUpdated={};rows->chooseCommandRequested={};rows->editRequested={};behaviorControls->behaviorRequested={};
     }
     bool bindNativeCommands(QWidget *editor) {return browser->bind(editor);}
     std::function<void()> closeRequested;
@@ -79,6 +102,7 @@ private:
     SpeedEditorProfileControls *profileControls;
     SpeedEditorBehaviorControls *behaviorControls;
     SpeedEditorAssignmentRows *rows;
+    QComboBox *contextChoice;
     QPushButton *save,*reset;
     QLabel *notice;
     void refresh() {
@@ -89,19 +113,40 @@ private:
         browser->setProfile(profileOwner->current());refreshDiagram();
         notice->setText(profileOwner->error().isEmpty()?QString("Save commits your custom profile. Hardware remapping is not active."):profileOwner->error());
     }
+    QJsonObject editingControls() const {
+        return SpeedEditorProfile::controlsForContext(profileOwner->current()["controls"].toObject(),rows->selectedContext());
+    }
     void refreshRows() {
+        browser->cancelChoosing();
         rows->showAssignments(diagram->selectedKey(),behaviorControls->behavior(),profileOwner->current()["controls"].toObject(),
-            profileOwner->writable(),[this](const QString &id){return browser->commandLabel(id);});
+            profileOwner->writable(),[this](const QString &id){return browser->commandLabel(id);},browser->contexts());
+        const QSignalBlocker block(contextChoice);contextChoice->clear();
+        for(int i=0;i<rows->topLevelItemCount();++i) {
+            const auto row=rows->topLevelItem(i);contextChoice->addItem(row->text(0),row->data(0,Qt::UserRole+2));
+        }
+        if(!contextChoice->count())contextChoice->addItem("Application",QString());
+        contextChoice->setCurrentIndex(contextChoice->findData(rows->selectedContext()));
         auto policy=rows->sizePolicy();policy.setRetainSizeWhenHidden(true);rows->setSizePolicy(policy);
         rows->setVisible(!diagram->selectedKey().isEmpty() && behaviorControls->behavior()!="modifier");
     }
     void assignCommand() {
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
-        profileControls->report(profileOwner->assign(diagram->selectedKey(),rows->selectedGesture(),
-            {{"command",browser->selectedCommand()}},rows->selectedModifier()));
+        const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
+        if(const auto native=SpeedEditorNativeCommands::find(command);native && !SpeedEditorNativeCommands::accepts(command,gesture)) {
+            QStringList supported;for(const auto &value:native->supportedGestures)supported.append(SpeedEditorProfile::gestureLabel(value));
+            profileControls->report(native->name+" can be assigned to "+supported.join(" or ")+". Select that gesture to assign it.");return;
+        }
+        // A panel-native command retains its native scope, just as in the
+        // keyboard editor. General application commands can be scoped explicitly.
+        const auto scope=browser->commandContext(command);
+        if(!scope.id.isEmpty())rows->selectContext(scope.id);
+        profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,
+            {{"command",command}},modifier,rows->selectedContext()));
     }
     void refreshDiagram() {
-        SpeedEditorAssignmentPreview::apply(diagram,profileOwner->current(),[this](const QString &id){return browser->commandLabel(id);});
+        auto preview=profileOwner->current();preview["controls"]=SpeedEditorProfile::previewControls(preview["controls"].toObject(),rows->selectedContext());
+        SpeedEditorAssignmentPreview::apply(diagram,preview,[this](const QString &id){return browser->commandLabel(id);});
+        for(const auto &key:diagram->keyIds())diagram->button(key)->setToolTip(rows->selectedLabel()+"\n"+diagram->button(key)->toolTip());
     }
 };
 }

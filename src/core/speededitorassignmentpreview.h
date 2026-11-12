@@ -2,6 +2,7 @@
 #pragma once
 #include "speededitordiagram.h"
 #include "speededitorprofile.h"
+#include "speededitornativecommands.h"
 
 namespace Unbound {
 // Formats the current profile into diagram labels and complete hover details.
@@ -24,15 +25,15 @@ struct SpeedEditorAssignmentPreview {
             for(const auto &gesture:SpeedEditorProfile::gestures(behavior)) {
                 const auto binding=gestures[gesture].toObject();
                 const auto command=binding["command"].toString();
-                const bool disabled=binding["disabled"]==true;
+                const bool disabled=binding["disabled"]==true,unassigned=binding["unassigned"]==true;
                 const auto label=lookup(command);
-                const auto title=disabled?QString("Disabled"):command.isEmpty()?QString("Native"):label.isEmpty()?QString("Unavailable: ")+command:label;
+                const auto title=unassigned?QString("Unassigned"):disabled?QString("Disabled"):command.isEmpty()?SpeedEditorNativeCommands::nativeLabel(id,gesture):label.isEmpty()?QString("Unavailable: ")+command:label;
                 auto line=SpeedEditorProfile::gestureLabel(gesture)+": "+title;
                 for(const auto field:{"target","units"})if(!binding[field].toString().isEmpty())line+=" · "+binding[field].toString();
                 if(binding.contains("increment"))line+=" · increment "+QString::number(binding["increment"].toDouble());
                 details.append(line);
                 if(behavior=="mode")summary.append((gesture=="left"?QString::fromUtf8("◀ "):QString::fromUtf8("▶ "))+title);
-                else if(disabled || !command.isEmpty()) {
+                else if(disabled || unassigned || !command.isEmpty()) {
                     if(gesture=="press")primary=title;
                     else if(gesture=="double_press")secondary=title;
                 }

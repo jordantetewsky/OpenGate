@@ -34,11 +34,12 @@ struct SpeedEditorProfile {
     static QString validateAssignment(const QJsonObject &value) {
         // Absence means Native. Unknown command IDs are preserved, never remapped
         // by display label or silently replaced. Availability is a catalog concern.
+        if(value.contains("unassigned"))return value.size()==1 && value["unassigned"]==true?QString():QString("Unassigned must be an exclusive true assignment.");
         if(value.contains("disabled"))return value.size()==1 && value["disabled"]==true?QString():QString("Disabled must be an exclusive true assignment.");
         if(value.contains("native"))return value.size()==1 && value["native"]==true?QString():QString("Native must be an exclusive true assignment.");
         if(!fields(value,{"command","target","units","increment"}) ||
            !value["command"].isString() || value["command"].toString().trimmed().isEmpty() ||
-           value["command"].toString().size()>512)return "Invalid device command identity.";
+           value["command"].toString().size()>2048)return "Invalid device command identity.";
         for(const auto field:{"target","units"})if(value.contains(field) &&
             (!value[field].isString() || value[field].toString().size()>512))return "Invalid command target or units.";
         if(value.contains("increment") && (!value["increment"].isDouble() ||
@@ -47,14 +48,23 @@ struct SpeedEditorProfile {
         return {};
     }
     static int controlsVersion(const QJsonObject &controls) {
+        int version=1;
         for(auto it=controls.begin();it!=controls.end();++it) {
             const auto control=it.value().toObject();
-            if(control["behavior"]=="modifier" || control.contains("modifiers"))return 2;
+            if(control.contains("contexts"))return 3;
+            if(control["behavior"]=="modifier" || control.contains("modifiers"))version=qMax(version,2);
+            const auto layers=control["modifiers"].toObject();
+            for(auto layer=layers.begin();layer!=layers.end();++layer) {
+                const auto values=layer.value().toObject();
+                for(auto value=values.begin();value!=values.end();++value)
+                    if(value.value().toObject().contains("unassigned"))return 3;
+            }
             const auto gestures=it.value().toObject()["gestures"].toObject();
             for(auto gesture=gestures.begin();gesture!=gestures.end();++gesture)
-                if(gesture.value().toObject().contains("disabled") || gesture.value().toObject().contains("native"))return 2;
+                if(gesture.value().toObject().contains("unassigned"))return 3;
+                else if(gesture.value().toObject().contains("disabled") || gesture.value().toObject().contains("native"))version=qMax(version,2);
         }
-        return 1;
+        return version;
     }
     static QString validateGestures(const QJsonObject &assignments,const QString &behavior) {
         for(auto assignment=assignments.begin();assignment!=assignments.end();++assignment) {
@@ -70,7 +80,7 @@ struct SpeedEditorProfile {
             if(!ids.contains(it.key()) || !it.value().isObject())return "Unknown or invalid Speed Editor control.";
             const auto control=it.value().toObject();
             const auto behavior=control["behavior"].toString();
-            if(!fields(control,{"behavior","gestures","modifiers","previous_behavior"}) ||
+            if(!fields(control,{"behavior","gestures","modifiers","previous_behavior","contexts"}) ||
                (behavior!="actions" && behavior!="mode" && behavior!="modifier") ||
                (it.key()=="dial" && behavior!="mode") || !control["gestures"].isObject())return "Invalid device button behavior.";
             const auto previous=control["previous_behavior"].toString();
@@ -78,13 +88,62 @@ struct SpeedEditorProfile {
                (behavior!="modifier" && control.contains("previous_behavior")))return "Invalid retained modifier behavior.";
             const auto type=behavior=="modifier"?previous:behavior;
             auto error=validateGestures(control["gestures"].toObject(),type);if(!error.isEmpty())return error;
-            if(control.contains("modifiers") && !control["modifiers"].isObject())return "Invalid modifier assignments.";
-            const auto layers=control["modifiers"].toObject();
-            for(auto layer=layers.begin();layer!=layers.end();++layer) {
-                if(!ids.contains(layer.key()) || layer.key()=="dial" || layer.key()==it.key() || !layer.value().isObject())
-                    return "Invalid modifier key.";
-                error=validateGestures(layer.value().toObject(),type);if(!error.isEmpty())return error;
+            error=validateLayers(control,it.key(),type);if(!error.isEmpty())return error;
+            if(control.contains("contexts") && !control["contexts"].isObject())return "Invalid assignment contexts.";
+            const auto contexts=control["contexts"].toObject();
+            if(contexts.size()>256)return "Too many assignment contexts.";
+            for(auto context=contexts.begin();context!=contexts.end();++context) {
+                if(!validContext(context.key()) || !context.value().isObject())return "Invalid native assignment context.";
+                const auto value=context.value().toObject();
+                if(!fields(value,{"gestures","modifiers"}) || !value["gestures"].isObject())return "Invalid contextual assignments.";
+                error=validateGestures(value["gestures"].toObject(),type);if(!error.isEmpty())return error;
+                error=validateLayers(value,it.key(),type);if(!error.isEmpty())return error;
             }
+        }
+        return {};
+    }
+    static bool validContext(const QString &context) {
+        if(context.trimmed().isEmpty() || context.size()>512)return false;
+        for(const auto character:context)if(character.category()==QChar::Other_Control)return false;
+        return true; // Native stable IDs are opaque, not translated labels or paths.
+    }
+    // A projection for editing one explicit native scope; it does not invent
+    // dispatch precedence or inherit application bindings into another panel.
+    static QJsonObject controlsForContext(QJsonObject controls,const QString &context) {
+        if(context.isEmpty())return controls;
+        for(auto it=controls.begin();it!=controls.end();++it) {
+            auto control=it.value().toObject();const auto local=control["contexts"].toObject()[context].toObject();
+            control["gestures"]=local["gestures"].toObject();
+            control["modifiers"]=local["modifiers"].toObject();control.remove("contexts");it.value()=control;
+        }
+        return controls;
+    }
+    // Display explicit panel overrides over Application assignments. This is an
+    // editor projection only; runtime focus/dispatch remains a separate gate.
+    static QJsonObject previewControls(QJsonObject controls,const QString &context) {
+        if(context.isEmpty())return controls;
+        const auto merge=[](QJsonObject base,const QJsonObject &overrides){
+            for(auto it=overrides.begin();it!=overrides.end();++it)base[it.key()]=it.value();
+            return base;
+        };
+        for(auto it=controls.begin();it!=controls.end();++it) {
+            auto control=it.value().toObject();const auto local=control["contexts"].toObject()[context].toObject();
+            control["gestures"]=merge(control["gestures"].toObject(),local["gestures"].toObject());
+            auto layers=control["modifiers"].toObject();const auto overrides=local["modifiers"].toObject();
+            for(auto layer=overrides.begin();layer!=overrides.end();++layer)
+                layers[layer.key()]=merge(layers[layer.key()].toObject(),layer.value().toObject());
+            control["modifiers"]=layers;control.remove("contexts");it.value()=control;
+        }
+        return controls;
+    }
+    static QString validateLayers(const QJsonObject &control,const QString &key,const QString &type) {
+        if(control.contains("modifiers") && !control["modifiers"].isObject())return "Invalid modifier assignments.";
+        const auto ids=speedEditorControlIds();
+        const auto layers=control["modifiers"].toObject();
+        for(auto layer=layers.begin();layer!=layers.end();++layer) {
+            if(!ids.contains(layer.key()) || layer.key()=="dial" || layer.key()==key || !layer.value().isObject())
+                return "Invalid modifier key.";
+            const auto error=validateGestures(layer.value().toObject(),type);if(!error.isEmpty())return error;
         }
         return {};
     }

@@ -4,6 +4,9 @@
 #include "../../core/input-customization/assignmentchecks.h"
 #include "../../core/input-customization/dialogfixture.h"
 #include "../../core/input-customization/modifierprofilechecks.h"
+#include "../../core/input-customization/nativecommandschecks.h"
+#include "../../core/input-customization/nativemodelchecks.h"
+#include "../../core/input-customization/contextassignmentchecks.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <QProcess>
@@ -71,7 +74,7 @@ int main(int argc,char **argv) {
         auto device=dynamic_cast<SpeedEditorDiagram *>(diagram);device->button("in")->click();
         auto behavior=view.findChild<QComboBox *>("openGateSpeedEditorBehaviorPreview");
         auto rows=OpenGateTest::assignmentRows(&view);
-        check(behavior->currentIndex()==1 && rows->topLevelItemCount()==2 && OpenGateTest::assignmentChoice(&view,"left")->count()==3,"production tab projects imported mode and unavailable command");
+        check(behavior->currentIndex()==1 && rows->topLevelItemCount()==1 && rows->topLevelItem(0)->childCount()==2 && OpenGateTest::assignmentChoice(&view,"left")->count()==3,"production tab projects imported mode and unavailable command");
         OpenGateTest::assignmentChoice(&view,"right")->setCurrentIndex(0);
         check(!owner->current()["controls"].toObject()["in"].toObject()["gestures"].toObject().contains("right"),"UI Native choice resets only selected direction through shared owner");
         OpenGateTest::assignmentChoice(&view,"left")->setCurrentIndex(0);
@@ -111,6 +114,9 @@ int main(int argc,char **argv) {
     check(!SpeedEditorProfile::validateAssignment({{"command","x"},{"increment",-1}}).isEmpty(),"invalid increments rejected");
     check(!SpeedEditorProfile::validateControls({{"unknown",QJsonObject{{"behavior","actions"},{"gestures",QJsonObject{}}}}}).isEmpty(),"unknown controls rejected");
     OpenGateTest::speedEditorAssignmentChecks(directory.filePath("assignments.json"),directory.filePath("assignments-export.json"),dialogs,check);
+    OpenGateTest::contextAssignmentChecks(directory.path(),check);
     OpenGateTest::modifierProfileChecks(directory.path(),check);
+    OpenGateTest::speedEditorNativeCommandChecks(check);
+    OpenGateTest::speedEditorNativeModelChecks(check);
     std::printf("speed editor profile failures=%d\n",failures);return failures?1:0;
 }
