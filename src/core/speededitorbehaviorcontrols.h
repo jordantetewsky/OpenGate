@@ -55,9 +55,9 @@ private:
     void updateHelp() {
         QString text;
         if(!key.isEmpty() && behavior()=="modifier")text="Like Shift or Control, hold "+speedEditorControlName(key)+
-            " to access alternate functions on other Speed Editor buttons or the wheel. Release it to return to normal functions. This applies only to the Speed Editor.";
-        else if(!key.isEmpty() && behavior()=="mode")text="Press to select what the wheel controls. The mode stays active after release. Hold a modifier to use its alternate wheel assignments.";
-        else if(!key.isEmpty())text="Click an assignment field to choose its command. Native restores Resolve’s behavior; Disabled prevents that gesture.";
+            " to access alternate functions on other Speed Editor buttons or the wheel. Release it to return to normal functions. This role applies across this Speed Editor profile; alternate assignments can differ by panel.";
+        else if(!key.isEmpty() && behavior()=="mode")text="Press to select what the wheel controls. The mode stays active after release. Its wheel assignments can differ by panel; hold a modifier for its alternate assignments.";
+        else if(!key.isEmpty())text="Select a panel and gesture. Click its assignment to reveal the command, then choose another to replace it. Native restores Resolve’s behavior; Disabled prevents that gesture.";
         help->setText(text);
     }
     bool confirmModifierRemoval() {
@@ -68,8 +68,14 @@ private:
         message.setInformativeText("Affected keys: "+names.join(", ")+". Their alternate assignments will stay saved but inactive; normal assignments remain unchanged.");
         QStringList bindings;
         for(const auto &id:keys) {
-            const auto assignments=controls[id].toObject()["modifiers"].toObject()[key].toObject();
-            for(auto it=assignments.begin();it!=assignments.end();++it)bindings.append(speedEditorControlName(id)+" · "+SpeedEditorProfile::gestureLabel(it.key()));
+            const auto control=controls[id].toObject();
+            const auto append=[&](const QJsonObject &values,const QString &context){
+                const auto assignments=values["modifiers"].toObject()[key].toObject();
+                for(auto it=assignments.begin();it!=assignments.end();++it)
+                    bindings.append(speedEditorControlName(id)+" · "+context+" · "+SpeedEditorProfile::gestureLabel(it.key()));
+            };
+            append(control,"Application");const auto contexts=control["contexts"].toObject();
+            for(auto it=contexts.begin();it!=contexts.end();++it)append(it.value().toObject(),it.key());
         }
         message.setDetailedText(bindings.join('\n'));
         auto disable=message.addButton("Disable Modifier",QMessageBox::AcceptRole);message.exec();
@@ -80,7 +86,7 @@ private:
         if(type=="modifier" && next!="modifier" && !confirmModifierRemoval())return false;
         const auto previous=type=="modifier"?control["previous_behavior"].toString():type;
         if(next!="modifier" && previous!=next &&
-           (!control["gestures"].toObject().isEmpty() || !control["modifiers"].toObject().isEmpty()))
+           (!control["gestures"].toObject().isEmpty() || !control["modifiers"].toObject().isEmpty() || !control["contexts"].toObject().isEmpty()))
             return QMessageBox::question(this,"Change button behavior","Changing between button actions and wheel mode removes this key's existing assignments. Continue?")==QMessageBox::Yes;
         return true;
     }

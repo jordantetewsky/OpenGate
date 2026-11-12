@@ -8,7 +8,7 @@ inline Unbound::SpeedEditorAssignmentRows *assignmentRows(QWidget *page) {
 inline QWidget *assignmentCell(QWidget *page,const QString &gesture,const QString &modifier={}) {
     auto rows=assignmentRows(page);
     for(QTreeWidgetItemIterator it(rows);*it;++it)if((*it)->data(0,Qt::UserRole)==gesture &&
-        (*it)->data(0,Qt::UserRole+1)==modifier)return rows->itemWidget(*it,1);
+        (*it)->data(0,Qt::UserRole+1)==modifier && (*it)->data(0,Qt::UserRole+2).toString()==rows->selectedContext())return rows->itemWidget(*it,1);
     return nullptr;
 }
 inline QComboBox *assignmentChoice(QWidget *page,const QString &gesture,const QString &modifier={}) {
@@ -16,6 +16,11 @@ inline QComboBox *assignmentChoice(QWidget *page,const QString &gesture,const QS
 }
 inline QLineEdit *assignmentCommand(QWidget *page,const QString &gesture,const QString &modifier={}) {
     auto cell=assignmentCell(page,gesture,modifier);return cell?cell->findChild<QLineEdit *>():nullptr;
+}
+inline bool assignmentDisplays(QWidget *page,const QString &gesture,const QString &label,const QString &modifier={}) {
+    const auto field=assignmentCommand(page,gesture,modifier);
+    return field && field->toolTip().contains("\n"+label+"\n") &&
+        (field->text()==label || (field->text().endsWith(QChar(0x2026)) && label.startsWith(field->text().chopped(1))));
 }
 inline void chooseAssignment(QWidget *page,const QString &gesture,const QString &modifier={}) {
     auto field=assignmentCommand(page,gesture,modifier);
@@ -25,6 +30,6 @@ inline void chooseAssignment(QWidget *page,const QString &gesture,const QString 
 inline void selectAssignmentRow(QWidget *page,const QString &gesture,const QString &modifier={}) {
     auto rows=assignmentRows(page);
     for(QTreeWidgetItemIterator it(rows);*it;++it)if((*it)->data(0,Qt::UserRole)==gesture &&
-        (*it)->data(0,Qt::UserRole+1)==modifier){rows->setCurrentItem(*it);return;}
+        (*it)->data(0,Qt::UserRole+1)==modifier && (*it)->data(0,Qt::UserRole+2).toString()==rows->selectedContext()){rows->setCurrentItem(*it);return;}
 }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativecommandcatalog.h"
+#include "devicenativecommandmodel.h"
 #include "speededitorprofile.h"
 #include <QJsonObject>
 #include <QSortFilterProxyModel>
@@ -13,6 +14,9 @@ public:
     explicit DeviceCommandProjection(bool categories,QObject *owner,NativeCommandCatalog *catalog=nullptr)
         :QSortFilterProxyModel(owner),categories(categories),catalog(catalog) {
         setFilterCaseSensitivity(Qt::CaseInsensitive);setFilterKeyColumn(0);setRecursiveFilteringEnabled(true);
+    }
+    QString commandIdentity(const QModelIndex &index) const {
+        return sourceIdentity(mapToSource(index.sibling(index.row(),0)));
     }
     void setProfile(const QJsonObject &profile) {
         assignments.clear();
@@ -27,6 +31,15 @@ public:
                 }
             };
             append(control["gestures"].toObject(),control["behavior"]=="modifier"?" (inactive)":"");
+            const auto contexts=control["contexts"].toObject();
+            for(auto context=contexts.begin();context!=contexts.end();++context) {
+                const auto local=context.value().toObject();
+                append(local["gestures"].toObject()," · "+context.key());
+                const auto modified=local["modifiers"].toObject();
+                for(auto layer=modified.begin();layer!=modified.end();++layer)
+                    append(layer.value().toObject()," · "+context.key()+" · while "+speedEditorControlName(layer.key())+" held"+
+                        (controls[layer.key()].toObject()["behavior"]=="modifier" && control["behavior"]!="modifier"?"":" (inactive)"));
+            }
             const auto layers=control["modifiers"].toObject();
             for(auto layer=layers.begin();layer!=layers.end();++layer)append(layer.value().toObject(),
                 " · while "+speedEditorControlName(layer.key())+" held"+
@@ -37,10 +50,14 @@ public:
     void setAssignmentFilter(int filter) {assignmentFilter=filter;invalidateFilter();}
     void catalogChanged() {invalidate();}
     QVariant data(const QModelIndex &index,int role=Qt::DisplayRole) const override {
+        if(index.column()==0 && role==Qt::ToolTipRole && catalog) {
+            const auto source=mapToSource(index);const auto id=sourceIdentity(source);
+            if(!id.isEmpty())return catalog->context(id).label+" · "+source.data().toString()+"\n"+source.data(Qt::ToolTipRole).toString();
+        }
         if(index.column()>0 && (role==Qt::DisplayRole || role==Qt::EditRole || role==Qt::ToolTipRole)) {
             if(categories || !catalog)return {};
             const auto source=mapToSource(index.sibling(index.row(),0));
-            return assignments.value(catalog->identity(source)).join(", ");
+            return assignments.value(sourceIdentity(source)).join(", ");
         }
         return QSortFilterProxyModel::data(index,role);
     }
@@ -59,10 +76,17 @@ protected:
         if(!QSortFilterProxyModel::filterAcceptsRow(row,parent))return false;
         if(!assignmentFilter)return true;
         if(sourceModel()->hasChildren(index))return false; // recursive filtering keeps matching descendants
-        const bool assigned=catalog && assignments.contains(catalog->identity(index));
+        const bool assigned=catalog && assignments.contains(sourceIdentity(index));
         return assignmentFilter==1?assigned:!assigned;
     }
 private:
+    QString sourceIdentity(QModelIndex source) const {
+        if(auto combined=dynamic_cast<const DeviceNativeCommandModel *>(source.model())) {
+            const auto id=combined->ownIdentity(source);if(!id.isEmpty())return id;
+            source=combined->mapToSource(source);
+        }
+        return catalog?catalog->identity(source):QString();
+    }
     bool categories;
     NativeCommandCatalog *catalog;
     int assignmentFilter=0;

@@ -23,6 +23,7 @@ public:
     explicit NativeCommandBrowser(QWidget *owner=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot):QWidget(owner) {
         setObjectName("openGateDeviceCommandBrowser");
         catalog=new NativeCommandCatalog(this,std::move(loader));
+        combined=new DeviceNativeCommandModel(this);
         auto layout=new QVBoxLayout(this);
         auto heading=new QHBoxLayout;
         auto title=new QLabel("Commands",this);heading->addWidget(title);heading->addStretch();
@@ -88,15 +89,32 @@ public:
     ~NativeCommandBrowser() override {
         assignRequested={};catalogChanged={};choiceCanceled={};catalog->changed={};catalogRefresh.stop();
     }
-    QString selectedCommand() const {return catalog->identity(commands->mapToSource(commandView->currentIndex().sibling(commandView->currentIndex().row(),0)));}
-    void chooseFor(const QString &target) {
+    QString selectedCommand() const {return commands->commandIdentity(commandView->currentIndex());}
+    void chooseFor(const QString &target,bool focusSearch=true) {
         choosing=catalog->available();destination=target;updatePrompt();
-        if(choosing){search->setFocus(Qt::OtherFocusReason);search->selectAll();}
+        if(choosing && focusSearch){search->setFocus(Qt::OtherFocusReason);search->selectAll();}
     }
     void cancelChoosing() {choosing=false;updatePrompt();}
     bool choosingCommand() const {return choosing;}
+    bool revealCommand(const QString &id) {
+        auto source=combined->mapFromSource(catalog->index(id));
+        if(!source.isValid()) {
+            const auto root=combined->index(combined->rowCount()-1,0);
+            for(int row=0;row<combined->rowCount(root);++row) {
+                const auto candidate=combined->index(row,0,root);if(combined->ownIdentity(candidate)==id){source=candidate;break;}
+            }
+        }
+        if(!source.isValid())return false;
+        search->clear();filter->setCurrentIndex(0);commandView->setRootIndex({});
+        const auto index=commands->mapFromSource(source);if(!index.isValid())return false;
+        for(auto parent=index.parent();parent.isValid();parent=parent.parent())commandView->expand(parent);
+        commandView->setCurrentIndex(index);commandView->scrollTo(index,QAbstractItemView::PositionAtCenter);
+        return true;
+    }
+    QList<NativeCommandIdentity::Context> contexts() const {return catalog->scopes();}
+    NativeCommandIdentity::Context commandContext(const QString &id) const {return catalog->context(id);}
     bool assignmentAvailable() const {return catalog->available();}
-    QString commandLabel(const QString &id) const {return catalog->label(id);}
+    QString commandLabel(const QString &id) const {const auto own=combined->ownLabel(id);return own.isEmpty()?catalog->label(id):own;}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
     std::function<void()> assignRequested,catalogChanged,choiceCanceled;
     bool bind(QWidget *nativeEditor) {
@@ -124,7 +142,7 @@ public:
     }
     // Same binding used after native discovery and by isolated model fixtures.
     void bindModel(QAbstractItemModel *source) {
-        categories->setSourceModel(source);commands->setSourceModel(source);catalog->bind(source);
+        combined->setSourceModel(source);categories->setSourceModel(combined);commands->setSourceModel(combined);catalog->bind(source);
         search->setEnabled(source);
         if(!source)return;
         categoryView->expandToDepth(0);commandView->expandToDepth(0);
@@ -139,10 +157,11 @@ private:
     void updatePrompt() {
         unavailable->setText(!catalog->available()?"Command assignment is unavailable for this Resolve session.":
             choosing?"Choose a command for "+destination+". Click a command to fill the assignment; Esc cancels.":
-            "Click an assignment field on the left to choose its command.");
+            "Select an assignment to reveal its command. Choose a command to assign or replace it.");
         unavailable->setToolTip(catalog->available()?QString():catalog->status());
     }
     NativeCommandCatalog *catalog;
+    DeviceNativeCommandModel *combined;
     QTimer catalogRefresh;
     QComboBox *filter;
     QLineEdit *search;
