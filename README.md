@@ -115,7 +115,7 @@ OpenGate is not affiliated with Blackmagic Design.
 
 
 The opt-in keyboard/Speed Editor development preview now has an independent
-profile editor (command assignment, Save, Import/Export and draft recovery).
+profile editor (assignment rows, modifier layers, Save, Import/Export and draft recovery).
 Command selection requires the guarded native catalog adapter; live acceptance
 is pending. Hardware remapping remains disabled. See the
 [implementation and acceptance plan](doc/platforms/opengate-input-customization-plan-20261111.md).
