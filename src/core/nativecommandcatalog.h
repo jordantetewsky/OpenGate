@@ -71,7 +71,8 @@ private:
             if(problem.isEmpty())for(auto it=result.ids.cbegin();it!=result.ids.cend();++it) {
                 const auto index=it.key();
                 if(!index.isValid() || index.model()!=model || index.column()!=0 ||
-                   model->hasChildren(index) || it.value().isEmpty() || labels.contains(it.value())) {
+                   model->hasChildren(index) || it.value().isEmpty() ||
+                   (labels.contains(it.value()) && labels.value(it.value())!=index.data().toString())) {
                     clear();problem="The native command catalog contains an invalid or ambiguous identity.";break;
                 }
                 ids.insert(index,it.value());labels.insert(it.value(),index.data().toString());
