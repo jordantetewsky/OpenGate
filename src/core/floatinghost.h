@@ -127,6 +127,15 @@ public:
     }
     void setSnapping(bool enabled) { snapping = enabled; if (!enabled) { attachmentTarget = nullptr; snapPosition = {}; hidePreviews(); } }
     std::function<void(QWidget *, Qt::Edge)> attachRequested;
+    void beginTearOff(const QRect &frame,const QPoint &pointer)
+    {
+        // Place a retained host before it becomes visible. QWidget frame bounds
+        // also work for hidden test hosts and do not assume native title height.
+        setGeometry(QRect(frame.topLeft()+geometry().topLeft()-frameGeometry().topLeft(),
+            frame.size()-(frameGeometry().size()-size())));
+        show();raise();activateWindow();
+        beginPointerDrag(pointer,true);
+    }
     void beginPointerDrag(const QPoint &global, bool continuing = false)
     {
         if (dragging) return; // Native and custom events may report the same gesture.

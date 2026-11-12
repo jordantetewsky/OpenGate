@@ -12,12 +12,15 @@ public:
         arrangement.restored=[this] { if (changed) changed(); };
         arrangement.prepareRestore=[this]{return prepareMount?prepareMount():QString();};
         arrangement.detachRequested=[this](const QString &id){detach(id);};
-        arrangement.tearOff=[this](const QString &id,QPoint pointer) {
+        arrangement.tearOff=[this](const QString &id,QRect frame,QPoint pointer) {
+            if(busy)return;
+            QScopedValueRollback<bool> guard(busy,true);
             QPointer<ManagedPanelSession> session=registry.value(id);
-            if (!detach(id) || !session || !session->floating()) return;
+            if(!session || session->hiddenByUser())return;
+            if (!arrangement.detach(id,true) || !session || !session->floating()) return;
             auto floating=static_cast<WorkspaceFloatingHost *>(session->window());
-            floating->move(pointer-QPoint(80,12)); floating->raise(); floating->activateWindow();
-            floating->beginPointerDrag(pointer,true);
+            floating->beginTearOff(frame,pointer);
+            if(changed)changed();
         };
         arrangement.tearOffSection=[this](const QJsonObject &tree,QRect frame,QPoint pointer) {
             const auto error=detachSection(tree,frame,pointer);

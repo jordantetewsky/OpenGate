@@ -12,6 +12,7 @@
 #include "../../core/input-customization/modeindependentchecks.h"
 #include "../../core/input-customization/floatingpresentationchecks.h"
 #include "../../core/workspace-callers/nativefallbackchecks.h"
+#include "../../core/workspace-callers/tearoffcontinuitychecks.h"
 static void settle(int ms=600){QElapsedTimer t;t.start();while(t.elapsed()<ms){QApplication::processEvents();QThread::msleep(1);}}
 template<class T>T *component(QObject *owner){for(auto child:owner->children())if(auto v=dynamic_cast<T *>(child))return v;return nullptr;}
 int main(int argc,char **argv){
@@ -100,6 +101,9 @@ int main(int argc,char **argv){
   }
  }
  OpenGateTest::nativeFallbackChecks(buttons["Inspector"],nativePanels["widgetEditInspector"],nativeCalls,check,settle);
+ OpenGateTest::tearOffContinuityChecks(&main,page,nativePanels["frameConformTimelines"],check,settle);
+ OpenGateTest::tearOffContinuityChecks(&main,page,nativePanels["widgetEditSourcePlayer"],check,settle);
+ OpenGateTest::floatingTearOffContinuityChecks(page,nativePanels["frameConformTimelines"],nativePanels["widgetEditSourcePlayer"],check,settle);
  if(failures){files.setAutoRemove(false);std::fprintf(stderr,"logs: %s\n",qPrintable(files.path()));}
  std::printf("panel caller flow failures=%d\n",failures);return failures?1:0;
 }

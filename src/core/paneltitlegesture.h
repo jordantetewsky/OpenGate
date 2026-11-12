@@ -23,7 +23,7 @@ inline bool panelTitleHit(QWidget *title,QPoint point,const QString &nativeText=
 // Native clicks pass through; only a held left-button threshold starts a drag.
 class PanelTitleGesture : public QObject {
 public:
-    PanelTitleGesture(QWidget *title,QObject *owner,std::function<void(QPoint)> move,QString nativeText={})
+    PanelTitleGesture(QWidget *title,QObject *owner,std::function<void(QPoint,QPoint)> move,QString nativeText={})
         :QObject(owner),title(title),move(std::move(move)),nativeText(std::move(nativeText)) {title->installEventFilter(this);}
     ~PanelTitleGesture() override {if(title)title->removeEventFilter(this);}
 protected:
@@ -36,13 +36,13 @@ protected:
                 armed=false;dragged=true;
                 if(auto button=qobject_cast<QAbstractButton *>(title.data()))button->setDown(false);
                 if(QWidget::mouseGrabber()==title)title->releaseMouse();
-                if(move)move(mouse->globalPos());return true;
+                if(move)move(mouse->globalPos(),press);return true;
             }
         } else if(event->type()==QEvent::MouseButtonRelease) {armed=false;const bool consume=dragged;dragged=false;return consume;}
         else if(event->type()==QEvent::Hide || event->type()==QEvent::UngrabMouse)armed=false;
         return false;
     }
 private:
-    QPointer<QWidget> title;std::function<void(QPoint)> move;QString nativeText;QPoint press;bool armed=false,dragged=false;
+    QPointer<QWidget> title;std::function<void(QPoint,QPoint)> move;QString nativeText;QPoint press;bool armed=false,dragged=false;
 };
 }

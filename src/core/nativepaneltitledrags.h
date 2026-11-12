@@ -29,7 +29,7 @@ public:
             // Match only the shallow native title row, not arbitrary body text.
             if(widget->mapTo(surface,QPoint()).y()>80)continue;
             wired.insert(widget);connect(widget,&QObject::destroyed,this,[this,widget]{wired.remove(widget);});
-            new PanelTitleGesture(widget,this,[id,move](QPoint point){
+            new PanelTitleGesture(widget,this,[id,move](QPoint point,QPoint){
                 logEvent("panel.title.drag",{{"panel",id},{"x",point.x()},{"y",point.y()}});if(move)move(point);
             },mixerTitle?title:QString());
             if(mixerTitle)widget->setToolTip(title+"; drag to move or detach");
