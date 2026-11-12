@@ -34,8 +34,20 @@ public:
         if (!active) return "no-active-window";
         if (qobject_cast<QDialog *>(active) || active->property("unboundShortcutEditor").toBool() || QApplication::activeModalWidget()) return "dialog-active";
         if (QApplication::activePopupWidget()) return "menu-active";
+        if (nativeShortcutEditing()) return "native-shortcut-editing";
         if (textEditor(QApplication::focusWidget())) return "text-editing";
         return {};
+    }
+    // The native shortcut recorder is painted inside a QTreeView, not a text
+    // field. Reparenting its dialog as Qt::Widget must not expose input to
+    // workspace commands just because the active top-level host is QWidget.
+    static bool nativeShortcutEditing(QWidget *focus=QApplication::focusWidget()) {
+        for(auto widget=focus;widget;widget=panelParent(widget)) {
+            if(widget->inherits("UiActionsEditorDialogImp") ||
+               (widget->objectName()=="UiActionsEditorDialog" && qobject_cast<QDialog *>(widget)))return true;
+            if(widget->isWindow() && !widget->graphicsProxyWidget())break;
+        }
+        return false;
     }
     static bool allows(const QString &scope,const Target &target) {
         return scope.isEmpty() || (!target.panel.isEmpty() && target.surface &&

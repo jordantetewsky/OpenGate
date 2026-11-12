@@ -15,6 +15,7 @@
 #include <functional>
 #include "interactiondiagnostics.h"
 #include "settingsprofile.h"
+#include "panelcommandcontext.h"
 namespace Unbound {
 // Unbound-owned bindings. This is not registration in Resolve's command database.
 class PanelCommands : public QObject {
@@ -36,7 +37,8 @@ public:
     bool invoke(const QString &id,const QString &origin) {
         auto active=QApplication::activeWindow();
         const QString blocked=!active ? "no-active-window" : qobject_cast<QDialog *>(active) || QApplication::activeModalWidget() ? "dialog-active" :
-            QApplication::activePopupWidget() ? "menu-active" : textEditor(QApplication::focusWidget()) && !editCommand(id) ? "text-editing" :
+            QApplication::activePopupWidget() ? "menu-active" : PanelCommandContext::nativeShortcutEditing() ? "native-shortcut-editing" :
+            textEditor(QApplication::focusWidget()) && !editCommand(id) ? "text-editing" :
             !context || !context() ? "outside-workspace" : QString();
         const bool eligible=blocked.isEmpty();
         for (const auto &command:commands) if (command.id==id) {
@@ -79,7 +81,7 @@ protected:
         if (event->type()!=QEvent::ShortcutOverride && event->type()!=QEvent::KeyPress) return false;
         auto active=QApplication::activeWindow();
         if (!active || qobject_cast<QDialog *>(active) || active->property("unboundShortcutEditor").toBool() || QApplication::activeModalWidget() ||
-            QApplication::activePopupWidget() || !context || !context()) return false;
+            QApplication::activePopupWidget() || PanelCommandContext::nativeShortcutEditing() || !context || !context()) return false;
         auto key=static_cast<QKeyEvent *>(event);
         const QKeySequence pressed(key->key() | int(key->modifiers() & ~Qt::KeypadModifier));
         if (nativeMatch) {
@@ -119,6 +121,7 @@ protected:
             if (event->type()==QEvent::KeyPress && !key->isAutoRepeat()) {
                 const auto id=command.id; const auto available=command.available; const auto invoke=command.invoke;
                 QTimer::singleShot(0,this,[id,available,invoke,this] {
+                    if(PanelCommandContext::nativeShortcutEditing())return;
                     const bool ready=context && context() && available();
                     logEvent("command.invoke",{{"command",id},{"origin","unbound-shortcut"},{"accepted",ready}});
                     if (ready && invoke) {
