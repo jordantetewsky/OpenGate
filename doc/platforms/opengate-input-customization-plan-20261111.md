@@ -7,6 +7,127 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 contextual assignment UX — source and fixture checkpoint
+
+Implementation commits on the main-derived feature branch: `d2ac071` (native
+context identity), `055cd87` (native recorder isolation), `d82b807` (contextual UI
+and profiles). Integrated equivalents on the preserved color/tear-off branch:
+`884ab8b`, `a7dc3c7`, `e624acf`. No installation, main merge or publication.
+
+The single expandable Panel / Gesture → Command table and top context dropdown
+share one selection owner. Five gestures appear under each context for action keys;
+mode keys show both directions and modifier alternatives. Selected context drives
+diagram labels/tooltips. The command chip's × sits beside its text, clears to an
+explicit unassigned slot, and leaves the target ready for immediate replacement.
+Clicking an occupied assignment reveals its command; Native/Custom/Disabled and
+Inherit remain synchronized. Modifier and mode roles stay profile-wide.
+
+Schema 3 retains contextual gestures/modifier alternatives inside each existing
+control. Existing application bindings remain compatible. The single profile owner
+still writes drafts, saves, selection and imports; schema upgrades keep the exact
+older file as a separate checkpoint. No workspace, native preset or color writer
+was added. The editor projection shows explicit context overrides over Application
+assignments; this does not assert verified hardware dispatch precedence.
+
+Native command identities now retain alias and full native context path. Registry
+reads are bounded and copied, guarded against the exact image and code ranges.
+Tests include real QMap/QString containers from Resolve's installed Qt library,
+three same-base-ID contextual commands, aliases, scope metadata, model rebuilds and
+mutation detection. Actual live catalog completeness remains unverified until a
+new runtime is loaded; bounded failure diagnostics now identify the failing stage.
+
+Read-only supplemental Speed Editor category exposes nine recovered native operation
+descriptors in the device browser with gesture/lifecycle restrictions. This is the
+user-authorized setup UX, not native QAction registration: native keyboard category
+registration and physical dispatch remain future work. Unrecovered native gestures
+are labeled explicitly rather than given invented names or keyboard approximations.
+
+Current-session event evidence showed native tree focus followed by ShortcutOverride
+and a competing QShortcut instead of KeyPress on three attempts. The focused guard
+now accepts override events on that native recorder; it does not replace native
+selection, removal, recording, conflict checks or persistence. The actual competing
+QShortcut fixture failed before and passes after. Immediate removal/reassignment in
+Resolve still needs live acceptance. Evidence:
+`/tmp/opengate-native-keyboard-recording-investigation-20261112.json`.
+
+Main-derived fixture results: native command identity, native keyboard recording,
+Speed Editor profiles/context editing/restart, input customization/layout and native
+keyboard entry route all report zero failures. Context tests exercise two-way context
+selection, contextual preview, reveal/replace/clear/reassign, actual native reset,
+disabling, both dial directions, modifiers, Save, Native/custom selection, import,
+export and a separate process restart. Narrow labels elide with complete hover text.
+These are assembled fixture results, not live acceptance or physical remapping.
+
+Responsibility review: platform identity decoding remains in the platform reader;
+NativeCommandCatalog retains only borrowed-native identity copies. Supplemental
+operations are a separate read-only model; DeviceCommandProjection combines their
+presentation without native writes. AssignmentRows now owns the unified selection;
+the interim separate context table was removed. AssignmentField owns chip controls;
+Customization only wires existing components. Existing profile ownership is retained.
+Combined PanelCommands already uses PanelCommandContext::blocked throughout; that
+richer implementation was preserved when resolving the cherry-pick conflict, so the
+new shared recorder guard applies without losing color-command scope/toolbar logic.
+Windows runtime remains unverified; its native catalog adapter remains unavailable.
+
+## November 12 complete contextual assignment UX pass — in progress
+
+Jordan authorized implementation after investigation, clarified that acceptance is
+complete assignment/setup UX before physical remapping, and explicitly rejected
+another partial installation. Preserve installed combined `8bd5203` and colors.
+
+Agreed UI: one native-style expandable Panel / Gesture → Command table, with all
+five action gestures inside every native context (two directions for a mode).
+Context dropdown pinned above the diagram and context rows select the same state.
+Selection drives top/front keycap labels and complete tooltips; editor focus never
+changes the selected context. Command text reveals the exact command in the browser;
+× sits immediately beside that text, clears while preserving key/gesture/context,
+and permits immediate replacement. The right behavior selector remains synchronized.
+Modifier and mode-selector roles apply across the profile; their actions/directional
+pairs and modifier alternatives may differ by context. Native functions have actual
+verified names where recovered; uncertain native gesture semantics remain explicit.
+
+Required before an install proposal:
+
+- [ ] Actual context-qualified catalog adapter, including alias and native scope metadata.
+- [ ] Context/gesture table and dropdown synchronization, context-specific preview.
+- [ ] Reveal, replace, clear/reassign, Native, Disabled, inheritance and modifier layers.
+- [ ] Both mode directions and native-operation compatibility.
+- [ ] Save, Native/custom switching, import/export, restart and upgrade checkpoints.
+- [ ] Native keyboard recorder isolation and remove/reassign regression evidence.
+- [ ] Rendered layout/selection stability and focused regression fixtures.
+- [ ] Responsibility/diff review and integration into color + tear-off candidate.
+- [ ] Universal compilation and complete acceptance ledger; installation separate.
+
+Optional monitoring is recorded separately: Shortcut Reference and Input Monitor are
+independent panels, never extra tabs inside customization. Create lazily, render only
+while visible, and share real dispatch/context state. Reference may follow active
+page/panel or show an explicitly selected context. Input animation must distinguish
+observed physical events from confirmed execution; hardware-event ingestion is a
+later gate, so no simulated live monitor acceptance is claimed in this UX pass.
+
+## November 12 context-aware assignment investigation — no implementation
+
+Jordan requires page/panel-aware Speed Editor assignments matching the native
+keyboard editor's context model. Read-only native preset inspection confirms
+`EditTimeline.Context_toggleKeyframeCurve`, `FirstCutTimeline.Context_toggleKeyframeCurve`
+and `KeyframeEditorWidget.Context_toggleKeyframeCurve` are distinct saved keys.
+The installed catalog reader flattened them to one bare ID, explaining the observed
+collision. Static construction/export evidence preserves two context fields and
+optional persistence aliases; menu categories must not be mistaken for activation
+scope. See [context investigation](opengate-keyboard-context-investigation-20261112.md).
+
+The partial-exclusion workaround was archived and removed, never installed. Next
+implementation must recover qualified identities and preserve binding context through
+the existing profile owner. Runtime precedence and held-event transitions still need
+verification. Current installed combined build remains `8bd5203`; assignment is still
+blocked. Jordan requested discussion/investigation before further building.
+
+UX clarification: clicking assigned text reveals its command in the browser; × clears
+while retaining key/gesture/context for immediate reassignment; dropdown resets to the
+actual named/tinted native function. Expose genuine native functions as Speed Editor,
+not OpenGate UI. Drag/drop is deferred. Investigate native keyboard remove/reassign
+without closing/reopening as a separate reported regression.
+
 ## November 12 combined candidate installed — Speed Editor and tear-off
 
 Loaded runtime verified after reopen: `8bd5203`, PID 90994, session
