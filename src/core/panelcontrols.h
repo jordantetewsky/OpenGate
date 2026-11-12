@@ -381,12 +381,12 @@ public:
             [this, index] {
                 if(workspaceHeader && panels[index].name=="unboundWorkspaceToolbar"){workspaceHeader->setShown(!workspaceHeader->shown());return;}
                 queuePanelDoor(index);
-            }, [this, index] { return layoutMode=="managed" || panels[index].toggle.isEmpty() || panels[index].session->active(); }});
+            }, [this, index] { return panels[index].toggle.isEmpty() || ownsPanelDoor(index); }});
         callers->wire();
         nativeToggles=new Unbound::NativePanelToggles(this);
         nativeToggles->blocked=[this]{return quitting || restoringNative || (workspaceRestore && workspaceRestore->active());};
         for (int i=0;i<panels.size();++i)
-            nativeToggles->add(panels[i].toggle,[this,i] { return layoutMode=="managed" || panels[i].session->active(); },
+            nativeToggles->add(panels[i].toggle,[this,i] { return ownsPanelDoor(i); },
                 [this,i] { return panelShown(i); },[this,i] { queuePanelDoor(i); });
         commands=new Unbound::PanelCommandCatalog(this,[this] { return !quitting; });
         for (int i=0;i<panels.size();++i)if(panels[i].name!="frameEditToolbarTop")
@@ -761,6 +761,11 @@ private:
         for (int j=0;j<panels.size();++j) updateRow(j);
         nativeWorkspace->refreshNativeTargets(page());
         save();
+    }
+    bool ownsPanelDoor(int i) const {
+        if(panels[i].session->active())return true;
+        auto root=page();
+        return Unbound::NativeRootLayout::ownsParkedWidget(Unbound::panelSurface(root,panels[i].name),root);
     }
     bool panelShown(int i) const {
         if(nativeWorkspace->contains(panels[i].name))return nativeWorkspace->selected(panels[i].name);

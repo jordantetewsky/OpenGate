@@ -91,6 +91,11 @@ void inputModeIndependentChecks(PanelControls &controls,QMenu *ui,
     value["panels"]=panels;entry["workspace"]=value;
     if(restore)restore->preset(entry,true);
     settle(1600);
+    Unbound::NativeWorkspaceBinding *workspace=nullptr;
+    for(auto child:controls.children())if(auto binding=dynamic_cast<Unbound::NativeWorkspaceBinding *>(child))workspace=binding;
+    check(workspace && workspace->active() && workspace->contains("widgetEditInspector") &&
+              Unbound::PageWorkspaceState::mode(savedInputWorkspace())=="managed",
+          "selecting Resolve Layout actually mounts its panels rather than rolling back silently");
     check(restore && !restore->active() && session->active() && session->window()==host &&
               host->geometry()==frame && session->interfaceScale()==1.4,
           "workspace preset transaction preserves independent window size and scale");
@@ -101,6 +106,8 @@ void inputModeIndependentChecks(PanelControls &controls,QMenu *ui,
     nativePanels[Unbound::InputCustomizationPanel::id()]=QJsonObject{{"hidden",false}};
     incomingNative["panels"]=nativePanels;value["native_arrangement"]=incomingNative;entry["workspace"]=value;
     if(restore)restore->preset(entry,true);settle(1500);
+    check(workspace && workspace->active() && workspace->contains("widgetEditInspector"),
+          "workspace containing independent input panel still mounts its remaining layout");
     check(restore && !restore->active() && session->window()==host && !session->grouped() &&
               host->geometry()==frame && session->interfaceScale()==1.4 &&
               !savedInputWorkspace()["native_arrangement"].toObject()["panels"].toObject().contains(Unbound::InputCustomizationPanel::id()),

@@ -23,7 +23,7 @@ public:
             auto states=native["panels"].toObject();
             for(auto it=retained.begin();it!=retained.end();++it)states.remove(it.key());
             if(states.isEmpty())native={};
-            else if(retained.contains(native["anchor"].toString())) {
+            else if(retained.contains(native.value("anchor").toString())) {
                 // A scoped arrangement cannot retain an independent panel as
                 // its native anchor. Keep the other members together floating.
                 retainGroup({},tree,panels,groups);native={};
