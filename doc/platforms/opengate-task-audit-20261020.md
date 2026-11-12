@@ -1,3 +1,17 @@
+## November 12 Speed Editor persistence candidate
+
+Jordan prioritized independent Speed Editor save/import/export and restart
+persistence before testing an alternate physical key assignment. The profile
+owner and device preset UI are implemented and pass isolated round-trip,
+separate-process restart, invalid-data, backup/failure and UI Save/reset checks.
+Native hosting, caller flow, native-entry and both quit regressions also pass.
+The menu candidate now covers actual Qt Cocoa synchronization and hidden merged
+rows; visible Resolve menu acceptance remains open. The native command model
+exposes a record pointer, so browser assignment requires verified identity/lifetime
+before enabling it. No hardware dispatch, inspection capture or monitor is enabled.
+Installed cee2ef8 and custom colors remain unchanged. Full status, module review
+and numbered contract mapping: [input plan](opengate-input-customization-plan-20261111.md).
+
 ## November 11 native menu follow-up and keyboard-only merge scope
 
 Jordan accepts the other UI fixes but reports the native application-menu entry

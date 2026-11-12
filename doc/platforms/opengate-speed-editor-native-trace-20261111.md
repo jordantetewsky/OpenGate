@@ -146,3 +146,26 @@ The existing clip-image verifier was extracted and reused. No global executable
 or vtable patch is made. This is implemented and compiled, not live-validated.
 Native finished queues the same app notification used by the ordinary opener.
 Evidence and limits: `keyboard-dialog-lifetime-report.json`.
+
+## November 12 command model identity review
+
+Focused offline review reverified thin SHA-256
+`801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9`.
+`keyboard-data-build-model.asm` obtains a category QObject objectName at
+`0x105207fc0` and stores its QString in role `0x166` (358) at
+`0x1052080e4–0x1052080e8`. This is category identity, not command identity.
+
+Bounded LLVM disassembly of command helpers `0x10520a5a0–0x10520b414` and
+`0x10520b414–0x10520b588` shows command leaf labels in EditRole/ToolTipRole.
+`0x10520b504–0x10520b528` stores `QVariant(qulonglong(recordPointer))` in
+role `0x165` (357). Never persist that value. The 80-byte record contains a
+QString at +0x18 copied from the originating QAction objectName
+(`0x10520a6f8`, stack+0xa0, `0x10520aa48–0x10520aa4c`), with a persistent
+model index at +0x40. These are static findings, not verified runtime ABI/lifetime.
+
+Before a command-ID reader is exposed to shared core, observe representative
+category/leaf role types on the verified native editor, compare the record's
+identity against the originating QAction, and establish invalidation during
+model rebuild/destruction. No live model read, pointer dereference, device access
+or alternate-key test was performed. Profile persistence preserves opaque imported
+command IDs but never invents them from labels or exposes raw pointers.

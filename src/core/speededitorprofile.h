@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "speededitorcontrols.h"
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <cmath>
+
+namespace Unbound {
+// Device profile schema and native inheritance; no UI, file IO or dispatch.
+struct SpeedEditorProfile {
+    static QString nativeId() {return "native";}
+    static QString nativeName() {return "Native Speed Editor";}
+    static QJsonObject native() {return {{"id",nativeId()},{"name",nativeName()},{"controls",QJsonObject{}}};}
+    static QString defaultBehavior(const QString &key) {
+        return speedEditorNativeMode(key) || key=="dial" ? "mode" : "actions";
+    }
+    static QStringList gestures(const QString &behavior) {
+        return behavior=="mode" ? QStringList{"left","right"} :
+            QStringList{"press","double_press","hold","hold_left","hold_right"};
+    }
+    static bool fields(const QJsonObject &object,const QStringList &allowed) {
+        for(auto it=object.begin();it!=object.end();++it)if(!allowed.contains(it.key()))return false;
+        return true;
+    }
+    static QString validateAssignment(const QJsonObject &value) {
+        // Absence means Native. Unknown command IDs are preserved, never remapped
+        // by display label or silently replaced. Availability is a catalog concern.
+        if(!fields(value,{"command","target","units","increment"}) ||
+           !value["command"].isString() || value["command"].toString().trimmed().isEmpty() ||
+           value["command"].toString().size()>512)return "Invalid device command identity.";
+        for(const auto field:{"target","units"})if(value.contains(field) &&
+            (!value[field].isString() || value[field].toString().size()>512))return "Invalid command target or units.";
+        if(value.contains("increment") && (!value["increment"].isDouble() ||
+            !std::isfinite(value["increment"].toDouble()) || value["increment"].toDouble()<=0))
+            return "Device increments must be positive finite values.";
+        return {};
+    }
+    static QString validateControls(const QJsonObject &controls) {
+        const auto ids=speedEditorControlIds();
+        for(auto it=controls.begin();it!=controls.end();++it) {
+            if(!ids.contains(it.key()) || !it.value().isObject())return "Unknown or invalid Speed Editor control.";
+            const auto control=it.value().toObject();
+            const auto behavior=control["behavior"].toString();
+            if(!fields(control,{"behavior","gestures"}) || (behavior!="actions" && behavior!="mode") ||
+               (it.key()=="dial" && behavior!="mode") || !control["gestures"].isObject())return "Invalid device button behavior.";
+            const auto assignments=control["gestures"].toObject();
+            for(auto assignment=assignments.begin();assignment!=assignments.end();++assignment) {
+                if(!gestures(behavior).contains(assignment.key()) || !assignment.value().isObject())
+                    return "Gesture does not belong to this button behavior.";
+                const auto error=validateAssignment(assignment.value().toObject());
+                if(!error.isEmpty())return error;
+            }
+        }
+        return {};
+    }
+    static QString validate(const QJsonObject &profile) {
+        static const QRegularExpression id("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$");
+        const auto name=profile["name"].toString();
+        if(!fields(profile,{"id","name","controls"}) || !id.match(profile["id"].toString()).hasMatch() ||
+           name.trimmed().isEmpty() || name.size()>128 || !profile["controls"].isObject())return "Invalid Speed Editor profile.";
+        if(profile["id"]==nativeId() || name.trimmed().compare(nativeName(),Qt::CaseInsensitive)==0)
+            return "Native Speed Editor is read-only.";
+        return validateControls(profile["controls"].toObject());
+    }
+};
+}
