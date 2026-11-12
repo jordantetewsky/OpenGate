@@ -7,6 +7,43 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 final contextual UX verification — built separately from live acceptance
+
+Final combined source `fef0ea6fc319ca5dc2db7597a1938c33bb7e085f` compiled clean
+for arm64 and x86_64. Runtime SHA-256:
+`c8eefa7d14e8cf0d489ebff56236cbeb60efd30fb579e4b084901253f84ed5f0`.
+Stage: integration checkout `build/speed-editor-context-ux-final-20261112/`.
+All 25 staged payload files and strict signature verify; temporary-root installation
+and byte-identical rollback pass, with the settings sentinel unchanged. The current
+installed baseline remains `8bd5203` / runtime `9225c0f7…c2`. No live installation,
+main merge, push or publication occurred. Previous stage `dd63ba7` is superseded.
+
+The numbered native-entry contract was reread. Items 1–3, 5–8 and 10–11 retain
+existing workspace owners and the integrated tear-off baseline; items 4/9 preserve
+Jordan's accepted native menu and only isolate shortcut recording while that editor
+is active. The assembled native-entry fixture passed for the combined contextual
+candidate. Item 12 still requires live pointer/GPU/page/Native-return acceptance;
+those behaviors are not proved by this setup-UX fixture. Native catalog availability
+and native remove/reassign also remain live checks, not claimed installation results.
+
+The final native-gesture follow-up is `cfa26cd` on the feature branch and
+`fef0ea6` on the preserved integration branch. It adds twelve verified original-key
+labels (including Clear In, Clear Out, Undo and Add Marker) without treating held
+transactions as independently transferable commands. Native command reveal is now
+specific to the gesture; an unknown secondary gesture cannot reveal the primary
+operation, and inherited Disabled/Unassigned cannot fall back to a native command.
+The expanded assembled profile/context fixture reports zero failures, including
+both regression cases. Evidence and remaining naming gaps are in
+[the native-label audit](opengate-speed-editor-native-labels-20261112.md).
+
+This follow-up changes the existing metadata lookup and coordinator wiring only.
+No additional assignment, context-selection or persistence owner was introduced.
+The read-only metadata remains separate from native dispatch. Complete naming of
+all physical-key/gesture combinations is not established; uncertain cells retain
+explicit native gesture/control labels. Native double-press-and-hold actions must
+not be mislabeled as ordinary Hold. Optional monitoring panels and hardware
+execution are not implemented or accepted by this setup-UX evidence.
+
 ## November 12 contextual assignment UX — source and fixture checkpoint
 
 Implementation commits on the main-derived feature branch: `d2ac071` (native
@@ -69,7 +106,7 @@ richer implementation was preserved when resolving the cherry-pick conflict, so 
 new shared recorder guard applies without losing color-command scope/toolbar logic.
 Windows runtime remains unverified; its native catalog adapter remains unavailable.
 
-## November 12 complete contextual assignment UX pass — in progress
+## November 12 contextual assignment UX implementation checklist
 
 Jordan authorized implementation after investigation, clarified that acceptance is
 complete assignment/setup UX before physical remapping, and explicitly rejected
@@ -86,17 +123,17 @@ Modifier and mode-selector roles apply across the profile; their actions/directi
 pairs and modifier alternatives may differ by context. Native functions have actual
 verified names where recovered; uncertain native gesture semantics remain explicit.
 
-Required before an install proposal:
+Source and fixture status (live catalog and native recorder acceptance remain separate):
 
-- [ ] Actual context-qualified catalog adapter, including alias and native scope metadata.
-- [ ] Context/gesture table and dropdown synchronization, context-specific preview.
-- [ ] Reveal, replace, clear/reassign, Native, Disabled, inheritance and modifier layers.
-- [ ] Both mode directions and native-operation compatibility.
-- [ ] Save, Native/custom switching, import/export, restart and upgrade checkpoints.
-- [ ] Native keyboard recorder isolation and remove/reassign regression evidence.
-- [ ] Rendered layout/selection stability and focused regression fixtures.
-- [ ] Responsibility/diff review and integration into color + tear-off candidate.
-- [ ] Universal compilation and complete acceptance ledger; installation separate.
+- [x] Actual context-qualified catalog adapter, including alias and native scope metadata.
+- [x] Context/gesture table and dropdown synchronization, context-specific preview.
+- [x] Reveal, replace, clear/reassign, Native, Disabled, inheritance and modifier layers.
+- [x] Both mode directions and native-operation compatibility.
+- [x] Save, Native/custom switching, import/export, restart and upgrade checkpoints.
+- [x] Native keyboard recorder isolation and remove/reassign regression evidence.
+- [x] Rendered layout/selection stability and focused regression fixtures.
+- [x] Responsibility/diff review and integration into color + tear-off candidate.
+- [x] Universal compilation and acceptance ledger with explicit live gaps; installation separate.
 
 Optional monitoring is recorded separately: Shortcut Reference and Input Monitor are
 independent panels, never extra tabs inside customization. Create lazily, render only
