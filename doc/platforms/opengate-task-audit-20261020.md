@@ -1,3 +1,19 @@
+## November 12 row/modifier configuration and live layout follow-up
+
+Speed Editor source now exposes all gesture rows and both wheel directions,
+explicit Use as modifier, per-row current assignments, retained modifier layers,
+and version-2 migration through the existing profile owner. The gray-area and
+selection-size repairs remain source-only. Fixture results and module review are
+in the [current plan](opengate-input-customization-plan-20261111.md). Physical
+remapping is inactive; native event ownership and catalog live acceptance remain
+open. Installed color-preserving build is still `07c349f`.
+
+Jordan's 07:11 screenshot reports a large unreclaimed upper workspace region.
+This is an open item-8 vacancy/layout failure; right-pinned panels must reserve
+space and other panels must fill the remainder. No claim that the Speed Editor
+changes repair it. Jordan directed continued Speed Editor work. No installation,
+workspace reset, main merge or publication is performed by this follow-up.
+
 ## November 12 assignment follow-up — source only
 
 The source candidate adds native command assignment to the existing independent

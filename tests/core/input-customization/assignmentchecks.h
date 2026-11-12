@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../../src/core/speededitorcustomization.h"
+#include "assignmentrowfixture.h"
+#include "modifieruichecks.h"
 #include <QProcess>
 #include <QStandardItemModel>
 
 namespace OpenGateTest {
 // Exercises the assembled editing flow with a native-model stand-in. The platform
 // identity reader has separate memory/ABI tests; this is not Resolve acceptance.
-template<class Check> void speedEditorAssignmentChecks(const QString &path,const QString &exportPath,Check check) {
+template<class Check> void speedEditorAssignmentChecks(const QString &path,const QString &exportPath,DialogFixture &dialogs,Check check) {
     using namespace Unbound;
     auto owner=std::make_shared<SpeedEditorProfiles>(path);
     check(owner->create("Command editing").isEmpty(),"assignment fixture creates custom preset");
@@ -34,8 +36,6 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     browser->bindModel(&source);view.resize(1300,1150);view.show();QApplication::processEvents();
     auto diagram=dynamic_cast<SpeedEditorDiagram *>(view.findChild<QWidget *>("openGateSpeedEditorDiagram"));
     auto commands=view.findChild<QTreeView *>("openGateDeviceCommands");
-    auto gesture=view.findChild<QComboBox *>("openGateSpeedEditorGesturePreview");
-    auto assignment=view.findChild<QComboBox *>("openGateSpeedEditorAssignmentPreview");
     auto presets=view.findChild<QComboBox *>("openGateSpeedEditorProfiles");
     auto filter=view.findChild<QComboBox *>("openGateDeviceCommandFilter");
     auto assign=view.findChild<QPushButton *>("openGateSpeedEditorAssign");
@@ -45,9 +45,9 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     const auto savedGesture=[&](QString key,QString action){return owner->current()["controls"].toObject()[key].toObject()["gestures"].toObject()[action].toObject()["command"].toString();};
     control("cam_1");selectCommand(0);
     check(assign->isEnabled(),"selected native command and editable device gesture enable Assign");assign->click();
-    check(savedGesture("cam_1","press")=="fixture.command.0" && assignment->currentText()==labels[0],
+    check(savedGesture("cam_1","press")=="fixture.command.0" && assignmentChoice(&view,"press")->currentText()==labels[0],
         "Assign stores stable identity through real profile owner and displays authoritative label");
-    gesture->setCurrentIndex(1);selectCommand(1);assign->click();
+    selectAssignmentRow(&view,"double_press");selectCommand(1);assign->click();
     check(savedGesture("cam_1","double_press")=="fixture.command.1" && savedGesture("cam_1","press")=="fixture.command.0",
         "single and double assignments are independent");
     check(diagram->button("cam_1")->assignmentLabel()==labels[0] &&
@@ -56,8 +56,8 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
         diagram->button("cam_1")->text().simplified()=="CAM 1",
         "keycap follows the mapped function while physical identity and full gesture tooltips remain available");
     for(const auto &key:{QString("shtl"),QString("scrl")}) {
-        control(key);gesture->setCurrentIndex(0);selectCommand(key=="shtl"?2:4);assign->click();
-        gesture->setCurrentIndex(1);selectCommand(key=="shtl"?3:5);assign->click();
+        control(key);selectAssignmentRow(&view,"left");selectCommand(key=="shtl"?2:4);assign->click();
+        selectAssignmentRow(&view,"right");selectCommand(key=="shtl"?3:5);assign->click();
     }
     check(savedGesture("shtl","left")=="fixture.command.2" && savedGesture("shtl","right")=="fixture.command.3" &&
         savedGesture("scrl","left")=="fixture.command.4" && savedGesture("scrl","right")=="fixture.command.5" &&
@@ -68,14 +68,14 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Save")button->click();
     check(!owner->dirty(),"assembled Save commits command assignments");
     const auto expected=owner->current();
-    control("cam_1");gesture->setCurrentIndex(0);QApplication::processEvents();
+    control("cam_1");selectAssignmentRow(&view,"press");QApplication::processEvents();
     const auto geometry=diagram->geometry(),browserGeometry=browser->geometry();const auto minimum=view.minimumSizeHint();
     presets->setCurrentIndex(presets->findData("native"));QApplication::processEvents();
-    check(!assign->isEnabled() && assignment->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
+    check(!assign->isEnabled() && assignmentChoice(&view,"press")->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
         "Native preset shows native assignments and cannot accept custom commands");
     check(diagram->button("cam_1")->assignmentLabel().isEmpty(),"Native restores original keycap legends");
     presets->setCurrentIndex(presets->findData(id));QApplication::processEvents();
-    check(assignment->currentText()==labels[0] && owner->current()==expected && diagram->geometry()==geometry &&
+    check(assignmentChoice(&view,"press")->currentText()==labels[0] && owner->current()==expected && diagram->geometry()==geometry &&
         browser->geometry()==browserGeometry && view.minimumSizeHint()==minimum,
         "return to custom preset restores assignment with stable layout");
     if(const auto path=qEnvironmentVariable("OPENGATE_ASSIGNMENT_SNAPSHOT");!path.isEmpty())
@@ -89,6 +89,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
         "separate process restores saved command IDs and selected custom profile");
     check(owner->rename("Original renamed").isEmpty() && owner->importProfile(exportPath).isEmpty() &&
         owner->current()["controls"]==expected["controls"],"import recovers exported command and wheel-mode assignments");
+    modifierUiChecks(view,owner,selectCommand,dialogs,check);
     selectCommand(0);source.removeRow(0,source.index(0,0));
     check(browser->selectedCommand().isEmpty() && !assign->isEnabled(),"native row removal immediately invalidates assignment selection");
     QApplication::processEvents();

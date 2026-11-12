@@ -17,6 +17,7 @@ struct SpeedEditorProfile {
         return speedEditorNativeMode(key) || key=="dial" ? "mode" : "actions";
     }
     static QStringList gestures(const QString &behavior) {
+        if(behavior=="modifier")return {};
         return behavior=="mode" ? QStringList{"left","right"} :
             QStringList{"press","double_press","hold","hold_left","hold_right"};
     }
@@ -33,6 +34,8 @@ struct SpeedEditorProfile {
     static QString validateAssignment(const QJsonObject &value) {
         // Absence means Native. Unknown command IDs are preserved, never remapped
         // by display label or silently replaced. Availability is a catalog concern.
+        if(value.contains("disabled"))return value.size()==1 && value["disabled"]==true?QString():QString("Disabled must be an exclusive true assignment.");
+        if(value.contains("native"))return value.size()==1 && value["native"]==true?QString():QString("Native must be an exclusive true assignment.");
         if(!fields(value,{"command","target","units","increment"}) ||
            !value["command"].isString() || value["command"].toString().trimmed().isEmpty() ||
            value["command"].toString().size()>512)return "Invalid device command identity.";
@@ -43,20 +46,44 @@ struct SpeedEditorProfile {
             return "Device increments must be positive finite values.";
         return {};
     }
+    static int controlsVersion(const QJsonObject &controls) {
+        for(auto it=controls.begin();it!=controls.end();++it) {
+            const auto control=it.value().toObject();
+            if(control["behavior"]=="modifier" || control.contains("modifiers"))return 2;
+            const auto gestures=it.value().toObject()["gestures"].toObject();
+            for(auto gesture=gestures.begin();gesture!=gestures.end();++gesture)
+                if(gesture.value().toObject().contains("disabled") || gesture.value().toObject().contains("native"))return 2;
+        }
+        return 1;
+    }
+    static QString validateGestures(const QJsonObject &assignments,const QString &behavior) {
+        for(auto assignment=assignments.begin();assignment!=assignments.end();++assignment) {
+            if(!gestures(behavior).contains(assignment.key()) || !assignment.value().isObject())
+                return "Gesture does not belong to this button behavior.";
+            const auto error=validateAssignment(assignment.value().toObject());if(!error.isEmpty())return error;
+        }
+        return {};
+    }
     static QString validateControls(const QJsonObject &controls) {
         const auto ids=speedEditorControlIds();
         for(auto it=controls.begin();it!=controls.end();++it) {
             if(!ids.contains(it.key()) || !it.value().isObject())return "Unknown or invalid Speed Editor control.";
             const auto control=it.value().toObject();
             const auto behavior=control["behavior"].toString();
-            if(!fields(control,{"behavior","gestures"}) || (behavior!="actions" && behavior!="mode") ||
+            if(!fields(control,{"behavior","gestures","modifiers","previous_behavior"}) ||
+               (behavior!="actions" && behavior!="mode" && behavior!="modifier") ||
                (it.key()=="dial" && behavior!="mode") || !control["gestures"].isObject())return "Invalid device button behavior.";
-            const auto assignments=control["gestures"].toObject();
-            for(auto assignment=assignments.begin();assignment!=assignments.end();++assignment) {
-                if(!gestures(behavior).contains(assignment.key()) || !assignment.value().isObject())
-                    return "Gesture does not belong to this button behavior.";
-                const auto error=validateAssignment(assignment.value().toObject());
-                if(!error.isEmpty())return error;
+            const auto previous=control["previous_behavior"].toString();
+            if((behavior=="modifier" && previous!="actions" && previous!="mode") ||
+               (behavior!="modifier" && control.contains("previous_behavior")))return "Invalid retained modifier behavior.";
+            const auto type=behavior=="modifier"?previous:behavior;
+            auto error=validateGestures(control["gestures"].toObject(),type);if(!error.isEmpty())return error;
+            if(control.contains("modifiers") && !control["modifiers"].isObject())return "Invalid modifier assignments.";
+            const auto layers=control["modifiers"].toObject();
+            for(auto layer=layers.begin();layer!=layers.end();++layer) {
+                if(!ids.contains(layer.key()) || layer.key()=="dial" || layer.key()==it.key() || !layer.value().isObject())
+                    return "Invalid modifier key.";
+                error=validateGestures(layer.value().toObject(),type);if(!error.isEmpty())return error;
             }
         }
         return {};

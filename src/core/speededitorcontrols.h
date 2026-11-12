@@ -57,4 +57,11 @@ inline QStringList speedEditorControlIds() {
     return ids;
 }
 inline bool speedEditorNativeMode(const QString &key) {return key=="shtl" || key=="jog" || key=="scrl";}
+inline QString speedEditorControlName(const QString &key) {
+    QString name=key;
+    visitSpeedEditorControls([&](QString id,QString legend,QString,SpeedEditorTone,qreal,qreal,qreal=1.,qreal=1.){
+        if(id==key)name=legend.simplified();
+    });
+    return name;
+}
 }
