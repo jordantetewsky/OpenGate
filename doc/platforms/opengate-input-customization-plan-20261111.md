@@ -7,6 +7,68 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 combined candidate installed — Speed Editor and tear-off
+
+Loaded runtime verified after reopen: `8bd5203`, PID 90994, session
+`f353b5f4-76af-40e3-9cb2-13e3e921bf59`, started 2026-11-12T14:04:11.695Z.
+Actual catalog/assignment and tear-off live acceptance remain pending.
+
+Installed compiled clean `8bd5203`, runtime SHA-256
+`9225c0f7b010aea2c07637bdcd470d176d3b432d91af1196d480a03fb74851c2`.
+All 25 installed payload files and strict bundle signature verify. All 207 protected
+settings files, including colors, were unchanged with Resolve closed before reopening.
+This contains the new Speed Editor fields/keycaps/catalog alias repair and the other
+agent's exact panel tear-off repair. No main-only build replaced color work.
+
+Rollback transaction: `/Library/Application Support/CineWaltz/OpenGate/Transactions/96382D59-74B8-48CB-B6E1-C8D69C44D60D`,
+restoring runtime `7f0ec506ce5102b470e01ef1d5cdf179f3660d257fc0251179b974d2ad7e51e4`.
+Receipt: combined checkout `build/speed-editor-fields-tearoff-20261112/installation-receipt.json`.
+Installation is verified; loaded-runtime and live assignment/tear-off acceptance are
+separate. Hardware remapping remains inactive. Prior standalone stages are superseded.
+
+## November 12 combined Speed Editor and panel tear-off installation candidate
+
+Jordan requested one installation containing both agents' branches. The other
+agent installed the tear-off repair first: runtime SHA-256
+`7f0ec506ce5102b470e01ef1d5cdf179f3660d257fc0251179b974d2ad7e51e4`, based on
+`66c5474` plus recorded source changes. The old Speed Editor-only stage must not
+replace that repair. Its exact six production headers and three fixture files were
+verified against `compiled-source-hashes.json` and integrated separately, without
+editing the other agent's worktree.
+
+Combined branch: `integration/speed-editor-tearoff-20261112` in the color-preserving
+checkout. Compiled clean source `8bd5203`, runtime SHA-256
+`9225c0f7b010aea2c07637bdcd470d176d3b432d91af1196d480a03fb74851c2`.
+Universal compilation, strict signature and 25-file install/rollback rehearsal pass.
+Stage: `build/speed-editor-fields-tearoff-20261112/`. Exact rollback baseline is the
+installed tear-off candidate above, preserving colors and the native-menu repair.
+
+Combined fixtures pass: panel caller flow, title gesture, input customization and
+native-entry flow. Initial caller failures were rejected workflow invocations with
+`no-active-window` after hiding a headless editor. Fixture-only commit `0320c1a`
+explicitly establishes active main/editor context and checks invocation acceptance;
+the same production source then passes. No production change was made to bypass
+command guards. Prior identity and profile round-trip evidence remains applicable.
+
+Responsibility review: PanelTitleGesture supplies press/current points;
+NativeArrangement captures source frames; NativeWorkspaceBinding and PanelGroup
+coordinate their existing ownership transfers; WorkspaceFloatingHost places the
+retained host before showing it. Original immediate-show/fixed-offset paths were
+replaced. No duplicate settings/profile owner or firmware path was added. Both
+shared callers are covered on macOS; Windows runtime remains unverified.
+
+Contract review: items 5/8 retain the exact installed tear-off repair; item 4/9
+project-open native menu remains accepted by Jordan. Existing startup/preset/native
+return/band/page owners (1–3/6–7/10–11) remain unchanged. Combined assembled fixtures
+support item 12 but do not prove live pointer smoothness, GPU painting, vacancy
+reclaim, native radio-button handoff or physical remapping. Actual command catalog
+availability and assignment UX still require live verification. Hardware remapping
+remains inactive. No main merge, push or publication.
+
+Before installation, Resolve was verified closed; 207 protected files and the
+color trial profile were captured in `closed-install-20261112-085942`. All 25 current
+installed baseline hashes still matched. Installation results follow separately.
+
 ## November 12 direct-field candidate — verified build, awaiting installation
 
 Main-derived source commits `6d0b9a8` and `d67f2f0` are integrated into the
