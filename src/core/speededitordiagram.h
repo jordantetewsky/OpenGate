@@ -21,7 +21,7 @@ public:
     SpeedEditorKey(QString id, QString legend, QString alternate, Tone tone,
                    QWidget *parent) : QAbstractButton(parent), alternate(alternate), tone(tone) {
         setObjectName("openGateSpeedEditorKey_" + id);
-        setText(legend);
+        setText(legend);frontLabel=alternate;
         setAccessibleName(legend.simplified());
         setToolTip(legend.simplified());
         setCheckable(true);
@@ -31,10 +31,12 @@ public:
         physicalIndicator=QStringList{"shtl","jog","scrl","snap"}.contains(id);
     }
     Tone keyTone() const { return tone; }
-    void setAssignmentPreview(const QString &label,const QString &details,bool mode) {
-        mappedLabel=label;modeIndicator=mode;setToolTip(details);setAccessibleDescription(details);update();
+    void setAssignmentPreview(const QString &label,const QString &front,const QString &details,bool mode) {
+        mappedLabel=label;frontLabel=front;modeIndicator=mode;setToolTip(details);setAccessibleDescription(details);update();
     }
     QString assignmentLabel() const {return mappedLabel;}
+    QString secondaryLegend() const {return alternate;}
+    QString secondaryAssignmentLabel() const {return frontLabel;}
     bool hasModeIndicator() const {return modeIndicator;}
     void setDiagramScale(qreal value) {diagramScale=value;update();}
 
@@ -74,7 +76,7 @@ protected:
         sides.setColorAt(0,face.lighter(125));sides.setColorAt(.35,face.darker(120));sides.setColorAt(1,face.darker(185));
         painter.setBrush(sides);
         painter.drawRoundedRect(outer, radius, radius);
-        QRectF top = outer.adjusted(em * .19, em * .11, -em * .19, -em * .48);
+        QRectF top = outer.adjusted(em * .35, em * .14, -em * .35, -em * 1.02);
         if (isDown()) top.translate(0, em * .07);
         // Sloped side walls and a small face highlight follow the physical caps.
         painter.setPen(QPen(face.lighter(135),line*.6));
@@ -95,18 +97,19 @@ protected:
         else legendFont.setPointSizeF(legendFont.pointSizeF() * .72);
         legendFont.setWeight(QFont::DemiBold);
         painter.setFont(legendFont);
-        const auto caption=mappedLabel.isEmpty()?alternate:text().simplified();
-        const qreal bottom = caption.isEmpty() ? 0 : em * .6;
-        const auto legendRect=top.adjusted(em*.08,(modeIndicator||physicalIndicator)?em*.30:0,-em*.08,-bottom);
+        const auto caption=frontLabel;
+        const auto legendRect=top.adjusted(em*.08,(modeIndicator||physicalIndicator)?em*.30:0,-em*.08,-em*.03);
+        painter.setPen(mappedLabel=="Disabled"?ink.darker(135):ink);
         painter.drawText(legendRect,Qt::AlignCenter,mappedLabel.isEmpty()?text():fittedLegend(mappedLabel,legendRect.width(),legendFont));
         if (!caption.isEmpty()) {
             auto small = paintFont;
-            if (small.pixelSize() > 0) small.setPixelSize(qMax(1, qRound(small.pixelSize() * .45)));
-            else small.setPointSizeF(small.pointSizeF() * .45);
+            if (small.pixelSize() > 0) small.setPixelSize(qMax(1, qRound(small.pixelSize() * .40)));
+            else small.setPointSizeF(small.pointSizeF() * .40);
             painter.setFont(small);
-            painter.setPen(ink.darker(tone == Tone::White ? 100 : 115));
-            painter.drawText(top.adjusted(0, top.height() - em * .75, 0, 0),
-                             Qt::AlignHCenter | Qt::AlignVCenter, QFontMetrics(small).elidedText(caption,Qt::ElideRight,qRound(top.width())));
+            painter.setPen(ink.darker(caption=="Disabled"?135:tone == Tone::White ? 100 : 115));
+            const QRectF front(top.left(),top.bottom()+em*.08,top.width(),outer.bottom()-top.bottom()-em*.16);
+            painter.drawText(front,
+                             Qt::AlignHCenter | Qt::AlignVCenter, fittedLegend(caption,front.width(),small));
         }
         if(modeIndicator||physicalIndicator)paintModeIndicator(painter,top,em,modeIndicator);
         paintSelection(painter, outer, radius, line);
@@ -121,7 +124,7 @@ protected:
 private:
     bool keyboardFocus=false;
     QString alternate;
-    QString mappedLabel;
+    QString mappedLabel,frontLabel;
     bool modeIndicator=false;
     bool physicalIndicator=false;
     qreal diagramScale=1.;
@@ -145,7 +148,14 @@ private:
     static void paintModeIndicator(QPainter &painter,const QRectF &face,qreal em,bool mode) {
         // A mode-assignment symbol, deliberately not a simulated live LED state.
         const QRectF led(face.center().x()-em*.18,face.top()+em*.10,em*.36,em*.12);
-        painter.setPen(QPen(QColor(mode?"#a94c50":"#4b4b4b"),qMax(.6,em*.035)));painter.setBrush(QColor(mode?"#50282b":"#252525"));
+        if(mode) {
+            const auto glow=led.adjusted(-em*.12,-em*.09,em*.12,em*.09);
+            QRadialGradient halo(glow.center(),glow.width()*.5);
+            halo.setColorAt(0,QColor(255,44,52,145));halo.setColorAt(1,QColor(255,44,52,0));
+            painter.setPen(Qt::NoPen);painter.setBrush(halo);painter.drawEllipse(glow);
+        }
+        painter.setPen(QPen(QColor(mode?"#ffadb1":"#4b4b4b"),qMax(.6,em*.035)));
+        painter.setBrush(QColor(mode?"#ff3946":"#252525"));
         painter.drawRoundedRect(led,em*.04,em*.04);
     }
     void paintSelection(QPainter &painter, const QRectF &rect, qreal radius, qreal line) {

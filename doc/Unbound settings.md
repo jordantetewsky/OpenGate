@@ -122,8 +122,11 @@ preserves the displaced file as `.rejected-<UUID>`. Invalid files or unsupported
 versions block writes until recovered. The size limit is 4 MB with 128 custom
 profiles. Unavailable command IDs are preserved without being executed.
 
-In the source candidate, select a control and an assignment row, select a
-native command, then use Assign Selected Command (or double-click the command).
+In the source candidate, click a gesture’s command field (or choose Custom in
+its right-hand selector), then click the desired native command in the browser.
+The field fills immediately and its selector reads Custom. Escape cancels picking;
+Native restores that gesture and Disabled explicitly suppresses it. There is no
+separate Assign button. Modifier-layer fields additionally offer Inherit.
 The command browser's Assignment column and Assigned/Unassigned filters describe
 the current device profile. Only stable identities copied by the guarded native
 adapter are assignable; unsupported builds and invalid/rebuilding models fail
@@ -153,3 +156,10 @@ file as `.version-1-<UUID>` in addition to `.previous`. Version-1 exports remain
 available for profiles that need no extended fields. An older build cannot read
 version 2: restore the pre-upgrade checkpoint when rolling back to that build.
 These are stored configurations; modifier and gesture hardware dispatch is inactive.
+
+Assignment rows have separated fields and no redundant Normally heading. Modifier
+selection hides its empty assignment table while retaining layout size. Keycap top
+faces preview single press; sloped front edges preview double press. Disabled is
+shown on its corresponding face. Labels wrap to two lines and elide remaining
+text; tooltips retain physical identity and complete gesture assignments. Filled
+red indicators describe configured modes, not measured hardware state.

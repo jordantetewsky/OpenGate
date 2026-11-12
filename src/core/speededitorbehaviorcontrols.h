@@ -57,8 +57,8 @@ private:
         if(!key.isEmpty() && behavior()=="modifier")text="Like Shift or Control, hold "+speedEditorControlName(key)+
             " to access alternate functions on other Speed Editor buttons or the wheel. Release it to return to normal functions. This applies only to the Speed Editor.";
         else if(!key.isEmpty() && behavior()=="mode")text="Press to select what the wheel controls. The mode stays active after release. Hold a modifier to use its alternate wheel assignments.";
-        else if(!key.isEmpty())text="Select a gesture row to assign its command. Native keeps Resolve’s action; Disabled prevents that gesture’s action.";
-        help->setText(text);help->setToolTip(text);
+        else if(!key.isEmpty())text="Click an assignment field to choose its command. Native restores Resolve’s behavior; Disabled prevents that gesture.";
+        help->setText(text);
     }
     bool confirmModifierRemoval() {
         if(controls[key].toObject()["behavior"]!="modifier")return true;

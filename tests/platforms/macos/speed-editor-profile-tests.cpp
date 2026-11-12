@@ -71,7 +71,7 @@ int main(int argc,char **argv) {
         auto device=dynamic_cast<SpeedEditorDiagram *>(diagram);device->button("in")->click();
         auto behavior=view.findChild<QComboBox *>("openGateSpeedEditorBehaviorPreview");
         auto rows=OpenGateTest::assignmentRows(&view);
-        check(behavior->currentIndex()==1 && rows->topLevelItem(0)->childCount()==2 && OpenGateTest::assignmentChoice(&view,"left")->count()==3,"production tab projects imported mode and unavailable command");
+        check(behavior->currentIndex()==1 && rows->topLevelItemCount()==2 && OpenGateTest::assignmentChoice(&view,"left")->count()==3,"production tab projects imported mode and unavailable command");
         OpenGateTest::assignmentChoice(&view,"right")->setCurrentIndex(0);
         check(!owner->current()["controls"].toObject()["in"].toObject()["gestures"].toObject().contains("right"),"UI Native choice resets only selected direction through shared owner");
         OpenGateTest::assignmentChoice(&view,"left")->setCurrentIndex(0);

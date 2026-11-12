@@ -38,26 +38,51 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     auto commands=view.findChild<QTreeView *>("openGateDeviceCommands");
     auto presets=view.findChild<QComboBox *>("openGateSpeedEditorProfiles");
     auto filter=view.findChild<QComboBox *>("openGateDeviceCommandFilter");
-    auto assign=view.findChild<QPushButton *>("openGateSpeedEditorAssign");
+    check(!view.findChild<QPushButton *>("openGateSpeedEditorAssign"),"no distant Assign button remains");
     auto projection=dynamic_cast<DeviceCommandProjection *>(commands->model());
-    const auto selectCommand=[&](int row){commands->setCurrentIndex(projection->mapFromSource(source.index(row,0,source.index(0,0))));};
+    const auto selectCommand=[&](int row){const auto index=projection->mapFromSource(source.index(row,0,source.index(0,0)));commands->setCurrentIndex(index);commands->clicked(index);};
     const auto control=[&](QString key){if(diagram->selectedKey()!=key)diagram->button(key)->click();};
     const auto savedGesture=[&](QString key,QString action){return owner->current()["controls"].toObject()[key].toObject()["gestures"].toObject()[action].toObject()["command"].toString();};
-    control("cam_1");selectCommand(0);
-    check(assign->isEnabled(),"selected native command and editable device gesture enable Assign");assign->click();
-    check(savedGesture("cam_1","press")=="fixture.command.0" && assignmentChoice(&view,"press")->currentText()==labels[0],
+    control("cam_1");
+    const auto beforeChoosing=owner->current();
+    auto single=assignmentChoice(&view,"press");
+    check(single->count()==3 && single->findData("custom")>=0,"each row separates Native, Disabled and Custom from its command field");
+    chooseAssignment(&view,"press");
+    check(owner->current()==beforeChoosing && single->currentData()=="custom" && browser->choosingCommand() &&
+        assignmentCommand(&view,"press")->placeholderText().contains("Choose"),
+        "clicking the assignment starts picking without changing the stored native action");
+    browser->cancelChoosing();browser->choiceCanceled();
+    check(owner->current()==beforeChoosing && single->currentData()=="native","cancel restores the displayed assignment without profile changes");
+    chooseAssignment(&view,"press");selectAssignmentRow(&view,"hold");
+    check(single->currentData()=="native" && !browser->choosingCommand() && owner->current()==beforeChoosing,
+        "changing target rows cancels pending Custom without a dangling apparent assignment");
+    selectAssignmentRow(&view,"press");
+    single->setCurrentIndex(single->findData("custom"));
+    check(browser->choosingCommand(),"Custom selector also starts command picking");
+    check(single->parentWidget()->layout()->contentsMargins().top()>0 && single->parentWidget()->layout()->contentsMargins().bottom()>0,
+        "assignment controls have visible vertical separation");
+    selectCommand(0);
+    check(savedGesture("cam_1","press")=="fixture.command.0" && assignmentCommand(&view,"press")->text()==labels[0] && assignmentChoice(&view,"press")->currentData()=="custom",
         "Assign stores stable identity through real profile owner and displays authoritative label");
-    selectAssignmentRow(&view,"double_press");selectCommand(1);assign->click();
+    chooseAssignment(&view,"double_press");selectCommand(1);
     check(savedGesture("cam_1","double_press")=="fixture.command.1" && savedGesture("cam_1","press")=="fixture.command.0",
         "single and double assignments are independent");
-    check(diagram->button("cam_1")->assignmentLabel()==labels[0] &&
+    check(diagram->button("cam_1")->assignmentLabel()==labels[0] && diagram->button("cam_1")->secondaryAssignmentLabel()==labels[1] &&
         diagram->button("cam_1")->toolTip().contains("Single press: "+labels[0]) &&
         diagram->button("cam_1")->toolTip().contains("Double press: "+labels[1]) &&
         diagram->button("cam_1")->text().simplified()=="CAM 1",
         "keycap follows the mapped function while physical identity and full gesture tooltips remain available");
+    const QString longName="Nudge Five Frames Left Without Moving Selected Clips";
+    group->child(1)->setText(longName);for(int i=0;i<5;++i)QApplication::processEvents();
+    check(diagram->button("cam_1")->secondaryAssignmentLabel()==longName &&
+        diagram->button("cam_1")->toolTip().contains("Double press: "+longName),
+        "long secondary commands retain their full hover text while renderer wraps and elides");
+    if(const auto path=qEnvironmentVariable("OPENGATE_KEYCAP_TEXT_SNAPSHOT");!path.isEmpty())
+        check(diagram->grab().save(path),"long secondary legend captured for visual review");
+    group->child(1)->setText(labels[1]);for(int i=0;i<5;++i)QApplication::processEvents();
     for(const auto &key:{QString("shtl"),QString("scrl")}) {
-        control(key);selectAssignmentRow(&view,"left");selectCommand(key=="shtl"?2:4);assign->click();
-        selectAssignmentRow(&view,"right");selectCommand(key=="shtl"?3:5);assign->click();
+        control(key);chooseAssignment(&view,"left");selectCommand(key=="shtl"?2:4);
+        chooseAssignment(&view,"right");selectCommand(key=="shtl"?3:5);
     }
     check(savedGesture("shtl","left")=="fixture.command.2" && savedGesture("shtl","right")=="fixture.command.3" &&
         savedGesture("scrl","left")=="fixture.command.4" && savedGesture("scrl","right")=="fixture.command.5" &&
@@ -71,11 +96,11 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     control("cam_1");selectAssignmentRow(&view,"press");QApplication::processEvents();
     const auto geometry=diagram->geometry(),browserGeometry=browser->geometry();const auto minimum=view.minimumSizeHint();
     presets->setCurrentIndex(presets->findData("native"));QApplication::processEvents();
-    check(!assign->isEnabled() && assignmentChoice(&view,"press")->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
+    check(!assignmentCommand(&view,"press")->isEnabled() && assignmentChoice(&view,"press")->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
         "Native preset shows native assignments and cannot accept custom commands");
     check(diagram->button("cam_1")->assignmentLabel().isEmpty(),"Native restores original keycap legends");
     presets->setCurrentIndex(presets->findData(id));QApplication::processEvents();
-    check(assignmentChoice(&view,"press")->currentText()==labels[0] && owner->current()==expected && diagram->geometry()==geometry &&
+    check(assignmentCommand(&view,"press")->text()==labels[0] && assignmentChoice(&view,"press")->currentData()=="custom" && owner->current()==expected && diagram->geometry()==geometry &&
         browser->geometry()==browserGeometry && view.minimumSizeHint()==minimum,
         "return to custom preset restores assignment with stable layout");
     if(const auto path=qEnvironmentVariable("OPENGATE_ASSIGNMENT_SNAPSHOT");!path.isEmpty())
@@ -91,16 +116,16 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
         owner->current()["controls"]==expected["controls"],"import recovers exported command and wheel-mode assignments");
     modifierUiChecks(view,owner,selectCommand,dialogs,check);
     selectCommand(0);source.removeRow(0,source.index(0,0));
-    check(browser->selectedCommand().isEmpty() && !assign->isEnabled(),"native row removal immediately invalidates assignment selection");
+    check(browser->selectedCommand().isEmpty() && !browser->choosingCommand(),"native row removal immediately invalidates assignment selection");
     QApplication::processEvents();
     check(savedGesture("cam_1","press")=="fixture.command.0","unavailable command remains preserved in profile");
     for(int row=0;row<group->rowCount();++row)check(group->child(row,1)->text()=="Native shortcut sentinel",
         "device edits never mutate native keyboard bindings");
     group->child(0)->setData(group->child(1)->data(Qt::UserRole+10),Qt::UserRole+10);
     QApplication::processEvents();selectCommand(0);
-    check(!assign->isEnabled() && !filter->isEnabled(),"ambiguous command identities disable assignment and filters without losing profiles");
+    check(!browser->assignmentAvailable() && !filter->isEnabled(),"ambiguous command identities disable assignment and filters without losing profiles");
     source.clear();QApplication::processEvents();
-    check(browser->selectedCommand().isEmpty() && !assign->isEnabled() && savedGesture("cam_1","press")=="fixture.command.0",
+    check(browser->selectedCommand().isEmpty() && !browser->choosingCommand() && savedGesture("cam_1","press")=="fixture.command.0",
         "native model reset cannot assign stale IDs or erase device bindings");
 }
 }

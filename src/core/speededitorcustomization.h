@@ -31,7 +31,6 @@ public:
         auto selectedBox=new QWidget(lowerContent);auto details=new QVBoxLayout(selectedBox);
         behaviorControls=new SpeedEditorBehaviorControls(selectedBox);details->addWidget(behaviorControls);
         rows=new SpeedEditorAssignmentRows(selectedBox);details->addWidget(rows,1);
-        assign=new QPushButton("Assign Selected Command",selectedBox);assign->setObjectName("openGateSpeedEditorAssign");details->addWidget(assign);
         reset=new QPushButton("Reset Key to Native",selectedBox);details->addWidget(reset);
         notice=new QLabel(selectedBox);notice->setWordWrap(true);details->addWidget(notice);
         lower->addWidget(selectedBox,2);
@@ -46,11 +45,16 @@ public:
         connect(reset,&QPushButton::clicked,this,[this]{
             if(behaviorControls->confirmReset())profileControls->report(profileOwner->resetKey(diagram->selectedKey()));
         });
-        connect(assign,&QPushButton::clicked,this,[this]{assignCommand();});
-        browser->selectionChanged=[this]{refreshEligibility();};
         browser->catalogChanged=[this]{refreshRows();refreshDiagram();};
         browser->assignRequested=[this]{assignCommand();};
-        rows->selectionUpdated=[this]{refreshEligibility();};
+        rows->selectionUpdated=[this]{browser->cancelChoosing();};
+        rows->chooseCommandRequested=[this]{
+            auto target=speedEditorControlName(diagram->selectedKey())+" · "+SpeedEditorProfile::gestureLabel(rows->selectedGesture());
+            if(!rows->selectedModifier().isEmpty())target+=" · while "+speedEditorControlName(rows->selectedModifier())+" held";
+            browser->chooseFor(target);
+            if(!browser->assignmentAvailable())refreshRows();
+        };
+        browser->choiceCanceled=[this]{refreshRows();};
         rows->editRequested=[this](const QString &gesture,const QString &modifier,const QJsonObject &value){
             profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,value,modifier));
         };
@@ -63,8 +67,8 @@ public:
         diagram->setSelectedKey("roll");refresh();
     }
     ~SpeedEditorCustomization() override {
-        browser->selectionChanged={};browser->assignRequested={};browser->catalogChanged={};
-        rows->selectionUpdated={};rows->editRequested={};behaviorControls->behaviorRequested={};
+        browser->assignRequested={};browser->catalogChanged={};browser->choiceCanceled={};
+        rows->selectionUpdated={};rows->chooseCommandRequested={};rows->editRequested={};behaviorControls->behaviorRequested={};
     }
     bool bindNativeCommands(QWidget *editor) {return browser->bind(editor);}
     std::function<void()> closeRequested;
@@ -75,7 +79,7 @@ private:
     SpeedEditorProfileControls *profileControls;
     SpeedEditorBehaviorControls *behaviorControls;
     SpeedEditorAssignmentRows *rows;
-    QPushButton *save,*reset,*assign;
+    QPushButton *save,*reset;
     QLabel *notice;
     void refresh() {
         const auto controls=profileOwner->current()["controls"].toObject();
@@ -83,19 +87,16 @@ private:
         refreshRows();save->setEnabled(profileOwner->writable() && profileOwner->dirty());
         reset->setEnabled(profileOwner->writable() && controls.contains(diagram->selectedKey()));
         browser->setProfile(profileOwner->current());refreshDiagram();
-        notice->setText(profileOwner->error().isEmpty()?QString("Select an assignment row and a command, then click Assign Selected Command. Save commits your custom preset. Hardware remapping is not active."):profileOwner->error());
+        notice->setText(profileOwner->error().isEmpty()?QString("Save commits your custom profile. Hardware remapping is not active."):profileOwner->error());
     }
     void refreshRows() {
         rows->showAssignments(diagram->selectedKey(),behaviorControls->behavior(),profileOwner->current()["controls"].toObject(),
             profileOwner->writable(),[this](const QString &id){return browser->commandLabel(id);});
-        refreshEligibility();
-    }
-    void refreshEligibility() {
-        assign->setEnabled(profileOwner->writable() && !diagram->selectedKey().isEmpty() &&
-            !rows->selectedGesture().isEmpty() && !browser->selectedCommand().isEmpty());
+        auto policy=rows->sizePolicy();policy.setRetainSizeWhenHidden(true);rows->setSizePolicy(policy);
+        rows->setVisible(!diagram->selectedKey().isEmpty() && behaviorControls->behavior()!="modifier");
     }
     void assignCommand() {
-        if(!assign->isEnabled())return;
+        if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         profileControls->report(profileOwner->assign(diagram->selectedKey(),rows->selectedGesture(),
             {{"command",browser->selectedCommand()}},rows->selectedModifier()));
     }
