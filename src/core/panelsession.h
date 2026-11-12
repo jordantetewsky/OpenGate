@@ -31,6 +31,7 @@
 #include "uiworktiming.h"
 #include "sourceplayerpresentation.h"
 #include "paneltabselection.h"
+#include "panelsplitterstate.h"
 #include "panelfloatingminimum.h"
 
 namespace Unbound {
@@ -41,6 +42,7 @@ public:
     explicit ManagedPanelSession(QObject *owner = nullptr) : QObject(owner)
     {
         tabSelection.changed=[this]{if(arrangementChanged)arrangementChanged();};
+        splitterState.changed=[this]{if(arrangementChanged)arrangementChanged();};
         arrangeTimer.setSingleShot(true);
         arrangeTimer.setInterval(180);
         connect(&arrangeTimer, &QTimer::timeout, this, [this] {
@@ -62,6 +64,7 @@ public:
         // A queued host-context drop may outlive the session during app teardown.
         if(host)static_cast<WorkspaceFloatingHost *>(host.data())->attachRequested={};
         tabSelection.release();tabSelection.changed={};
+        splitterState.release();splitterState.changed={};
         metricScale.abandonForQuit(); timelineToolbar.abandonForQuit();
         widthAllowance.abandonForQuit(); groupWidth.abandonForQuit(); vacatedContents.abandonForQuit();
         overflow.forget();
@@ -209,10 +212,13 @@ public:
         return true;
     }
     QJsonObject interfaceState() const {
-        auto saved=tabSelection.snapshot();saved["interface_scale"]=metricFactor;return saved;
+        auto saved=tabSelection.snapshot();
+        const auto splitters=splitterState.snapshot();for(auto it=splitters.begin();it!=splitters.end();++it)saved[it.key()]=it.value();
+        saved["interface_scale"]=metricFactor;return saved;
     }
     bool restoreInterfaceState(const QJsonObject &saved) {
         tabSelection.restore(saved);
+        splitterState.restore(saved);
         return setInterfaceScale(saved["interface_scale"].toDouble(1.0));
     }
     bool hiddenByUser() const { return userHidden; }
@@ -689,6 +695,7 @@ private:
         userHidden = false;
         arrangeTimer.stop();
         tabSelection.release();
+        splitterState.release();
         recoveryQueued = false; pendingDock = false;
     }
     QPointer<QWidget> host, content, placeholder, originalParent, originalPage;
@@ -699,7 +706,7 @@ private:
     }
     bool refreshMetricScale() {
         if (!active()) {metricScale.restore();return true;}
-        auto surface=scaleSurface();tabSelection.attach(surface);
+        auto surface=scaleSurface();tabSelection.attach(surface);splitterState.attach(surface);
         const auto minimum=surface->property("openGateMinimumContentScale");
         if(minimum.isValid())metricFactor=qMax(metricFactor,qBound(.7,minimum.toDouble(),3.0));
         if(qFuzzyCompare(metricFactor,1.0))metricScale.restore();
@@ -709,6 +716,7 @@ private:
     PanelMetricScale metricScale;
     double metricFactor=1.0;
     PanelTabSelection tabSelection;
+    PanelSplitterState splitterState;
     PanelOverflow overflow;
     TimelineToolbarViewport timelineToolbar;
     VacatedContents vacatedContents;

@@ -35,6 +35,8 @@ void inputFloatingPresentationChecks(PanelControls &controls,Unbound::ManagedPan
           "expanded input persistence retains original floating rectangle");
     check(expandedSaved["selected_tab"]==content->widget(1)->objectName(),
           "tab selection persists during expansion without replacing its original rectangle");
+    check(expandedSaved["content_splitters"].toObject()["openGateSpeedEditorDivider"].toArray().size()==2,
+          "diagram divider uses the existing on-disk workspace panel record");
     host->close();settle(400);
     const auto hiddenSaved=savedInputWorkspace()["panels"].toObject()[Unbound::InputCustomizationPanel::id()].toObject();
     check(session->hiddenByUser() && !host->isVisible() && !host->property("unboundExpanded").toBool() &&

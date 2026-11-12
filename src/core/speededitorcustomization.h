@@ -3,9 +3,11 @@
 #include "speededitordiagram.h"
 #include "nativecommandbrowser.h"
 #include "speededitorprofilecontrols.h"
+#include "speededitorassignmentpreview.h"
 #include <QComboBox>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QToolButton>
 
 namespace Unbound {
@@ -22,8 +24,20 @@ public:
         auto title=new QLabel("Speed Editor Customization",this);header->addWidget(title);header->addStretch();
         profileControls=new SpeedEditorProfileControls(profileOwner,this);header->addWidget(profileControls);
         layout->addLayout(header);
-        diagram=new SpeedEditorDiagram(this);layout->addWidget(diagram,0,Qt::AlignHCenter);
-        auto lower=new QHBoxLayout;
+        auto splitter=new QSplitter(Qt::Vertical,this);
+        splitter->setObjectName("openGateSpeedEditorDivider");splitter->setProperty("openGatePersistSplitter",true);
+        splitter->setHandleWidth(7);
+        splitter->setStyleSheet("QSplitter#openGateSpeedEditorDivider::handle:vertical { background: #33353a; border-top: 1px solid #45474b; border-bottom: 1px solid #202125; }"
+                               "QSplitter#openGateSpeedEditorDivider::handle:vertical:hover { background: #505258; }");
+        splitter->setChildrenCollapsible(false);layout->addWidget(splitter,1);
+        diagram=new SpeedEditorDiagram(splitter);
+        auto lowerArea=new QScrollArea(splitter);lowerArea->setObjectName("openGateSpeedEditorDetailsScroll");
+        lowerArea->setFrameShape(QFrame::NoFrame);lowerArea->setWidgetResizable(true);
+        lowerArea->setMinimumHeight(qRound(fontMetrics().height()*10.));
+        auto lowerContent=new QWidget;auto lower=new QHBoxLayout(lowerContent);
+        lower->setContentsMargins(0,0,0,0);lowerArea->setWidget(lowerContent);lowerContent->setAutoFillBackground(false);
+        splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
+        splitter->handle(1)->setToolTip("Drag to resize the Speed Editor diagram. This divider position is remembered.");
         auto selectedBox=new QWidget(this);auto details=new QVBoxLayout(selectedBox);
         details->addWidget(new QLabel("Active Key",selectedBox));
         active=new QLabel(selectedBox);active->setObjectName("openGateSpeedEditorActiveKey");details->addWidget(active);
@@ -63,8 +77,9 @@ public:
         for(auto widget:QList<QWidget *>{modeHelp,gestureLabel,gesture,assignmentLabel,assignment}) {
             auto policy=widget->sizePolicy();policy.setRetainSizeWhenHidden(true);widget->setSizePolicy(policy);
         }
-        browser=new NativeCommandBrowser(this,std::move(loader));lower->addWidget(browser,3);layout->addLayout(lower,1);
+        browser=new NativeCommandBrowser(this,std::move(loader));lower->addWidget(browser,3);
         browser->selectionChanged=[this]{refreshAssignment();};
+        browser->catalogChanged=[this]{refreshDiagram();};
         browser->assignRequested=[this]{assignCommand();};
         connect(assign,&QPushButton::clicked,this,[this]{assignCommand();});
         auto footer=new QHBoxLayout;footer->addStretch();
@@ -89,7 +104,7 @@ public:
         diagram->selected=[this](const QString &key){select(key);};
         diagram->setSelectedKey("roll");select("roll");
     }
-    ~SpeedEditorCustomization() override {browser->selectionChanged={};browser->assignRequested={};}
+    ~SpeedEditorCustomization() override {browser->selectionChanged={};browser->assignRequested={};browser->catalogChanged={};}
     bool bindNativeCommands(QWidget *editor) {return browser->bind(editor);}
     std::function<void()> closeRequested;
 private:
@@ -116,6 +131,7 @@ private:
         save->setEnabled(profileOwner->writable() && profileOwner->dirty());
         reset->setEnabled(profileOwner->writable() && controls.contains(key));
         browser->setProfile(profileOwner->current());
+        refreshDiagram();
         notice->setText(!profileOwner->error().isEmpty()?profileOwner->error():
             QString("In a custom preset, select a key and gesture, choose a command, then click Assign Selected Command. ")+
             "Save commits the preset; pending edits are retained separately. Hardware remapping is not active.");
@@ -133,9 +149,8 @@ private:
         gesture->clear();
         if(dial||mode){gesture->addItem("Dial left","left");gesture->addItem("Dial right","right");}
         else if(action) {
-            const QStringList labels{"Single press","Double press","Hold","Hold + dial left","Hold + dial right"};
             const auto ids=SpeedEditorProfile::gestures("actions");
-            for(int i=0;i<ids.size();++i)gesture->addItem(labels[i],ids[i]);
+            for(const auto &id:ids)gesture->addItem(SpeedEditorProfile::gestureLabel(id),id);
         }
         const int prior=gesture->findData(previous);if(prior>=0)gesture->setCurrentIndex(prior);
         gestureLabel->setText(dial||mode?"Dial direction":"Gesture");
@@ -163,6 +178,9 @@ private:
         const auto command=browser->selectedCommand();
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || command.isEmpty())return;
         profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture->currentData().toString(),{{"command",command}}));
+    }
+    void refreshDiagram() {
+        SpeedEditorAssignmentPreview::apply(diagram,profileOwner->current(),[this](const QString &id){return browser->commandLabel(id);});
     }
 };
 }

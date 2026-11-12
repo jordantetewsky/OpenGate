@@ -50,6 +50,11 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     gesture->setCurrentIndex(1);selectCommand(1);assign->click();
     check(savedGesture("cam_1","double_press")=="fixture.command.1" && savedGesture("cam_1","press")=="fixture.command.0",
         "single and double assignments are independent");
+    check(diagram->button("cam_1")->assignmentLabel()==labels[0] &&
+        diagram->button("cam_1")->toolTip().contains("Single press: "+labels[0]) &&
+        diagram->button("cam_1")->toolTip().contains("Double press: "+labels[1]) &&
+        diagram->button("cam_1")->text().simplified()=="CAM 1",
+        "keycap follows the mapped function while physical identity and full gesture tooltips remain available");
     for(const auto &key:{QString("shtl"),QString("scrl")}) {
         control(key);gesture->setCurrentIndex(0);selectCommand(key=="shtl"?2:4);assign->click();
         gesture->setCurrentIndex(1);selectCommand(key=="shtl"?3:5);assign->click();
@@ -57,6 +62,9 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     check(savedGesture("shtl","left")=="fixture.command.2" && savedGesture("shtl","right")=="fixture.command.3" &&
         savedGesture("scrl","left")=="fixture.command.4" && savedGesture("scrl","right")=="fixture.command.5" &&
         !owner->current()["controls"].toObject().contains("jog"),"SHTL marker pair and SCRL edit pair preserve native JOG");
+    check(diagram->button("shtl")->hasModeIndicator() && diagram->button("scrl")->hasModeIndicator() &&
+        !diagram->button("cam_1")->hasModeIndicator() && diagram->button("shtl")->toolTip().contains(labels[2]) &&
+        diagram->button("shtl")->toolTip().contains(labels[3]),"mode indicator and tooltip describe both directions without claiming live LED state");
     for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Save")button->click();
     check(!owner->dirty(),"assembled Save commits command assignments");
     const auto expected=owner->current();
@@ -65,10 +73,13 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     presets->setCurrentIndex(presets->findData("native"));QApplication::processEvents();
     check(!assign->isEnabled() && assignment->currentData()=="native" && owner->current()["controls"].toObject().isEmpty(),
         "Native preset shows native assignments and cannot accept custom commands");
+    check(diagram->button("cam_1")->assignmentLabel().isEmpty(),"Native restores original keycap legends");
     presets->setCurrentIndex(presets->findData(id));QApplication::processEvents();
     check(assignment->currentText()==labels[0] && owner->current()==expected && diagram->geometry()==geometry &&
         browser->geometry()==browserGeometry && view.minimumSizeHint()==minimum,
         "return to custom preset restores assignment with stable layout");
+    if(const auto path=qEnvironmentVariable("OPENGATE_ASSIGNMENT_SNAPSHOT");!path.isEmpty())
+        check(view.grab().save(path),"mapped keycap preview is captured for visual review");
     filter->setCurrentIndex(1);check(projection->rowCount(projection->index(0,0))==6,"Assigned filter uses device mappings");
     filter->setCurrentIndex(2);check(projection->rowCount()==0,"Unassigned filter excludes device-bound commands");filter->setCurrentIndex(0);
     check(owner->exportProfile(exportPath).isEmpty(),"assigned custom preset exports");

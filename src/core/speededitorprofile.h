@@ -3,6 +3,7 @@
 #include "speededitorcontrols.h"
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QHash>
 #include <QRegularExpression>
 #include <cmath>
 
@@ -18,6 +19,12 @@ struct SpeedEditorProfile {
     static QStringList gestures(const QString &behavior) {
         return behavior=="mode" ? QStringList{"left","right"} :
             QStringList{"press","double_press","hold","hold_left","hold_right"};
+    }
+    static QString gestureLabel(const QString &gesture) {
+        const QHash<QString,QString> labels{{"press","Single press"},{"double_press","Double press"},
+            {"hold","Hold"},{"hold_left","Hold + dial left"},{"hold_right","Hold + dial right"},
+            {"left","Dial left"},{"right","Dial right"}};
+        return labels.value(gesture,gesture);
     }
     static bool fields(const QJsonObject &object,const QStringList &allowed) {
         for(auto it=object.begin();it!=object.end();++it)if(!allowed.contains(it.key()))return false;

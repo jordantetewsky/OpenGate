@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativecommandcatalog.h"
-#include "speededitorcontrols.h"
+#include "speededitorprofile.h"
 #include <QJsonObject>
 #include <QSortFilterProxyModel>
 
@@ -22,10 +22,7 @@ public:
             for(auto it=gestures.begin();it!=gestures.end();++it) {
                 const auto command=it.value().toObject()["command"].toString();
                 if(command.isEmpty())continue;
-                const QHash<QString,QString> names{{"press","Single press"},{"double_press","Double press"},
-                    {"hold","Hold"},{"hold_left","Hold + dial left"},{"hold_right","Hold + dial right"},
-                    {"left","Dial left"},{"right","Dial right"}};
-                assignments[command].append(legend.simplified()+" · "+names.value(it.key(),it.key()));
+                assignments[command].append(legend.simplified()+" · "+SpeedEditorProfile::gestureLabel(it.key()));
             }
         });
         invalidate();
