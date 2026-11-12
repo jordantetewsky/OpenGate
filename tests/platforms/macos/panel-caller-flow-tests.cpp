@@ -79,7 +79,7 @@ int main(int argc,char **argv){
  if(auto input=OpenGateTest::inputSession(controls)){
   input->setHiddenByUser(false);settle(100);
   auto tabs=input->window()->findChild<QTabWidget *>(Unbound::InputCustomizationPanel::id());
-  OpenGateTest::inputFloatingPresentationChecks(controls,input,tabs,check,settle,&expandedCheckpoint);
+  OpenGateTest::inputFloatingPresentationChecks(controls,input,tabs,&main,check,settle,&expandedCheckpoint);
   input->setHiddenByUser(true);settle(400);
  }
  }
@@ -94,9 +94,11 @@ int main(int argc,char **argv){
         "startup retains hidden expansion preference without acquiring temporary-expansion ownership");
   if(input) {
    const auto before=expandedCheckpoint["panels"].toObject()[Unbound::InputCustomizationPanel::id()].toObject();
-   controls.invokeWorkflowCommand("panel.toggle."+Unbound::InputCustomizationPanel::id());settle(300);
+   QApplication::setActiveWindow(&main);
+   check(controls.invokeWorkflowCommand("panel.toggle."+Unbound::InputCustomizationPanel::id()),"startup recall command has active main-window context");settle(300);
    check(!input->hiddenByUser() && input->window()->property("unboundExpanded").toBool(),"startup recall retains expansion");
-   controls.invokeWorkflowCommand("panel.expand."+Unbound::InputCustomizationPanel::id());settle(300);
+   QApplication::setActiveWindow(input->window());
+   check(controls.invokeWorkflowCommand("panel.expand."+Unbound::InputCustomizationPanel::id()),"startup restore command has active editor context");settle(300);
    check(input->floatingGeometry()==Unbound::WorkspaceSettings::rectangle(before),"startup restore uses saved normal frame rather than screen rectangle");
   }
  }

@@ -5,8 +5,13 @@
 namespace OpenGateTest {
 template<class Check,class Settle>
 void inputFloatingPresentationChecks(PanelControls &controls,Unbound::ManagedPanelSession *session,
-                                     QTabWidget *content,Check check,Settle settle,QJsonObject *expandedCheckpoint=nullptr) {
+                                     QTabWidget *content,QWidget *mainWindow,Check check,Settle settle,QJsonObject *expandedCheckpoint=nullptr) {
     if(!session || !content){check(false,"floating input fixture has its content");return;}
+    const auto invoke=[&](const QString &id) {
+        // Hidden fixtures do not receive Cocoa focus restoration after Close.
+        QApplication::setActiveWindow(mainWindow);
+        check(controls.invokeWorkflowCommand(id),"floating presentation command is accepted with main-window context");
+    };
     auto host=session->window();const auto original=host->geometry();
     auto screen=host->screen();
     const auto margins=host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
@@ -44,10 +49,10 @@ void inputFloatingPresentationChecks(PanelControls &controls,Unbound::ManagedPan
           Unbound::WorkspaceSettings::rectangle(hiddenSaved)==original,
           "expanded Close immediately hides and persists expansion while releasing temporary-expansion ownership");
     if(expandedCheckpoint)*expandedCheckpoint=savedInputWorkspace();
-    controls.invokeWorkflowCommand("panel.expand.frameConformTimelines");settle(350);
+    invoke("panel.expand.frameConformTimelines");settle(350);
     check(session->hiddenByUser() && savedInputWorkspace()["panels"].toObject()[Unbound::InputCustomizationPanel::id()].toObject()["expanded"].toBool(),
           "expanding Timeline while editor is hidden preserves the editor's saved expansion preference");
-    controls.invokeWorkflowCommand("panel.expand.frameConformTimelines");settle(350);
+    invoke("panel.expand.frameConformTimelines");settle(350);
     QToolButton *toggle=nullptr;
     for(auto widget:QApplication::allWidgets())if(widget->objectName()=="openGateToolbarDoor_"+Unbound::InputCustomizationPanel::id())
         toggle=qobject_cast<QToolButton *>(widget);
@@ -57,7 +62,7 @@ void inputFloatingPresentationChecks(PanelControls &controls,Unbound::ManagedPan
           content->currentIndex()==1 && toggle && toggle->isChecked(),"toolbar recalls expanded host, tab and matching checked state");
     if(toggle)toggle->click();settle(350);
     check(session->hiddenByUser(),"toolbar toggles the same expanded host off");
-    controls.invokeWorkflowCommand("panel.toggle."+Unbound::InputCustomizationPanel::id());settle(350);
+    invoke("panel.toggle."+Unbound::InputCustomizationPanel::id());settle(350);
     check(!session->hiddenByUser() && host->geometry()==available && toggle && toggle->isChecked(),
           "existing panel command recalls the same expansion and synchronizes toolbar check");
     if(expand)expand->click();settle(400);
