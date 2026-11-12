@@ -34,6 +34,15 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
           nativeLabel("cut","hold")=="Native hold — CUT" &&
           nativeLabel("unknown","press").isEmpty() && nativeLabel("cut","unknown").isEmpty(),
           "unknown gesture semantics retain honest physical-control labels instead of invented function names");
+    check(nativeLabel("in","double_press")=="Clear In" && nativeCommandId("in","double_press")=="markResetIn" &&
+          nativeLabel("out","double_press")=="Clear Out" && nativeCommandId("out","double_press")=="markResetOut" &&
+          nativeLabel("esc","double_press")=="Undo" && nativeCommandId("esc","double_press")=="editUndo" &&
+          nativeCommandId("audio_level","double_press")=="markAddMarkerCurrentSelected",
+          "verified secondary gestures reveal their actual native action identities");
+    check(nativeLabel("split","hold")=="Move" && nativeCommandId("split","hold").isEmpty() &&
+          nativeCommandId("smart_insrt","double_press").isEmpty() && nativeCommandId("roll","double_press").isEmpty() &&
+          nativeCommandId("trans","hold").isEmpty(),
+          "display-only held operations and unknown secondary gestures never reveal unrelated primary actions");
     check(find("Go to Nearest Edit")==nullptr && label("resolve.some-command").isEmpty() &&
           !accepts("speed-editor.native.unknown","press"),
           "native descriptors do not alias keyboard approximations or unknown operations");

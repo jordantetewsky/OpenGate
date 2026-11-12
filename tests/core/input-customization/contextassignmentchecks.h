@@ -13,8 +13,8 @@ template<class Check> void contextAssignmentChecks(const QString &directory,Chec
     const auto path=directory+"/context-profile.json",exportPath=directory+"/context-export.json";
     auto owner=std::make_shared<SpeedEditorProfiles>(path);check(owner->create("Context profile").isEmpty(),"create context profile");
     QStandardItemModel native;native.setHorizontalHeaderLabels({"Command","Keystroke"});
-    const QStringList ids{"viewZoomSubZoomOut","viewZoomSubZoomIn","EditTimeline.nudge","ColorNodegraph.adjust"};
-    const QStringList labels{"Zoom Out","Zoom In","Nudge One Frame Left","Adjust Node"};
+    const QStringList ids{"viewZoomSubZoomOut","viewZoomSubZoomIn","EditTimeline.nudge","ColorNodegraph.adjust","editUndo"};
+    const QStringList labels{"Zoom Out","Zoom In","Nudge One Frame Left","Adjust Node","Undo"};
     auto group=new QStandardItem("Commands");native.appendRow({group,new QStandardItem});
     for(int i=0;i<ids.size();++i) {auto item=new QStandardItem(labels[i]);item->setData(ids[i],Qt::UserRole);group->appendRow({item,new QStandardItem("Keyboard sentinel")});}
     const auto loader=[](QAbstractItemModel *model){
@@ -75,6 +75,20 @@ template<class Check> void contextAssignmentChecks(const QString &directory,Chec
         "reset shows actual native function and explicit native override rather than inherited custom function");
     chooseAssignment(&view,"press");check(browser->selectedCommand()=="speed-editor.native.smart-insert","native function click reveals Speed Editor category");
     browser->cancelChoosing();browser->choiceCanceled();
+    context->setCurrentIndex(context->findData(QString()));
+    browser->revealCommand(ids[0]);chooseAssignment(&view,"double_press");
+    check(browser->selectedCommand()==ids[0],"unknown secondary gesture does not falsely reveal primary native operation");
+    browser->cancelChoosing();diagram->button("esc")->click();chooseAssignment(&view,"double_press");
+    check(browser->selectedCommand()=="editUndo" && assignmentCommand(&view,"double_press")->toolTip().contains("Undo"),
+        "native secondary field displays and reveals the actual Undo command");
+    browser->cancelChoosing();diagram->button("smart_insrt")->click();
+    kind=assignmentChoice(&view,"press");kind->setCurrentIndex(kind->findData("disabled"));
+    context->setCurrentIndex(context->findData("ColorNodegraph"));browser->revealCommand(ids[1]);chooseAssignment(&view,"press");
+    check(browser->selectedCommand()==ids[1],"inherited disabled action does not reveal a native fallback");
+    check(assignmentCommand(&view,"press")->toolTip().contains("Inherited: Disabled"),"inherited disabled action retains its field description");
+    browser->cancelChoosing();context->setCurrentIndex(context->findData(QString()));
+    kind=assignmentChoice(&view,"press");kind->setCurrentIndex(kind->findData("native"));
+    context->setCurrentIndex(context->findData("EditTimeline"));
     kind=assignmentChoice(&view,"double_press");kind->setCurrentIndex(kind->findData("disabled"));QApplication::processEvents();
     check(diagram->button("smart_insrt")->secondaryAssignmentLabel()=="Disabled","disabled contextual gesture updates front label");
     diagram->button("cut")->click();auto behavior=view.findChild<QComboBox *>("openGateSpeedEditorBehaviorPreview");
