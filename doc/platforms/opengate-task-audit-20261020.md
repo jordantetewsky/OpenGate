@@ -1,3 +1,14 @@
+## November 12 native menu accepted by Jordan
+
+Jordan confirms the DaVinci Resolve menu now opens the desired customization
+editor. Installed repair identity is `07c349f-dirty-native-entry-repair`, runtime
+SHA-256 `73e1f6e19d5bed0df110c1eeec1e4c3a04421587a0640ee0c53c115dcd319a13`;
+source subsequently committed as `9d08ed0` in the separate repair checkout.
+This supersedes the earlier menu-failure and installed-clean-build statements.
+The Speed Editor combined candidate retains that repair as `66c5474`; this work
+has performed no installation. Workspace vacancy and hardware ownership remain
+open. See the [plan](opengate-input-customization-plan-20261111.md).
+
 ## November 12 row/modifier configuration and live layout follow-up
 
 Speed Editor source now exposes all gesture rows and both wheel directions,

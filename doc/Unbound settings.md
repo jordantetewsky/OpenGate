@@ -109,7 +109,7 @@ Custom Workspace Presets until the candidate is validated and installed.
 
 The opt-in keyboard/Speed Editor preview uses `SpeedEditorProfiles.json` in the
 existing settings profile directory. `OPENGATE_SPEED_EDITOR_PROFILES_FILE`
-overrides this path for fixtures. Version 1 stores custom `profiles`, an `active`
+overrides this path for fixtures. Versions 1 and 2 store custom `profiles`, an `active`
 ID and separate `drafts`. The immutable Native Speed Editor profile is synthesized
 first and is never written as a custom record. This store does not change native
 keyboard presets or the selected workspace.
@@ -122,7 +122,7 @@ preserves the displaced file as `.rejected-<UUID>`. Invalid files or unsupported
 versions block writes until recovered. The size limit is 4 MB with 128 custom
 profiles. Unavailable command IDs are preserved without being executed.
 
-In the source candidate, select a control and gesture/dial direction, select a
+In the source candidate, select a control and an assignment row, select a
 native command, then use Assign Selected Command (or double-click the command).
 The command browser's Assignment column and Assigned/Unassigned filters describe
 the current device profile. Only stable identities copied by the guarded native
@@ -140,3 +140,16 @@ divider's stable object name. They are independent of keyboard/device profiles.
 Dragging enlarges the device and its labels; the command/details region remains
 reachable through scrolling. Keycaps preview assigned commands and full gesture
 tooltips. Red mode indicators describe configuration, not live hardware LEDs.
+
+Button actions show all five gesture rows; wheel modes show both directions.
+Use as modifier adds named held-key layers to the other controls. An absent layer
+assignment inherits its normal row; explicit Native and Disabled are distinct.
+Disabling a modifier keeps its dependent layers saved but inactive after a warning;
+re-enabling restores them. The modifier's previous own behavior is retained.
+
+Version 2 is written only when extended assignments require it (modifier layers,
+explicit Disabled or Native records). The first upgrade retains the exact prior
+file as `.version-1-<UUID>` in addition to `.previous`. Version-1 exports remain
+available for profiles that need no extended fields. An older build cannot read
+version 2: restore the pre-upgrade checkpoint when rolling back to that build.
+These are stored configurations; modifier and gesture hardware dispatch is inactive.

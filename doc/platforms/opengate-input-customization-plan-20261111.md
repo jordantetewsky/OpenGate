@@ -7,6 +7,69 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 reviewed combined candidate — built and staged, not installed
+
+Main-derived feature commits: `fd7fd31` (assignment rows/modifier configuration)
+and `f2ee5df` (fixture snapshot lifetime repair), following `2787d49` (diagram UX).
+Combined color-preserving compiled source: clean `66c5474`, including installed
+repair `9d08ed0`. Runtime SHA-256:
+`97d0eb134330f8d2168b195cd5cc9516b443d97019146ade9dccdab4ea9a4e8a`.
+Universal x86_64/arm64 compilation and strict staged bundle signature pass.
+
+Stage: `keyboard-speed-editor-colors-20261112/build/speed-editor-assignments-native-repair-20261112/`.
+The reused installer/rollback rehearsal verifies all 25 staged files and exact
+restoration in a temporary root, with a settings sentinel unchanged. No actual
+install or closed-session protected-state comparison was performed by this work.
+The older `speed-editor-assignments-20261112` stage is superseded and must not be
+installed. Existing installed repair and all rollback transactions remain intact.
+
+Combined evidence: `rows-layout.log` and `rows-profile-fixed.log` report zero
+failures; `rows-quit.log` reports native/floating zero failures;
+`rows-preserved-caller.log` reports zero failures with real managed-mount assertions,
+Native fallback ownership, independent editor state, divider persistence and
+expansion/recall. The earlier concurrent failures remain recorded above. Actual
+diff review confirms no changes to color/texture production files or to the
+installed repair's two production modules. Panel-session conflict resolution keeps
+its combined content-scale and timeline-presentation owners; only divider state
+attachment/snapshot/restore/release was added. No new settings writer was added.
+
+Before any install, contract reread: items 4/9 now have Jordan's native menu
+acceptance on the installed repair; the candidate retains its exact source.
+Items 1–3/5–8/10–12 retain the assembled fixture evidence and earlier live gaps,
+particularly workspace vacancy reclaim, native GPU drawing and physical input.
+The new row layout, actual native catalog availability/identities and profile
+migration need runtime acceptance on the candidate; hardware dispatch remains
+inactive. The next runtime gate requires loading this candidate in a fresh Resolve
+session. Preserve settings and the current repair during any controlled install.
+
+## November 12 live menu acceptance and preserved installed repair
+
+Jordan now confirms that the DaVinci Resolve menu opens the desired keyboard
+shortcuts editor. This closes the previously reported visible menu-entry failure
+for the current installation; it is user acceptance, not an inferred log result.
+The broader native-entry contract and the unreclaimed workspace-region report
+remain separate.
+
+Read-only installed identity supersedes the earlier clean-07c349f baseline:
+`07c349f-dirty-native-entry-repair`, runtime SHA-256
+`73e1f6e19d5bed0df110c1eeec1e4c3a04421587a0640ee0c53c115dcd319a13`.
+Its source was subsequently committed as `9d08ed0` on
+`fix/native-inspector-key-toggle-20261112`. The independent repair's receipt is
+`build/native-entry-regression-20261112/` in that checkout; rollback transaction
+`54C9DECD-B7AB-402A-9F9F-BCA541CF20F8` restores its predecessor. This Speed Editor
+work did not perform that installation. The combined candidate includes the exact
+repair as `66c5474`, preserving color ancestry and current workspace/panel ownership.
+The main-derived Speed Editor branch does not import that unrelated repair.
+
+The first combined runtime (`a3b1bef`) compiled universally but was superseded
+before installation because it omitted the newly installed repair. Its stage
+receipt explicitly says not to install. The corrected modifier profile fixture
+passes after replacing two dangling temporary JSON references in the fixture with
+owned copies. One concurrent caller run had two expansion timing failures; its
+isolated rerun passed. Do not erase that failed evidence or call it a production
+repair. Combined layout and native/floating quit fixtures pass. The preserved-repair
+candidate receives a new build/stage and assembled caller run below.
+
 ## November 12 assignment rows and modifier configuration — source candidate
 
 Supersedes the earlier gesture-dropdown UI description. Button actions show all
