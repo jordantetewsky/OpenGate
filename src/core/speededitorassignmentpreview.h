@@ -15,20 +15,38 @@ struct SpeedEditorAssignmentPreview {
             const auto behavior=control["behavior"].toString(SpeedEditorProfile::defaultBehavior(id));
             const auto gestures=control["gestures"].toObject();
             QStringList details{button->text().simplified()},summary;
+            if(behavior=="modifier") {
+                button->setAssignmentPreview("Modifier",details.first()+"\nHold to access alternate Speed Editor functions. Release to return to normal functions. This key's previous action is retained but inactive.",false);
+                continue;
+            }
             if(behavior=="mode" && id!="dial")details.append("Jogwheel mode — press to select; remains active after release.");
             for(const auto &gesture:SpeedEditorProfile::gestures(behavior)) {
                 const auto binding=gestures[gesture].toObject();
                 const auto command=binding["command"].toString();
+                const bool disabled=binding["disabled"]==true;
                 const auto label=lookup(command);
-                const auto title=command.isEmpty()?QString("Native"):label.isEmpty()?QString("Unavailable: ")+command:label;
+                const auto title=disabled?QString("Disabled"):command.isEmpty()?QString("Native"):label.isEmpty()?QString("Unavailable: ")+command:label;
                 auto line=SpeedEditorProfile::gestureLabel(gesture)+": "+title;
                 for(const auto field:{"target","units"})if(!binding[field].toString().isEmpty())line+=" · "+binding[field].toString();
                 if(binding.contains("increment"))line+=" · increment "+QString::number(binding["increment"].toDouble());
                 details.append(line);
                 if(behavior=="mode")summary.append((gesture=="left"?QString::fromUtf8("◀ "):QString::fromUtf8("▶ "))+title);
-                else if(!command.isEmpty() && summary.isEmpty())summary.append(gesture=="press"?title:SpeedEditorProfile::gestureLabel(gesture)+": "+title);
+                else if((disabled || !command.isEmpty()) && summary.isEmpty())summary.append(gesture=="press"?title:SpeedEditorProfile::gestureLabel(gesture)+": "+title);
             }
             if(gestures.isEmpty())summary.clear();
+            const auto modifiers=control["modifiers"].toObject();
+            for(auto modifier=modifiers.begin();modifier!=modifiers.end();++modifier) {
+                const bool active=controls[modifier.key()].toObject()["behavior"]=="modifier";
+                details.append("While "+speedEditorControlName(modifier.key())+" is held"+(active?"":" (inactive)"));
+                const auto bindings=modifier.value().toObject();
+                for(const auto &gesture:SpeedEditorProfile::gestures(behavior)) {
+                    const auto binding=bindings[gesture].toObject();const auto command=binding["command"].toString();
+                    const auto label=lookup(command);
+                    const auto title=binding.isEmpty()?QString("Use normal assignment"):binding["disabled"]==true?QString("Disabled"):
+                        command.isEmpty()?QString("Native"):label.isEmpty()?QString("Unavailable: ")+command:label;
+                    details.append(SpeedEditorProfile::gestureLabel(gesture)+": "+title);
+                }
+            }
             if(behavior=="mode" && id!="dial")details.append("Red indicator marks a mode assignment; live state is not shown.");
             button->setAssignmentPreview(summary.join('\n'),details.join('\n'),behavior=="mode" && id!="dial");
         }

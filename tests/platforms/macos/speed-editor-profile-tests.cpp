@@ -2,6 +2,8 @@
 #include "../../../src/core/speededitorcustomization.h"
 #include "../../../src/core/arrangementstore.h"
 #include "../../core/input-customization/assignmentchecks.h"
+#include "../../core/input-customization/dialogfixture.h"
+#include "../../core/input-customization/modifierprofilechecks.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <QProcess>
@@ -15,6 +17,7 @@ int main(int argc,char **argv) {
     }
     QApplication app(argc,argv);QTemporaryDir directory;int failures=0;
     const auto check=[&](bool good,const char *message){if(!good){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
+    OpenGateTest::DialogFixture dialogs([&](const QString &message){++failures;std::fprintf(stderr,"FAIL: unexpected test dialog: %s\n",qPrintable(message));});
     const auto bytes=[](const QString &path){QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();};
     const auto path=directory.filePath("device.json"),exportPath=directory.filePath("export.json");
     using namespace Unbound;
@@ -67,12 +70,11 @@ int main(int argc,char **argv) {
         auto diagram=view.findChild<QWidget *>("openGateSpeedEditorDiagram");
         auto device=dynamic_cast<SpeedEditorDiagram *>(diagram);device->button("in")->click();
         auto behavior=view.findChild<QComboBox *>("openGateSpeedEditorBehaviorPreview");
-        auto gesture=view.findChild<QComboBox *>("openGateSpeedEditorGesturePreview");
-        auto assignment=view.findChild<QComboBox *>("openGateSpeedEditorAssignmentPreview");
-        check(behavior->currentIndex()==1 && gesture->count()==2 && assignment->count()==2,"production tab projects imported mode and unavailable command");
-        gesture->setCurrentIndex(1);assignment->setCurrentIndex(0);
+        auto rows=OpenGateTest::assignmentRows(&view);
+        check(behavior->currentIndex()==1 && rows->topLevelItem(0)->childCount()==2 && OpenGateTest::assignmentChoice(&view,"left")->count()==3,"production tab projects imported mode and unavailable command");
+        OpenGateTest::assignmentChoice(&view,"right")->setCurrentIndex(0);
         check(!owner->current()["controls"].toObject()["in"].toObject()["gestures"].toObject().contains("right"),"UI Native choice resets only selected direction through shared owner");
-        gesture->setCurrentIndex(0);assignment->setCurrentIndex(0);
+        OpenGateTest::assignmentChoice(&view,"left")->setCurrentIndex(0);
         view.hide();view.show();check(owner->dirty(),"hide/recall preserves unsaved draft");
         for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Save")button->click();
         check(!owner->dirty(),"real Save control commits profile draft");
@@ -101,13 +103,14 @@ int main(int argc,char **argv) {
     SpeedEditorProfiles oversized(path);
     check(!oversized.error().isEmpty() && oversized.recoverPrevious().isEmpty() && bytes(path)==previous,
         "oversized invalid file can be archived and recovered without parsing");
-    auto future=QJsonDocument::fromJson(valid).object();future["version"]=2;AtomicJsonFile::write(path,future);
+    auto future=QJsonDocument::fromJson(valid).object();future["version"]=99;AtomicJsonFile::write(path,future);
     SpeedEditorProfiles unsupported(path);check(!unsupported.error().isEmpty() && !unsupported.save().isEmpty(),"unknown versions cannot be overwritten");
     auto bad=QJsonDocument::fromJson(bytes(exportPath)).object();auto profile=bad["profile"].toObject();profile["id"]="native";bad["profile"]=profile;
     AtomicJsonFile::write(exportPath,bad);
     check(!invalid.importProfile(exportPath).isEmpty(),"import cannot replace Native identity");
     check(!SpeedEditorProfile::validateAssignment({{"command","x"},{"increment",-1}}).isEmpty(),"invalid increments rejected");
     check(!SpeedEditorProfile::validateControls({{"unknown",QJsonObject{{"behavior","actions"},{"gestures",QJsonObject{}}}}}).isEmpty(),"unknown controls rejected");
-    OpenGateTest::speedEditorAssignmentChecks(directory.filePath("assignments.json"),directory.filePath("assignments-export.json"),check);
+    OpenGateTest::speedEditorAssignmentChecks(directory.filePath("assignments.json"),directory.filePath("assignments-export.json"),dialogs,check);
+    OpenGateTest::modifierProfileChecks(directory.path(),check);
     std::printf("speed editor profile failures=%d\n",failures);return failures?1:0;
 }

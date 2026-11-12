@@ -2,6 +2,7 @@
 #pragma once
 #include "../../../src/core/speededitorcustomization.h"
 #include "../../../src/core/panelsession.h"
+#include "assignmentrowfixture.h"
 #include <QApplication>
 #include <QScrollBar>
 
@@ -11,7 +12,6 @@ template<class Check> void speedEditorSelectionLayoutChecks(QTabWidget *tabs,Unb
     auto diagram=dynamic_cast<Unbound::SpeedEditorDiagram *>(page->findChild<QWidget *>("openGateSpeedEditorDiagram"));
     auto browser=page->findChild<QWidget *>("openGateDeviceCommandBrowser");
     auto behavior=page->findChild<QComboBox *>("openGateSpeedEditorBehaviorPreview");
-    auto gesture=page->findChild<QComboBox *>("openGateSpeedEditorGesturePreview");
     auto area=session.window()->findChild<QScrollArea *>();
     const auto settle=[] {for(int i=0;i<5;++i)QApplication::processEvents();};
     const auto click=[](QWidget *target,QPointF point) {
@@ -39,7 +39,7 @@ template<class Check> void speedEditorSelectionLayoutChecks(QTabWidget *tabs,Unb
         behavior->setCurrentIndex(1);stable();behavior->setCurrentIndex(0);stable();
         check(session.window()->isVisible() && diagram->selectedKey()=="smart_insrt",
             "changing button behavior keeps the editor and selected control open");
-        gesture->setCurrentIndex(2);stable();
+        selectAssignmentRow(page,"hold");stable();
         click(page,QPointF(1,1));settle();
         check(diagram->selectedKey()=="smart_insrt","page background is not the device deselection surface");
         click(page->findChild<QLabel *>("openGateSpeedEditorActiveKey"),QPointF(1,1));settle();

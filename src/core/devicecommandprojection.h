@@ -18,12 +18,19 @@ public:
         assignments.clear();
         const auto controls=profile["controls"].toObject();
         visitSpeedEditorControls([&](QString id,QString legend,QString,SpeedEditorTone,qreal,qreal,qreal=1.,qreal=1.){
-            const auto gestures=controls[id].toObject()["gestures"].toObject();
-            for(auto it=gestures.begin();it!=gestures.end();++it) {
-                const auto command=it.value().toObject()["command"].toString();
-                if(command.isEmpty())continue;
-                assignments[command].append(legend.simplified()+" · "+SpeedEditorProfile::gestureLabel(it.key()));
-            }
+            const auto control=controls[id].toObject();
+            const auto append=[&](const QJsonObject &gestures,const QString &layer){
+                for(auto it=gestures.begin();it!=gestures.end();++it) {
+                    const auto command=it.value().toObject()["command"].toString();
+                    if(command.isEmpty())continue;
+                    assignments[command].append(legend.simplified()+" · "+SpeedEditorProfile::gestureLabel(it.key())+layer);
+                }
+            };
+            append(control["gestures"].toObject(),control["behavior"]=="modifier"?" (inactive)":"");
+            const auto layers=control["modifiers"].toObject();
+            for(auto layer=layers.begin();layer!=layers.end();++layer)append(layer.value().toObject(),
+                " · while "+speedEditorControlName(layer.key())+" held"+
+                (controls[layer.key()].toObject()["behavior"]=="modifier" && control["behavior"]!="modifier"?"":" (inactive)"));
         });
         invalidate();
     }

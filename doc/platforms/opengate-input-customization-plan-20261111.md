@@ -7,6 +7,76 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 assignment rows and modifier configuration — source candidate
+
+Supersedes the earlier gesture-dropdown UI description. Button actions show all
+five rows together: Single press, Double press, Hold, Hold + dial left/right.
+Jogwheel mode shows both directions together. Active key and Button behavior stay
+above the scrollable assignment table; each row shows its current assignment.
+Selecting a row makes it the destination for Assign Selected Command or command
+double-click. No hidden gesture selector remains. The diagram divider continues
+to use existing panel-session persistence. Background outside the physical device
+body does not deselect; clearing within its body does not resize the surrounding UI.
+
+Button behavior explicitly includes **Use as modifier**, with a Shift/Control
+analogy naming the actual held key and explaining Speed Editor-only scope.
+Normally and While CUT is held groups appear together for both actions and wheel
+modes. Missing alternate assignments inherit the normal row; explicit Native and
+Disabled are separate choices. Disabling a modifier lists affected keys and
+individual gestures, allows cancellation, and keeps alternate assignments saved
+but inactive. Re-enabling restores them. The modifier key's own earlier behavior
+and assignments are retained while it acts as a modifier.
+
+Schema version 2 supports modifier layers and explicit Native/Disabled records.
+Ordinary version-1 profiles still load and export as version 1; extended data
+upgrades through the existing SpeedEditorProfiles owner. An exact independent
+`.version-1-<uuid>` backup preserves the original before upgrade, in addition to
+`.previous`. Older installed builds cannot read version 2; rolling back the helper
+therefore requires recovering its pre-upgrade profile checkpoint, not asking the
+old helper to interpret new fields. No live user profile was upgraded by fixtures.
+
+Module review: SpeedEditorCustomization now only wires the components. Its old
+inline gesture/assignment editor and behavior dialogs were removed. Assignment
+rows own row presentation and selection; behavior controls own explanation and
+confirmation; SpeedEditorProfileEdits owns pure binding transitions. The existing
+profile owner remains the sole writer, schema owns validation, and existing
+command projection/keycap formatter present layer state. No parallel keyboard or
+workspace model, settings writer, hardware reader or dispatcher was introduced.
+The shared code is exercised on macOS; Windows runtime remains unverified.
+
+Verification: profile and hosted-layout fixtures pass. Coverage includes modifier
+conversion, dependent-binding warnings and cancellation, retained inactive layers,
+explicit Disabled double press, Native/custom switching, version migration and
+exact backup, export/import and restart, command-model invalidation, preserved
+keyboard bindings, selection geometry at two scales and gray-body hit testing.
+A rendered modifier/wheel table was inspected. An unexpected fixture dialog exposed
+a null optional `modifiers` field inserted during ordinary edits; that source bug
+is repaired and unexpected fixture dialogs now fail the test without appearing
+over Resolve. This was fixture behavior, not proof of a live profile failure.
+
+First physical acceptance remains Jordan's actual flow: SMART INSRT executes the
+Edit command mapped to keyboard 1 (`viewZoomSubZoomOut`); APPND executes keyboard 2
+(`viewZoomSubZoomIn`); RIPL O/WR selects a persistent zoom wheel pair; SCRL returns
+to native navigation. The IDs were read from the current keyboard preset; Color
+and Fusion have separate context entries. SMART/APPND double press must be Disabled.
+RIPL in mode behavior has no independent double/hold action. Native/custom switching
+must change physical behavior without reboot or duplicate native insert actions.
+
+This candidate does **not** activate hardware remapping, modifier interpretation,
+repeat, focused input inspection or the monitor. The [ownership investigation](opengate-speed-editor-ownership-20261112.md)
+records exact-image static boundaries and unresolved native held-state, queued
+report, release and mode-transition hazards. Real catalog identity/completeness
+and native event traces remain required; synthetic fixtures cannot prove them.
+Installed color-preserving build remains `07c349f`. New source is not installed.
+
+Separately reported: the November 12 07:11 workspace screenshot has a large unused
+upper region with Timeline/Program Monitor below. Treat vacancy reclaim and pinned
+right-panel space reservation as live failures, not fixed by this Speed Editor UI.
+Jordan directed continued Speed Editor work; no workspace reset/refactor is included.
+Numbered native-entry contract item 8 remains open for this report; items 4/9 still
+need visible native Keyboard Customization menu acceptance. Other historical
+contract evidence and gaps below remain unchanged.
+
 ## November 12 active follow-up — assignment editing and stable selection
 
 UX additions requested during this pass: a horizontal divider resizes the device
