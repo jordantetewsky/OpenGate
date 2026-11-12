@@ -65,16 +65,16 @@ public:
         rows->revealRequested=[this](const QString &key,const QString &gesture,const QString &modifier){
             const auto control=editingControls()[key].toObject();
             const auto bindings=modifier.isEmpty()?control["gestures"].toObject():control["modifiers"].toObject()[modifier].toObject();
-            const auto assignment=bindings[gesture].toObject();auto id=assignment["command"].toString();
+            auto assignment=bindings[gesture].toObject();auto id=assignment.value("command").toString();
             if(id.isEmpty() && assignment.isEmpty()) {
                 const auto effective=SpeedEditorProfile::previewControls(profileOwner->current()["controls"].toObject(),rows->selectedContext())[key].toObject();
                 auto inherited=effective["gestures"].toObject()[gesture].toObject();
                 const auto layer=effective["modifiers"].toObject()[modifier].toObject();
                 if(!modifier.isEmpty() && layer.contains(gesture))inherited=layer[gesture].toObject();
-                id=inherited["command"].toString();
+                assignment=inherited;id=assignment.value("command").toString();
             }
-            if(id.isEmpty() && assignment["disabled"]!=true && assignment["unassigned"]!=true)
-                if(const auto native=SpeedEditorNativeCommands::forKey(key))id=native->id;
+            if(id.isEmpty() && assignment.value("disabled")!=true && assignment.value("unassigned")!=true)
+                id=SpeedEditorNativeCommands::nativeCommandId(key,gesture);
             browser->revealCommand(id);
         };
         browser->choiceCanceled=[this]{refreshRows();};

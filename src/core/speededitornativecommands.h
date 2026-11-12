@@ -74,6 +74,41 @@ inline QString label(const QString &id) {
     return entry?entry->name:QString();
 }
 
+// Display/reveal metadata for an original physical-key gesture. These are not
+// transferable device-operation descriptors; named hold transactions in particular
+// do not establish independently assignable press/dial/release lifecycles.
+// Evidence: doc/platforms/opengate-speed-editor-native-labels-20261112.md.
+struct OriginalGesture {
+    QString key,gesture,name,commandId;
+};
+inline const OriginalGesture *originalGesture(const QString &key,const QString &gesture) {
+    static const QVector<OriginalGesture> labels{
+        {"in","press","Mark In","markIn"},
+        {"out","press","Mark Out","markOut"},
+        {"in","double_press","Clear In","markResetIn"},
+        {"out","double_press","Clear Out","markResetOut"},
+        {"esc","double_press","Undo","editUndo"},
+        {"full_view","press","Cinema Viewer","workspaceViewerModeCinemaViewer"},
+        {"audio_level","double_press","Add Marker","markAddMarkerCurrentSelected"},
+        {"trim_in","hold","Trim In",{}},
+        {"trim_out","hold","Trim Out",{}},
+        {"trans_dur","hold","Transition Duration",{}},
+        {"audio_level","hold","Audio Level",{}},
+        {"split","hold","Move",{}}
+    };
+    for(const auto &label:labels)if(label.key==key && label.gesture==gesture)return &label;
+    return nullptr;
+}
+inline QString nativeCommandId(const QString &key,const QString &gesture) {
+    if(const auto original=originalGesture(key,gesture))return original->commandId;
+    const auto entry=forKey(key);
+    // A secondary or unknown gesture must never reveal the primary operation.
+    if(entry && (entry->supportedGestures.contains(gesture) ||
+        (entry->lifecycle==Lifecycle::BeginDialEnd && (gesture=="hold_left" || gesture=="hold_right")) ||
+        (entry->lifecycle==Lifecycle::SelectPersistentMode && (gesture=="left" || gesture=="right"))))return entry->id;
+    return {};
+}
+
 // This describes inherited behavior at the original key, not compatibility for
 // assigning a whole lifecycle to some other row. A ROLL dial update can be named
 // here, while accepts(roll,"hold_left") remains false: that row is not the whole
@@ -82,6 +117,7 @@ inline QString nativeLabel(const QString &key,const QString &gesture) {
     if(!speedEditorControlIds().contains(key) ||
        (!SpeedEditorProfile::gestures("actions").contains(gesture) &&
         !SpeedEditorProfile::gestures("mode").contains(gesture)))return {};
+    if(const auto original=originalGesture(key,gesture))return original->name;
     const auto entry=forKey(key);
     if(entry && entry->supportedGestures.contains(gesture))return entry->name;
     if(entry && ((entry->lifecycle==Lifecycle::BeginDialEnd &&
