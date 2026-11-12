@@ -35,6 +35,8 @@ public:
     }
     void refresh() {
         if(abandoned || changing)return;
+        observedAction=nativeAction();
+        if(nativeMenu)nativeMenu->refresh();
         for(auto widget:QApplication::allWidgets())if(auto menu=qobject_cast<QMenu *>(widget)) {
             if(menu->property("unboundOwnMenu").toBool() || menus.contains(menu))continue;
             menus.insert(menu);
@@ -64,7 +66,9 @@ protected:
             }
         }
 #endif
-        if(event->type()==QEvent::ActionAdded || event->type()==QEvent::Show) {
+        const bool nativeActionChanged=event->type()==QEvent::ActionChanged &&
+            observedAction && static_cast<QActionEvent *>(event)->action()==observedAction;
+        if(event->type()==QEvent::ActionAdded || nativeActionChanged || event->type()==QEvent::Show) {
             if(!changing && !refreshQueued) {
                 refreshQueued=true;
                 QTimer::singleShot(0,this,[this]{refreshQueued=false;refresh();});
@@ -94,6 +98,7 @@ private:
     QSet<QMenu *> menus;
     QPointer<QMenu> leasedMenu;
     QPointer<QAction> original,mirror;
+    QPointer<QAction> observedAction;
     bool changing=false,dispatching=false,refreshQueued=false,abandoned=false;
     bool eligible() const {return !abandoned && openPanel && (!enabled || enabled());}
     bool invokePanel() {

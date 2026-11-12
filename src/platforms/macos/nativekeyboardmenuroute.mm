@@ -2,8 +2,10 @@
 #import <AppKit/AppKit.h>
 #include "../../platform/nativekeyboardmenuroute.h"
 #include "../../core/diagnostics.h"
+#include "../../core/menutrackingcommand.h"
 #include <QPointer>
 #include <QTimer>
+#include <memory>
 
 // Lease this menu item's target/action, not Resolve's QAction connections or
 // the application's dispatch method. Native validation and fallback survive.
@@ -12,16 +14,29 @@
     NSMenuItem *item;
     id previousTarget;
     SEL previousAction;
+    QPointer<QObject> owner;
+    std::function<bool()> active;
     std::function<bool()> openPanel;
 }
 - (void)invoke:(id)sender;
 @end
 @implementation OpenGateKeyboardMenuTarget
 - (void)invoke:(id)sender {
-    const bool opened=openPanel && openPanel();
-    Unbound::logEvent("keyboard.native-menu.invoked",{{"panel_opened",opened},{"responder_chain",previousTarget==nil}});
-    if(opened)return;
-    if(previousAction)[NSApp sendAction:previousAction to:previousTarget from:sender];
+    if(!openPanel || !owner) {
+        if(previousAction)[NSApp sendAction:previousAction to:previousTarget from:sender];
+        return;
+    }
+    // Qt queues its native activated signal too. Keep the exact selected item
+    // and fallback alive if opening the panel refreshes the application's menu.
+    auto selected=std::shared_ptr<OpenGateKeyboardMenuTarget>([self retain],[](OpenGateKeyboardMenuTarget *value){[value release];});
+    auto source=std::shared_ptr<NSObject>([sender retain],[](NSObject *value){[value release];});
+    Unbound::MenuTrackingCommand::queue(owner,[selected,source]{
+        if(!selected->owner || !selected->openPanel || !selected->active || !selected->active())return;
+        const bool handled=selected->openPanel();
+        Unbound::logEvent("keyboard.native-menu.invoked",{{"request_handled",handled},{"responder_chain",selected->previousTarget==nil}});
+        if(!handled && selected->owner && selected->active() && selected->previousAction)
+            [NSApp sendAction:selected->previousAction to:selected->previousTarget from:source.get()];
+    });
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)sender {
     // Qt deliberately leaves the target nil and resolves it through AppKit's
@@ -65,16 +80,7 @@ public:
         // Keep the tiny native fallback bridge alive until process exit.
         if(target){target->openPanel={};target=nil;}
     }
-private:
-    static void find(NSMenu *menu,NSMutableArray *matches) {
-        for(NSMenuItem *item in menu.itemArray) {
-            if([item.title isEqualToString:@"Keyboard Customization…"] ||
-               [item.title isEqualToString:@"Keyboard Customization..."] ||
-               [item.title isEqualToString:@"Keyboard Customization"])[matches addObject:item];
-            if(item.submenu)find(item.submenu,matches);
-        }
-    }
-    void refresh() {
+    void refresh() override {
         if(stopped)return;
         NSMutableArray *matches=[NSMutableArray array];find(NSApp.mainMenu,matches);
         if(matches.count!=1)return;
@@ -87,10 +93,24 @@ private:
         if(!item.action)return;
         target=[[OpenGateKeyboardMenuTarget alloc] init];
         target->item=[item retain];target->previousTarget=[item.target retain];target->previousAction=item.action;
+        target->owner=this;
         QPointer<MacKeyboardMenuRoute> alive(this);
+        target->active=[alive]{return alive && !alive->stopped;};
         target->openPanel=[alive]{return alive && !alive->stopped && alive->open && alive->open();};
         item.target=target;item.action=@selector(invoke:);
         logEvent("keyboard.native-menu.leased",{{"responder_chain",target->previousTarget==nil}});
+    }
+private:
+    static void find(NSMenu *menu,NSMutableArray *matches) {
+        for(NSMenuItem *item in menu.itemArray) {
+            // Qt retains destroyed merged application-menu items as hidden
+            // rows. Neither they nor descendants of hidden menus are entries.
+            if(item.hidden)continue;
+            if([item.title isEqualToString:@"Keyboard Customization…"] ||
+               [item.title isEqualToString:@"Keyboard Customization..."] ||
+               [item.title isEqualToString:@"Keyboard Customization"])[matches addObject:item];
+            if(item.submenu)find(item.submenu,matches);
+        }
     }
     void stopObserving() {
         if(observer){[[NSNotificationCenter defaultCenter] removeObserver:observer];observer=nil;}

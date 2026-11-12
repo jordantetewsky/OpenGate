@@ -7,6 +7,8 @@ namespace Unbound {
 class NativeKeyboardMenuRoute : public QObject {
 public:
     using QObject::QObject;
+    // Called after Qt's action/menu synchronization has finished.
+    virtual void refresh()=0;
     virtual void abandonForQuit()=0;
 };
 #ifdef Q_OS_MAC

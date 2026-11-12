@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../../src/platform/nativekeyboardmenuroute.h"
+#include "nativekeyboardqtcocoachecks.h"
 @interface OpenGateMenuFixtureTarget : NSResponder <NSMenuItemValidation> {
 @public
     int calls;
@@ -28,9 +29,10 @@ template<class Check,class Settle> void nativeKeyboardMenuChecks(Check check,Set
     auto route=Unbound::createNativeKeyboardMenuRoute(&owner,[&]{if(!enabled)return false;++opened;return true;});settle();
     check(item.target!=native,"AppKit application-menu row receives its own route without a Qt aboutToShow signal");
     [NSApp sendAction:item.action to:item.target from:item];
+    check(opened==0,"AppKit selection defers opening until after menu dispatch returns");settle();
     check(opened==1 && native->calls==0,"native application-menu activation opens retained panel exactly once");
     check([item.keyEquivalent isEqualToString:@"k"] && item.keyEquivalentModifierMask==(NSEventModifierFlagCommand|NSEventModifierFlagOption),"AppKit route preserves assigned native key equivalent");
-    enabled=false;[NSApp sendAction:item.action to:item.target from:item];
+    enabled=false;[NSApp sendAction:item.action to:item.target from:item];settle();
     check(opened==1 && native->calls==1,"unavailable panel retains original AppKit action fallback");
     native->available=NO;
     check(![(id<NSMenuItemValidation>)item.target validateMenuItem:item],"native menu enablement remains authoritative");
@@ -47,6 +49,7 @@ template<class Check,class Settle> void nativeKeyboardMenuChecks(Check check,Set
     check(item.target!=nil,"responder-chain menu item is leased despite its nil target");
     const int openedBefore=opened,nativeBefore=native->calls;
     [NSApp sendAction:item.action to:item.target from:item];
+    settle();
     check(opened==openedBefore+1 && native->calls==nativeBefore,"responder-chain application entry opens retained panel exactly once");
     item.target=nil;item.action=@selector(openGateFixtureKeyboard:);
     [[NSNotificationCenter defaultCenter] postNotificationName:NSMenuDidBeginTrackingNotification object:menu];
@@ -55,10 +58,24 @@ template<class Check,class Settle> void nativeKeyboardMenuChecks(Check check,Set
     check(![(id<NSMenuItemValidation>)item.target validateMenuItem:item],"responder-chain native validation still disables the entry");
     native->available=YES;
     check([(id<NSMenuItemValidation>)item.target validateMenuItem:item],"responder-chain native validation re-enables the entry");
-    enabled=false;[NSApp sendAction:item.action to:item.target from:item];
+    enabled=false;[NSApp sendAction:item.action to:item.target from:item];settle();
     check(opened==openedBefore+1 && native->calls==nativeBefore+1,"unavailable panel falls back once through the original responder chain");
     delete route;
     check(item.target==nil && item.action==@selector(openGateFixtureKeyboard:),"teardown restores nil target and native responder selector");
+    enabled=true;
+    route=Unbound::createNativeKeyboardMenuRoute(&owner,[&]{++opened;return true;});settle();
+    const int queuedOpened=opened,queuedNative=native->calls;
+    [NSApp sendAction:item.action to:item.target from:item];
+    route->abandonForQuit();settle();
+    check(opened==queuedOpened && native->calls==queuedNative,"queued AppKit selection cannot open either editor after quit abandonment");
+    delete route;
+    // The abandoned bridge intentionally remains as native fallback until exit.
+    [NSApp sendAction:item.action to:item.target from:item];
+    check(native->calls==queuedNative+1,"abandoned AppKit bridge keeps native fallback without calling the retired owner");
+    item.target=nil;item.action=@selector(openGateFixtureKeyboard:);
+    route=Unbound::createNativeKeyboardMenuRoute(&owner,[&]{++opened;return true;});settle();
+    [NSApp sendAction:item.action to:item.target from:item];delete route;settle();
+    check(opened==queuedOpened && native->calls==queuedNative+1,"destroying the route cancels its queued AppKit selection");
     NSApp.nextResponder=previousResponder;native.nextResponder=nil;[previousResponder release];
     NSApp.mainMenu=previous;
     [previous release];[item release];[native release];[menu release];[app release];[root release];
