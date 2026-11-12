@@ -1,3 +1,35 @@
+## November 12 assignment/modifier candidate installed
+
+Loaded runtime confirmed: build `66c5474`, PID 87836, session
+`12fc1454-c6cc-4fd4-9fa1-734227d1ed57`, started 2026-11-12T12:38:22.670Z.
+Jordan explicitly confirms opening a project and using the DaVinci Resolve menu
+opens the desired customization editor. This is accepted; do not keep retesting
+or disputing it based on the separate Project Manager fallback. Computer-use
+observation also showed the tabbed Keyboard & Speed Editor Customization window.
+New assignment/catalog and physical-input acceptance remain separate; no command
+or profile was edited during this menu observation.
+
+
+Jordan authorized verification and installation. Compiled clean source `66c5474`
+is installed, runtime SHA-256
+`97d0eb134330f8d2168b195cd5cc9516b443d97019146ade9dccdab4ea9a4e8a`.
+All 25 installed payload files and the strict bundle signature verify. With
+Resolve closed before reopening, all 206 protected files were byte-identical,
+including custom colors. The current native-entry/ownership repair is retained.
+
+Exact rollback transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/CB7D63EC-085C-44FE-913D-39A78F8A9162`.
+The checkpoint runtime hash matches the previously working native-entry repair
+`73e1f6e19d5bed0df110c1eeec1e4c3a04421587a0640ee0c53c115dcd319a13`.
+Receipts are in the combined checkout's
+`build/speed-editor-assignments-native-repair-20261112/installation-receipt.json`
+and `closed-install-20261112-073623/protected-verification.json`.
+
+This supersedes staged-only status below. Installation is verified; loaded runtime,
+real command-catalog availability, new UI/profile live acceptance and actual
+physical remapping are separate. Hardware remapping remains inactive. No firmware,
+keyboard preset, user workspace or color settings were written by installation.
+
 ## November 12 native menu accepted by Jordan
 
 Jordan confirms the DaVinci Resolve menu now opens the desired customization
