@@ -111,8 +111,10 @@ and exact rollback rehearsal passes without changing its settings sentinel.
 Stage: `build/speed-editor-profiles-20261112/` in the combined worktree; receipts
 are `build-receipt.json` and `transaction-test.json` there. This is preparation,
 not installation or live acceptance. The installed runtime hash still matches
-`cee2ef8`. Waiting for Jordan to save and quit Resolve before closed-session
-protected-state capture and installation; no process was terminated.
+`cee2ef8`. Resolve subsequently closed without agent termination. A closed-session
+checkpoint captured 204 protected files and copied the profile at
+`closed-install-20261112-000921` within the stage. Installation is still pending
+Jordan's response to the candidate prompt; no system payload was replaced.
 
 ## UI repair checkpoint after planning consolidation
 
