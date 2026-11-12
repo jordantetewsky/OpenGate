@@ -312,3 +312,43 @@ and passed with `native command identity failures=0` (November 12). This was a
 headless synthetic model/memory fixture, with no Resolve attach, installation,
 device access or visible native editor acceptance. Windows compilation was not
 performed on this macOS host.
+
+## November 12 recovered operation names and read-only category
+
+Additional offline disassembly of the same thin image links the native selector
+handlers to their detector object names: SMART INSERT (`0x1046aefd0`, string
+`0x11ce6d601`), APPND (`0x1046af678`, string `0x11ce6d60e`), RIPPLE OVERWRITE
+(`0x1046afcbc`, string `0x11ce6d614`), CLOSE UP (`0x1046a90f0`, string
+`0x11ce6d625`) and PLACE ON TOP (`0x1046a92e8`, string `0x11ce6d62e`).
+The ROLL transaction's native name is `Keyboard Roll` (`0x10469e800`, string
+`0x11ce6d542`). This supports operation names without substituting vaguely
+related keyboard commands. CLOSE UP callback `0x1046c3800` also references
+`Change Y Position` and `Live Zoom`, but context/device conditions prevent
+promoting those strings to universally assignable gesture functions.
+
+`SpeedEditorNativeCommands` now describes these six operations and the already
+traced Shuttle/Jog/Scroll mode selectors. The stable `speed-editor.native.*`
+identities are profile descriptor IDs, **not** native QAction/registry IDs or
+callable entry points. Whole press/release operations and mode selectors accept
+only a press assignment; the complete Roll begin/dial/end operation accepts a
+hold assignment. Directional native labels describe inherited behavior without
+authorizing incomplete lifecycle substitutions. Unrecovered gestures retain
+honest `Native [gesture] — [physical key]` labels. All other legends remain
+unpromoted until native function evidence exists. This metadata does not prove
+that Roll preserves playhead position or that any new hardware assignment runs.
+
+`DeviceNativeCommandModel` presents these descriptors under a supplemental
+Speed Editor category beside the borrowed native tree. It keeps original native
+source indexes and values, rejects writes, and resets its proxy mappings when
+the source structure changes or disappears; it neither inserts into the native
+registry nor clones the native command catalog. Browser integration remains
+responsible for resolving native rows against the original identity catalog and
+supplemental rows against these descriptor IDs.
+
+Validation: a headless QCoreApplication fixture compiled warning-clean against
+Resolve's Qt libraries and passed 52 descriptor/model checks, including source
+insert/remove/move/reset/layout/column changes, source destruction, read-only
+behavior and recursive filtering. Reusable checks are in
+`tests/core/input-customization/nativecommandschecks.h` and
+`nativemodelchecks.h`. No installation, hardware activation or live acceptance
+was performed by this investigation; Windows compilation remains unverified.
