@@ -7,6 +7,27 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 contextual assignment candidate installed and loaded
+
+Jordan explicitly requested installation. Installed clean combined source
+`fef0ea6fc319ca5dc2db7597a1938c33bb7e085f`, universal runtime SHA-256
+`c8eefa7d14e8cf0d489ebff56236cbeb60efd30fb579e4b084901253f84ed5f0`.
+All 25 installed payload hashes and the strict bundle signature verify. With Resolve
+closed, all 207 protected settings files were unchanged; the color profile was
+captured before installation. Color and tear-off integrations remain included.
+
+Resolve reopened and reported build `fef0ea6`, PID 96648, session
+`4466b945-1d86-44d1-83b2-bd05947d0df3`, started `2026-11-12T21:05:32.407Z`.
+This verifies installation/loading, not live catalog completeness or assignment UX
+acceptance. Hardware remapping remains inactive; native naming gaps remain recorded.
+
+Exact previous-install rollback transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/3EFCB66A-7A75-4F26-801A-95B620141DD8`.
+Previous runtime `8bd5203` / SHA-256 `9225c0f7b010aea2c07637bdcd470d176d3b432d91af1196d480a03fb74851c2`.
+Receipt: integration checkout
+`build/speed-editor-context-ux-final-20261112/installation-receipt.json`.
+No main merge, push or publication.
+
 ## November 12 final contextual UX verification — built separately from live acceptance
 
 Final combined source `fef0ea6fc319ca5dc2db7597a1938c33bb7e085f` compiled clean
