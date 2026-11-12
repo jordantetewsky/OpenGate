@@ -176,7 +176,7 @@ public:
 
 protected:
     void mousePressEvent(QMouseEvent *event) override {
-        if(event->button()==Qt::LeftButton){clearSelection();event->accept();return;}
+        if(event->button()==Qt::LeftButton && deviceRect().contains(event->localPos())){clearSelection();event->accept();return;}
         QWidget::mousePressEvent(event);
     }
     void resizeEvent(QResizeEvent *) override { arrange(); }

@@ -1,3 +1,14 @@
+## November 12 assignment follow-up — source only
+
+The source candidate adds native command assignment to the existing independent
+profile owner and repairs selection-driven resizing/deselection. Guarded command
+identities remain separate from labels and keyboard bindings. Assignment/save/
+Native-custom/export/import/restart is exercised in an assembled model fixture;
+real catalog availability and visible interaction remain live acceptance gates.
+Hardware dispatch, modifier layers, repeat and wheel remapping remain inactive.
+The installed color-preserving runtime is still `07c349f`; see the current
+[plan](opengate-input-customization-plan-20261111.md) for the follow-up ledger.
+
 ## November 12 installed profile candidate
 
 Installed `07c349f`; 25 payload files and strict signature verified. All 204
