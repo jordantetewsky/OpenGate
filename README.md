@@ -112,3 +112,9 @@ OpenGate is developed by CineWaltz, based on
 and MIT notices remain in [LICENSE](LICENSE). Internal Unbound identifiers remain
 where needed for compatibility. See the [historical upstream README](doc/upstream-readme.md).
 OpenGate is not affiliated with Blackmagic Design.
+
+
+The opt-in keyboard/Speed Editor development preview now has an independent
+profile persistence candidate (Save, Import/Export and draft recovery). It is not
+part of the released hardware support; alternate Speed Editor assignments remain
+disabled. See the [implementation and acceptance plan](doc/platforms/opengate-input-customization-plan-20261111.md).

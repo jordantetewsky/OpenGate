@@ -7,6 +7,90 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 persistence priority — candidate, not installed
+
+Jordan clarified that persistent Speed Editor save/import/export comes before
+trying an alternate assignment on a physical Speed Editor key. The bounded
+native-menu repair is retained as a candidate; visible menu acceptance remains
+open. Do not let that test delay the independent profile work or enable hardware
+remapping to demonstrate persistence.
+
+Source branch: `feature/keyboard-speed-editor-profiles-20261112`, based on
+main `7c43cc8`. The verified installed helper remains `cee2ef8`, SHA-256
+`553154b5e374bddeeec72c4969cdd3dc756470917d93394bdc3d7ffb0b0223d1`;
+PID 77111 was rechecked. No installation or user profile edits occurred in these
+fixtures. A future candidate must be combined with the color-preserving ancestry.
+
+Implemented profile boundary:
+
+- `SpeedEditorProfiles` is the one injected owner for saved profiles, active
+  selection and per-profile recovery drafts. The device tab uses it in production;
+  it does not use the keyboard preset or workspace selection as its state owner.
+- `SpeedEditorProfile` validates version-1 control/gesture/mode data. Native
+  inheritance is represented by absence of an override. Command ID, target,
+  units and positive increment survive round trips. Unknown command identities
+  are retained and shown as unverified, without execution or label substitution.
+- `SpeedEditorProfileControls` owns the familiar selector/menu operations: new,
+  duplicate/save-as-new, rename, delete, import/export, discard and explicit
+  previous-file recovery. Save commits the current draft. Export explicitly
+  exports the saved version; selecting another preset retains each pending draft.
+- Native Speed Editor is first and immutable below the UI. Imports are additive
+  with new local IDs; duplicate names and protected identities are rejected.
+- `AtomicJsonFile` extracts the existing QSaveFile replacement mechanism from
+  `ArrangementStore`; the workspace caller now uses it with unchanged format and
+  errors. The device owner uses the same mechanism, a lock, stale-writer checks,
+  and an exact `.previous` file before replacement. Failed reads/versions/writes
+  preserve existing data. Recovery archives the displaced file separately.
+- Physical IDs/layout metadata moved from the diagram into `SpeedEditorControls`;
+  both diagram construction and profile validation now use that one inventory.
+  No duplicate key list, device reader, interpreter or hardware writer was added.
+
+Verification: `test-speed-editor-profiles.sh` passes create/duplicate/rename/delete,
+per-gesture/key reset, mixed native/custom data, exclusive mode data, saved/draft
+separation, import/export, a separate-process restart, unavailable-command
+preservation, duplicate/invalid/version rejection, stale writers, failed backup
+rollback and explicit corrupt-file recovery. The actual tab's reset and Save
+controls use the injected owner. `test-input-customization.sh`,
+`test-panel-caller-flow.sh`, `test-native-entry-flow.sh`, and both native/floating
+`test-workspace-quit.sh` pass. A rendered device-tab fixture was inspected. These
+are isolated fixtures, not real Resolve profile/restart acceptance.
+
+Remaining assignment gate: the native model's role 357 contains an integer
+record pointer, not a persistent command ID; role 358 identifies categories.
+Focused static review finds the originating QAction objectName copied into a
+QString at record+0x18, but live role types, lifetime and model-rebuild invalidation
+are unverified. Do not persist pointers or derive IDs from display labels. The
+complete borrowed command tree remains visible; assignment from it stays disabled.
+This candidate can persist/import/export assignment data and edit/reset existing
+records, but does not yet create a new command assignment through that browser.
+See the native trace addendum. This limitation remains explicit in the device UI.
+
+Native-menu fixture evidence: actual Resolve Qt Cocoa menu items reproduce both
+Qt target/action synchronization erasing the lease and hidden merged-menu orphans
+blocking discovery. AppKit item-change notifications did not fire and were not
+adopted. The repair ignores hidden rows, reuses the existing coalesced Qt observer
+for the native keyboard QAction, and defers opening through MenuTrackingCommand.
+Fallback, validation, native associations, reentrant refresh and quit cancellation
+remain covered. The log now says `request_handled`, not `panel_opened`. A passing
+real-Qt fixture still does not establish visible live entry parity.
+
+Numbered native-entry contract reviewed for this candidate:
+
+| Items | Actual entry/state path and evidence | Still unverified |
+| --- | --- | --- |
+| 1–3 | Existing PanelControls/ManagedPanelSession/WorkspacePersistence; caller and Native-return fixtures pass | Real Resolve restart and unchanged colors with a new candidate |
+| 4, 9 | NativeKeyboardEntryRoute, flat Panels and toolbar still share the retained owner; real Cocoa route fixture passes | Visible DaVinci Resolve application-menu flow |
+| 5, 8 | Existing title/group and retained hide/recall paths; hosting/caller fixtures pass | Actual pointer gestures after installation; existing independent-editor Native exception retained |
+| 6–7, 10 | Existing band, scale, overflow and expansion owners; native-entry/hosting fixtures pass | Native GPU painting and second-display acceptance |
+| 11 | Shared schema/store and UI compile in Mac fixtures; Windows factory remains unavailable | Windows runtime and non-Edit customization |
+| 12 | Profile UI/store and panel fixtures pass separately and in the retained host | Assembled live save/export/restart/import/Native flow; hardware lifecycle explicitly deferred |
+
+Organization review: placement/state coordinators gained only injected-owner
+wiring. Atomic replacement and physical inventory moved out of their old inline
+locations and those implementations were removed. Profile schema, persistence
+and Qt preset dialogs have focused owners. No parallel workspace/keyboard writer,
+new native command dispatcher, color change, firmware write or main merge.
+
 ## Authoritative keyboard-only main integration checkpoint
 
 Jordan explicitly authorized merging the keyboard/Speed Editor work and requested

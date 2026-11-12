@@ -19,7 +19,7 @@ template<class Check> void speedEditorBehaviorPreviewChecks(QWidget *page,Check 
     for(int i=0;i<gesture->count();++i){gesture->setCurrentIndex(i);check(native->currentData()=="native","each gesture initially preserves Native independently");}
     behavior->setCurrentIndex(1);
     check(!help->isHidden() && gesture->count()==2 && gesture->itemText(0)=="Dial left" &&
-          gesture->itemText(1)=="Dial right" && native->isHidden(),"Jogwheel mode presents directional control without independent action assignments");
+          gesture->itemText(1)=="Dial right" && !native->isHidden(),"Jogwheel mode presents directional assignments without independent action gestures");
     behavior->setCurrentIndex(0);
     check(help->isHidden() && gesture->count()==5 && !native->isHidden(),"switching back restores action preview and removes mode explanation");
     diagram->button("jog")->click();

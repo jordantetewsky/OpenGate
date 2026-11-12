@@ -103,3 +103,25 @@ rewritten on load. Names and reordering are scoped to their page. Updating from
 another page is rejected. Writes are atomic. Native Edit UI is a permanent
 command, not a deletable preset. The installed baseline still uses Workspace >
 Custom Workspace Presets until the candidate is validated and installed.
+
+
+## Experimental Speed Editor profiles
+
+The opt-in keyboard/Speed Editor preview uses `SpeedEditorProfiles.json` in the
+existing settings profile directory. `OPENGATE_SPEED_EDITOR_PROFILES_FILE`
+overrides this path for fixtures. Version 1 stores custom `profiles`, an `active`
+ID and separate `drafts`. The immutable Native Speed Editor profile is synthesized
+first and is never written as a custom record. This store does not change native
+keyboard presets or the selected workspace.
+
+The device tab provides new/duplicate/rename/delete, Save, Import and Export Saved
+Preset. Pending edits survive switching profiles, hide and restart without
+replacing saved mappings. Imports create a new local ID and reject duplicate
+names. Files use atomic replacement and retain `.previous`; explicit recovery
+preserves the displaced file as `.rejected-<UUID>`. Invalid files or unsupported
+versions block writes until recovered. The size limit is 4 MB with 128 custom
+profiles. Unavailable command IDs are preserved without being executed.
+
+This is a source candidate, not a released hardware remapper. Native command
+browser assignment and physical alternate-key testing remain gated on verified
+command identity and exclusive native/custom ownership.

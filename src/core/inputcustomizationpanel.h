@@ -47,7 +47,8 @@ public:
         editor->setMinimumSize(nativeSize);
         tabs->addTab(editor,"Keyboard Customization");
         new EmbeddedDialogAnchor(editor);
-        auto device=new SpeedEditorCustomization(tabs);speedEditor=device;
+        if(!deviceProfiles)deviceProfiles=std::make_shared<SpeedEditorProfiles>();
+        auto device=new SpeedEditorCustomization(deviceProfiles,tabs);speedEditor=device;
         tabs->addTab(device,"Speed Editor Customization");
         device->bindNativeCommands(editor);
         device->closeRequested=[this]{if(closeRequested)closeRequested();};
@@ -67,6 +68,7 @@ public:
     void abandonForQuit() {abandoned=true;closeRequested={};disconnectCallbacks();}
 private:
     Factory factory;
+    std::shared_ptr<SpeedEditorProfiles> deviceProfiles;
     QPointer<QWidget> parking;
     QPointer<QTabWidget> content;
     QPointer<QDialog> keyboard;
