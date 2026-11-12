@@ -9,6 +9,39 @@ support for native device remapping.
 
 ## November 12 active follow-up — assignment editing and stable selection
 
+UX additions requested during this pass: a horizontal divider resizes the device
+preview independently of the command/details region. Its proportions persist in
+the existing workspace panel record as `content_splitters`, through the focused
+PanelSplitterState binding; ManagedPanelSession only wires attachment/snapshots.
+The lower region has reachable scrolling when compressed. Native keyboard-tab
+widgets and splitters do not opt into this behavior and remain unchanged.
+
+Mapped keycaps show the assigned function, retain the physical key name, and
+provide full per-gesture commands/targets/increments on hover. Labels elide when
+needed; the tooltip retains the full text. Returning to Native restores original
+legends. The device rendering has subtle sloped keycap sides following Jordan's
+IMG_9776.JPG photo, with text scaling as the divider enlarges the diagram. A red
+indicator marks mode assignments, including custom mode keys; it is not a claimed
+live LED state. Native SNAP's indicator slot is drawn inactive. Preview formatting
+lives in SpeedEditorAssignmentPreview; the diagram consumes presentation values
+and does not read profiles/hardware. Gesture names have one shared definition.
+
+Host-side profile switching is intended to update routing without a device reboot
+or device reprogramming. This remains an acceptance requirement, not proven runtime
+behavior: transitions must end/cancel active operations, preserve paired releases,
+clear queued repeats/residual wheel motion and cleanly restore Native ownership.
+No firmware write or device restart mechanism has been introduced.
+
+UX verification: hosted selection/actual divider drag, serialized session
+recreation, invalid divider weights and hidden recall pass. The assembled caller
+fixture confirms divider data reaches the existing workspace file and survives
+coordinator recreation. Profile/keycap/tooltip checks and native/floating quit
+fixtures pass. A mapped-keycap screenshot was inspected. Splitter restoration
+waits for visible layout and computes pane sizes from available pixels, avoiding
+minimum-size clamping of artificial proportion values. No duplicate settings
+writer was added; native splitters remain unmodified. Windows runtime and live
+Resolve visual acceptance remain pending.
+
 Jordan's live screenshots establish a regression in the installed profile build:
 selecting controls/behaviors changes the diagram and lower-view sizing. Clicking
 gray areas outside the hardware diagram must not deselect a control. Clicking the

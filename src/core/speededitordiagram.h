@@ -28,8 +28,15 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
         setProperty("speedEditorKey", id);
+        physicalIndicator=QStringList{"shtl","jog","scrl","snap"}.contains(id);
     }
     Tone keyTone() const { return tone; }
+    void setAssignmentPreview(const QString &label,const QString &details,bool mode) {
+        mappedLabel=label;modeIndicator=mode;setToolTip(details);setAccessibleDescription(details);update();
+    }
+    QString assignmentLabel() const {return mappedLabel;}
+    bool hasModeIndicator() const {return modeIndicator;}
+    void setDiagramScale(qreal value) {diagramScale=value;update();}
 
 protected:
     void focusInEvent(QFocusEvent *event) override {
@@ -46,7 +53,11 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        const qreal em = QFontMetricsF(font()).height();
+        auto paintFont=font();
+        if(paintFont.pixelSize()>0)paintFont.setPixelSize(qMax(1,qRound(paintFont.pixelSize()*diagramScale)));
+        else paintFont.setPointSizeF(paintFont.pointSizeF()*diagramScale);
+        painter.setFont(paintFont);
+        const qreal em = QFontMetricsF(paintFont).height();
         const qreal line = qMax(1., em * .065);
         const QRectF outer = QRectF(rect()).adjusted(line, line, -line, -line);
         if (tone == Tone::Dial) {
@@ -59,32 +70,45 @@ protected:
         const QColor ink = tone == Tone::White ? QColor("#343536") : QColor("#e3e4e5");
         const qreal radius = em * .22;
         painter.setPen(QPen(QColor("#101112"), line));
-        painter.setBrush(face.darker(145));
+        QLinearGradient sides(outer.topLeft(),outer.bottomRight());
+        sides.setColorAt(0,face.lighter(125));sides.setColorAt(.35,face.darker(120));sides.setColorAt(1,face.darker(185));
+        painter.setBrush(sides);
         painter.drawRoundedRect(outer, radius, radius);
-        QRectF top = outer.adjusted(em * .12, em * .09, -em * .12, -em * .24);
+        QRectF top = outer.adjusted(em * .19, em * .11, -em * .19, -em * .48);
         if (isDown()) top.translate(0, em * .07);
+        // Sloped side walls and a small face highlight follow the physical caps.
+        painter.setPen(QPen(face.lighter(135),line*.6));
+        painter.drawLine(outer.topLeft()+QPointF(radius,radius),top.topLeft());
+        painter.drawLine(outer.bottomLeft()+QPointF(radius,-radius),top.bottomLeft());
+        painter.setPen(QPen(face.darker(180),line*.7));
+        painter.drawLine(top.bottomRight(),outer.bottomRight()-QPointF(radius,radius));
         painter.setPen(QPen(face.lighter(118), line * .65));
-        painter.setBrush(underMouse() ? face.lighter(110) : face);
+        QLinearGradient surface(top.topLeft(),top.bottomLeft());
+        const auto cap=underMouse()?face.lighter(110):face;
+        surface.setColorAt(0,cap.lighter(108));surface.setColorAt(.55,cap);surface.setColorAt(1,cap.darker(105));
+        painter.setBrush(surface);
         painter.drawRoundedRect(top, radius * .7, radius * .7);
         painter.setPen(ink);
-        auto legendFont = font();
+        auto legendFont = paintFont;
         if (legendFont.pixelSize() > 0)
             legendFont.setPixelSize(qMax(1, qRound(legendFont.pixelSize() * .72)));
         else legendFont.setPointSizeF(legendFont.pointSizeF() * .72);
         legendFont.setWeight(QFont::DemiBold);
         painter.setFont(legendFont);
-        const qreal bottom = alternate.isEmpty() ? 0 : em * .6;
-        painter.drawText(top.adjusted(em * .08, 0, -em * .08, -bottom),
-                         Qt::AlignCenter, text());
-        if (!alternate.isEmpty()) {
-            auto small = font();
+        const auto caption=mappedLabel.isEmpty()?alternate:text().simplified();
+        const qreal bottom = caption.isEmpty() ? 0 : em * .6;
+        const auto legendRect=top.adjusted(em*.08,(modeIndicator||physicalIndicator)?em*.30:0,-em*.08,-bottom);
+        painter.drawText(legendRect,Qt::AlignCenter,mappedLabel.isEmpty()?text():fittedLegend(mappedLabel,legendRect.width(),legendFont));
+        if (!caption.isEmpty()) {
+            auto small = paintFont;
             if (small.pixelSize() > 0) small.setPixelSize(qMax(1, qRound(small.pixelSize() * .45)));
             else small.setPointSizeF(small.pointSizeF() * .45);
             painter.setFont(small);
             painter.setPen(ink.darker(tone == Tone::White ? 100 : 115));
             painter.drawText(top.adjusted(0, top.height() - em * .75, 0, 0),
-                             Qt::AlignHCenter | Qt::AlignVCenter, alternate);
+                             Qt::AlignHCenter | Qt::AlignVCenter, QFontMetrics(small).elidedText(caption,Qt::ElideRight,qRound(top.width())));
         }
+        if(modeIndicator||physicalIndicator)paintModeIndicator(painter,top,em,modeIndicator);
         paintSelection(painter, outer, radius, line);
     }
     bool hitButton(const QPoint &point) const override {
@@ -97,7 +121,33 @@ protected:
 private:
     bool keyboardFocus=false;
     QString alternate;
+    QString mappedLabel;
+    bool modeIndicator=false;
+    bool physicalIndicator=false;
+    qreal diagramScale=1.;
     Tone tone;
+    static QString fittedLegend(const QString &text,qreal width,const QFont &font) {
+        const QFontMetrics metrics(font);
+        if(text.contains('\n')) {
+            QStringList lines;for(const auto &line:text.split('\n'))lines.append(metrics.elidedText(line,Qt::ElideRight,qRound(width)));
+            return lines.join('\n');
+        }
+        const auto words=text.split(' ',Qt::SkipEmptyParts);QString first;int i=0;
+        for(;i<words.size();++i) {
+            const auto next=first.isEmpty()?words[i]:first+' '+words[i];
+            if(metrics.horizontalAdvance(next)>width)break;
+            first=next;
+        }
+        if(i==words.size())return first;
+        if(first.isEmpty())return metrics.elidedText(text,Qt::ElideRight,qRound(width));
+        return first+'\n'+metrics.elidedText(words.mid(i).join(' '),Qt::ElideRight,qRound(width));
+    }
+    static void paintModeIndicator(QPainter &painter,const QRectF &face,qreal em,bool mode) {
+        // A mode-assignment symbol, deliberately not a simulated live LED state.
+        const QRectF led(face.center().x()-em*.18,face.top()+em*.10,em*.36,em*.12);
+        painter.setPen(QPen(QColor(mode?"#a94c50":"#4b4b4b"),qMax(.6,em*.035)));painter.setBrush(QColor(mode?"#50282b":"#252525"));
+        painter.drawRoundedRect(led,em*.04,em*.04);
+    }
     void paintSelection(QPainter &painter, const QRectF &rect, qreal radius, qreal line) {
         if (!isChecked() && !keyboardFocus) return;
         painter.setBrush(Qt::NoBrush);
@@ -128,6 +178,14 @@ private:
         painter.setPen(Qt::NoPen);
         painter.setBrush(grip);
         painter.drawEllipse(center, recess, recess);
+        if(!mappedLabel.isEmpty()) {
+            auto labelFont=painter.font();
+            if(labelFont.pixelSize()>0)labelFont.setPixelSize(qMax(1,qRound(labelFont.pixelSize()*.72)));
+            else labelFont.setPointSizeF(labelFont.pointSizeF()*.72);
+            painter.setFont(labelFont);painter.setPen(QColor("#e3e4e5"));
+            const auto labelRect=face.adjusted(diameter*.16,diameter*.25,-diameter*.16,-diameter*.25);
+            painter.drawText(labelRect,Qt::AlignCenter,fittedLegend(mappedLabel,labelRect.width(),labelFont));
+        }
         paintSelection(painter, outer, diameter / 2, line);
     }
 };
@@ -215,6 +273,7 @@ private:
         const qreal gap = unit * .045;
         for (const auto &position : positions) {
             const auto r = position.units;
+            position.key->setDiagramScale(qMax(1.,unit/(QFontMetricsF(font()).height()*3.3)));
             position.key->setGeometry(QRectF(origin + QPointF(r.x() * unit, r.y() * unit),
                                               QSizeF(r.width() * unit - gap, r.height() * unit - gap)).toAlignedRect());
         }

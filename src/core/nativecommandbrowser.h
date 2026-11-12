@@ -68,6 +68,7 @@ public:
             unavailable->setVisible(!catalog->available());unavailable->setText("Command assignment is unavailable for this Resolve session.");
             unavailable->setToolTip(catalog->status());
             if(selectionChanged)selectionChanged();
+            if(catalogChanged)catalogChanged();
         });
         catalog->changed=[this]{
             // Clear eligibility immediately, but never invalidate a proxy inside
@@ -78,12 +79,12 @@ public:
         };
     }
     ~NativeCommandBrowser() override {
-        selectionChanged={};assignRequested={};catalog->changed={};catalogRefresh.stop();
+        selectionChanged={};assignRequested={};catalogChanged={};catalog->changed={};catalogRefresh.stop();
     }
     QString selectedCommand() const {return catalog->identity(commands->mapToSource(commandView->currentIndex().sibling(commandView->currentIndex().row(),0)));}
     QString commandLabel(const QString &id) const {return catalog->label(id);}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
-    std::function<void()> selectionChanged,assignRequested;
+    std::function<void()> selectionChanged,assignRequested,catalogChanged;
     bool bind(QWidget *nativeEditor) {
         QAbstractItemModel *source=nullptr;
         if(nativeEditor)for(auto view:nativeEditor->findChildren<QTreeView *>()) {

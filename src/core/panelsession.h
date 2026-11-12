@@ -32,6 +32,7 @@
 #include "uiworktiming.h"
 #include "sourceplayerpresentation.h"
 #include "paneltabselection.h"
+#include "panelsplitterstate.h"
 #include "panelfloatingminimum.h"
 
 namespace Unbound {
@@ -44,6 +45,7 @@ public:
         contentScale.changed=[this]{if(arrangementChanged)arrangementChanged();};
         timelinePresentation.changed=[this]{if(arrangementChanged)arrangementChanged();};
         tabSelection.changed=[this]{if(arrangementChanged)arrangementChanged();};
+        splitterState.changed=[this]{if(arrangementChanged)arrangementChanged();};
         arrangeTimer.setSingleShot(true);
         arrangeTimer.setInterval(180);
         connect(&arrangeTimer, &QTimer::timeout, this, [this] {
@@ -65,6 +67,7 @@ public:
         // A queued host-context drop may outlive the session during app teardown.
         if(host)static_cast<WorkspaceFloatingHost *>(host.data())->attachRequested={};
         tabSelection.release();tabSelection.changed={};
+        splitterState.release();splitterState.changed={};
         contentScale.abandonForQuit(); timelinePresentation.release(); timelineToolbar.abandonForQuit();
         widthAllowance.abandonForQuit(); groupWidth.abandonForQuit(); vacatedContents.abandonForQuit();
         overflow.forget();
@@ -214,14 +217,16 @@ public:
         auto saved=contentScale.snapshot();
         const auto tabs=tabSelection.snapshot();
         for(auto it=tabs.begin();it!=tabs.end();++it)saved[it.key()]=it.value();
+        const auto splitters=splitterState.snapshot();
+        for(auto it=splitters.begin();it!=splitters.end();++it)saved[it.key()]=it.value();
         const auto bands=timelinePresentation.snapshot();
         for(auto it=bands.begin();it!=bands.end();++it)saved[it.key()]=it.value();
         return saved;
     }
     bool restoreInterfaceState(const QJsonObject &saved) {
-        const auto previous=interfaceState();contentScale.restoreState(saved);timelinePresentation.restoreState(saved);tabSelection.restore(saved);
+        const auto previous=interfaceState();contentScale.restoreState(saved);timelinePresentation.restoreState(saved);tabSelection.restore(saved);splitterState.restore(saved);
         if(refreshMetricScale())return true;
-        contentScale.restoreState(previous);timelinePresentation.restoreState(previous);tabSelection.restore(previous);refreshMetricScale();return false;
+        contentScale.restoreState(previous);timelinePresentation.restoreState(previous);tabSelection.restore(previous);splitterState.restore(previous);refreshMetricScale();return false;
     }
     bool supportsContentScale() const { return active() && PanelContentScale::supported(scaleSurface()); }
     bool hiddenByUser() const { return userHidden; }
@@ -704,6 +709,7 @@ private:
         userHidden = false;
         arrangeTimer.stop();
         tabSelection.release();
+        splitterState.release();
         recoveryQueued = false; pendingDock = false;
     }
     QPointer<QWidget> host, content, placeholder, originalParent, originalPage;
@@ -714,13 +720,14 @@ private:
     }
     bool refreshMetricScale() {
         if (!active()) return contentScale.suspend();
-        tabSelection.attach(scaleSurface());
+        tabSelection.attach(scaleSurface());splitterState.attach(scaleSurface());
         const bool applied=contentScale.apply(scaleSurface());
         if(applied)applyPanelFloatingMinimum(scaleSurface(),host);
         return applied;
     }
     PanelContentScale contentScale;
     PanelTabSelection tabSelection;
+    PanelSplitterState splitterState;
     PanelOverflow overflow;
     TimelineToolbarViewport timelineToolbar;
     TimelineAttachedPresentation timelinePresentation;

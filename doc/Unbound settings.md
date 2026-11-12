@@ -133,3 +133,10 @@ switching to Native and back preserves the custom mappings.
 This is not a released hardware remapper. The command-selection flow still needs
 live Resolve acceptance. Physical alternate-key testing remains gated on verified
 exclusive native/custom event ownership and complete gesture lifecycles.
+
+The Speed Editor diagram divider is a view preference: its proportions live in
+the existing workspace panel record's `content_splitters` object, keyed by the
+divider's stable object name. They are independent of keyboard/device profiles.
+Dragging enlarges the device and its labels; the command/details region remains
+reachable through scrolling. Keycaps preview assigned commands and full gesture
+tooltips. Red mode indicators describe configuration, not live hardware LEDs.

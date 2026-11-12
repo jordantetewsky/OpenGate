@@ -5,6 +5,7 @@
 #include "../../core/input-customization/hostingchecks.h"
 #include "../../core/input-customization/behaviorpreviewchecks.h"
 #include "../../core/input-customization/selectionlayoutchecks.h"
+#include "../../core/input-customization/dividerchecks.h"
 #include <QApplication>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
@@ -103,6 +104,7 @@ int main(int argc,char **argv) {
               "clicking the surrounding page preserves diagram selection");
         OpenGateTest::speedEditorBehaviorPreviewChecks(tabs->currentWidget(),check);
         OpenGateTest::speedEditorSelectionLayoutChecks(tabs,session,check);
+        OpenGateTest::speedEditorDividerChecks(tabs,session,&page,check);
         if(const auto path=qEnvironmentVariable("OPENGATE_INPUT_PREVIEW_SNAPSHOT");!path.isEmpty()) {
             auto device=tabs->currentWidget();device->resize(device->sizeHint().expandedTo(QSize(1200,1000)));
             check(device->grab().save(path),"device page render is captured");
