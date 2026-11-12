@@ -4,6 +4,7 @@
 #include "../../core/input-customization/diagramchecks.h"
 #include "../../core/input-customization/hostingchecks.h"
 #include "../../core/input-customization/behaviorpreviewchecks.h"
+#include "../../core/input-customization/selectionlayoutchecks.h"
 #include <QApplication>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
@@ -22,6 +23,7 @@ int main(int argc,char **argv) {
     app.setPalette(palette);
     QTemporaryDir directory;
     qputenv("UNBOUND_DIAGNOSTICS_DIR",directory.path().toUtf8());
+    qputenv("OPENGATE_SPEED_EDITOR_PROFILES_FILE",directory.filePath("SpeedEditorProfiles.json").toUtf8());
     qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
     int failures=0;
     const auto check=[&](bool good,const char *message){if(!good){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
@@ -97,9 +99,10 @@ int main(int argc,char **argv) {
         diagram->button("dial")->click();
         QMouseEvent outside(QEvent::MouseButtonPress,QPointF(1,1),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
         QApplication::sendEvent(tabs->currentWidget(),&outside);
-        check(diagram->selectedKey().isEmpty() && !diagram->button("dial")->isChecked(),
-              "clicking empty device-page background also clears selection");
+        check(diagram->selectedKey()=="dial" && diagram->button("dial")->isChecked(),
+              "clicking the surrounding page preserves diagram selection");
         OpenGateTest::speedEditorBehaviorPreviewChecks(tabs->currentWidget(),check);
+        OpenGateTest::speedEditorSelectionLayoutChecks(tabs,session,check);
         if(const auto path=qEnvironmentVariable("OPENGATE_INPUT_PREVIEW_SNAPSHOT");!path.isEmpty()) {
             auto device=tabs->currentWidget();device->resize(device->sizeHint().expandedTo(QSize(1200,1000)));
             check(device->grab().save(path),"device page render is captured");

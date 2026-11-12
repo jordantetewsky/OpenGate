@@ -12,50 +12,21 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 #include "diagnostics.h"
+#include "devicecommandprojection.h"
 
 namespace Unbound {
-// Read-only device projection of Resolve's command model. Native storage and
-// keyboard assignment columns stay owned by Resolve; selections are independent.
-class DeviceCommandProjection : public QSortFilterProxyModel {
-public:
-    explicit DeviceCommandProjection(bool categories,QObject *owner)
-        : QSortFilterProxyModel(owner),categories(categories) {
-        setFilterCaseSensitivity(Qt::CaseInsensitive);
-        setFilterKeyColumn(0);
-        setRecursiveFilteringEnabled(true);
-    }
-    QVariant data(const QModelIndex &index,int role=Qt::DisplayRole) const override {
-        if(index.column()>0 && (role==Qt::DisplayRole || role==Qt::EditRole || role==Qt::ToolTipRole))return {};
-        return QSortFilterProxyModel::data(index,role);
-    }
-    QVariant headerData(int section,Qt::Orientation orientation,int role=Qt::DisplayRole) const override {
-        if(orientation==Qt::Horizontal && role==Qt::DisplayRole)
-            return section==0 ? QVariant(categories?"All Commands":"Command") : QVariant("Assignment");
-        return QSortFilterProxyModel::headerData(section,orientation,role);
-    }
-    Qt::ItemFlags flags(const QModelIndex &index) const override {
-        return QSortFilterProxyModel::flags(index)&~(Qt::ItemIsEditable|Qt::ItemIsDragEnabled|Qt::ItemIsDropEnabled|Qt::ItemIsUserCheckable);
-    }
-protected:
-    bool filterAcceptsRow(int row,const QModelIndex &parent) const override {
-        if(categories)return sourceModel()->hasChildren(sourceModel()->index(row,0,parent));
-        return QSortFilterProxyModel::filterAcceptsRow(row,parent);
-    }
-private:
-    bool categories;
-};
-
 // Borrows the complete native command tree through separate read-only proxies.
 // No invocation, source-model mutation, synthetic command rows or preset writes.
 class NativeCommandBrowser : public QWidget {
 public:
-    explicit NativeCommandBrowser(QWidget *owner=nullptr):QWidget(owner) {
+    explicit NativeCommandBrowser(QWidget *owner=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot):QWidget(owner) {
         setObjectName("openGateDeviceCommandBrowser");
+        catalog=new NativeCommandCatalog(this,std::move(loader));
         auto layout=new QVBoxLayout(this);
         auto heading=new QHBoxLayout;
         auto title=new QLabel("Commands",this);heading->addWidget(title);heading->addStretch();
-        auto filter=new QComboBox(this);filter->addItems({"Show All","Assigned","Unassigned"});
-        filter->setEnabled(false);filter->setToolTip("Assignment filters will be enabled with device mapping.");
+        filter=new QComboBox(this);filter->addItems({"Show All","Assigned","Unassigned"});
+        filter->setObjectName("openGateDeviceCommandFilter");filter->setEnabled(false);
         heading->addWidget(filter);
         search=new QLineEdit(this);search->setPlaceholderText("Search");
         search->setObjectName("openGateDeviceCommandSearch");heading->addWidget(search);
@@ -64,7 +35,7 @@ public:
         categoryView=new QTreeView(splitter);commandView=new QTreeView(splitter);
         categoryView->setObjectName("openGateDeviceCommandCategories");
         commandView->setObjectName("openGateDeviceCommands");
-        categories=new DeviceCommandProjection(true,this);commands=new DeviceCommandProjection(false,this);
+        categories=new DeviceCommandProjection(true,this,catalog);commands=new DeviceCommandProjection(false,this,catalog);
         categoryView->setModel(categories);commandView->setModel(commands);
         for(auto view:{categoryView,commandView}) {
             view->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -80,10 +51,39 @@ public:
             search->clear();commandView->setRootIndex(commands->mapFromSource(categories->mapToSource(index)));
             commandView->expandToDepth(0);
         });
+        connect(filter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index){
+            commandView->setRootIndex({});commands->setAssignmentFilter(index);commandView->expandToDepth(0);
+        });
+        connect(commandView->selectionModel(),&QItemSelectionModel::currentChanged,this,[this]{if(selectionChanged)selectionChanged();});
+        connect(commandView,&QTreeView::doubleClicked,this,[this]{if(assignRequested && !selectedCommand().isEmpty())assignRequested();});
         unavailable=new QLabel("Open the native keyboard editor to load its command catalog.",this);
         unavailable->setWordWrap(true);unavailable->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
         layout->addWidget(unavailable);
+        // Catalog status changes do not resize the command area.
+        auto policy=unavailable->sizePolicy();policy.setRetainSizeWhenHidden(true);unavailable->setSizePolicy(policy);
+        catalogRefresh.setSingleShot(true);
+        connect(&catalogRefresh,&QTimer::timeout,this,[this]{
+            commands->catalogChanged();filter->setEnabled(catalog->available());
+            if(!catalog->available())filter->setCurrentIndex(0);
+            unavailable->setVisible(!catalog->available());unavailable->setText("Command assignment is unavailable for this Resolve session.");
+            unavailable->setToolTip(catalog->status());
+            if(selectionChanged)selectionChanged();
+        });
+        catalog->changed=[this]{
+            // Clear eligibility immediately, but never invalidate a proxy inside
+            // the source model's begin/end row-removal or reset transaction.
+            filter->setEnabled(catalog->available());
+            if(selectionChanged)selectionChanged();
+            catalogRefresh.start(0);
+        };
     }
+    ~NativeCommandBrowser() override {
+        selectionChanged={};assignRequested={};catalog->changed={};catalogRefresh.stop();
+    }
+    QString selectedCommand() const {return catalog->identity(commands->mapToSource(commandView->currentIndex().sibling(commandView->currentIndex().row(),0)));}
+    QString commandLabel(const QString &id) const {return catalog->label(id);}
+    void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
+    std::function<void()> selectionChanged,assignRequested;
     bool bind(QWidget *nativeEditor) {
         QAbstractItemModel *source=nullptr;
         if(nativeEditor)for(auto view:nativeEditor->findChildren<QTreeView *>()) {
@@ -100,20 +100,28 @@ public:
             if(source && source!=model){source=nullptr;break;}
             source=model;
         }
-        categories->setSourceModel(source);commands->setSourceModel(source);
-        unavailable->setVisible(!source);search->setEnabled(source);
+        bindModel(source);
         logEvent("keyboard.device.command-model",{{"bound",bool(source)},
             {"model_class",source?QString::fromLatin1(source->metaObject()->className()):QString()},
             {"root_rows",source?source->rowCount():0},{"source_writes",false},{"complete_catalog_verified",false}});
         if(!source)return false;
+        return true;
+    }
+    // Same binding used after native discovery and by isolated model fixtures.
+    void bindModel(QAbstractItemModel *source) {
+        categories->setSourceModel(source);commands->setSourceModel(source);catalog->bind(source);
+        search->setEnabled(source);
+        if(!source)return;
         categoryView->expandToDepth(0);commandView->expandToDepth(0);
         for(int c=1;c<categories->columnCount();++c)categoryView->hideColumn(c);
         for(int c=2;c<commands->columnCount();++c)commandView->hideColumn(c);
         categoryView->header()->setSectionResizeMode(0,QHeaderView::Stretch);
         commandView->header()->setSectionResizeMode(0,QHeaderView::Stretch);
-        return true;
     }
 private:
+    NativeCommandCatalog *catalog;
+    QTimer catalogRefresh;
+    QComboBox *filter;
     QLineEdit *search;
     QTreeView *categoryView,*commandView;
     DeviceCommandProjection *categories,*commands;

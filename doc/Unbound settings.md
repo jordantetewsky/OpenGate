@@ -122,6 +122,14 @@ preserves the displaced file as `.rejected-<UUID>`. Invalid files or unsupported
 versions block writes until recovered. The size limit is 4 MB with 128 custom
 profiles. Unavailable command IDs are preserved without being executed.
 
-This is a source candidate, not a released hardware remapper. Native command
-browser assignment and physical alternate-key testing remain gated on verified
-command identity and exclusive native/custom ownership.
+In the source candidate, select a control and gesture/dial direction, select a
+native command, then use Assign Selected Command (or double-click the command).
+The command browser's Assignment column and Assigned/Unassigned filters describe
+the current device profile. Only stable identities copied by the guarded native
+adapter are assignable; unsupported builds and invalid/rebuilding models fail
+closed. Unavailable imported identities remain preserved. Save commits the draft;
+switching to Native and back preserves the custom mappings.
+
+This is not a released hardware remapper. The command-selection flow still needs
+live Resolve acceptance. Physical alternate-key testing remains gated on verified
+exclusive native/custom event ownership and complete gesture lifecycles.

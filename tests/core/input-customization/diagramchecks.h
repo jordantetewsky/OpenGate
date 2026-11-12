@@ -35,10 +35,16 @@ template <typename Check> void speedEditorDiagramChecks(Check check) {
     check(diagram.selectedKey().isEmpty() && !diagram.button("dial")->isChecked(),
           "clicking selected dial again clears its highlight");
     diagram.button("jog")->click();
-    QMouseEvent background(QEvent::MouseButtonPress,QPointF(2,2),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    diagram.resize(diagram.minimumSizeHint());
+    QMouseEvent background(QEvent::MouseButtonPress,QPointF(diagram.width()/2.,diagram.height()*.02),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QApplication::sendEvent(&diagram,&background);
     check(diagram.selectedKey().isEmpty() && lastSelection.isEmpty() && !diagram.button("jog")->isChecked(),
           "clicking diagram gray background clears selected control");
+    diagram.button("jog")->click();
+    diagram.resize(diagram.minimumSizeHint().width()*2,diagram.minimumSizeHint().height());
+    QMouseEvent outsideBody(QEvent::MouseButtonPress,QPointF(1,diagram.height()/2.),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(&diagram,&outsideBody);
+    check(diagram.selectedKey()=="jog","space outside the device body does not deselect");
     bool accessible = true;
     for (const auto &id : diagram.keyIds()) {
         const auto key = diagram.button(id);

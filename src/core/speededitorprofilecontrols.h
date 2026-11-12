@@ -21,6 +21,7 @@ public:
         :QWidget(parent),profiles(std::move(profiles)) {
         auto layout=new QHBoxLayout(this);layout->setContentsMargins(0,0,0,0);
         selector=new QComboBox(this);selector->setObjectName("openGateSpeedEditorProfiles");
+        selector->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         selector->setMinimumContentsLength(28);layout->addWidget(selector);
         auto options=new QToolButton(this);options->setText(QString::fromUtf8("•••"));
         options->setPopupMode(QToolButton::InstantPopup);auto menu=new QMenu(options);options->setMenu(menu);layout->addWidget(options);

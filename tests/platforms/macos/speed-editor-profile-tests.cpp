@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/speededitorcustomization.h"
 #include "../../../src/core/arrangementstore.h"
+#include "../../core/input-customization/assignmentchecks.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <QProcess>
 #include <cstdio>
 
 int main(int argc,char **argv) {
-    if(argc==4 && QByteArray(argv[1])=="--verify-profile") {
+    if(argc==4 && (QByteArray(argv[1])=="--verify-profile" || QByteArray(argv[1])=="--verify-saved-profile")) {
         QCoreApplication app(argc,argv);Unbound::SpeedEditorProfiles profiles(QString::fromLocal8Bit(argv[2]));
         const auto expected=QJsonDocument::fromJson(QByteArray::fromBase64(argv[3])).object();
-        return profiles.error().isEmpty() && profiles.dirty() && profiles.current()==expected ? 0 : 1;
+        return profiles.error().isEmpty() && profiles.dirty()==(QByteArray(argv[1])=="--verify-profile") && profiles.current()==expected ? 0 : 1;
     }
     QApplication app(argc,argv);QTemporaryDir directory;int failures=0;
     const auto check=[&](bool good,const char *message){if(!good){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
@@ -107,5 +108,6 @@ int main(int argc,char **argv) {
     check(!invalid.importProfile(exportPath).isEmpty(),"import cannot replace Native identity");
     check(!SpeedEditorProfile::validateAssignment({{"command","x"},{"increment",-1}}).isEmpty(),"invalid increments rejected");
     check(!SpeedEditorProfile::validateControls({{"unknown",QJsonObject{{"behavior","actions"},{"gestures",QJsonObject{}}}}}).isEmpty(),"unknown controls rejected");
+    OpenGateTest::speedEditorAssignmentChecks(directory.filePath("assignments.json"),directory.filePath("assignments-export.json"),check);
     std::printf("speed editor profile failures=%d\n",failures);return failures?1:0;
 }

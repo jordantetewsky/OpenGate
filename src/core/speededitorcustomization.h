@@ -13,7 +13,8 @@ namespace Unbound {
 // owner. It does not read hardware or dispatch native/custom commands.
 class SpeedEditorCustomization : public QWidget {
 public:
-    explicit SpeedEditorCustomization(std::shared_ptr<SpeedEditorProfiles> profiles,QWidget *owner=nullptr)
+    explicit SpeedEditorCustomization(std::shared_ptr<SpeedEditorProfiles> profiles,QWidget *owner=nullptr,
+        NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot)
         :QWidget(owner),profileOwner(std::move(profiles)) {
         setObjectName("openGateSpeedEditorCustomization");
         auto layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
@@ -34,20 +35,38 @@ public:
                             "A custom mode can control zoom, move between edits or markers, or adjust another directional value. "
                             "Press to activate it; the mode stays active after release until another mode is selected.",selectedBox);
         modeHelp->setObjectName("openGateSpeedEditorModeHelp");
-        modeHelp->setWordWrap(true);details->addWidget(modeHelp);
+        modeHelp->setWordWrap(true);
         gestureLabel=new QLabel("Gesture",selectedBox);details->addWidget(gestureLabel);
         gesture=new QComboBox(selectedBox);gesture->setObjectName("openGateSpeedEditorGesturePreview");
         gesture->setEnabled(false);details->addWidget(gesture);
         assignmentLabel=new QLabel("Assignment",selectedBox);details->addWidget(assignmentLabel);
         assignment=new QComboBox(selectedBox);assignment->setObjectName("openGateSpeedEditorAssignmentPreview");
         assignment->addItem("Native — preserve Resolve's behavior","native");
-        assignment->setToolTip("Native applies independently to this gesture. Imported command identities remain preserved; hardware remapping is disabled.");
+        assignment->setToolTip("Native applies independently to this gesture. Hardware remapping is not active.");
         details->addWidget(assignment);
+        assign=new QPushButton("Assign Selected Command",selectedBox);
+        assign->setObjectName("openGateSpeedEditorAssign");details->addWidget(assign);
         reset=new QPushButton("Reset Key to Native",selectedBox);details->addWidget(reset);
         connect(reset,&QPushButton::clicked,this,[this]{profileControls->report(profileOwner->resetKey(diagram->selectedKey()));});
+        details->addWidget(modeHelp);
         notice=new QLabel(selectedBox);notice->setWordWrap(true);
         details->addStretch();details->addWidget(notice);lower->addWidget(selectedBox,1);
-        browser=new NativeCommandBrowser(this);lower->addWidget(browser,3);layout->addLayout(lower,1);
+        // Selection changes data and visibility, never the page's size contract.
+        // Hidden fields retain their measured slots; explanation stays below the
+        // assignment rows so those controls do not move when behavior changes.
+        active->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        for(auto combo:{behavior,gesture,assignment}) {
+            combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            combo->setMinimumContentsLength(28);
+            combo->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        }
+        for(auto widget:QList<QWidget *>{modeHelp,gestureLabel,gesture,assignmentLabel,assignment}) {
+            auto policy=widget->sizePolicy();policy.setRetainSizeWhenHidden(true);widget->setSizePolicy(policy);
+        }
+        browser=new NativeCommandBrowser(this,std::move(loader));lower->addWidget(browser,3);layout->addLayout(lower,1);
+        browser->selectionChanged=[this]{refreshAssignment();};
+        browser->assignRequested=[this]{assignCommand();};
+        connect(assign,&QPushButton::clicked,this,[this]{assignCommand();});
         auto footer=new QHBoxLayout;footer->addStretch();
         auto close=new QPushButton("Close",this);save=new QPushButton("Save",this);
         footer->addWidget(close);footer->addWidget(save);layout->addLayout(footer);
@@ -70,25 +89,21 @@ public:
         diagram->selected=[this](const QString &key){select(key);};
         diagram->setSelectedKey("roll");select("roll");
     }
+    ~SpeedEditorCustomization() override {browser->selectionChanged={};browser->assignRequested={};}
     bool bindNativeCommands(QWidget *editor) {return browser->bind(editor);}
     std::function<void()> closeRequested;
-protected:
-    void mousePressEvent(QMouseEvent *event) override {
-        if(event->button()==Qt::LeftButton){diagram->clearSelection();event->accept();return;}
-        QWidget::mousePressEvent(event);
-    }
 private:
     SpeedEditorDiagram *diagram;
     NativeCommandBrowser *browser;
     std::shared_ptr<SpeedEditorProfiles> profileOwner;
     SpeedEditorProfileControls *profileControls;
     QComboBox *behavior,*gesture,*assignment;
-    QPushButton *save,*reset;
+    QPushButton *save,*reset,*assign;
     QLabel *notice;
     bool updating=false;
     QLabel *active,*modeHelp,*gestureLabel,*assignmentLabel;
     void select(const QString &key) {
-        auto button=diagram->button(key);active->setText(button?button->text():QString("Select a button or the dial."));
+        auto button=diagram->button(key);active->setText(button?button->text().simplified():QString("Select a button or the dial."));
         refresh();
     }
     void refresh() {
@@ -100,10 +115,10 @@ private:
         updating=false;refreshPreview();
         save->setEnabled(profileOwner->writable() && profileOwner->dirty());
         reset->setEnabled(profileOwner->writable() && controls.contains(key));
+        browser->setProfile(profileOwner->current());
         notice->setText(!profileOwner->error().isEmpty()?profileOwner->error():
-            QString("Profiles and pending edits are saved separately from keyboard presets. ")+
-            "Assigning new commands and hardware remapping are not yet available. Imported assignments are preserved. "+
-            (profileOwner->writable()?QString():QString("Create a custom preset to save changes.")));
+            QString("In a custom preset, select a key and gesture, choose a command, then click Assign Selected Command. ")+
+            "Save commits the preset; pending edits are retained separately. Hardware remapping is not active.");
     }
     void refreshPreview() {
         updating=true;
@@ -133,13 +148,21 @@ private:
         const auto control=profileOwner->current()["controls"].toObject()[diagram->selectedKey()].toObject();
         const auto value=control["gestures"].toObject()[gesture->currentData().toString()].toObject();
         if(!value.isEmpty()) {
-            assignment->addItem("Unverified command: "+value["command"].toString(),value["command"]);
+            const auto label=browser->commandLabel(value["command"].toString());
+            assignment->addItem(label.isEmpty()?"Unavailable command: "+value["command"].toString():label,value["command"]);
             assignment->setCurrentIndex(1);
-            assignment->setToolTip("Preserved imported assignment. Target: "+value["target"].toString()+
+            assignment->setToolTip("Command: "+value["command"].toString()+". Target: "+value["target"].toString()+
                 "; units: "+value["units"].toString()+". Hardware dispatch is disabled.");
-        }
+        } else assignment->setToolTip("Native preserves Resolve's behavior for this gesture.");
         assignment->setEnabled(profileOwner->writable() && !diagram->selectedKey().isEmpty());
+        assign->setEnabled(profileOwner->writable() && !diagram->selectedKey().isEmpty() &&
+            !gesture->currentData().toString().isEmpty() && !browser->selectedCommand().isEmpty());
         updating=false;
+    }
+    void assignCommand() {
+        const auto command=browser->selectedCommand();
+        if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || command.isEmpty())return;
+        profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture->currentData().toString(),{{"command",command}}));
     }
 };
 }
