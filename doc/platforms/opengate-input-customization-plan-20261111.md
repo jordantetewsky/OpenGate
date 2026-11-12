@@ -7,6 +7,26 @@ Reuse OpenGate’s panel and persistence mechanisms. This document records the
 agreed experience and the implementation gates; it does not establish runtime
 support for native device remapping.
 
+## November 12 installation — profile persistence only
+
+Jordan authorized installation. Installed compiled source `07c349f`, runtime
+SHA-256 `c4b24b8559f656515553c4117dc39a22817953a0e5721ef233620506914ee92f`.
+All 25 installed file hashes and strict bundle signature verified. The closed-session
+comparison verified all 204 protected files unchanged before reopening Resolve,
+including custom colors. Exact rollback to `cee2ef8` is preserved at
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/DF258045-B164-4735-9593-B48ED3CBFE20`.
+Receipt: combined worktree `build/speed-editor-profiles-20261112/installation-receipt.json`;
+protected verification: `closed-install-20261112-000921/protected-verification.json`.
+
+This supersedes earlier staged-only status. Live profile/restart acceptance and
+native application-menu acceptance remain pending. Clarification to Jordan:
+this build does NOT yet let the user pick a custom command in the Speed Editor
+browser. It saves profiles, imported mapping records and button-behavior choices;
+those choices do not change hardware behavior. Next implement native command
+selection with stable IDs, then test one physical alternate key after proving
+exclusive native/custom event ownership. Do not describe the current UI as
+assigning a command that merely does not execute yet.
+
 ## November 12 persistence priority — candidate, not installed
 
 Jordan clarified that persistent Speed Editor save/import/export comes before

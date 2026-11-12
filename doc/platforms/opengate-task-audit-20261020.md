@@ -1,3 +1,12 @@
+## November 12 installed profile candidate
+
+Installed `07c349f`; 25 payload files and strict signature verified. All 204
+protected files were unchanged with Resolve closed, including custom colors.
+Rollback transaction `DF258045-B164-4735-9593-B48ED3CBFE20` restores `cee2ef8`.
+Live acceptance remains pending. New command selection in the Speed Editor
+browser is not implemented; profile persistence is installed and hardware
+remapping remains disabled. See the [plan](opengate-input-customization-plan-20261111.md).
+
 ## November 12 Speed Editor persistence candidate
 
 Jordan prioritized independent Speed Editor save/import/export and restart
