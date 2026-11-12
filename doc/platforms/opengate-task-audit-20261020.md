@@ -1,3 +1,43 @@
+## November 12 direct-field candidate — verified build, awaiting installation
+
+Main-derived source commits `6d0b9a8` and `d67f2f0` are integrated into the
+color-preserving checkout as `31efde4` and compiled clean `cc13ebc`.
+Universal arm64/x86_64 compilation and strict bundle signature pass. Runtime SHA-256:
+`956eed1143ae4fa6e805a4ceaa93e3a9ef12cf6ede0b81e999daa42bb2cdcbc7`.
+Stage: `keyboard-speed-editor-colors-20261112/build/speed-editor-fields-20261112/`.
+Its 25-file payload and exact rollback rehearsal pass, including byte-identical
+baseline restoration and an unchanged settings sentinel. This is staging evidence,
+not installation or protected live-settings verification.
+
+Final main-derived and combined profile/layout fixtures report zero failures,
+including modifier selection geometry at both tested UI scales. The native identity
+fixture reports zero failures. Rendered assignment fields and long front-edge labels
+were inspected. Actual diff review confirms presentation/picking responsibilities
+are separated, the old dropdown/Assign-button path is removed, and the existing
+profile owner remains the only assignment/persistence writer. No color, panel-session,
+native-entry repair or hardware-dispatch implementation changed in this pass.
+Windows runtime remains unverified; its native catalog adapter remains unavailable.
+
+Numbered entry contract reread before installation: items 4/9 retain Jordan's accepted
+project-open native-menu entry and its existing repair. This candidate does not change
+workspace entry, native return, dragging, band ownership or panel placement (items
+1–3/5–8/10–12). Existing assembled fixture evidence and live gaps remain, especially
+workspace vacancy/GPU painting and physical event ownership. No new acceptance is
+inferred for those flows from these UI tests.
+
+Next live check: after loading this candidate, verify the real native command catalog
+is available. Same-record alias acceptance is tested; the actual runtime ambiguity
+is not yet proved resolved. Then, in a custom profile, click Single press's field,
+choose a command from the native browser, and confirm Custom and the top label update.
+Assign Double press and confirm the front-edge label; choose Disabled and confirm its
+label. Verify Save, Native/custom switching, export/import and restart persistence.
+Mode keys expose both directions; modifier selection hides the empty assignment table
+without resizing. Hardware execution remains inactive and is not this acceptance test.
+
+Installed runtime remains `66c5474`. Resolve PID 87836 was still running at staging
+completion; Jordan was asked to save and close it before replacement. Existing colors,
+settings and rollback checkpoints remain untouched. No merge, push or publication.
+
 ## November 12 assignment/modifier candidate installed
 
 Loaded runtime confirmed: build `66c5474`, PID 87836, session
