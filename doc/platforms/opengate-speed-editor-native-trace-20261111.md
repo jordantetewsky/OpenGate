@@ -169,3 +169,146 @@ identity against the originating QAction, and establish invalidation during
 model rebuild/destruction. No live model read, pointer dereference, device access
 or alternate-key test was performed. Profile persistence preserves opaque imported
 command IDs but never invents them from labels or exposes raw pointers.
+
+## November 12 native tap timing review
+
+Jordan requested reusing native Speed Editor gesture behavior instead of assuming
+a generic single-tap delay. This review is offline instruction/data-flow evidence,
+not measured hardware latency. The thin image SHA-256 was rechecked and still
+matches the identity above. No process attach, live command, configuration write
+or device access occurred.
+
+The recovered class is **UiKeyDoublePressDetector**, independently identified by
+Qt metadata at `0x11d4deec0` / string data `0x11d8286f8`. Its two signals are
+`SinglePressed` (`0x1058a5f94`) and `DoublePressed` (`0x1058a5fa8`). This is part of
+the native hardware command path, not an unrelated mouse double-click detector:
+the existing UI selector consumer reaches APPND (`0x1046af678`), CLOSE_UP
+(`0x1046a90f0`), PLACE_ON_TOP (`0x1046a92e8`) and ROLL (`0x10469e63c`); those
+handlers construct this detector and pass press/release booleans to
+`0x1058a9e5c`. Their constructor flags differ: APPND uses 3, CLOSE_UP and
+PLACE_ON_TOP use 1, and ROLL uses 7.
+
+Timing comes from `0x1058aae84`. The string decoder `0x1058ab688` produces
+`Local.Debug.DoublePressTimeout`. The cached initializer `0x1084f2058` converts
+a nonempty configured value with `atoi`, otherwise uses **250 milliseconds**.
+The input handler passes that interval to `QObject::startTimer(int, TimerType)`
+at `0x1058a9fbc` and, for flags 7 on the second press, `0x1058aa1d0`.
+This establishes an internal debug override; it does not establish a supported
+end-user preference or the running instance's configured value.
+
+The native detector is not one blanket rule that delays every single press.
+With its constructor-default byte at +0x10 set to 1, the recovered paths are:
+
+| Constructor flags | First short press/release | Second press before pending timeout | Second release / timeout |
+| --- | --- | --- | --- |
+| 1 | Release cancels the timer and emits SinglePressed, result field +0x20 = 1 | Starts another first press | Holding the first press through timeout emits SinglePressed, result 3 |
+| 3 | Release leaves the timer started by the first press pending | Cancels that timer and emits DoublePressed, result 2 | No second hold timer in this path; lone first press timeout emits SinglePressed, result 3 |
+| 7 | Release leaves the first timer pending | Restarts the timer from the second press | Second release emits DoublePressed, result 2; second timeout while pressed emits DoublePressed, result 4 |
+
+These are detector emissions, not a claim that every signal immediately edits
+the timeline. Callers inspect the result field and context. For example, ROLL's
+single callback `0x1046c2084` starts Keyboard Roll only for result 3, while its
+double callback `0x1046c20b8` distinguishes results 2 and 4. Result 3 can also
+come from a released first press waiting for a second, so treating that numeric
+value alone as universal physical "held" state would be incorrect. APPND also
+changes the +0x10 gate in its own handler; when that gate is false, the detector
+has an immediate first-press signal path at `0x1058a9fc4–0x1058a9ffc`.
+
+The transition function `0x1058aa374` additionally expires released states after
+more than twice the configured interval. This is a stale-state check against an
+elapsed clock, not evidence of an unconditional 500 ms single-action delay.
+The separate comparison against 499 ms at `0x1058aa014` gates interval diagnostic
+logging, not the principal double-press timeout.
+
+The timer handler `0x1058aabec` kills its active timer before dispatching. This
+review does **not** establish a repeat-at-N-per-second behavior or a reusable
+generic Hold action. ROLL's continuous dial updates and paired release still use
+the native lifecycle documented above. Next verify per-command cancellation,
+hold-plus-dial interaction, event-loop timing and actual native/custom ownership
+before activating hardware remapping. Preserve native pass-through timing; do
+not add a second generic detector in front of it based on the 250 ms default.
+
+Evidence: `gesture-constructor.asm`, `gesture-input.asm`,
+`gesture-transition.asm`, `gesture-timer.asm`, `gesture-timer-period.asm`,
+`gesture-timer-config.asm`, `gesture-timer-config-key.asm`,
+`gesture-signal-single.asm`, `gesture-signal-double.asm`, `roll-state.asm`,
+`append-native.asm`, `close-up-native.asm`, `place-on-top-native.asm`,
+`ui-command-consumer.asm`, and newly bounded
+`gesture-roll-single-callback.asm` / `gesture-roll-double-callback.asm` in the
+existing evidence directory. Symbol imports independently identify QElapsedTimer,
+QObject timer operations and atoi. The metadata/configuration strings were
+decoded from the same verified image, not inferred from evidence filenames.
+
+## November 12 guarded command identity adapter
+
+The command identity finding above now has a bounded read-only platform adapter,
+`NativeCommandIdentity::snapshot(QAbstractItemModel*)`. It returns owned QString
+IDs keyed by QPersistentModelIndex and a status; a nonempty status invalidates
+the entire result. This is implementation plus synthetic fixture coverage, **not
+runtime acceptance** of the private ABI or a claim that the running native
+catalog has been inspected. The earlier requested live comparison with actual
+QActions, model rebuilds and destruction remains outstanding.
+
+Additional static lifetime evidence comes from `keyboard-data-ctor.asm`:
+`0x1052075c8–0x1052075cc` constructs the command QStandardItemModel with the
+UiActionsEditorData owner as its QObject parent; `0x1052075d8` stores that model
+at owner+0x50. The owner has a list sentinel at +0x10, count at +0x20, vtable
+`0x11d4b1480`, and QMetaObject `0x11d4b0ef8`. The command model is the two-column
+model bound by the dialog path through `0x105201e84`. A list node is three
+eight-byte fields (previous, next, ActionEntry). The rebuild path
+`0x1052079c0–0x1052079ec` unlinks/empties the owned list before freeing records
+at `0x105207f5c–0x105207f6c`; a Qt role alone is therefore insufficient proof
+that its record is live. The decoded UiActionsEditorData QMetaObject exposes
+DataChanged but no property or invokable getter for these identities. This is a
+bounded negative finding for that metaobject, not an assertion that every native
+interface was inspected.
+
+The macOS implementation requires the Qt GUI thread, the exact native model and
+direct parent classes, the expected metaobject/vtable and owner model field, and
+the existing factory's cached exact-image verification. It additionally verifies
+loaded code bytes for these ARM64 ranges:
+
+| Address | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `0x10520798c` | 6104 | `f41fb42a2ccc394ef7e7962ca094ac31ae654d7275c399cd161bc537155625ff` |
+| `0x10520a5a0` | 3700 | `0a328d933cdf68da786b07858278b283c8f8a29b686b6abc5a7a94cb1b53cbbd` |
+| `0x10520b414` | 372 | `9516e2f0cc38e20c96a38d92618143588803d14d4a3179a38b14184104878691` |
+
+Private memory reads reuse `MacNativeImageVerification::copyMemory`
+(current-task `mach_vm_read_overwrite`). The list is bounded at 32768 entries,
+requires sentinel closure, backlinks, unique nodes and unique records, and is
+rechecked with the owner and copied record bytes after capture. The Qt tree walk
+has the same node bound and a depth bound of 64. Each returned leaf must have a
+ULongLong role 357 belonging to the captured owner list, a nonempty persistent
+index field, and the native label matching that row. Duplicate command IDs fail
+the snapshot. Final Qt index/role validation and QPointer owner/model checks
+precede returning copied identities. No private pointer is returned or persisted.
+
+QString contents are copied through the reader using the verified Qt 5 ARM64
+24-byte QArrayData header and checked signed data offset. IDs are limited to 512
+UTF-16 units and labels to 4096; malformed headers, unreadable storage, embedded
+NULs, invalid surrogate pairs and header changes fail closed. The code neither
+constructs a QString around native storage nor changes its reference count.
+One owner-list capture plus one tree walk supplies the complete returned mapping,
+avoiding a separate list scan for every command. Shared code owns invalidation
+and retains only copied IDs and normal Qt persistent indices. Windows and other
+unsupported architectures return an explicit unavailable status.
+
+Responsibilities are separated into the public platform result contract,
+macOS model/image validation and projection, the injected bounded record decoder,
+and the unsupported-platform adapter. There is no second profile store,
+dispatcher or hardware-event owner. This adds the first native identity reader;
+it does not replace an existing persistence path. The focused test reuses the
+existing macOS headless harness and covers owned-copy independence, malformed or
+unreadable records, incorrect ownership/backlinks, cycles/count bounds, rebuild
+unlinking, changed owner/list/record data, malformed QString storage, wrong role
+types, foreign role pointers, mismatched row labels, duplicate identities and Qt
+persistent-index invalidation. Remaining live checks are catalog completeness,
+representative ID/QAction correspondence, native rebuild/destruction behavior,
+and latency on the real catalog. Hardware dispatch remains outside this adapter.
+
+Validation: `bash infrastructure/macos/test-native-command-identity.sh` compiled
+and passed with `native command identity failures=0` (November 12). This was a
+headless synthetic model/memory fixture, with no Resolve attach, installation,
+device access or visible native editor acceptance. Windows compilation was not
+performed on this macOS host.
