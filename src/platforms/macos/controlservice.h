@@ -11,6 +11,7 @@
 #include "clipcolorprobe.h"
 #include "keyboardprobe.h"
 #include "speededitorinputprobe.h"
+#include "speededitorruntime.h"
 #include "boundarydiagnostics.h"
 #include "pagepanelinventory.h"
 #include "workflowcommandbridge.h"
@@ -39,6 +40,7 @@ public:
         directory = qEnvironmentVariable("UNBOUND_LAUNCH_DIRECTORY",
             QDir::homePath() + QStringLiteral("/Library/Logs/OpenGate"));
         new SpeedEditorInputProbe(this,directory);
+        speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this);
         launches=new ControlLaunchRequests(this,directory,[this]{showControls();});
         #ifdef UNBOUND_FEATURE_MANIFEST
         logEvent("helper.feature-manifest", {{"manifest", QJsonDocument::fromJson(QByteArray(UNBOUND_FEATURE_MANIFEST)).object()}});
@@ -46,7 +48,7 @@ public:
         logEvent(QStringLiteral("helper.start"), {{"executable", QCoreApplication::applicationFilePath()}});
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
-        controls = new PanelControls;
+        controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus());
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
         new WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls && controls->invokeWorkflowCommand(id);
@@ -58,7 +60,7 @@ public:
     ~ControlService() override { delete controls.data(); }
     void showControls()
     {
-        if (!controls) controls = new PanelControls;
+        if (!controls) controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus());
         controls->showNormal();
         keepOnDisplay(controls);
         controls->raise();
@@ -68,7 +70,14 @@ public:
 private:
     CrashSession *journal=nullptr;
     ControlLaunchRequests *launches=nullptr;
+    std::shared_ptr<SpeedEditorProfiles> deviceProfiles=std::make_shared<SpeedEditorProfiles>();
+    QPointer<SpeedEditorRuntime> speedEditorRuntime;
     QPointer<PanelControls> controls;
     QString directory;
+    SpeedEditorCustomization::RuntimeStatus speedEditorStatus() const {
+        return [runtime=speedEditorRuntime](const QString &key) {
+            return runtime?runtime->describe(key):QString("Hardware remapping is not active.");
+        };
+    }
 };
 }

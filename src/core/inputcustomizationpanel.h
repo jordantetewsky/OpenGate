@@ -16,7 +16,9 @@ namespace Unbound {
 class InputCustomizationPanel {
 public:
     using Factory=std::function<QDialog *(QWidget *,QString &)>;
-    explicit InputCustomizationPanel(Factory factory=NativeKeyboardEditor::create):factory(std::move(factory)){}
+    explicit InputCustomizationPanel(Factory factory=NativeKeyboardEditor::create,
+        std::shared_ptr<SpeedEditorProfiles> profiles={},SpeedEditorCustomization::RuntimeStatus runtimeStatus={})
+        :factory(std::move(factory)),deviceProfiles(std::move(profiles)),runtimeStatus(std::move(runtimeStatus)){}
     InputCustomizationPanel(const InputCustomizationPanel &)=delete;
     InputCustomizationPanel &operator=(const InputCustomizationPanel &)=delete;
     ~InputCustomizationPanel() {
@@ -50,7 +52,7 @@ public:
         new EmbeddedDialogAnchor(editor);
         NativeKeyboardInputGuard::install(editor);
         if(!deviceProfiles)deviceProfiles=std::make_shared<SpeedEditorProfiles>();
-        auto device=new SpeedEditorCustomization(deviceProfiles,tabs);speedEditor=device;
+        auto device=new SpeedEditorCustomization(deviceProfiles,tabs,NativeCommandIdentity::snapshot,runtimeStatus);speedEditor=device;
         tabs->addTab(device,"Speed Editor Customization");
         device->bindNativeCommands(editor);
         device->closeRequested=[this]{if(closeRequested)closeRequested();};
@@ -71,6 +73,7 @@ public:
 private:
     Factory factory;
     std::shared_ptr<SpeedEditorProfiles> deviceProfiles;
+    SpeedEditorCustomization::RuntimeStatus runtimeStatus;
     QPointer<QWidget> parking;
     QPointer<QTabWidget> content;
     QPointer<QDialog> keyboard;

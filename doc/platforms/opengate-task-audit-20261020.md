@@ -1,3 +1,29 @@
+## November 13 limited Speed Editor command-routing candidate
+
+Jordan authorized the next installation to execute supported saved commands with
+runtime diagnostics, preserving the combined color/tear-off baseline and allowing
+atomic replacement while Resolve is open. No installation has occurred for this
+candidate yet. Current live build remains 450844f; accepted UX is retained on main.
+
+See [scope and acceptance](opengate-speed-editor-remapping-20261113.md). Actual
+saved test choices are Close Up / Zoom Out and Place on Top / Zoom In. Other
+custom gestures and modes are explicitly unsupported by the first physical path.
+Profiles, runtime admission, native identity/dispatch, assembled command execution,
+customization, native queue/lifetime and assembled native-entry fixtures pass.
+Universal feature compilation passed before the final lifecycle guard; the clean
+combined build and installation/rollback checks remain pending. No live physical
+replacement, Windows verification or broader native-entry acceptance is claimed.
+
+Numbered native-entry review: 1–3 remain on existing workspace restoration and
+arrangement entry points; 4/9 retain native keyboard/menu routing and flat panel
+access; 5–8/10–11 retain native drag, group, band, viewport and page owners. Their
+assembled fixture passes with the updated shared profile/status wiring. Item 12's
+physical input/GPU/page/Native-return live checks remain open. No workspace state
+writer was added. The profile store remains the sole assignment writer; native
+model lookup was extracted and both callers migrated, and the old zoom-only
+command dispatcher was replaced. Native queue interception remains in its focused
+macOS adapter; coordinators only wire the shared owner and ports.
+
 ## November 12 contextual assignment candidate installed and loaded
 
 Jordan explicitly requested installation. Installed clean combined source
