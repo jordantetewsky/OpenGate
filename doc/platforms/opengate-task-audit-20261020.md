@@ -1,3 +1,13 @@
+## November 13 accepted physical remapping checkpoint
+
+Jordan reports the installed `ce2404c` mapping test worked and requests merging
+this checkpoint to main. Logs confirm exact Zoom Out/Zoom In invocation from
+Close Up/Place on Top and Native/custom profile transitions, with no input-error
+reports in the accepted session. See [scoped acceptance](opengate-speed-editor-remapping-20261113.md).
+This acceptance does not include doubles, holds, modifiers, custom dial modes,
+context-aware dispatch, other physical buttons or Windows. Preserve the installed
+binary and rollback transaction; this is a source merge, not another installation.
+
 ## November 13 limited command-routing installation
 
 Installed `ce2404c`; all 25 payload hashes and strict signature verified. Final

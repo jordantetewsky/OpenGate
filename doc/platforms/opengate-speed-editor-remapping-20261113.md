@@ -98,3 +98,21 @@ session between baseline capture and installation; its prior copy and modificati
 time are recorded, and the installer never writes settings paths. The live file
 was preserved rather than replaced with the snapshot. No main merge or push of
 this runtime candidate occurred; the accepted UX checkpoint remains on main.
+
+## Live acceptance and main checkpoint — November 13
+
+Jordan reports that the installed mappings worked and requests merging the tested
+checkpoint. Loaded build is `ce2404c`, PID 11164, session
+`bfaacade-f2f6-4eec-a8c5-2370d62b1c81`. At acceptance capture, diagnostics contain
+31 `close_up` / `viewZoomSubZoomOut` and 32 `place_on_top` /
+`viewZoomSubZoomIn` invocations. The session records Native with zero mapped
+buttons, then the saved custom profile with two mapped buttons. No runtime input
+failure was reported in this session. Copied evidence is in
+`build/speed-editor-command-routing-20261113/live-remapping-acceptance.json`.
+
+The log establishes exact command invocation and profile routing; Jordan supplies
+the live behavioral acceptance. This accepts the two tested single-press mappings
+and profile switching only. Other ordinary buttons remain fixture/static verified;
+custom doubles, holds, modifiers, dial modes, contextual dispatch and Windows
+remain incomplete. Merge the tested source unchanged; no new installation or
+publication is needed for this source checkpoint.
