@@ -93,4 +93,10 @@ inline Image verifyImage(const char *expectedHash, quint64 expectedSize) {
         return {};
     return {true, "exact-image-verified", std::uintptr_t(_dyld_get_image_vmaddr_slide(0))};
 }
+// Shared immutable identity cache for all adapters targeting this exact image.
+inline const Image &supportedImage() {
+    static const Image verified=verifyImage(
+        "801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9",511507696);
+    return verified;
+}
 } // namespace Unbound::MacNativeImageVerification

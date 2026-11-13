@@ -15,9 +15,6 @@
 namespace Unbound::NativeKeyboardEditor {
 namespace Detail {
 // Resolve 21.1.1 ARM64: static evidence is recorded in the native-input trace.
-inline constexpr char imageHash[] =
-    "801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9";
-inline constexpr quint64 imageSize = 511507696;
 inline constexpr std::uintptr_t constructor = 0x1052159a0ULL;
 inline constexpr std::uintptr_t initialize = 0x1052189a4ULL;
 inline constexpr std::uintptr_t vtableHeader = 0x11d4b1580ULL;
@@ -96,10 +93,6 @@ inline constexpr Slot expectedSlots[] = {
     {0x1d0, 0, "_ZN8BmdDavUI17UiFramelessDialog15ClickOnTitleBarERK6QPoint"},
     {0x1d8, 0x102aa9dfcULL, nullptr},
 };
-inline const MacNativeImageVerification::Image &image() {
-    static const auto verified = MacNativeImageVerification::verifyImage(imageHash, imageSize);
-    return verified;
-}
 inline bool validate(Table &table, QString &error) {
     if (qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION") != 1) {
         error = QStringLiteral("Native keyboard editor experiment is disabled.");
@@ -109,7 +102,7 @@ inline bool validate(Table &table, QString &error) {
         error = QStringLiteral("Native keyboard editor requires Resolve's GUI thread.");
         return false;
     }
-    const auto &verified = image();
+    const auto &verified = MacNativeImageVerification::supportedImage();
     if (!verified.valid) {
         error = QString::fromLatin1(verified.status);
         return false;
@@ -199,7 +192,7 @@ inline QDialog *create(QWidget *parent, QString &error) {
             return nullptr;
         }
     }
-    const auto slide = Detail::image().slide;
+    const auto slide = MacNativeImageVerification::supportedImage().slide;
     try {
         const auto freeUnconstructed = [](void *p) { ::operator delete(p); };
         std::unique_ptr<void, decltype(freeUnconstructed)> storage(
