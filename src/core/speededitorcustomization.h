@@ -13,9 +13,10 @@ namespace Unbound {
 // owner. No gesture interpreter, private ABI handling or persistence implementation.
 class SpeedEditorCustomization : public QWidget {
 public:
+    using RuntimeStatus=std::function<QString(const QString &)>;
     explicit SpeedEditorCustomization(std::shared_ptr<SpeedEditorProfiles> profiles,QWidget *owner=nullptr,
-        NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot)
-        :QWidget(owner),profileOwner(std::move(profiles)) {
+        NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot,RuntimeStatus runtimeStatus={})
+        :QWidget(owner),profileOwner(std::move(profiles)),runtimeStatus(std::move(runtimeStatus)) {
         setObjectName("openGateSpeedEditorCustomization");
         auto layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
         auto header=new QHBoxLayout;
@@ -99,6 +100,7 @@ private:
     SpeedEditorDiagram *diagram;
     NativeCommandBrowser *browser;
     std::shared_ptr<SpeedEditorProfiles> profileOwner;
+    RuntimeStatus runtimeStatus;
     SpeedEditorProfileControls *profileControls;
     SpeedEditorBehaviorControls *behaviorControls;
     SpeedEditorAssignmentRows *rows;
@@ -111,7 +113,9 @@ private:
         refreshRows();save->setEnabled(profileOwner->writable() && profileOwner->dirty());
         reset->setEnabled(profileOwner->writable() && controls.contains(diagram->selectedKey()));
         browser->setProfile(profileOwner->current());refreshDiagram();
-        notice->setText(profileOwner->error().isEmpty()?QString("Save commits your custom profile. Hardware remapping is not active."):profileOwner->error());
+        const auto runtime=runtimeStatus?runtimeStatus(diagram->selectedKey()):QString("Hardware remapping is not active.");
+        notice->setText(profileOwner->error().isEmpty()?
+            (profileOwner->dirty()?QString("Save to apply these edits. "):QString())+runtime:profileOwner->error());
     }
     QJsonObject editingControls() const {
         return SpeedEditorProfile::controlsForContext(profileOwner->current()["controls"].toObject(),rows->selectedContext());

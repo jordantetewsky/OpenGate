@@ -1,3 +1,107 @@
+## November 13 accepted physical remapping checkpoint
+
+Jordan reports the installed `ce2404c` mapping test worked and requests merging
+this checkpoint to main. Logs confirm exact Zoom Out/Zoom In invocation from
+Close Up/Place on Top and Native/custom profile transitions, with no input-error
+reports in the accepted session. See [scoped acceptance](opengate-speed-editor-remapping-20261113.md).
+This acceptance does not include doubles, holds, modifiers, custom dial modes,
+context-aware dispatch, other physical buttons or Windows. Preserve the installed
+binary and rollback transaction; this is a source merge, not another installation.
+
+## November 13 limited command-routing installation
+
+Installed `ce2404c`; all 25 payload hashes and strict signature verified. Final
+combined universal build and command/native-routing fixtures pass; transactional
+rollback restored the previous payload byte-for-byte. The existing Resolve process
+still has `450844f` loaded and must restart. Physical acceptance is pending.
+Saved Speed Editor profiles are unchanged. See
+[installation and test scope](opengate-speed-editor-remapping-20261113.md).
+No runtime merge to main or publication.
+
+## November 13 limited Speed Editor command-routing candidate
+
+Jordan authorized the next installation to execute supported saved commands with
+runtime diagnostics, preserving the combined color/tear-off baseline and allowing
+atomic replacement while Resolve is open. No installation has occurred for this
+candidate yet. Current live build remains 450844f; accepted UX is retained on main.
+
+See [scope and acceptance](opengate-speed-editor-remapping-20261113.md). Actual
+saved test choices are Close Up / Zoom Out and Place on Top / Zoom In. Other
+custom gestures and modes are explicitly unsupported by the first physical path.
+Profiles, runtime admission, native identity/dispatch, assembled command execution,
+customization, native queue/lifetime and assembled native-entry fixtures pass.
+Universal feature compilation passed before the final lifecycle guard; the clean
+combined build and installation/rollback checks remain pending. No live physical
+replacement, Windows verification or broader native-entry acceptance is claimed.
+
+Numbered native-entry review: 1–3 remain on existing workspace restoration and
+arrangement entry points; 4/9 retain native keyboard/menu routing and flat panel
+access; 5–8/10–11 retain native drag, group, band, viewport and page owners. Their
+assembled fixture passes with the updated shared profile/status wiring. Item 12's
+physical input/GPU/page/Native-return live checks remain open. No workspace state
+writer was added. The profile store remains the sole assignment writer; native
+model lookup was extracted and both callers migrated, and the old zoom-only
+command dispatcher was replaced. Native queue interception remains in its focused
+macOS adapter; coordinators only wire the shared owner and ports.
+
+## November 12 contextual assignment candidate installed and loaded
+
+Jordan explicitly requested installation. Installed clean combined source
+`fef0ea6fc319ca5dc2db7597a1938c33bb7e085f`, universal runtime SHA-256
+`c8eefa7d14e8cf0d489ebff56236cbeb60efd30fb579e4b084901253f84ed5f0`.
+All 25 installed payload hashes and the strict bundle signature verify. With Resolve
+closed, all 207 protected settings files were unchanged; the color profile was
+captured before installation. Color and tear-off integrations remain included.
+
+Resolve reopened and reported build `fef0ea6`, PID 96648, session
+`4466b945-1d86-44d1-83b2-bd05947d0df3`, started `2026-11-12T21:05:32.407Z`.
+This verifies installation/loading, not live catalog completeness or assignment UX
+acceptance. Hardware remapping remains inactive; native naming gaps remain recorded.
+
+Exact previous-install rollback transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/3EFCB66A-7A75-4F26-801A-95B620141DD8`.
+Previous runtime `8bd5203` / SHA-256 `9225c0f7b010aea2c07637bdcd470d176d3b432d91af1196d480a03fb74851c2`.
+Receipt: integration checkout
+`build/speed-editor-context-ux-final-20261112/installation-receipt.json`.
+No main merge, push or publication.
+
+## November 12 final contextual UX verification — built separately from live acceptance
+
+Final combined source `fef0ea6fc319ca5dc2db7597a1938c33bb7e085f` compiled clean
+for arm64 and x86_64. Runtime SHA-256:
+`c8eefa7d14e8cf0d489ebff56236cbeb60efd30fb579e4b084901253f84ed5f0`.
+Stage: integration checkout `build/speed-editor-context-ux-final-20261112/`.
+All 25 staged payload files and strict signature verify; temporary-root installation
+and byte-identical rollback pass, with the settings sentinel unchanged. The current
+installed baseline remains `8bd5203` / runtime `9225c0f7…c2`. No live installation,
+main merge, push or publication occurred. Previous stage `dd63ba7` is superseded.
+
+The numbered native-entry contract was reread. Items 1–3, 5–8 and 10–11 retain
+existing workspace owners and the integrated tear-off baseline; items 4/9 preserve
+Jordan's accepted native menu and only isolate shortcut recording while that editor
+is active. The assembled native-entry fixture passed for the combined contextual
+candidate. Item 12 still requires live pointer/GPU/page/Native-return acceptance;
+those behaviors are not proved by this setup-UX fixture. Native catalog availability
+and native remove/reassign also remain live checks, not claimed installation results.
+
+The final native-gesture follow-up is `cfa26cd` on the feature branch and
+`fef0ea6` on the preserved integration branch. It adds twelve verified original-key
+labels (including Clear In, Clear Out, Undo and Add Marker) without treating held
+transactions as independently transferable commands. Native command reveal is now
+specific to the gesture; an unknown secondary gesture cannot reveal the primary
+operation, and inherited Disabled/Unassigned cannot fall back to a native command.
+The expanded assembled profile/context fixture reports zero failures, including
+both regression cases. Evidence and remaining naming gaps are in
+[the native-label audit](opengate-speed-editor-native-labels-20261112.md).
+
+This follow-up changes the existing metadata lookup and coordinator wiring only.
+No additional assignment, context-selection or persistence owner was introduced.
+The read-only metadata remains separate from native dispatch. Complete naming of
+all physical-key/gesture combinations is not established; uncertain cells retain
+explicit native gesture/control labels. Native double-press-and-hold actions must
+not be mislabeled as ordinary Hold. Optional monitoring panels and hardware
+execution are not implemented or accepted by this setup-UX evidence.
+
 ## November 12 contextual assignment UX — source and fixture checkpoint
 
 Implementation commits on the main-derived feature branch: `d2ac071` (native
@@ -2843,3 +2947,23 @@ private history calls, main merge or publication. Custom metadata native Undo/
 Redo, abort, normal command integration, timeline-tab restoration/paint, recipient
 changes and platform/version parity are still acceptance gates. A storage fixture
 pass is not a complete color-feature install.
+
+## Speed Editor runtime observation candidate — November 12
+
+The combined contextual-editor installation remains `fef0ea6` (helper SHA-256
+`c8eefa7d14e8cf0d489ebff56236cbeb60efd30fb579e4b084901253f84ed5f0`).
+Jordan reports the editing flow and persistence working. Physical reassignment
+is still inactive. No workspace-contract live gaps are closed by this report.
+
+The next isolated runtime branch adds an explicitly armed observation trace,
+unchanged native input forwarding, owned data-pointer leases and inspection of
+the native zoom commands. Pointer lease (75), event forwarding (23), and request
+protocol (32) fixtures pass; native zoom and command-identity fixtures pass. The
+universal helper compiles. See [runtime trace scope, boundaries and gates](opengate-speed-editor-runtime-trace-20261112.md).
+
+Numbered entry acceptance was reread. Existing ordinary-launch hotkeys, command
+submenu, native dragging, flat Panels, pinned bands, unsaved persistence and
+Native return retain their existing entry points; this pass does not replace or
+re-accept their assembled flow. Preserve the combined color/tear-off baseline
+when preparing the diagnostic candidate. No installation, live hook or hardware
+acceptance has occurred for this runtime pass.

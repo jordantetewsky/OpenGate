@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativekeyboardeditor.h"
+#include "nativeimageverification.h"
 #include "nativecommandrecordreader.h"
+#include <QApplication>
+#include <QThread>
 #include <QPointer>
 #include <QSet>
 
 namespace Unbound::NativeCommandIdentity {
 namespace Detail {
 inline bool codeVerified() {
-    // Reuse the factory's cached exact-image verification, not a second hash owner.
-    const auto &image=NativeKeyboardEditor::Detail::image();
+    // Reuse the shared exact-image cache, not a second hash owner.
+    const auto &image=MacNativeImageVerification::supportedImage();
     if(!image.valid)return false;
     static const bool matches=[&]{
         struct Range {std::uintptr_t address;std::size_t size;const char *hash;};
@@ -72,6 +74,7 @@ inline Snapshot project(QAbstractItemModel *source,const MacNativeCommandRecords
             owners.insert(record->id,address);result.ids.insert(QPersistentModelIndex(index),record->id);
             const Context context{record->context.id,record->context.label};
             result.contexts.insert(record->id,context);
+            result.commands.insert(record->id,{record->id,record->baseId,context});
             if(!scopeIds.contains(context.id))additionalScopes.insert(context.id,context);
         }
     }
@@ -87,7 +90,7 @@ inline Snapshot snapshot(QAbstractItemModel *source) {
     if(!owner || owner->thread()!=qApp->thread() || QByteArray(owner->metaObject()->className())!="UiActionsEditorData")
         return {{},"native-command-owner-unavailable"};
     if(!Detail::codeVerified())return {{},"native-command-image-unverified"};
-    const auto slide=NativeKeyboardEditor::Detail::image().slide;
+    const auto slide=MacNativeImageVerification::supportedImage().slide;
     if(std::uintptr_t(owner->metaObject())!=slide+0x11d4b0ef8ULL)return {{},"native-command-metaobject-mismatch"};
     const auto read=MacNativeImageVerification::copyMemory;
     const auto address=std::uintptr_t(owner.data());

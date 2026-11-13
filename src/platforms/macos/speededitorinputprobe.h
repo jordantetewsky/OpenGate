@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "diagnostics.h"
+#include "speededitorinputlease.h"
+#include "../../core/nativecommanddispatch.h"
+#include <QFileSystemWatcher>
+#include <QJsonArray>
+#include <QElapsedTimer>
+
+namespace Unbound {
+// Owns an explicitly requested, bounded, observation-only native input trace.
+// Never edits profiles, suppresses input, changes modes, or executes commands.
+class SpeedEditorInputProbe : public QObject {
+public:
+    explicit SpeedEditorInputProbe(QObject *owner,const QString &directory)
+        : QObject(owner),requestPath(directory+"/speed-editor-input-trace.json") {
+        QDir().mkpath(directory);
+        watcher.addPath(directory);
+        connect(&watcher,&QFileSystemWatcher::directoryChanged,this,[this]{consume();});
+        connect(&watcher,&QFileSystemWatcher::fileChanged,this,[this]{consume();});
+        connect(&timer,&QTimer::timeout,this,[this]{tick();});
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{stop("application-quit");});
+        timer.setInterval(100);
+        consume();
+    }
+    ~SpeedEditorInputProbe() override {stop("probe-destroyed");}
+private:
+    QFileSystemWatcher watcher;
+    QTimer timer;
+    QElapsedTimer elapsed;
+    QString requestPath,lastRequest;
+    SpeedEditorInputLease lease;
+    QHash<quintptr,int> devices,threads;
+    int duration=0,cleanupAttempts=0;
+    unsigned consumed=0;
+    bool active=false,finishing=false;
+
+    void report(const QString &event,QJsonObject values={}) {
+        values.insert("observation_only",true);
+        logEvent("speed-editor.input-trace."+event,values);
+    }
+    void consume() {
+        if(QFile::exists(requestPath) && !watcher.files().contains(requestPath))watcher.addPath(requestPath);
+        QFile file(requestPath);
+        if(!file.open(QIODevice::ReadOnly) || file.size()>1024)return;
+        const auto bytes=file.readAll();
+        const auto request=QJsonDocument::fromJson(bytes).object();
+        // Both process and fresh diagnostic-session identity are required. A
+        // request left on disk can never arm a subsequent Resolve session.
+        if(request.value("pid").toDouble()!=QCoreApplication::applicationPid() ||
+           request.value("session").toString()!=diagnosticSessionId())return;
+        const auto digest=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+        if(digest==lastRequest)return;
+        lastRequest=digest;
+        const auto operation=request.value("operation").toString();
+        if(operation=="stop"){stop("requested");return;}
+        if(operation!="start")return;
+        const auto seconds=request.value("seconds").toInt();
+        if(seconds<5 || seconds>600){report("rejected",{{"reason","duration-must-be-5-to-600-seconds"}});return;}
+        start(seconds);
+    }
+    void inspectZoom() {
+        NativeCommandDispatch dispatch([]{return MacNativeImageVerification::supportedImage().valid;});
+        for(const auto id:{"viewZoomSubZoomOut","viewZoomSubZoomIn"}) {
+            const auto result=dispatch.inspect({QString::fromLatin1(id),QString::fromLatin1(id),{{},"Application"}});
+            QJsonArray candidates;
+            for(const auto &c:result.candidates)candidates.append(QJsonObject{
+                {"class",c.actionClass},{"name",c.actionName},{"menu_class",c.menuClass},{"menu_name",c.menuName},
+                {"owner_class",c.ownerClass},{"owner_name",c.ownerName},{"enabled",c.enabled},
+                {"native",c.native},{"member",c.member},{"rejection",c.rejection}});
+            report("command",{{"id",id},{"status",NativeCommandDispatch::statusName(result.status)},
+                {"reason",result.reason},{"candidates",candidates},{"candidate_count",result.candidateCount},
+                {"truncated",result.diagnosticsTruncated},{"invoked",false}});
+        }
+    }
+    void start(int seconds) {
+        using namespace MacSpeedEditorEvents;
+        if(active || finishing){report("rejected",{{"reason","trace-already-active"}});return;}
+        const auto result=lease.acquire();
+        if(!result.ok) {
+            report("rejected",{{"reason",result.reason},{"status",int(result.status)},{"mach_error",int(result.error)}});
+            stop("lease-failed");return;
+        }
+        auto &s=state();
+        duration=seconds*1000;elapsed.start();active=true;
+        s.armed.store(true,std::memory_order_release);timer.start();
+        mach_timebase_info_data_t timebase{};mach_timebase_info(&timebase);
+        report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},{"all_input_forwarded",true},
+            {"gui_thread",ordinal(threads,reinterpret_cast<std::uintptr_t>(pthread_self()))},
+            {"tick_numerator",int(timebase.numer)},{"tick_denominator",int(timebase.denom)}});
+        inspectZoom();
+    }
+    void release() {
+        for(const auto &result:lease.release())if(result.attempted)
+            report("lease-release",{{"slot",result.slot},{"status",int(result.status)},{"mach_error",int(result.error)},
+                {"restored",result.restored},{"lease_retained",result.retained},
+                {"protection_repair_pending",result.protectionPending}});
+    }
+    void stop(const char *reason) {
+        MacSpeedEditorEvents::state().armed.store(false,std::memory_order_release);
+        const bool wasActive=active;active=false;
+        release();
+        if(wasActive) {
+            finishing=true;report("stopped",{{"reason",reason}});inspectZoom();
+        }
+        drain();
+        if(finishing || lease.pending())timer.start();
+    }
+    static int ordinal(QHash<quintptr,int> &map,std::uintptr_t value) {
+        if(!value)return 0;
+        auto found=map.constFind(quintptr(value));
+        if(found!=map.cend())return found.value();
+        const auto id=map.size()+1;map.insert(quintptr(value),id);return id;
+    }
+    void drain() {
+        auto &s=MacSpeedEditorEvents::state();
+        while(consumed<s.entries.size() && s.entries[consumed].ready.load(std::memory_order_acquire)) {
+            const auto &e=s.entries[consumed].event;
+            report("sample",{{"index",int(consumed++)},{"ticks",QString::number(e.ticks)},
+                {"thread",ordinal(threads,e.thread)},{"device",ordinal(devices,e.device)},
+                {"origin",MacSpeedEditorEvents::name(e.origin)},{"selector",e.selector},{"value",e.value},
+                {"key",e.key},{"coalesce",e.coalesce},{"mode",e.mode},{"held",e.held},
+                {"pressed",double(e.pressed)},{"movement",e.movement},{"state_readable",e.stateReadable}});
+        }
+        if(finishing && !s.writers.load(std::memory_order_acquire) &&
+           consumed>=qMin<unsigned>(s.next.load(std::memory_order_acquire),unsigned(s.entries.size()))) {
+            finishing=false;report("finished",{{"samples",int(consumed)},
+                {"overflow",s.next.load(std::memory_order_relaxed)>s.entries.size()},
+                {"dial_samples_dropped",double(s.dialSeen.load()>MacSpeedEditorEvents::State::dialCapacity?
+                    s.dialSeen.load()-MacSpeedEditorEvents::State::dialCapacity:0)}});
+        }
+    }
+    void tick() {
+        drain();
+        if(active && elapsed.elapsed()>=duration)stop("duration-limit");
+        if(!active) {
+            if(cleanupAttempts<3) {
+                ++cleanupAttempts;release();
+            }
+            const bool pending=lease.pending();
+            if(!finishing && (!pending || cleanupAttempts>=3)) {
+                timer.stop();
+                if(pending)report("cleanup-blocked",{{"callback_code_pinned",true},{"input_forwarded",true}});
+            }
+        }
+    }
+};
+} // namespace Unbound
