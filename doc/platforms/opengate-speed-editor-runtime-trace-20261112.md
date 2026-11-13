@@ -111,3 +111,47 @@ flat Panels access, pinned bands, unsaved persistence and Native return stay on
 existing paths. Their prior live gaps remain open; a diagnostic build or these
 component fixtures do not establish the assembled contract's acceptance. No new
 install should replace the combined accepted workspace payload with main-only code.
+
+
+## Live capture follow-up — November 12 evening
+
+The accepted `fef0ea6` source tree is now merged into local main at `9d7fa6d`;
+the merge tree is byte-identical to the accepted source tree. Pre-existing local
+repair notes were preserved and already present in that tree. No remote push.
+The diagnostic work remains on `integration/speed-editor-runtime-trace-20261112`.
+
+Jordan explicitly requested installation while Resolve remained open. The staged
+installer was adapted to macOS RENAME_SWAP directory exchange, preserving the old
+loaded inodes and exact transaction backup. Temporary-root installation/rollback
+and all 25 installed hashes plus strict signature passed. This is not a claim of
+closed-session preference equivalence: Jordan continued working during install.
+
+Initial live `ef028a7` capture filled its 512-event allowance in about eight seconds
+with multicam/dial activity. Both hooks restored and native Application Zoom In/Out
+resolved, but the target first-three keys were absent. This was a recorder-capacity
+problem, not a failed user test.
+
+The revised `450844f` candidate permits 5–600 seconds, has 32768 event positions,
+and limits dial traffic to 24576 so 8192 positions remain available for buttons
+and mode requests. Capture ends on time/explicit stop, never merely because the
+dial allowance fills. No buffer reuse or command execution was added. Forwarding
+fixture: 25 checks pass, including a button after a dial storm; request fixture:
+32 checks pass. Universal build and staged exact rollback pass. Installed helper
+SHA-256: `223fc2a0339cca4e8f8eab6b04368e803500d1494bc4137c5ddf3158b561f7df`.
+
+Fresh loaded session `c7323ba8-eb16-4851-997c-b07cf8e34cff`, PID 6025, recorded from
+2026-11-13T01:23:35.308Z until Jordan said done (stop at 01:26:01.592Z). Captured
+3210 samples, zero dial samples dropped, no overflow. SMART INSRT/APPND/RIPL O/WR
+respectively produced logical keys 1/2/3, selectors 308/309/310, each with one
+paired down/up. Those pairs were brief presses; they do not establish long-hold
+or double-tap detection. Native mode snapshots include Jog=1 and Scroll=3.
+425 ordinary dial selector557 calls and 31 held-dial selector307 calls were
+observed; 1338 queued-dial begins match 1338 completions. Button dispatch used
+thread ordinal2; queued/native dial dispatch used GUI-thread ordinal1.
+
+Both exact native Zoom actions remained uniquely resolved and enabled; neither
+was invoked by the diagnostic. Both pointer leases restored with no remaining
+lease or protection repair. Saved raw trace and summary: the combined worktree's
+`build/speed-editor-long-trace-20261112/{live-trace,live-summary}.json`. This closes
+the targeted observation check only. Native suppression, timing/queue settlement,
+profile/context switching, and physical custom zoom remain unimplemented/unverified.
