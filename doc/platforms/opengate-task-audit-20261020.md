@@ -2901,3 +2901,23 @@ private history calls, main merge or publication. Custom metadata native Undo/
 Redo, abort, normal command integration, timeline-tab restoration/paint, recipient
 changes and platform/version parity are still acceptance gates. A storage fixture
 pass is not a complete color-feature install.
+
+## Speed Editor runtime observation candidate — November 12
+
+The combined contextual-editor installation remains `fef0ea6` (helper SHA-256
+`c8eefa7d14e8cf0d489ebff56236cbeb60efd30fb579e4b084901253f84ed5f0`).
+Jordan reports the editing flow and persistence working. Physical reassignment
+is still inactive. No workspace-contract live gaps are closed by this report.
+
+The next isolated runtime branch adds an explicitly armed observation trace,
+unchanged native input forwarding, owned data-pointer leases and inspection of
+the native zoom commands. Pointer lease (75), event forwarding (23), and request
+protocol (32) fixtures pass; native zoom and command-identity fixtures pass. The
+universal helper compiles. See [runtime trace scope, boundaries and gates](opengate-speed-editor-runtime-trace-20261112.md).
+
+Numbered entry acceptance was reread. Existing ordinary-launch hotkeys, command
+submenu, native dragging, flat Panels, pinned bands, unsaved persistence and
+Native return retain their existing entry points; this pass does not replace or
+re-accept their assembled flow. Preserve the combined color/tear-off baseline
+when preparing the diagnostic candidate. No installation, live hook or hardware
+acceptance has occurred for this runtime pass.
