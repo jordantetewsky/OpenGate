@@ -52,6 +52,12 @@ template<class Check> void checkNativeContexts(const Check &check) {
         check(projected.status.isEmpty() && projected.ids.size()==8 &&
             projected.contexts.value("FirstCutTimeline.Context_toggleKeyframeCurve").label=="Cut Timeline" &&
             projected.contexts.value("viewZoomSubZoomOut").id.isEmpty(),"projection exposes native context metadata with full identity keys");
+        const auto aliasCommand=projected.commands.value("EditTimeline.savedAlias");
+        check(aliasCommand.id=="EditTimeline.savedAlias" && aliasCommand.nativeId=="baseAction" &&
+            aliasCommand.context.id=="EditTimeline","dispatch descriptor retains saved alias, base identity, and native panel separately");
+        const auto globalCommand=projected.commands.value("viewZoomSubZoomOut");
+        check(globalCommand.id=="viewZoomSubZoomOut" && globalCommand.nativeId=="viewZoomSubZoomOut" &&
+            globalCommand.context.id.isEmpty(),"Application descriptor preserves exact native action identity without category prefix");
         check(projected.scopes.size()>=7 && projected.scopes[0].id.isEmpty() &&
             projected.scopes[1].id=="EditTimeline" && projected.scopes[3].id=="FirstCutTimeline" &&
             projected.scopes[5].id=="EditPage","scope list preserves native enum order after Application");

@@ -115,10 +115,14 @@ int main(int argc,char **argv) {
         catalog.bind(&model);
         check(catalog.available() && catalog.identity(command->index())==catalog.identity(duplicate->index()) &&
             catalog.label("timelineZoomIn")=="Zoom In","shared catalog retains both validated alias indices and one label");
+        check(catalog.command("timelineZoomIn").id=="timelineZoomIn" &&
+            catalog.command("timelineZoomIn").nativeId=="timelineZoomIn" && catalog.command("missing").id.isEmpty(),
+            "catalog exports verified descriptors and does not invent unknown identities");
         auto competing=records;competing.records.insert(0x9000,records.records.value(memory.entryAddress));
         duplicate->setData(QVariant::fromValue<qulonglong>(0x9000),357);
         check(!NativeCommandIdentity::Detail::project(&model,competing).status.isEmpty(),"different native records with the same identity still fail closed");
         model.clear();check(!result.ids.begin().key().isValid(),"returned Qt index invalidates on model destruction/reset");
+        check(catalog.commandDescriptors().isEmpty(),"model reset clears executable command descriptors immediately");
     }
     {
         QStandardItemModel unrelated;

@@ -55,6 +55,8 @@ public:
     }
     NativeCommandIdentity::Context context(const QString &id) const {return contexts.value(id,{{},"Application"});}
     QList<NativeCommandIdentity::Context> scopes() const {return contextList;}
+    NativeCommandIdentity::Command command(const QString &id) const {return commands.value(id);}
+    QHash<QString,NativeCommandIdentity::Command> commandDescriptors() const {return commands;}
     QString status() const {return problem;}
     bool available() const {return model && problem.isEmpty() && !resetting;}
     std::function<void()> changed;
@@ -65,11 +67,12 @@ private:
     QHash<QPersistentModelIndex,QString> ids;
     QHash<QString,QString> labels;
     QHash<QString,NativeCommandIdentity::Context> contexts;
+    QHash<QString,NativeCommandIdentity::Command> commands;
     QList<NativeCommandIdentity::Context> contextList;
     QTimer rebuild;
     bool resetting=false;
     QString problem;
-    void clear() {ids.clear();labels.clear();contexts.clear();contextList.clear();problem="Command identities are unavailable while the catalog changes.";}
+    void clear() {ids.clear();labels.clear();contexts.clear();commands.clear();contextList.clear();problem="Command identities are unavailable while the catalog changes.";}
     void refresh() {
         if(resetting)return;
         clear();
@@ -82,6 +85,14 @@ private:
                    model->hasChildren(index) || it.value().isEmpty() ||
                    (labels.contains(it.value()) && labels.value(it.value())!=index.data().toString())) {
                     clear();problem="The native command catalog contains an invalid or ambiguous identity.";break;
+                }
+                if(result.commands.contains(it.value())) {
+                    const auto command=result.commands.value(it.value());
+                    if(command.id!=it.value() || command.nativeId.isEmpty() ||
+                       command.context.id!=contexts.value(it.value()).id) {
+                        clear();problem="The native command catalog contains inconsistent dispatch metadata.";break;
+                    }
+                    commands.insert(command.id,command);
                 }
                 ids.insert(index,it.value());labels.insert(it.value(),index.data().toString());
             }
