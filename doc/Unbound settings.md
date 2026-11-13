@@ -103,3 +103,63 @@ rewritten on load. Names and reordering are scoped to their page. Updating from
 another page is rejected. Writes are atomic. Native Edit UI is a permanent
 command, not a deletable preset. The installed baseline still uses Workspace >
 Custom Workspace Presets until the candidate is validated and installed.
+
+
+## Experimental Speed Editor profiles
+
+The opt-in keyboard/Speed Editor preview uses `SpeedEditorProfiles.json` in the
+existing settings profile directory. `OPENGATE_SPEED_EDITOR_PROFILES_FILE`
+overrides this path for fixtures. Versions 1 and 2 store custom `profiles`, an `active`
+ID and separate `drafts`. The immutable Native Speed Editor profile is synthesized
+first and is never written as a custom record. This store does not change native
+keyboard presets or the selected workspace.
+
+The device tab provides new/duplicate/rename/delete, Save, Import and Export Saved
+Preset. Pending edits survive switching profiles, hide and restart without
+replacing saved mappings. Imports create a new local ID and reject duplicate
+names. Files use atomic replacement and retain `.previous`; explicit recovery
+preserves the displaced file as `.rejected-<UUID>`. Invalid files or unsupported
+versions block writes until recovered. The size limit is 4 MB with 128 custom
+profiles. Unavailable command IDs are preserved without being executed.
+
+In the source candidate, click a gesture’s command field (or choose Custom in
+its right-hand selector), then click the desired native command in the browser.
+The field fills immediately and its selector reads Custom. Escape cancels picking;
+Native restores that gesture and Disabled explicitly suppresses it. There is no
+separate Assign button. Modifier-layer fields additionally offer Inherit.
+The command browser's Assignment column and Assigned/Unassigned filters describe
+the current device profile. Only stable identities copied by the guarded native
+adapter are assignable; unsupported builds and invalid/rebuilding models fail
+closed. Unavailable imported identities remain preserved. Save commits the draft;
+switching to Native and back preserves the custom mappings.
+
+This is not a released hardware remapper. The command-selection flow still needs
+live Resolve acceptance. Physical alternate-key testing remains gated on verified
+exclusive native/custom event ownership and complete gesture lifecycles.
+
+The Speed Editor diagram divider is a view preference: its proportions live in
+the existing workspace panel record's `content_splitters` object, keyed by the
+divider's stable object name. They are independent of keyboard/device profiles.
+Dragging enlarges the device and its labels; the command/details region remains
+reachable through scrolling. Keycaps preview assigned commands and full gesture
+tooltips. Red mode indicators describe configuration, not live hardware LEDs.
+
+Button actions show all five gesture rows; wheel modes show both directions.
+Use as modifier adds named held-key layers to the other controls. An absent layer
+assignment inherits its normal row; explicit Native and Disabled are distinct.
+Disabling a modifier keeps its dependent layers saved but inactive after a warning;
+re-enabling restores them. The modifier's previous own behavior is retained.
+
+Version 2 is written only when extended assignments require it (modifier layers,
+explicit Disabled or Native records). The first upgrade retains the exact prior
+file as `.version-1-<UUID>` in addition to `.previous`. Version-1 exports remain
+available for profiles that need no extended fields. An older build cannot read
+version 2: restore the pre-upgrade checkpoint when rolling back to that build.
+These are stored configurations; modifier and gesture hardware dispatch is inactive.
+
+Assignment rows have separated fields and no redundant Normally heading. Modifier
+selection hides its empty assignment table while retaining layout size. Keycap top
+faces preview single press; sloped front edges preview double press. Disabled is
+shown on its corresponding face. Labels wrap to two lines and elide remaining
+text; tooltips retain physical identity and complete gesture assignments. Filled
+red indicators describe configured modes, not measured hardware state.

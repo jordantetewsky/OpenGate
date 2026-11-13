@@ -12,6 +12,9 @@
 #include <QVBoxLayout>
 #include "panelcontrols.h"
 #include "controlservice.h"
+#ifdef OPENGATE_COLOR_VISUAL_TRIAL_DIRECTORY
+#include "colorvisualtrial.h"
+#endif
 
 
 static void captureWidgets(int capture)
@@ -38,6 +41,10 @@ static void captureWidgets(int capture)
     if (file.write(data) == data.size()) file.commit();
 }
 
+#ifdef OPENGATE_DEVELOPMENT_ENTRY
+#include "developmententry.h"
+#endif
+
 extern "C" __attribute__((visibility("default"))) void unboundInspectWidgets()
 {
     // Read only, bounded snapshots let Resolve finish creating its lazy panels.
@@ -46,10 +53,28 @@ extern "C" __attribute__((visibility("default"))) void unboundInspectWidgets()
     QTimer::singleShot(2000, qApp, [] { captureWidgets(1); });
     QTimer::singleShot(10000, qApp, [] { captureWidgets(2); });
     QTimer::singleShot(30000, qApp, [] { captureWidgets(3); });
-    QTimer::singleShot(2000, qApp, [] {
+    const auto start=[] {
         if (qApp->findChild<QObject *>(QStringLiteral("unboundControlService"))) return;
+#ifdef OPENGATE_INPUT_CUSTOMIZATION_PREVIEW
+        qputenv("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION", "1");
+#endif
+#ifdef OPENGATE_COLOR_VISUAL_TRIAL_DIRECTORY
+        if (!Unbound::ColorVisualTrial::activate(QString::fromUtf8(OPENGATE_COLOR_VISUAL_TRIAL_DIRECTORY))) {
+            Unbound::logEvent("color-trial.activation.failed",{{"reason","trial-profile-unavailable"}});
+            return;
+        }
+        Unbound::logEvent("color-trial.activation.ready",{{"manager_enabled",true},{"paint_enabled",true},
+            {"palette_file",qEnvironmentVariable("OPENGATE_COLOR_PALETTE_FILE")}});
+#endif
         auto diagnostics = new Unbound::WindowDiagnostics(qApp);
         qApp->installEventFilter(diagnostics);
         new Unbound::ControlService(qApp);
-    });
+    };
+#ifdef OPENGATE_DEVELOPMENT_ENTRY
+    if(qEnvironmentVariableIntValue("OPENGATE_DEVELOPMENT_SESSION")!=1)return;
+    if(!OpenGateDevelopment::reserveEntry(qApp,2000,start))
+        Unbound::logEvent("development.entry.rejected",{{"reason","service-already-owned"}});
+#else
+    QTimer::singleShot(2000,qApp,start);
+#endif
 }

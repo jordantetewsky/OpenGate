@@ -7,6 +7,7 @@
 #include "workspacesettings.h"
 #include "workspacepages.h"
 #include "workspacepresetpolicy.h"
+#include "atomicjsonfile.h"
 
 namespace Unbound {
 class ArrangementStore
@@ -124,9 +125,7 @@ private:
         // Preserve invalid files for recovery instead of overwriting them.
         if (!failure.isEmpty()) return failure;
         if (!QDir().mkpath(QFileInfo(path).absolutePath())) return "Cannot create arrangements folder.";
-        QSaveFile file(path);
-        const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"arrangements", next}}).toJson();
-        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        if (!AtomicJsonFile::write(path,{{"version", 1}, {"arrangements", next}}))
             return "Cannot save arrangements.";
         entries = next; return {};
     }

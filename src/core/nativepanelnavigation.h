@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "panelancestry.h"
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QActionEvent>
@@ -65,7 +66,7 @@ public:
         if(!parent || parent->objectName()!="mediaPoolClipView" || mouse->button()!=Qt::LeftButton)return;
         const auto before=context(sourceId());
         if(!eligible(before,"media-pool-double-click"))return;
-        if(!before.pool || !before.pool->isAncestorOf(parent)){skip("pool-outside-managed-owner");return;}
+        if(!before.pool || !panelContains(before.pool,parent)){skip("pool-outside-managed-owner");return;}
         if(auto view=qobject_cast<QAbstractItemView *>(parent)) {
             if(view->viewport()!=viewport || !view->indexAt(mouse->pos()).isValid()){skip("no-item-at-pointer");return;}
             request(sourceId(),before,"media-pool-double-click");return;
@@ -119,7 +120,8 @@ private:
         if(!action || action->property("unboundOwnMenu").toBool())return {};
         for(auto parent=action->parent();parent;parent=parent->parent())
             if(parent->property("unboundOwnMenu").toBool())return {};
-        if(nativeEditActionLabel(action,"Find in Media Pool"))return QStringLiteral("frameEditPageMediaPool");
+        if(nativeEditActionLabel(action,"Find in Media Pool") || nativeEditActionLabel(action,"Find Timeline in Media Pool") ||
+           nativeEditActionLabel(action,"Find Current Timeline in Media Pool"))return QStringLiteral("frameEditPageMediaPool");
         if(nativeEditActionLabel(action,"Match Frame"))return sourceId();
         return {};
     }
@@ -139,7 +141,8 @@ private:
         if(!shortcutOwners)return false;
         bool find=false;
         for(const auto &owner:shortcutOwners(key)) {
-            if(owner=="clipFindClipInMediaPool" || owner=="MediaPool.clipFindClipInMediaPool")find=true;
+            if(owner=="clipFindClipInMediaPool" || owner=="MediaPool.clipFindClipInMediaPool" ||
+               owner=="timelineFindCurrentTimelineInMediaPool")find=true;
             // These preset entries belong to other pages; the context below
             // must still be the visible Edit page. Unknown conflicts fail closed.
             else if(!owner.startsWith("FusionWidget.") && !owner.startsWith("FairlightTimeline."))return false;

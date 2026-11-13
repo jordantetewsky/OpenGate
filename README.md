@@ -1,5 +1,10 @@
 # OpenGate
 
+> **Development branch — incomplete features, not a release.** Start with the
+> [current task list, findings and bug reports](doc/platforms/opengate-current-work.md)
+> and [work-in-progress status](WORK_IN_PROGRESS.md). Audio-channel commands are
+> not working end to end; the unified native UI is not implemented.
+
 OpenGate by CineWaltz gives DaVinci Resolve movable panels, split/tab groups and
 saved workspaces while preserving Resolve's real native content.
 
@@ -112,3 +117,10 @@ OpenGate is developed by CineWaltz, based on
 and MIT notices remain in [LICENSE](LICENSE). Internal Unbound identifiers remain
 where needed for compatibility. See the [historical upstream README](doc/upstream-readme.md).
 OpenGate is not affiliated with Blackmagic Design.
+
+
+The opt-in keyboard/Speed Editor development preview now has an independent
+profile editor (assignment rows, modifier layers, Save, Import/Export and draft recovery).
+Command selection requires the guarded native catalog adapter; live acceptance
+is pending. Hardware remapping remains disabled. See the
+[implementation and acceptance plan](doc/platforms/opengate-input-customization-plan-20261111.md).

@@ -1,3 +1,511 @@
+## November 12 contextual assignment UX — source and fixture checkpoint
+
+Implementation commits on the main-derived feature branch: `d2ac071` (native
+context identity), `055cd87` (native recorder isolation), `d82b807` (contextual UI
+and profiles). Integrated equivalents on the preserved color/tear-off branch:
+`884ab8b`, `a7dc3c7`, `e624acf`. No installation, main merge or publication.
+
+The single expandable Panel / Gesture → Command table and top context dropdown
+share one selection owner. Five gestures appear under each context for action keys;
+mode keys show both directions and modifier alternatives. Selected context drives
+diagram labels/tooltips. The command chip's × sits beside its text, clears to an
+explicit unassigned slot, and leaves the target ready for immediate replacement.
+Clicking an occupied assignment reveals its command; Native/Custom/Disabled and
+Inherit remain synchronized. Modifier and mode roles stay profile-wide.
+
+Schema 3 retains contextual gestures/modifier alternatives inside each existing
+control. Existing application bindings remain compatible. The single profile owner
+still writes drafts, saves, selection and imports; schema upgrades keep the exact
+older file as a separate checkpoint. No workspace, native preset or color writer
+was added. The editor projection shows explicit context overrides over Application
+assignments; this does not assert verified hardware dispatch precedence.
+
+Native command identities now retain alias and full native context path. Registry
+reads are bounded and copied, guarded against the exact image and code ranges.
+Tests include real QMap/QString containers from Resolve's installed Qt library,
+three same-base-ID contextual commands, aliases, scope metadata, model rebuilds and
+mutation detection. Actual live catalog completeness remains unverified until a
+new runtime is loaded; bounded failure diagnostics now identify the failing stage.
+
+Read-only supplemental Speed Editor category exposes nine recovered native operation
+descriptors in the device browser with gesture/lifecycle restrictions. This is the
+user-authorized setup UX, not native QAction registration: native keyboard category
+registration and physical dispatch remain future work. Unrecovered native gestures
+are labeled explicitly rather than given invented names or keyboard approximations.
+
+Current-session event evidence showed native tree focus followed by ShortcutOverride
+and a competing QShortcut instead of KeyPress on three attempts. The focused guard
+now accepts override events on that native recorder; it does not replace native
+selection, removal, recording, conflict checks or persistence. The actual competing
+QShortcut fixture failed before and passes after. Immediate removal/reassignment in
+Resolve still needs live acceptance. Evidence:
+`/tmp/opengate-native-keyboard-recording-investigation-20261112.json`.
+
+Main-derived fixture results: native command identity, native keyboard recording,
+Speed Editor profiles/context editing/restart, input customization/layout and native
+keyboard entry route all report zero failures. Context tests exercise two-way context
+selection, contextual preview, reveal/replace/clear/reassign, actual native reset,
+disabling, both dial directions, modifiers, Save, Native/custom selection, import,
+export and a separate process restart. Narrow labels elide with complete hover text.
+These are assembled fixture results, not live acceptance or physical remapping.
+
+Responsibility review: platform identity decoding remains in the platform reader;
+NativeCommandCatalog retains only borrowed-native identity copies. Supplemental
+operations are a separate read-only model; DeviceCommandProjection combines their
+presentation without native writes. AssignmentRows now owns the unified selection;
+the interim separate context table was removed. AssignmentField owns chip controls;
+Customization only wires existing components. Existing profile ownership is retained.
+Combined PanelCommands already uses PanelCommandContext::blocked throughout; that
+richer implementation was preserved when resolving the cherry-pick conflict, so the
+new shared recorder guard applies without losing color-command scope/toolbar logic.
+Windows runtime remains unverified; its native catalog adapter remains unavailable.
+
+## November 12 context-aware assignment investigation — no implementation
+
+Jordan requires page/panel-aware Speed Editor assignments matching the native
+keyboard editor's context model. Read-only native preset inspection confirms
+`EditTimeline.Context_toggleKeyframeCurve`, `FirstCutTimeline.Context_toggleKeyframeCurve`
+and `KeyframeEditorWidget.Context_toggleKeyframeCurve` are distinct saved keys.
+The installed catalog reader flattened them to one bare ID, explaining the observed
+collision. Static construction/export evidence preserves two context fields and
+optional persistence aliases; menu categories must not be mistaken for activation
+scope. See [context investigation](opengate-keyboard-context-investigation-20261112.md).
+
+The partial-exclusion workaround was archived and removed, never installed. Next
+implementation must recover qualified identities and preserve binding context through
+the existing profile owner. Runtime precedence and held-event transitions still need
+verification. Current installed combined build remains `8bd5203`; assignment is still
+blocked. Jordan requested discussion/investigation before further building.
+
+UX clarification: clicking assigned text reveals its command in the browser; × clears
+while retaining key/gesture/context for immediate reassignment; dropdown resets to the
+actual named/tinted native function. Expose genuine native functions as Speed Editor,
+not OpenGate UI. Drag/drop is deferred. Investigate native keyboard remove/reassign
+without closing/reopening as a separate reported regression.
+
+## November 12 combined candidate installed — Speed Editor and tear-off
+
+Loaded runtime verified after reopen: `8bd5203`, PID 90994, session
+`f353b5f4-76af-40e3-9cb2-13e3e921bf59`, started 2026-11-12T14:04:11.695Z.
+Actual catalog/assignment and tear-off live acceptance remain pending.
+
+Installed compiled clean `8bd5203`, runtime SHA-256
+`9225c0f7b010aea2c07637bdcd470d176d3b432d91af1196d480a03fb74851c2`.
+All 25 installed payload files and strict bundle signature verify. All 207 protected
+settings files, including colors, were unchanged with Resolve closed before reopening.
+This contains the new Speed Editor fields/keycaps/catalog alias repair and the other
+agent's exact panel tear-off repair. No main-only build replaced color work.
+
+Rollback transaction: `/Library/Application Support/CineWaltz/OpenGate/Transactions/96382D59-74B8-48CB-B6E1-C8D69C44D60D`,
+restoring runtime `7f0ec506ce5102b470e01ef1d5cdf179f3660d257fc0251179b974d2ad7e51e4`.
+Receipt: combined checkout `build/speed-editor-fields-tearoff-20261112/installation-receipt.json`.
+Installation is verified; loaded-runtime and live assignment/tear-off acceptance are
+separate. Hardware remapping remains inactive. Prior standalone stages are superseded.
+
+## November 12 combined Speed Editor and panel tear-off installation candidate
+
+Jordan requested one installation containing both agents' branches. The other
+agent installed the tear-off repair first: runtime SHA-256
+`7f0ec506ce5102b470e01ef1d5cdf179f3660d257fc0251179b974d2ad7e51e4`, based on
+`66c5474` plus recorded source changes. The old Speed Editor-only stage must not
+replace that repair. Its exact six production headers and three fixture files were
+verified against `compiled-source-hashes.json` and integrated separately, without
+editing the other agent's worktree.
+
+Combined branch: `integration/speed-editor-tearoff-20261112` in the color-preserving
+checkout. Compiled clean source `8bd5203`, runtime SHA-256
+`9225c0f7b010aea2c07637bdcd470d176d3b432d91af1196d480a03fb74851c2`.
+Universal compilation, strict signature and 25-file install/rollback rehearsal pass.
+Stage: `build/speed-editor-fields-tearoff-20261112/`. Exact rollback baseline is the
+installed tear-off candidate above, preserving colors and the native-menu repair.
+
+Combined fixtures pass: panel caller flow, title gesture, input customization and
+native-entry flow. Initial caller failures were rejected workflow invocations with
+`no-active-window` after hiding a headless editor. Fixture-only commit `0320c1a`
+explicitly establishes active main/editor context and checks invocation acceptance;
+the same production source then passes. No production change was made to bypass
+command guards. Prior identity and profile round-trip evidence remains applicable.
+
+Responsibility review: PanelTitleGesture supplies press/current points;
+NativeArrangement captures source frames; NativeWorkspaceBinding and PanelGroup
+coordinate their existing ownership transfers; WorkspaceFloatingHost places the
+retained host before showing it. Original immediate-show/fixed-offset paths were
+replaced. No duplicate settings/profile owner or firmware path was added. Both
+shared callers are covered on macOS; Windows runtime remains unverified.
+
+Contract review: items 5/8 retain the exact installed tear-off repair; item 4/9
+project-open native menu remains accepted by Jordan. Existing startup/preset/native
+return/band/page owners (1–3/6–7/10–11) remain unchanged. Combined assembled fixtures
+support item 12 but do not prove live pointer smoothness, GPU painting, vacancy
+reclaim, native radio-button handoff or physical remapping. Actual command catalog
+availability and assignment UX still require live verification. Hardware remapping
+remains inactive. No main merge, push or publication.
+
+Before installation, Resolve was verified closed; 207 protected files and the
+color trial profile were captured in `closed-install-20261112-085942`. All 25 current
+installed baseline hashes still matched. Installation results follow separately.
+
+## November 12 direct-field candidate — verified build, awaiting installation
+
+Main-derived source commits `6d0b9a8` and `d67f2f0` are integrated into the
+color-preserving checkout as `31efde4` and compiled clean `cc13ebc`.
+Universal arm64/x86_64 compilation and strict bundle signature pass. Runtime SHA-256:
+`956eed1143ae4fa6e805a4ceaa93e3a9ef12cf6ede0b81e999daa42bb2cdcbc7`.
+Stage: `keyboard-speed-editor-colors-20261112/build/speed-editor-fields-20261112/`.
+Its 25-file payload and exact rollback rehearsal pass, including byte-identical
+baseline restoration and an unchanged settings sentinel. This is staging evidence,
+not installation or protected live-settings verification.
+
+Final main-derived and combined profile/layout fixtures report zero failures,
+including modifier selection geometry at both tested UI scales. The native identity
+fixture reports zero failures. Rendered assignment fields and long front-edge labels
+were inspected. Actual diff review confirms presentation/picking responsibilities
+are separated, the old dropdown/Assign-button path is removed, and the existing
+profile owner remains the only assignment/persistence writer. No color, panel-session,
+native-entry repair or hardware-dispatch implementation changed in this pass.
+Windows runtime remains unverified; its native catalog adapter remains unavailable.
+
+Numbered entry contract reread before installation: items 4/9 retain Jordan's accepted
+project-open native-menu entry and its existing repair. This candidate does not change
+workspace entry, native return, dragging, band ownership or panel placement (items
+1–3/5–8/10–12). Existing assembled fixture evidence and live gaps remain, especially
+workspace vacancy/GPU painting and physical event ownership. No new acceptance is
+inferred for those flows from these UI tests.
+
+Next live check: after loading this candidate, verify the real native command catalog
+is available. Same-record alias acceptance is tested; the actual runtime ambiguity
+is not yet proved resolved. Then, in a custom profile, click Single press's field,
+choose a command from the native browser, and confirm Custom and the top label update.
+Assign Double press and confirm the front-edge label; choose Disabled and confirm its
+label. Verify Save, Native/custom switching, export/import and restart persistence.
+Mode keys expose both directions; modifier selection hides the empty assignment table
+without resizing. Hardware execution remains inactive and is not this acceptance test.
+
+Installed runtime remains `66c5474`. Resolve PID 87836 was still running at staging
+completion; Jordan was asked to save and close it before replacement. Existing colors,
+settings and rollback checkpoints remain untouched. No merge, push or publication.
+
+## November 12 assignment/modifier candidate installed
+
+Loaded runtime confirmed: build `66c5474`, PID 87836, session
+`12fc1454-c6cc-4fd4-9fa1-734227d1ed57`, started 2026-11-12T12:38:22.670Z.
+Jordan explicitly confirms opening a project and using the DaVinci Resolve menu
+opens the desired customization editor. This is accepted; do not keep retesting
+or disputing it based on the separate Project Manager fallback. Computer-use
+observation also showed the tabbed Keyboard & Speed Editor Customization window.
+New assignment/catalog and physical-input acceptance remain separate; no command
+or profile was edited during this menu observation.
+
+
+Jordan authorized verification and installation. Compiled clean source `66c5474`
+is installed, runtime SHA-256
+`97d0eb134330f8d2168b195cd5cc9516b443d97019146ade9dccdab4ea9a4e8a`.
+All 25 installed payload files and the strict bundle signature verify. With
+Resolve closed before reopening, all 206 protected files were byte-identical,
+including custom colors. The current native-entry/ownership repair is retained.
+
+Exact rollback transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/CB7D63EC-085C-44FE-913D-39A78F8A9162`.
+The checkpoint runtime hash matches the previously working native-entry repair
+`73e1f6e19d5bed0df110c1eeec1e4c3a04421587a0640ee0c53c115dcd319a13`.
+Receipts are in the combined checkout's
+`build/speed-editor-assignments-native-repair-20261112/installation-receipt.json`
+and `closed-install-20261112-073623/protected-verification.json`.
+
+This supersedes staged-only status below. Installation is verified; loaded runtime,
+real command-catalog availability, new UI/profile live acceptance and actual
+physical remapping are separate. Hardware remapping remains inactive. No firmware,
+keyboard preset, user workspace or color settings were written by installation.
+
+## November 12 native menu accepted by Jordan
+
+Jordan confirms the DaVinci Resolve menu now opens the desired customization
+editor. Installed repair identity is `07c349f-dirty-native-entry-repair`, runtime
+SHA-256 `73e1f6e19d5bed0df110c1eeec1e4c3a04421587a0640ee0c53c115dcd319a13`;
+source subsequently committed as `9d08ed0` in the separate repair checkout.
+This supersedes the earlier menu-failure and installed-clean-build statements.
+The Speed Editor combined candidate retains that repair as `66c5474`; this work
+has performed no installation. Workspace vacancy and hardware ownership remain
+open. See the [plan](opengate-input-customization-plan-20261111.md).
+
+## November 12 row/modifier configuration and live layout follow-up
+
+Speed Editor source now exposes all gesture rows and both wheel directions,
+explicit Use as modifier, per-row current assignments, retained modifier layers,
+and version-2 migration through the existing profile owner. The gray-area and
+selection-size repairs remain source-only. Fixture results and module review are
+in the [current plan](opengate-input-customization-plan-20261111.md). Physical
+remapping is inactive; native event ownership and catalog live acceptance remain
+open. Installed color-preserving build is still `07c349f`.
+
+Jordan's 07:11 screenshot reports a large unreclaimed upper workspace region.
+This is an open item-8 vacancy/layout failure; right-pinned panels must reserve
+space and other panels must fill the remainder. No claim that the Speed Editor
+changes repair it. Jordan directed continued Speed Editor work. No installation,
+workspace reset, main merge or publication is performed by this follow-up.
+
+## November 12 assignment follow-up — source only
+
+The source candidate adds native command assignment to the existing independent
+profile owner and repairs selection-driven resizing/deselection. Guarded command
+identities remain separate from labels and keyboard bindings. Assignment/save/
+Native-custom/export/import/restart is exercised in an assembled model fixture;
+real catalog availability and visible interaction remain live acceptance gates.
+Hardware dispatch, modifier layers, repeat and wheel remapping remain inactive.
+The installed color-preserving runtime is still `07c349f`; see the current
+[plan](opengate-input-customization-plan-20261111.md) for the follow-up ledger.
+
+## November 12 installed profile candidate
+
+Installed `07c349f`; 25 payload files and strict signature verified. All 204
+protected files were unchanged with Resolve closed, including custom colors.
+Rollback transaction `DF258045-B164-4735-9593-B48ED3CBFE20` restores `cee2ef8`.
+Live acceptance remains pending. New command selection in the Speed Editor
+browser is not implemented; profile persistence is installed and hardware
+remapping remains disabled. See the [plan](opengate-input-customization-plan-20261111.md).
+
+## November 12 Speed Editor persistence candidate
+
+Jordan prioritized independent Speed Editor save/import/export and restart
+persistence before testing an alternate physical key assignment. The profile
+owner and device preset UI are implemented and pass isolated round-trip,
+separate-process restart, invalid-data, backup/failure and UI Save/reset checks.
+Native hosting, caller flow, native-entry and both quit regressions also pass.
+The menu candidate now covers actual Qt Cocoa synchronization and hidden merged
+rows; visible Resolve menu acceptance remains open. The native command model
+exposes a record pointer, so browser assignment requires verified identity/lifetime
+before enabling it. No hardware dispatch, inspection capture or monitor is enabled.
+Installed cee2ef8 and custom colors remain unchanged. Full status, module review
+and numbered contract mapping: [input plan](opengate-input-customization-plan-20261111.md).
+
+## November 11 native menu follow-up and keyboard-only merge scope
+
+Jordan accepts the other UI fixes but reports the native application-menu entry
+still opens the original dialog on installed `6cfb407`. Entry parity remains open.
+The Mac adapter's explicit-target requirement excluded Qt's nil-target responder
+chain. The correction stays within the platform menu adapter, reuses the existing
+panel callback, preserves native fallback/validation and adds bounded routing
+diagnostics. The extended native keyboard route fixture passes, including target
+refresh and teardown. There is no new state owner, profile writer or shared/Windows
+interface change. This correction has not yet been installed or live-accepted.
+
+Merge discussion covers only `feature/keyboard-customization-panel-20261111` and
+`fix/input-customization-panel-20261111` keyboard/Speed Editor work. Both inherit
+non-keyboard history: isolate the keyboard commits and review shared panel
+dependencies against current main before proposing the merge. Clip-color changes
+and the combined keyboard/color trial are outside this approval. No merge occurred.
+
+## November 11 UI repair installed checkpoint
+
+Jordan quit Resolve and authorized installation. Clean source `6cfb407` is now
+installed and loaded in PID 76286, session `71c5c7d9-4708-49b6-b061-b06ff970fe2a`.
+Universal runtime SHA-256:
+`cd25bbb174b84c06636b6fc1e1153ab46897036d7e61c5b1b84ce122120af1ed`.
+All 25 managed file hashes and strict signature verify. All 203 protected files
+were byte-identical across installation while Resolve remained closed; custom
+colors and settings were preserved. The installer/exact rollback rehearsal passed.
+Transaction `37150516-6721-40CB-84B6-AAF82B37314F` restores the prior `954a467`
+installation. Earlier rollback transactions remain available.
+
+Source and this checkpoint are on the isolated feature branch; no main merge or
+release publication. Runtime loading is verified; native menu/Command–Shift–K,
+Panels/toolbar parity, current-display maximize, expanded Close/recall and actual
+restart geometry still need Jordan's live acceptance. The UI automation service
+failed during shutdown; Jordan quit normally and no automated live acceptance is
+claimed. Device profile persistence, physical input inspection and hardware
+remapping remain later gates in the planning document, not installed capabilities.
+
+## November 11 UI repair source and fixture checkpoint
+
+Final review found that retaining a hidden editor's active expansion transaction
+would intercept timeline tilde. Hidden expansion is now a saved preference, with
+the global transaction released until recall. The geometry serializer preserves
+that field, and toolbar checks update immediately on visibility changes. The
+expanded-hide -> expand Timeline -> restore Timeline -> recall editor sequence
+and saved-hidden startup now pass, alongside the broader native-entry regression.
+
+The [repair checkpoint](opengate-input-customization-plan-20261111.md#ui-repair-checkpoint-after-planning-consolidation)
+implements expanded Close as retained hide/recall, saved normal-frame plus
+expansion state, the third toolbar toggle next to Program Monitor, the agreed
+gesture preview, an AppKit application-menu adapter, and Edit-scoped Command–Shift–K.
+The native entry failure was reproduced directly on installed `954a467` without
+editing the project. The saved native shortcut remains Command–Option–K; the
+additional Command–Shift–K does not replace its Fairlight assignment.
+
+All four focused/regression suites pass. The assembled fixture initially caught
+the recall path still restoring expansion; that path was corrected and retested.
+Native AppKit behavior is tested in an isolated process. These changes are not
+yet installed or live-accepted; no main merge or hardware mapping activation.
+The previously interrupted preview edit is now incorporated and fixture-tested.
+
+## November 11 Jogwheel behavior planning consolidation
+
+The [customization plan](opengate-input-customization-plan-20261111.md#button-actions-jogwheel-mode-and-native-per-gesture)
+now records Button actions versus persistent Jogwheel mode; Native at each
+gesture; conditional mode help and inspectable dropdowns; temporary hold + turn
+versus persistent activation of the same function; zoom, edit/marker navigation,
+X/Y position, selected-clip frame nudges and audio level; explicit targets/units;
+and reuse of Jog's natural response with appropriate sensitivity before inventing
+curves. Profile round trips, mixed native/custom gestures, operation lifecycles,
+undo and motion/queue handling remain acceptance gates.
+
+This consolidation is documentation-only. The interrupted dropdown-preview edit
+in `src/core/speededitorcustomization.h` remains uncommitted and unvalidated; it
+predates the final terminology and per-gesture Native clarification. It is not
+part of this documentation commit or the installed build. No new hardware
+capability, installation, live acceptance or main merge is claimed.
+
+## November 11 entry-point correction and input-focus contract
+
+Follow-up: Jordan proposes a third, remembered show/hide toggle beside the
+program viewer and reports expanded Close restores the panel instead of hiding
+it. Source inspection confirms the expanded Close event calls restoreExpanded
+before ordinary hide. The plan records immediate retained hide, expanded recall,
+preservation of the normal frame for tilde restore, and synchronized visibility
+across all entry points. Viewer placement is proposed; the close fix and third
+entry are not implemented or installed by this documentation update.
+
+Jordan reports that the promised two-entry experience is not delivered. The
+source/fixture evidence below does not establish that live flow; entry parity is
+open and needs reproduction and repair before it can be reported working.
+
+The updated [implementation order](opengate-input-customization-plan-20261111.md#implementation-sequence-and-module-boundaries)
+puts installed UI/entry acceptance first, independent profile round trips next,
+then verified shared device state and event ownership, focused-editor inspection,
+an optional observation monitor, and finally selective remapping. Physical input
+in the focused editor must select/show controls without timeline actions. With
+timeline focus, the monitor observes normal execution through that same state
+owner and shows mode/command feedback. Selection, physical hold and persistent
+dial mode are distinct. These are requirements, not features claimed installed.
+This update changes documentation only; the installed runtime remains unchanged.
+
+## November 11 input-panel corrections installed
+
+Jordan explicitly authorized installation of the UI corrections. Clean source
+`954a467` is installed and loaded in Resolve PID 74126; runtime SHA-256
+`0b0315d2e547e5fd6efe15fe0b8d89c30d3f67a97d6551a775acb440b0888b68`.
+All 25 installed file hashes and strict signature verify. The input, caller,
+native-keyboard-entry and native-entry-flow fixtures pass. The initial broader
+expansion regression was corrected by enabling screen expansion only for the
+independent input editor. No color source files changed from installed `63abf9a`.
+
+The installer/exact rollback rehearsal passed. Transaction
+`6A5CDDC6-0AEE-47E8-8939-4009EBD5EE41` restores the preceding `048017e4…`
+runtime; the original `35ef8ec2…` rollback remains preserved separately.
+203 protected files were captured with Resolve closed. Resolve had already
+reopened before post-install verification, so closed-session equivalence is
+not claimed. Read-only comparison after reopening found only `Workspace.json`
+different; palette and all other captured files matched. No project/color edit
+was performed by the installer.
+
+Native Keyboard Customization menu/assigned-shortcut routing and Panels have
+source and fixture coverage, but Jordan subsequently reports the two-entry flow
+is not delivered; it remains unresolved. Actual native entry, labels, pointer anchoring,
+selection clearing, current-monitor expansion and restart persistence remain
+live acceptance checks. Jordan requested main integration only if the UI passes;
+no merge has occurred. The fixes are pushed on their isolated feature branch.
+
+## November 11 additive keyboard preview installed
+
+Jordan explicitly requested adding the keyboard branches while preserving the
+installed color behavior, custom colors and an exact rollback. The combined
+candidate is installed: runtime SHA-256
+`048017e43c42aec13bfd146d21225c4c20002131daf0d3a3a9672a5b2065b499`.
+All 25 installed file hashes and the strict bundle signature verify. All 203
+protected settings/palette files matched the closed-session checkpoint before
+Resolve reopened. No project command or color reassignment was performed.
+
+Rollback transaction: `580BA32A-9968-48A8-97C2-623F231A4DFB`, under
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/`. Its
+`Restore Previous OpenGate.command` restores the exact `35ef8ec2…` installation.
+The install/exact-rollback rehearsal also passed before the real installation.
+
+Color provenance is recorded in
+[the preserved baseline review](opengate-keyboard-color-baseline-20261111.md).
+The combined input-customization and color-assignment fixtures pass; universal
+Mac compilation and signing pass. Resolve reopened as PID 69170 and OpenGate
+startup events are present. Actual native editor scaling, Save/Cancel and device
+preview acceptance remain Jordan's live test. Device mapping/profile writes
+remain disabled. Original Resolve Keyboard Customization menu parity is still
+pending; use the Edit page's Panels entry for this preview.
+
+The binary was compiled from this combined source before committing, so its
+embedded build label is `809c747-dirty`; the SHA above and retained source audit
+identify it. The keyboard-only branch at `5a1a0fa` is pushed to personal GitHub.
+No main merge or release publication occurred.
+
+## November 11 input-customization preview checkpoint (before installation)
+
+A separate feature candidate preserves the actual native keyboard editor inside
+an existing managed panel session, with a physical Speed Editor preview tab.
+Universal Mac compilation and hidden session/diagram checks pass; actual native
+factory invocation, painted-key scaling, catalog coverage, Save/Cancel and quit
+remain live checks. Device mapping/profile writes are disabled, and the native
+Speed Editor command category is not registered. Original Resolve menu entry and
+inner-tab/restart draft restoration remain gaps. See
+[the plan and acceptance mapping](opengate-input-customization-plan-20261111.md).
+No installation or change to the other thread's live color runtime occurred.
+
+The size-persistence follow-up keeps this owned panel active in Native and
+OpenGate modes, preserving its frame and scale through preset selection and
+Native return. The caller harness exercises the actual coordinator and existing
+settings store with a fixture native editor. The universal preview build and
+strict signature verify; actual Resolve relaunch remains unverified. The explicit
+local preview build flag makes the experiment available on ordinary relaunch.
+
+Installation is blocked on the color task's live-session/source handoff. That
+task is paused at an approval prompt. Its installed `35ef8ec2…` runtime contains
+uncommitted color work absent from this feature branch; its latest worktree also
+contains newer unsuccessful reader experiments. Do not replace that runtime
+with this older-base feature binary or silently ship the newer color experiments.
+The requested handoff must identify a combined source baseline and release the
+live Resolve session before the already-authorized installation proceeds.
+
+## November 8 current checkpoint
+
+The explicit native history action/erase trial has not executed cleanly: its
+first setup was interrupted by shortcut input. A new external input-evidence
+guard distinguishes this from metadata/history failure. A real application-quit
+Metal abort was captured and repaired in isolated source by saving without UI
+refresh and abandoning restoration callbacks on quit. Native/floating quit,
+ASAN, queued post-controller callbacks, assembled entry and retained
+Close/restart/Native-return fixtures pass. Actual Resolve quit and color history
+still need a fresh, untouched disposable test. Ordinary paints do not yet save
+assignments. Current installed source remains `18153f7`; the quit repair is
+integrated source-only. See [current evidence](opengate-color-manager-update-flow-20261105.md).
+No feature-completion, Windows parity, main merge or publication is claimed.
+
+## November 7 current color gate
+
+Canonical per-instance save/reopen and DRP reimport pass in an owned audio
+fixture; ordinary UI paints still do not save assignments. Corrected native
+history tests now reach Undo: the tested implicit compound leaves paint B instead
+of restoring A. Abort likewise leaves B while restoring native Orange to Blue.
+Both disposable projects close; working projects are untouched. The explicit
+per-key native action/erase candidate has offline guards and independent ABI
+review but has not executed. Current installed `070ce9f` retains all prior
+checkpoints; 25 managed files/signature and 203 protected files were verified at
+installation. Exact results and remaining gates are in
+[the color update checkpoint](opengate-color-manager-update-flow-20261105.md).
+No user-flow completion, platform parity, merge or publication is claimed.
+
+## Native Color Manager development — November 3, 2026
+
+November 5 source/fixture follow-up: visible Update/Revert, committed-swatch
+propagation to existing clips, explicit clip-over-track display precedence and a
+clickable live color picker are recorded in
+[the update-flow checkpoint](opengate-color-manager-update-flow-20261105.md).
+This is not an installation or a project-persistence/native-history acceptance.
+
+Jordan confirmed visible Red paint in OpenGate, but reports project-reopen loss,
+incorrect checkmarks, native shortcut replacement and UI-mode parity gaps. The
+installed `660cdfd` is retained. The new `feat/color-manager-paint` branch contains
+a native Qt preset editor, generic preview, safety policies and existing-panel
+integration; it is not a finished project-color transaction or installation.
+See [the implementation/evidence checkpoint](opengate-color-manager-implementation-20261103.md)
+and [agreed color task list](opengate-color-system-plan-20261103.md). All existing
+non-color issues remain open. No merge to main or package publication.
+
 ## Persistence extraction review — 2026-10-25
 
 Active worktree: `workspace-persistence-owner`, branch
@@ -1935,3 +2443,403 @@ installation completed. Its pre-install copy is preserved; the live workspace
 was not overwritten to force a checksum match. Earlier uninstalled statements
 are superseded. Live header/tab acceptance and docking-target investigation
 remain open. No merge, push or publication.
+
+
+## November 1 Timeline scaling regression and requested rollback
+
+c92fe3b was installed and loaded, then failed live acceptance: missing header
+scrollbar, native shortcut/cursor problems and reported audio/video overlap at
+300%. Correct click placement and improved content rendering are partial evidence,
+not acceptance of the complete scaled workflow. Tab is the user's native Go to
+Mouse Pointer assignment; native shortcut events are present in the loaded logs.
+The captured topology does not establish the 300% overlap's exact runtime cause.
+
+Jordan requested the earlier fractured checkpoint while repairs continue. Restored
+6c3ffb4 at 19:50 UTC, verified 21 managed files/signatures and 197 unchanged protected
+paths. No settings/project data were replaced. The complete c92fe3b candidate is
+preserved separately. Its follow-up repair branch is
+`fix/timeline-header-overflow-input`; detailed responsibility/behavior evidence is
+in the November 1 follow-up of the Timeline content plan. Installation, compilation,
+fixture passes and native acceptance remain distinct. The restored checkpoint
+remains installed; no new live acceptance, merge, push or publication is claimed.
+
+## November 1 pre-install performance and cursor follow-up
+
+`perf/timeline-render-work` adds reusable bounded section rasters and separates
+native content damage from geometry reconciliation. The old stateless full-frame
+renderer, extra composited image and viewport's inline scene-observer path are
+removed. Cursor mirroring moves from the input router into a focused local-event
+relay; later native viewport cursor updates retain their artwork and hotspots.
+There is one native scene/model and no new global filter, command registry or
+preference writer. Both platform callers use shared Qt code; Windows native
+compilation/runtime remains unverified.
+
+Six optimized regression suites pass: Timeline content viewport, panel scale,
+assembled native entry flow, panel commands, native preset bindings and Timeline
+presentation probe. Timeline AddressSanitizer and build-manifest checks pass.
+Native contract actions remain mapped to their existing entry points as recorded
+in the Timeline plan; component results do not close clauses 9–12. Native trim,
+roll, transition cursors, page-return bands/tabs, full GPU rendering, native keys,
+restart persistence and playback while editing remain live acceptance work.
+
+The matched optimized synthetic comparison shows lower playhead and pan cost at
+all measured scales. At 300%, playhead-loop p95 is 1.173 ms versus 49.714 ms before;
+full-pan p95 is 23.907 ms versus 81.609 ms. Panning at 70%/300% still exceeds a 60 Hz
+budget in this workload. No promise of arbitrary native playback frame rates is
+supported. See the [performance review](opengate-timeline-performance-review-20261101.md)
+for workload, evidence, responsibility boundaries and limitations.
+
+The source checkpoints are local. Compilation/staging evidence belongs in the
+candidate receipt. The requested 6c3ffb4 installation is preserved; this entry
+authorizes no silent replacement and records no new live acceptance, merge, push
+or publication.
+
+### Authorized installation — November 1, 23:01 UTC
+
+Jordan explicitly confirmed Resolve was quit and requested installation. Runtime
+`61aceef` is now installed. All 21 managed-file hashes and the bundle signature
+verify. The clean-source runtime manifest records O2 optimization. Transaction
+`6DBDAE32-41E6-4F7A-9C64-D8F83E16D23E` preserves the prior `6c3ffb4` files and
+restoration command. Project/preferences are outside the installer inventory.
+Local receipt: `build/timeline-performance-install/installation-receipt.json`.
+Earlier statements that `6c3ffb4` remains installed are superseded. Native live
+acceptance and playback verification remain pending; no merge, push or publication.
+
+### Live failure and requested rollback — November 1, 23:17 UTC
+
+`61aceef` failed live acceptance. Jordan reports stale visual Undo/Redo, failed
+Go to Mouse Pointer and feedback dependent on backtick/maximize or maximized
+geometry. Pinned blue/red controls working are partial evidence only. Correct
+commands, native editing and immediate feedback at every scale/window size are
+required; a visually coherent raster or passing fixture alone is insufficient.
+Captured logs show 11 Undo/Redo shortcuts and 11 corresponding native action
+signals (9 Undo, 2 Redo). They do not show resulting model or pixel changes, so
+the redraw/geometry cause remains unproven. Raw session logs and findings are
+preserved under `build/timeline-live-undo-redo-review/20261101T231332Z/`.
+
+Restored `6c3ffb4` after Resolve closed, using the authorized rollback transaction.
+All 21 managed hashes and bundle signature verify; all 197 protected paths remain
+unchanged. Receipt: `build/timeline-performance-install/rollback-receipt.json`.
+The failed candidate is preserved separately; no repair, native acceptance,
+merge, push or publication is claimed. Earlier installed-61aceef statements are
+superseded.
+
+## November 2 Timeline command/result repair candidate
+
+Isolated fix/timeline-native-command-presentation reproduces queued pointer
+coordinate failure and stale paint-only edit/Undo/Redo pixels. Native/OpenGate
+command tests check state and pixels; trim/roll, workflow completion, scope and
+typing are covered. Header/timecode size and all-control scrolling retain native
+row alignment. Whole-header pinning replaces selective blue/red freezing.
+See the [repair/evidence review](opengate-timeline-native-command-repair-20261102.md).
+Timeline/ASAN and relevant regressions pass; synthetic paint-only drag has 20/20
+current frames versus 10/20 for rejected 61aceef. Full redraw/drag at 300% remains
+about 23 ms, so native 60 Hz/arbitrary playback smoothness is not established.
+The header fit limit and native/Windows verification gaps are explicit in the
+review. Installed 6c3ffb4 remains unchanged; no new live acceptance, installation,
+merge, push or publication is claimed by the source/fixture checkpoint.
+
+### Authorized installation — November 2, 05:13 UTC
+
+Jordan requested installation of the staged command/result repair candidate.
+Runtime `503a969` is installed; all 21 managed-file hashes, installed runtime
+identity and the strict deep bundle signature verify. All 197 protected paths
+remain unchanged. Resolve was closed for replacement. Transaction
+`ABB4A3BE-5E18-41C0-AA4A-36943BD9822D` preserves `6c3ffb4` and its restoration
+command. Receipt: `build/timeline-native-command-install/installation-receipt.json`.
+Earlier statements that this candidate is uninstalled are superseded. Native
+command/cursor behavior, page-return toolbar/stacked tabs, Media Pool experience
+and playback remain live acceptance gaps; installation does not close them.
+No merge, push or publication.
+
+## November 2 temporary custom clip-color painting trial
+
+Jordan authorized installation of isolated `37a90e7` after reviewing its temporary
+paint-only scope. It is installed; all 21 managed hashes, runtime identity and the
+strict deep bundle signature verify. All 197 protected paths remained unchanged
+before launch. Transaction `E216CFDE-9683-483E-AEF6-632B73FA7618` preserves the exact
+prior `503a969` installation. Resolve was then launched with the explicit
+`OPENGATE_EXPERIMENTAL_RED_PREVIEW=1` environment. Ordinary launches leave the
+experiment disabled. Receipt: `build/red-clip-preview-install/installation-receipt.json`.
+
+Native Red painting, menu/selection compatibility and command/edit/playback
+behavior remain live acceptance work. Persistent custom colors, the shared
+HSL/RGB/hex picker and closest supported native fallback are retained requirements,
+not implemented by this temporary trial. Rendering contract/evidence:
+`opengate-custom-clip-color-rendering-proof-20261102.md`. No merge, push or publication.
+
+### Timeline-only menu repair installed — November 2, 07:52 UTC
+
+Jordan requested immediate installation without Media Pool. `0480ac1` is installed
+and loaded, with corrected unnamed/nested context-menu routing and two Timeline
+Red/Clear workflow mapping targets. All 23 managed hashes and the strict deep
+signature verify; all 197 protected paths were unchanged before launch. Resolve
+was reopened with preview enabled and Media Pool explicitly disabled. Transaction
+`856F8A59-EF23-4C88-A4EF-84FCC3414CFD` preserves 37a90e7; the earlier
+`E216CFDE-9683-483E-AEF6-632B73FA7618` still preserves 503a969.
+
+Painting, graphics-effect ownership, Timeline selection/cleanup, Media Pool
+delegate painting/cleanup, native menu integration and command registration now
+have focused modules. The old viewport-owned Timeline menu/filter path was removed;
+menu tracking dispatch is shared with the existing command menu. Real nested menu
+and native preset mapping fixtures pass optimized/ASAN; Timeline paint and existing
+command-menu fixtures pass. Media Pool scale/rename/delegate sanitizer fixtures
+pass but Media Pool is not enabled or live accepted. Windows remains unverified.
+Native submenu/painting/editing/commands/playback acceptance is pending. No saved
+custom color, native fallback, shared picker, merge or publication is claimed.
+Receipt: `build/timeline-red-menu-install/installation-receipt.json`.
+
+### Timeline-only Red trial failed native acceptance
+
+Jordan's screenshot shows Green after Red. Runtime 0480ac1 logs show the Red
+request #ff0000 reached one clip but found no eligible source fill and changed
+zero fill commands. A read-only Resolve API query confirms native track colors
+[empty, Green, empty, Green], with the selected clip Green. These are stored
+native colors, not evidence that Red paint was converted to Green. Original
+colors are not assumed and no project repair/API write was performed. Evidence:
+`build/red-native-color-failure-20261102`.
+
+Qt menu activation propagates custom actions to native QMenu::triggered handlers
+(including the parent menu). A broad-handler fixture reproduces native color
+mutation from the appended action. OpenGate's earlier no-project-writes claim
+was incorrect in practice; absence of direct scripting writes did not prevent
+that side effect. Source repair isolates only custom activation propagation,
+leaves native connections intact, and tests ordinary native actions afterward.
+
+Separate paint repair adds canonical rounded-fill support, primitive counts
+without image/text content, and removal of a preview effect when no safe fill
+is found. Raster/texture/gradient/native GPU paths are not assumed supported.
+The native paint cause remains unverified until a fresh native trial; this source
+repair is not live acceptance. Media Pool stays disabled.
+
+### Native palette collision repair checkpoint d6104d8
+
+Built/staged universal O2 d6104d8. Native palette collision/menu and Timeline
+rectangle/rounded/raster-only safety fixtures pass with ASAN. Unsupported raster
+painting removes only the preview's effect, retaining native model color and
+pixels. Wrapper tests pass for all 37 generated workflow entries. Bootstrap,
+strict deep signature and temporary install/exact rollback rehearsal pass.
+Receipt: `build/red-action-isolation-install/build-receipt.json`.
+
+The new focused IsolatedNativeAction owns temporary native-menu signal leases,
+including overlapping activation state and restoration before subsequent input.
+The command coordinator constructs its action before adding it to native menus;
+ordinary native handler connections are retained. Existing paint-device and
+Timeline lease responsibilities remain in their focused modules. Diff reviewed
+for state writers, duplicate paths, dependencies and growth. Shared core code is
+compiled for both Mac architectures; Windows native verification remains open.
+
+0480ac1 remains installed at this checkpoint; no native project color repair
+or new installation was performed. Actual Red painting and native stored-color
+integrity require a fresh Resolve trial. The added rounded support is not proof
+of the unidentified native paint path; primitive diagnostics distinguish it.
+
+### Source-to-Timeline drag delivery investigation
+
+Installation is on hold at Jordan's request. His recording and session logs do
+not show Red-preview activity during the failed drag. A native Qt regression
+reproduces zero native moves/drops after accepted entry: QApplication retargets
+the mapped events back to the managed display through its global drag target.
+Source repair delegates mapped drag delivery to a focused virtual-viewport
+dispatcher and removes the old duplicated router path. Existing native damage
+and command evidence handle refresh; no polling or command replay was added.
+
+Optimized ASAN drag/source checks pass at 70/100/147/213/300%, including actual
+native fixture insertion, preview/cancel/rejection, deferred Source Insert and
+Place on Top, and displayed pixels. Broader commands/coordinates/pixels pass in
+the latest run, but one stationary-pointer assertion fails while the computer
+is in use; an idle-pointer gate remains pending. No complete new full-suite pass
+or live Resolve acceptance is claimed. Private root viewport filtering, native
+edit APIs and GPU painting still need live proof. Details, organization review
+and evidence: `opengate-timeline-source-drop-repair-20261102.md`. Installed 0480ac1,
+preserved rollback checkpoints and project state have not been changed.
+
+Clean-source `b516400` universal O2 build, both architecture checks, strict deep
+signature verification and native bootstrap tests pass. Final optimized ASAN
+drag/source suite passes; broader fixture compiles at this source. Idle-pointer
+execution is pending Jordan's availability; nothing was installed. Receipt:
+`build/source-drop-repaint-review/build-receipt.json`.
+
+After Jordan closed Resolve, the final-source broader Timeline fixture passes
+with zero failures, including queued pointer/shortcut coordinates, command
+delivery, Undo/Redo pixels and existing header/overflow checks. Final log:
+`build/source-drop-repaint-review/viewport-regression-final.log`. The earlier
+pointer-sensitive failures remain preserved. Installation is still on hold;
+actual Resolve edit, private root-filter and GPU acceptance remain open.
+
+Jordan then authorized installation. Runtime `b516400` is installed and loaded
+in a fresh Resolve process. Temporary install/exact rollback rehearsal passes;
+all 23 installed managed hashes and the strict deep signature verify, with 197
+protected files unchanged before launch. Immediate rollback transaction:
+`6DEE0B12-5577-4E7B-84E6-258F25BE28A9`; older accepted/fractured checkpoints remain
+preserved. Timeline-only trial flags are retained, Media Pool disabled. Receipt:
+`build/timeline-source-drop-install/installation-receipt.json`. Live native drag,
+Insert/Place on Top, repaint and Red-paint acceptance remain pending. No merge,
+push, publication or scripted project repair occurred.
+
+### Live follow-up after b516400
+
+Jordan confirmed Source dragging works. The Red/Clear entries are enabled in
+runtime logs but clipped offscreen after native menu population. The focused
+follow-up adds a real menu scrollbar and screen refitting, explicit Timeline
+focus on header-scrollbar click, layout-before-paint ordering, strict raster
+slice clipping, and Find Current Timeline in Media Pool through the existing
+reveal door. Installed source branch was pushed to Jordan's GitHub at his request;
+no package or main merge. Follow-up source remains separate until verified.
+
+Independent timecode scaling is explicitly queued at Jordan's lower priority.
+Pinned-left artifacts/full-extent scale bump and actual Red painting remain live
+acceptance checks. Details and current test distinctions:
+`opengate-timeline-menu-followup-20261102.md`.
+
+### a494785 installation, native color failure and REA investigation
+
+The menu follow-up was built, installed and loaded at Jordan's request. Managed
+hashes/signature verify; the exact protected-path comparison and rollback receipt
+are recorded in the follow-up note. The final idle-pointer Timeline run passes.
+The source branch is pushed to Jordan's personal GitHub; no package/main merge.
+
+Actual Red selection still fails: session 728700b4 records the correct request
+but ten cached pixmaps and zero changed fill commands. Native fallback restores
+painting. Installation is now on hold. Jordan authorized REA installation and
+native color tracing. REA/Ghidra readiness and a real local MCP connection pass;
+the native query remains blocked by import timeouts at 330 and 1,200 seconds,
+including a reduced-analysis attempt with the identified call-fixup pass disabled.
+All sessions close cleanly. This is not a native paint fix or performance proof.
+
+An isolated cache candidate passes optimized ASAN paint/menu regressions, including
+the newly reproduced opacity defect and stale-menu-origin repair. Responsibility
+boundaries, evidence and remaining gates are documented in
+`opengate-rea-color-investigation-20261102.md`. Clip colors remain first priority;
+independent subtle track-lane tints are deferred and must never overwrite clips.
+
+### Red cache candidate installed at Jordan's explicit request
+
+Clean-source `7b191f8` is now built, installed, verified and loaded. Both Mac
+architectures and bootstrap checks pass; exact rollback rehearsal passes.
+All 23 managed hashes/signature and 197 unchanged protected paths verify before
+launch. Rollback transaction: `4F798841-F6C0-46B0-ACBF-16603699017D`.
+Fresh session `2e8a71ad-1841-4207-9872-dffdb7300405` confirms loaded build with
+Timeline Red enabled, Media Pool disabled. Prior installation-hold statements
+are superseded for this requested trial. Native painting/input/playback remain
+live acceptance; persistent palette/picker are unfinished. Full evidence:
+`opengate-rea-color-investigation-20261102.md`.
+
+### Native clip-background renderer candidate installed — November 3
+
+At Jordan's explicit request after the afternoon pause, normal runtime `660cdfd`
+is built, installed, hash/signature verified and loaded. All 23 managed hashes
+verify; 197 protected paths stayed unchanged before launch. Rollback transaction
+`FB425AC4-6D8E-4719-82B2-0E2364CAF993` preserves 7b191f8. The development proxy
+probe is absent from this normal installation. Timeline Red is enabled for the
+trial; Media Pool colors remain disabled. Native Red in OpenGate, foreground
+integrity, editing, Original UI comparison and playback await live acceptance.
+Checkmarks, saved palette/picker and portability remain unfinished. Evidence and
+the exact mode-switch discovery:
+`opengate-native-clip-fill-20261103.md`. No main merge or package publication.
+
+### November 4 continuation: palette candidate and current regressions
+
+The Color Manager and separately gated gradient/texture rendering trial are on
+`feat/color-manager-paint`; the live installation remains `660cdfd`. Source
+checkpoints `a7c1228`, `ed92e49` and `827c965` distinguish editor/rendering work,
+command/display wiring, and scratch-storage evidence. See
+`opengate-color-manager-implementation-20261103.md` for the remaining gates.
+Native swatches remain locked. Custom presets retain editable names, categories,
+ordering, selected gradient stops and individual texture definitions.
+
+Jordan's additional acceptance requirements and evidence:
+
+| Requirement | Current evidence | Still required |
+| --- | --- | --- |
+| Renaming a bin/clip must retain text input; letters/Shift-letters must not open drawers or panels | Isolated repair `8ed4ab0`, integrated as `226f3ab`; workflow, panel-command and native-preset optimized ASAN fixtures pass, including delayed workflow delivery after editor exit and unrelated native editing shortcut delivery | Live native rename, AppKit and generated-workflow timing in docked/drawer/floating layouts |
+| Every menu must work at every supported GUI/display scale; Media Pool is the reported failure | Isolated `5fb2c71`/`9ea066d`, integrated `9288f8e`/`c2e6811`; reproduced child menus becoming embedded graphics items instead of tracked native popups. Reversible canvas flag keeps popups native. Integrated optimized ASAN panel-scale matrix passes at 70–300%, including nested scenes, submenus, action execution and screen bounds | Actual Resolve bins, thumbnails/list, empty space and menus across docked/drawer/floating layouts and display configurations; component proof does not close the report |
+| Active native timeline ID must match the highlighted/displayed timeline tab | Explicit November 4 requirement recorded; native identity investigation and cache-boundary review in progress | A verified native identity mapping and rapid-switch/reorder/rename/close/reopen/duplicate-name checks; matching names or indexes alone is insufficient |
+| Custom colors save/reopen and survive DRP handoff | Disposable generated-media probe proves namespaced Timeline metadata survives save/reopen and DRP import, while Timeline/clip/source SDK IDs regenerate | Stable per-instance association, preserved native map data, closest stock fallback, returning handoff, project/version parity and native Undo/Redo |
+| Builder edits are retained on transfer into the native editor | Transfer now preserves committed presets and separate pending edits; collision/reopen/schema/write-failure checks and optimized ASAN manager fixture pass | Entirely new builder drafts without any saved base require Update Preset before export; actual transfer of Jordan's chosen file remains pending |
+
+The integrated workflow sanitizer, clip-color menu sanitizer and assembled native
+Color Manager entry fixtures pass after the rename/menu repairs. These are hidden
+Qt fixtures, not live acceptance. Windows shared callers were reviewed; no
+Windows Qt runtime pass is claimed. No source merge to main, package publication,
+new installation or mutation of Jordan's editing project occurred.
+
+Offline native storage evidence now identifies `ImportExportMetadataBA` as a
+per-instance Qt property containing an existing serialized map. Its inspected
+setter is FromDb deserialization, not an established native Undo operation.
+Resolve-owned entries must be preserved. Native graphics-to-SDK identity and
+history attachment remain unresolved; a raw property write is not an accepted
+substitute. The retained manifest and limitations are indexed in the color
+implementation checkpoint.
+
+### November 6 owned storage candidate; installed trial still temporary
+
+Jordan's manually exported `color pallette.drp` is captured unchanged together
+with his trial profile and diagnostics. It has 22 video and 2 audio instances;
+no nonempty per-instance hidden metadata is present. It is reproduction input,
+not evidence that temporary custom paints saved. His current working project
+must not be switched or used for experimental writes.
+
+Separate source repairs `359a752` (actual derived clip identity layouts) and
+`12f18b4` (reachable native preset menus) are committed. The negative-skin cache
+repair `95bc22b` is also in this lineage. Native-ID guards still reject unknown
+layouts/lifetimes/proxies. Menu rows use one reversible, scoped scrolling lease
+and the existing palette/command owner. No new persistent assignment owner or
+history implementation is claimed. Bounded identity, optimized menu/paint and
+final-source assembled optimized ASAN entry fixtures pass.
+
+Universal O2 candidate `12f18b4`, strict signature, 25-file staged inventory and
+exact temporary install/rollback pass. It is not installed; actual runtime is
+still `4d743ff`. The new storage probe is limited to an owned disposable project
+and namespace after SDK/native equality and a reversible property control.
+Private native history is excluded. A prepared import/save/reopen/export/import
+coordinator passes its offline guards/Qt-codec checks, but has not run in Resolve.
+
+The numbered Native-entry contract was reread and mapped action-by-action to
+actual controls, fixture evidence and native gaps in
+`opengate-color-manager-update-flow-20261105.md`. Ordinary-launch key contexts
+and Commands submenu remain in that acceptance set. Windows/native GPU, custom
+Undo/Redo, saved assignment/paint restoration, audio-over-track precedence,
+thumbnail modes and full OpenGate → stock Resolve → OpenGate return remain open.
+Project switching remains lower priority at Jordan's request. No main merge,
+push, publication or automatic project repair occurred.
+
+### November 6 native test outcome: serialization shadow is insufficient
+
+Runtime `1083901` is installed and hash/signature verified (25 managed files),
+transaction `944C9BF2-FBE5-4EA6-B287-E9F364F66986`. All 203 protected files were
+verified unchanged before reopening. Previous installations and Jordan's presets,
+drafts and exported DRP are preserved. This local diagnostic candidate has no
+automatic project assignment writer or compiled private-history calls.
+
+Actual audio SDK/native UUID equality and reversible Qt metadata control pass.
+Unknown seeded metadata also survives native DRP import/save/export. However, a
+new live Qt metadata write reads back but is absent from the saved export, despite
+SaveProject success. A separate public native stock-color control survives
+save/reopen while the Qt color serialization field remains empty. The native
+editable backing record differs from those Qt fields; the direct-property route
+is rejected as a completed persistence implementation. Exact receipts and the
+canonical backing investigation are indexed in the color update-flow checkpoint.
+
+Native stock Undo/Redo was not run: the scope guard found an editing project and
+refused all mutations/keys. Custom Undo/Redo, live custom-paint persistence and
+returning non-OpenGate handoff remain open. Do not relabel import-time metadata
+survival or reversible property access as those acceptance results. Offline work
+may continue while Jordan edits; any further native writer test requires an
+empty Project Manager state and a separately verified canonical backing path.
+
+### November 6 evening: canonical storage foundation established
+
+Controlled native audio test passes full payload insertion/save/reopen and DRP
+export/import on the remapped clip instance, preserving the unrelated test entry
+and native fallback. No markers or live archive patches. Separate actual native
+menu stock Undo/Redo control passes. The exact receipts and experimental native
+API/schema limits are in `macos-clip-color-metadata.md` and the update-flow ledger.
+
+Installed local binary `0078430a...` (source `f1f802e`) is verified under transaction
+`987A6579-239F-41D6-832C-32323491738A`; all 25 managed files/signature and 203
+protected files unchanged before launch verify. No automatic assignment writer,
+private history calls, main merge or publication. Custom metadata native Undo/
+Redo, abort, normal command integration, timeline-tab restoration/paint, recipient
+changes and platform/version parity are still acceptance gates. A storage fixture
+pass is not a complete color-feature install.

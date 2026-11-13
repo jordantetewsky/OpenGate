@@ -24,6 +24,16 @@ public:
         }
         if (anchorSession) anchorSession->releaseOriginalPosition={};
     }
+    void abandonForQuit() {
+        changing=true; restored={}; prepareRestore={}; tearOff={}; detachRequested={}; tearOffSection={};
+        unregisterNativeDockSurfaces(host); disconnect(ownerDestroyed); ownerDestroyed={};
+        for(auto header:headers)if(header)header->abandonForQuit();
+        for(auto session:sessions)if(session)session->abandonForQuit();
+        if(anchorSession)anchorSession->abandonForQuit();
+        lease.abandonForQuit(); scopedLease.abandonForQuit(); position.abandonForQuit();
+        sessions.clear(); cells.clear(); headers.clear(); anchorSession=nullptr; anchorId.clear();
+        host=nullptr; root=nullptr; pageOwner=nullptr; visibility.reset();
+    }
     static QString nativeLeaf() { return nativeRemainderId(); }
     bool active() const { return lease.active() || scopedLease.active(); }
     bool positionPrepared() const { return position.active(); }
@@ -42,7 +52,7 @@ public:
         return {};
     }
     QWidget *surface() const { return host; }
-    std::function<void(const QString &,QPoint)> tearOff;
+    std::function<void(const QString &,QRect,QPoint)> tearOff;
     std::function<void(const QString &)> detachRequested;
     std::function<void()> restored;
     std::function<QString()> prepareRestore;
@@ -249,7 +259,7 @@ private:
             for (auto it=cells.begin();it!=cells.end();++it) if (it.value()==leaf && sessions.value(it.key())) {
                 const auto id=it.key();
                 logEvent("workspace.native-tab.tear-off",{{"panel",id},{"x",pointer.x()},{"y",pointer.y()}});
-                if (tearOff) tearOff(id,pointer);
+                if (tearOff) tearOff(id,QRect(leaf->mapToGlobal(QPoint()),leaf->size()),pointer);
                 return;
             }
             const auto tree=panelLayoutSnapshot(leaf); QStringList names;
@@ -300,8 +310,13 @@ private:
             [this,id]{if(detachRequested)detachRequested(id);},
             [this,id]{if(setPanelVisible(id,false)&&restored)restored();},{});
         header->label->setProperty("groupPanel",id);header->label->setProperty("openGatePanelTitleGesture",true);
-        new PanelTitleGesture(header->label,header,[this,id](QPoint pointer){QTimer::singleShot(0,this,[this,id,pointer]{if(tearOff)tearOff(id,pointer);});});
-        header->button->drag=[this,id](QPoint pointer){QTimer::singleShot(0,this,[this,id,pointer]{if(tearOff)tearOff(id,pointer);});};
+        const auto queueDrag=[this,id](QPoint pointer,QPoint press) {
+            auto cell=cells.value(id);if(!cell)return;
+            const QRect frame(cell->mapToGlobal(QPoint())+pointer-press,cell->size());
+            QTimer::singleShot(0,this,[this,id,frame,pointer]{if(tearOff)tearOff(id,frame,pointer);});
+        };
+        new PanelTitleGesture(header->label,header,queueDrag);
+        header->button->drag=[queueDrag](QPoint pointer){queueDrag(pointer,pointer);};
         layout->insertWidget(0,header->bar);headers[id]=header;
         header->borrowNativeHeader(cell,id);
         setNativeGroupSurfaceClipping(cell);

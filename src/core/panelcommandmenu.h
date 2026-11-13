@@ -4,6 +4,7 @@
 #include <QPointer>
 #include <QElapsedTimer>
 #include "panelcommands.h"
+#include "menutrackingcommand.h"
 namespace Unbound {
 // Independent presentation of command IDs. Resolve-owned workflow actions stay
 // in place for native keyboard customization and script execution.
@@ -26,6 +27,7 @@ public:
             } else if(command.id.startsWith("panel.toggle.")){
                 target=visibility;label=command.label;label.remove("Show / Hide ");
             }
+            else if(command.id.startsWith("panel.scale.")){target=menu;label=command.label;}
             if(!target)continue;
             auto action=target->addAction(label);action->setProperty("openGateCommandId",command.id);
             connect(action,&QAction::triggered,this,[this,id=command.id]{queue(id);});
@@ -40,13 +42,7 @@ public:
 private:
     QPointer<PanelCommands> commands;QList<QPointer<QMenu>> menus;
     void queue(const QString &id){
-        auto timer=new QTimer(this);timer->setSingleShot(true);QElapsedTimer elapsed;elapsed.start();
-        connect(timer,&QTimer::timeout,this,[this,timer,id,elapsed]{
-            if(QApplication::activePopupWidget() && elapsed.elapsed()<15000){timer->start(25);return;}
-            if(commands && !QApplication::activePopupWidget())commands->invoke(id,"opengate-command-menu");
-            else logEvent("command.menu.cancelled",{{"command",id},{"reason","menu-tracking-timeout-or-owner-unavailable"}});
-            timer->deleteLater();
-        });timer->start(0);
+        MenuTrackingCommand::queue(this,[this,id]{if(commands)commands->invoke(id,"opengate-command-menu");});
     }
 };
 }

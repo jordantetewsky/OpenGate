@@ -32,6 +32,18 @@ public:
         connect(&timer, &QTimer::timeout, this, [this] { if (host) report("group.arrangement"); });
     }
     ~PanelGroup() override { changed = {}; dissolve(); }
+    void abandonForQuit() {
+        timer.stop(); changed={}; sectionDetached={}; attachRequested={};
+        if(page)page->removeEventFilter(this);
+        if(host){host->removeEventFilter(this);host->attachRequested={};}
+        for(auto header:headers)if(header)header->abandonForQuit();
+        for(auto member:members)if(member) {
+            if(member->window())member->window()->removeEventFilter(this);
+            member->abandonForQuit();
+        }
+        members.clear(); leaves.clear(); headers.clear(); visibilityState.clear();
+        host=nullptr; root=nullptr; page=nullptr;
+    }
     bool active() const { return host; }
     QWidget *window() const { return host; }
     bool windowHidden() const { return host && host->property("unboundGroupDoorHidden").toBool(); }
@@ -241,7 +253,7 @@ public:
             {"pinned",host->pinned()},{"visible",host->isVisible()},{"panels",states},
             {"frame",WorkspaceSettings::rectangle(host->geometry())}});
     }
-    void detachMember(ManagedPanelSession *member,bool deferHostShow = false)
+    void detachMember(ManagedPanelSession *member,bool deferHostShow = false,bool notify = true)
     {
         parkHeaders();
         if (!contains(member) || releasing) return;
@@ -261,7 +273,7 @@ public:
         } else if (members.isEmpty()) retireHost(); else rebuild(tree);
         place(member, detachedFrame);
         logEvent(QStringLiteral("group.detach"), {{"panel", member->window()->objectName()}, {"remaining", members.size()}});
-        if (changed) changed();
+        if (notify && changed) changed();
     }
 protected:
     bool eventFilter(QObject *object, QEvent *event) override
@@ -281,9 +293,8 @@ protected:
                 headerPressed = false; QPointer<ManagedPanelSession> member;
                 for (auto candidate : members) if (candidate && panelName(candidate) == header->property("groupPanel").toString()) member = candidate;
                 if (!member) return true;
-                detachMember(member); auto dragHost = static_cast<WorkspaceFloatingHost *>(member->window());
-                dragHost->move(mouse->globalPos() - headerOffset); dragHost->raise(); dragHost->activateWindow();
-                dragHost->beginPointerDrag(mouse->globalPos(), true); return true;
+                const QRect frame(mouse->globalPos()-headerOffset,leaves.value(member)->size());
+                tearOffMember(member,frame,mouse->globalPos());return true;
             }
             if (event->type() == QEvent::MouseButtonRelease || event->type()==QEvent::Hide || event->type()==QEvent::UngrabMouse) {headerPressed = false;pressedHeader=nullptr;}
         }
@@ -336,9 +347,19 @@ private:
             header->hideAction=[this,member] { member->setHiddenByUser(true);syncVisibility(); };
             header->extrasAction=[this](QMenu *menu) { hiddenCallers->populate(menu); };
             auto button=header->button;
-            button->drag=[this,member](QPoint pointer) { detachMember(member);if (auto window=dynamic_cast<WorkspaceFloatingHost *>(member->window())) { window->move(pointer-QPoint(80,12));window->beginPointerDrag(pointer,true); } };
+            button->drag=[this,member](QPoint pointer) {
+                auto leaf=leaves.value(member);if(leaf)tearOffMember(member,QRect(leaf->mapToGlobal(QPoint()),leaf->size()),pointer);
+            };
         }
         connect(member->window(), &QObject::destroyed, this, [this] { if (!releasing && !rebuilding) dissolve(); });
+    }
+    void tearOffMember(ManagedPanelSession *member,const QRect &frame,QPoint pointer)
+    {
+        QPointer<ManagedPanelSession> alive=member;
+        detachMember(member,true,false);
+        if(alive && alive->floating())
+            static_cast<WorkspaceFloatingHost *>(alive->window())->beginTearOff(frame,pointer);
+        if(changed)changed();
     }
     void parkHeaders() { for (auto header:headers) if (header) header->park(); }
     void syncHeaders() {
@@ -367,7 +388,8 @@ private:
             QPointer<ManagedPanelSession> member;
             for (auto candidate : members) if (leaves.value(candidate)==leaf) member=candidate;
             QWidget *window=nullptr;
-            if (member) { detachMember(member); window=member->window(); }
+            const QRect frame(leaf->mapToGlobal(QPoint()),leaf->size());
+            if (member) { tearOffMember(member,frame,pointer);return; }
             else if (auto section=detachSection(leaf)) window=section->window();
             if (!window) return;
             auto floating=static_cast<WorkspaceFloatingHost *>(window);

@@ -20,7 +20,8 @@
 #include "panelwidth.h"
 #include "paneloverflow.h"
 #include "timelinetoolbarviewport.h"
-#include "panelmetricscale.h"
+#include "timelineattachedpresentation.h"
+#include "panelcontentscale.h"
 #include "nativegroupslot.h"
 #include "nativepanelposition.h"
 #include "nativerootlayout.h"
@@ -30,6 +31,9 @@
 #include "cinemaviewer.h"
 #include "uiworktiming.h"
 #include "sourceplayerpresentation.h"
+#include "paneltabselection.h"
+#include "panelsplitterstate.h"
+#include "panelfloatingminimum.h"
 
 namespace Unbound {
 // Managed native-content session. Each instance owns one host and preserves one slot.
@@ -38,14 +42,37 @@ class ManagedPanelSession : public QObject
 public:
     explicit ManagedPanelSession(QObject *owner = nullptr) : QObject(owner)
     {
+        contentScale.changed=[this]{if(arrangementChanged)arrangementChanged();};
+        timelinePresentation.changed=[this]{if(arrangementChanged)arrangementChanged();};
+        tabSelection.changed=[this]{if(arrangementChanged)arrangementChanged();};
+        splitterState.changed=[this]{if(arrangementChanged)arrangementChanged();};
         arrangeTimer.setSingleShot(true);
         arrangeTimer.setInterval(180);
         connect(&arrangeTimer, &QTimer::timeout, this, [this] {
+            applyPanelFloatingMinimum(scaleSurface(),host);
             if (constrain && window()) keepOnDisplay(window()->window());
             if (arrangementChanged) arrangementChanged();
         });
     }
     ~ManagedPanelSession() override { changed = {}; arrangementChanged = {}; dock(); }
+    void abandonForQuit() {
+        if(quitAbandoned)return;
+        quitAbandoned=true; ++generation; arrangeTimer.stop(); recoveryQueued=false;
+        changed={}; arrangementChanged={}; expandedClosed={}; attachRequested={};
+        releaseGroup={}; releaseOriginalPosition={}; beforeLayoutTransfer={};
+        disconnect(parentDestroyed); parentDestroyed={};
+        for(auto widget:{host.data(),content.data(),originalPage.data(),groupContainer.data(),expandedHost.data()})
+            if(widget)widget->removeEventFilter(this);
+        // Both undock paths install this session's wrapper on its private host.
+        // A queued host-context drop may outlive the session during app teardown.
+        if(host)static_cast<WorkspaceFloatingHost *>(host.data())->attachRequested={};
+        tabSelection.release();tabSelection.changed={};
+        splitterState.release();splitterState.changed={};
+        contentScale.abandonForQuit(); timelinePresentation.release(); timelineToolbar.abandonForQuit();
+        widthAllowance.abandonForQuit(); groupWidth.abandonForQuit(); vacatedContents.abandonForQuit();
+        overflow.forget();
+        // Do not clear()/dock(): live native content keeps its present Qt parent.
+    }
     // active() is retained for compatibility: it means original content is leased.
     bool active() const { return !host.isNull(); }
     PanelPlacement placement() const {
@@ -100,7 +127,7 @@ public:
         if (beforeLayoutTransfer) {
             const auto error=beforeLayoutTransfer();if(!error.isEmpty())return error;
         }
-        metricScale.restore();
+        if(!contentScale.suspend())return QStringLiteral("Could not restore the native content viewport before grouping.");
         detachedGeometry = host->geometry();
         QScopedValueRollback<bool> moving(recovering, true);
         {
@@ -129,11 +156,12 @@ public:
     }
     void detachFromGroup(bool deferHostShow = false)
     {
+        if(quitAbandoned)return;
         endGroupedExpansion();
         if (!grouped()) return;
         if (!host) return;
         QScopedValueRollback<bool> moving(recovering, true);
-        metricScale.restore();
+        if(!contentScale.suspend())return;
         groupWidth.restore();
         if (groupContainer->layout()) host->setLayout(groupContainer->layout());
         groupContainer->removeEventFilter(this);
@@ -149,7 +177,7 @@ public:
     {
         if (!grouped() || expandedHost || !groupContainer->layout()) return false;
         QScopedValueRollback<bool> moving(recovering, true);
-        metricScale.restore();
+        if(!contentScale.suspend())return false;
         expandedHost = new WorkspaceFloatingHost(originalMain);
         expandedHost->setObjectName(QStringLiteral("unboundFloating_expanded_") + groupContainer->objectName());
         expandedHost->setWindowTitle(groupContainer->windowTitle());
@@ -163,7 +191,7 @@ public:
     void endGroupedExpansion()
     {
         if (!expandedHost) return;
-        metricScale.restore();
+        contentScale.suspend();
         QScopedValueRollback<bool> moving(recovering, true);
         if (groupContainer && expandedHost->layout()) groupContainer->setLayout(expandedHost->layout());
         expandedHost->removeEventFilter(this); expandedHost->hide(); expandedHost->deleteLater(); expandedHost = nullptr;
@@ -173,18 +201,39 @@ public:
     bool pinned() const { return host && host->property("unboundPinned").toBool(); }
     void setPinned(bool value) { if (host) static_cast<WorkspaceFloatingHost *>(host.data())->setPinned(value); }
     void setSnapping(bool enabled) { snapping = enabled; if (host) static_cast<WorkspaceFloatingHost *>(host.data())->setSnapping(enabled); }
-    double interfaceScale() const { return metricFactor; }
+    double interfaceScale() const { return contentScale.value(); }
     bool setInterfaceScale(double value) {
-        if (!qIsFinite(value) || value<0.7 || value>3.0) return false;
-        metricFactor=value; refreshMetricScale();
+        if(auto surface=scaleSurface()) {
+            const auto minimum=surface->property("openGateMinimumContentScale");
+            if(minimum.isValid() && value<minimum.toDouble())return false;
+        }
+        const auto previous=contentScale.value();
+        if (!contentScale.setValue(value)) return false;
+        if (!refreshMetricScale()) { contentScale.setValue(previous);refreshMetricScale();return false; }
         if (arrangementChanged) arrangementChanged();
         return true;
     }
+    QJsonObject interfaceState() const {
+        auto saved=contentScale.snapshot();
+        const auto tabs=tabSelection.snapshot();
+        for(auto it=tabs.begin();it!=tabs.end();++it)saved[it.key()]=it.value();
+        const auto splitters=splitterState.snapshot();
+        for(auto it=splitters.begin();it!=splitters.end();++it)saved[it.key()]=it.value();
+        const auto bands=timelinePresentation.snapshot();
+        for(auto it=bands.begin();it!=bands.end();++it)saved[it.key()]=it.value();
+        return saved;
+    }
+    bool restoreInterfaceState(const QJsonObject &saved) {
+        const auto previous=interfaceState();contentScale.restoreState(saved);timelinePresentation.restoreState(saved);tabSelection.restore(saved);splitterState.restore(saved);
+        if(refreshMetricScale())return true;
+        contentScale.restoreState(previous);timelinePresentation.restoreState(previous);tabSelection.restore(previous);splitterState.restore(previous);refreshMetricScale();return false;
+    }
+    bool supportsContentScale() const { return active() && PanelContentScale::supported(scaleSurface()); }
     bool hiddenByUser() const { return userHidden; }
     QPoint overflowOffset() const { return overflow.offset(); }
     void restoreOverflowOffset(QPoint position) { overflow.restoreOffset(position); }
     void setConstrained(bool enabled) { constrain = enabled; if (enabled && window()) keepOnDisplay(window()->window()); }
-    void bringOnScreen() { if (window()) keepOnDisplay(window()->window()); if (arrangementChanged) arrangementChanged(); }
+    void bringOnScreen() { applyPanelFloatingMinimum(scaleSurface(),host);if (window()) keepOnDisplay(window()->window()); if (arrangementChanged) arrangementChanged(); }
     void centerOnCurrentDisplay()
     {
         if (!window()) return;
@@ -192,6 +241,7 @@ public:
         auto top = window()->window(); top->showNormal();
         auto screen = QGuiApplication::screenAt(QCursor::pos()); if (!screen) screen = QGuiApplication::primaryScreen();
         if (!screen) return;
+        applyPanelFloatingMinimum(scaleSurface(),host,screen->availableGeometry());
         QRect frame(QPoint(), top->frameGeometry().size().boundedTo(screen->availableGeometry().size()));
         frame.moveCenter(screen->availableGeometry().center());
         const auto decoration = top->frameGeometry().size() - top->size();
@@ -200,7 +250,7 @@ public:
         logEvent(QStringLiteral("panel.center"), {{"host", widgetState(top)}});
         if (arrangementChanged) arrangementChanged();
     }
-    void setFloatingGeometry(const QRect &r) { if (grouped()) { if (r.isValid()) detachedGeometry = r; } else if (host && r.isValid()) { host->setGeometry(r); if (constrain) keepOnDisplay(host); } }
+    void setFloatingGeometry(const QRect &r) { if (grouped()) { if (r.isValid()) detachedGeometry = r; } else if (host && r.isValid()) { applyPanelFloatingMinimum(scaleSurface(),host,r);host->setGeometry(r); if (constrain) keepOnDisplay(host); } }
     void setHiddenByUser(bool hide, bool activate = true)
     {
         userHidden = hide;
@@ -366,7 +416,8 @@ public:
         // direct presentation parent, as before 50f7498. Other overflow paths,
         // native minima, ownership/recovery and command behavior are unchanged.
         // This is not evidence that native footage loading has been repaired.
-        const bool scrollContent=scrollInspector || scrollToolbar || scrollMediaPool;
+        const bool scrollContent=scrollInspector || scrollToolbar || scrollMediaPool ||
+            widget->property("openGateReachableOverflow").toBool();
         box->addWidget(scrollContent ? overflow.wrap(widget,host,scrollToolbar) : widget);
         relaxedWidth = widget->objectName() == QLatin1String("widgetEditInspector") ||
             widget->objectName() == QLatin1String("frameEditPageMediaPool");
@@ -395,6 +446,8 @@ public:
         if (widget->findChild<QWidget *>("pageSingleScreenModeTools")) new CompactToolbar(host,widget);
         if (constrain) keepOnDisplay(host);
         refreshMetricScale();
+        timelinePresentation.attach(widget,originalPage);
+        timelinePresentation.pageReturned();
         reconcileSourcePlayerPresentation(content,"undock");
         logEvent(QStringLiteral("panel.undock.complete"), {{"panel", title}, {"widget", widgetState(content)},
             {"original_parent", originalParent->objectName()},
@@ -405,6 +458,7 @@ public:
 
     QString dock()
     {
+        if(quitAbandoned)return {};
         if (releaseOriginalPosition) {
             const auto release=releaseOriginalPosition; const auto error=release();
             if (!error.isEmpty()) return error;
@@ -426,7 +480,7 @@ public:
             if (!originalParent || !originalLayout || !placeholderLayout ||
                 originalParent->layout() != placeholderLayout || !transferredSurface || transferredSurface->layout() != originalLayout)
                 return QStringLiteral("Resolve changed this panel's content layout.");
-            metricScale.restore();
+            if(!contentScale.suspend())return QStringLiteral("Could not restore this panel's native content viewport.");
             widthAllowance.restore();
             delete placeholderLayout.data();
             delete placeholder.data();
@@ -459,10 +513,11 @@ public:
                 (originalSplitter && originalSplitter->indexOf(placeholder)<0) ||
                 (destinationParent->layout() && !originalStack && !originalSplitter && destinationParent->layout()->indexOf(placeholder)<0))
                 return QStringLiteral("The original panel slot changed.");
-            metricScale.restore();
+            if(!contentScale.suspend())return QStringLiteral("Could not restore the native content viewport.");
             overflow.releaseInto(host);
         }
-        metricScale.restore();
+        if(!contentScale.suspend())return QStringLiteral("Could not restore the native content viewport.");
+        timelinePresentation.release();
         if(!timelineToolbar.restore())return QStringLiteral("Could not restore the attached Timeline toolbar safely.");
         const bool reclaimed = content->parentWidget() == destinationParent;
         QLayout *currentLayout = destinationParent->layout();
@@ -528,6 +583,7 @@ public:
 protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
+        if(quitAbandoned)return false;
         if (event->type() == QEvent::Close && (object == expandedHost ||
             (object == host && host->property("unboundExpanded").toBool()))) {
             // Temporary expansion returns to its previous placement, including
@@ -624,6 +680,8 @@ private:
                 surface->show(); surface->setAttribute(Qt::WA_ShowWithoutActivating, previous);
             }
             reconcileSourcePlayerPresentation(content,"native-recovery");
+            timelinePresentation.attach(content,originalPage);
+            timelinePresentation.pageReturned();
             logEvent(QStringLiteral("panel.recover.complete"), {{"widget", widgetState(content)}, {"host", widgetState(host)}});
         });
     }
@@ -631,7 +689,8 @@ private:
     {
         releaseOriginalPosition={};
         if (releaseGroup) { auto release = releaseGroup; release(); }
-        metricScale.restore();
+        contentScale.suspend();
+        timelinePresentation.release();
         timelineToolbar.restore();
         groupWidth.restore(); widthAllowance.restore(); vacatedContents.restore(); relaxedWidth = false;
         overflow.forget();
@@ -649,19 +708,29 @@ private:
         placeholderLayout = nullptr;
         userHidden = false;
         arrangeTimer.stop();
+        tabSelection.release();
+        splitterState.release();
         recoveryQueued = false; pendingDock = false;
     }
     QPointer<QWidget> host, content, placeholder, originalParent, originalPage;
     PanelWidthAllowance widthAllowance, groupWidth;
-    void refreshMetricScale() {
-        if (!active() || qFuzzyCompare(metricFactor,1.0)) { metricScale.restore(); return; }
-        auto target=content ? content.data() : expandedHost ? expandedHost.data() : window();
-        metricScale.attach(target,metricFactor);
+    QWidget *scaleSurface() const {
+        return content ? content.data() : transferredSurface ? transferredSurface.data() :
+               expandedHost ? expandedHost.data() : window();
     }
-    PanelMetricScale metricScale;
-    double metricFactor=1.0;
+    bool refreshMetricScale() {
+        if (!active()) return contentScale.suspend();
+        tabSelection.attach(scaleSurface());splitterState.attach(scaleSurface());
+        const bool applied=contentScale.apply(scaleSurface());
+        if(applied)applyPanelFloatingMinimum(scaleSurface(),host);
+        return applied;
+    }
+    PanelContentScale contentScale;
+    PanelTabSelection tabSelection;
+    PanelSplitterState splitterState;
     PanelOverflow overflow;
     TimelineToolbarViewport timelineToolbar;
+    TimelineAttachedPresentation timelinePresentation;
     VacatedContents vacatedContents;
     bool relaxedWidth = false;
     QPointer<QWidget> originalMain;
@@ -671,6 +740,7 @@ private:
     QPointer<QLayout> placeholderLayout;
     bool transferredLayout = false;
     QPointer<QWidget> transferredSurface;
+    bool quitAbandoned=false;
     bool userHidden = false;
     bool constrain = true;
     bool snapping = true;
