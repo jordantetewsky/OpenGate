@@ -1,3 +1,13 @@
+## November 13 limited command-routing installation
+
+Installed `ce2404c`; all 25 payload hashes and strict signature verified. Final
+combined universal build and command/native-routing fixtures pass; transactional
+rollback restored the previous payload byte-for-byte. The existing Resolve process
+still has `450844f` loaded and must restart. Physical acceptance is pending.
+Saved Speed Editor profiles are unchanged. See
+[installation and test scope](opengate-speed-editor-remapping-20261113.md).
+No runtime merge to main or publication.
+
 ## November 13 limited Speed Editor command-routing candidate
 
 Jordan authorized the next installation to execute supported saved commands with

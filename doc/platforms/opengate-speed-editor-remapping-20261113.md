@@ -78,3 +78,23 @@ Inspect runtime command diagnostics for exact command identity, physical key,
 profile/token, consumption, dispatch result and input-adapter failure. An
 `invoked` diagnostic proves QAction invocation, not a visible timeline change.
 Jordan’s live observation remains necessary for acceptance.
+
+## Installation receipt
+
+Installed clean combined source `ce2404cd4098d66a9270b66886b847d413096881`,
+universal helper SHA-256
+`c0b7e8cec0d040fca670d82c999c27ccf6bdf89b32ecc3cc12fe6401ea450749`.
+Combined command-runtime and native-routing fixtures passed; the final universal
+build, strict signature, all 25 installed hashes and exact temporary-root rollback
+passed. Installation used atomic directory exchanges while the running process
+retained its previous mapped library. New runtime has not yet loaded or been live
+accepted. The last loaded session still reports `450844f`, PID 6025.
+
+Rollback transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/9159B507-965F-4489-B0D8-05E2DA2E7D96`.
+Receipt: `build/speed-editor-command-routing-20261113/installation-receipt.json`.
+Speed Editor profile hashes are unchanged. Workspace.json changed during the live
+session between baseline capture and installation; its prior copy and modification
+time are recorded, and the installer never writes settings paths. The live file
+was preserved rather than replaced with the snapshot. No main merge or push of
+this runtime candidate occurred; the accepted UX checkpoint remains on main.
