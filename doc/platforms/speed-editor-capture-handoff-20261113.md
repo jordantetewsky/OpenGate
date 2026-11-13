@@ -98,3 +98,21 @@ Read AGENTS.md and native-entry numberedcontract beforeinstallreview. Existing
 workspaceentry/hotkey/Commands/flatPanels/bands/native-return unchanged; no new
 workspace liveacceptanceclaimed. Audit links capture doc. Save concrete new
 installation evidence and live missing-data results here before furtherhandoff.
+
+## Corrected probe INSTALLED — latest authoritative checkpoint
+
+Source e261f78ca0e24dd57c88eac71ccc31c3bb7b1385 built clean/universal O2.
+Native report tests and integrated probe fixture pass. Atomic install/rollback
+fixture passes. Actual corrected installation verifies all25files, strictsignature
+and all3protectedsettings unchanged. Transaction /Library/Application Support/CineWaltz/OpenGate/Transactions/8E944A57-328C-41C7-AE5B-6B85C1CB16DE.
+Stage build/speed-editor-connected-capture-20261113; installation-receipt.json.
+No fullcapture/livehardware acceptance yet; recordingOFF. User quitResolve for
+this install; next launch mustverifybuild e261f78, arm900secondprobe, then request
+USB unplug/replug + firstknownpress before fullchecklist. Do notrunexternalHIDhelper.
+Agent native_ownership is recovering all43rawID/name mapping read-only into
+ignoredstage raw-button-map-evidence.json for eventualDONE missing-keyreport.
+
+Resolve reopened by authorized open action. Actual loaded build e261f78,
+PID22591, sessione37c536e-3258-43d6-bfaa-ca4458b53406. Installationreceiptupdated.
+Asked user async toconfirm disposabletesttimelineopen; Nativeprofile retained.
+Recorder stillOFF; nextstep AFTER userready armrequest thenUSBreconnect.
