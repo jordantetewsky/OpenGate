@@ -110,7 +110,7 @@ These are offline bytes, not runtime observations or authorization to call them.
 
 ## Source implementation and fixture — 2026-11-12
 
-`src/core/nativezoomcommanddispatch.h` now implements the focused shared Qt
+The initial `src/core/nativezoomcommanddispatch.h` implementation provided the focused shared Qt
 resolver. An injected image validator is required; the platform integration must
 supply the existing verified-image result. Default discovery enumerates existing
 QMenu actions and trusts only `UiMenuItemAction` instances with actual membership
@@ -118,7 +118,7 @@ and no OpenGate-owned ancestry. It supports the two exact bare IDs only. Rejecte
 ownership is reported with bounded Qt class/object names and no pointers. The
 module does not activate a page, move focus, show menus, or synthesize input.
 
-`bash infrastructure/macos/test-native-zoom-command-dispatch.sh` compiled and
+The initial `bash infrastructure/macos/test-native-zoom-command-dispatch.sh` compiled and
 passed with `native zoom command dispatch failures=0` using Resolve's installed
 Qt libraries in a separate headless fixture process. Tests cover unsupported
 qualified IDs, image/thread rejection, exact ownership, disabled/blocked actions,
@@ -131,3 +131,62 @@ input ownership before dispatch: `QAction::trigger()` does not itself enforce Qt
 shortcut focus/modal eligibility. Current action enabled state is respected;
 stale native menu enabled state remains a live verification gap. An `Invoked`
 result means the signal was triggered, not that timeline zoom visibly changed.
+
+## General command dispatch boundary — 2026-11-12
+
+The zoom-only source and fixture have been replaced by
+`src/core/nativecommanddispatch.h` and
+`infrastructure/macos/test-native-command-dispatch.sh`. Production probe inspection
+uses this shared resolver; its two known zoom IDs remain diagnostic samples only.
+There is no physical-button or command whitelist in the dispatcher.
+
+`NativeCommandIdentity::Command` copies three distinct values from the verified
+catalog: `id` (full persistence identity, including alias/context), `nativeId`
+(underlying native action identity), and `context` (stable native context ID and
+label). `NativeCommandCatalog::command(id)` and `commandDescriptors()` publish
+these values and clear them synchronously when the native model changes. Unknown
+IDs and loaders without dispatch metadata produce no command descriptor. No
+native pointer crosses this boundary.
+
+`NativeCommandDispatch::supports(command)` reports structural Application-route
+capability only: both IDs must be present and the native context ID must be
+empty. `inspect(command)` additionally verifies the image, GUI thread, exact
+native QAction name, ownership, uniqueness, membership and enabled state.
+`execute(command)` repeats those checks and triggers that existing QAction once.
+A saved Application alias uses its verified `nativeId`; a qualified panel/page
+identity is rejected even if a global action has the same underlying native ID.
+Neither API strips qualifiers or guesses from captions. Callers must obtain
+metadata from the verified catalog, and still enforce binding scope, modal/input
+ownership and session readiness before execution.
+
+The generic fixture passes with a non-zoom Application marker action, a distinct
+saved alias, rejected qualified aliases, and the prior image/thread/ownership/
+lifetime/enablement/reentrancy checks. Native identity fixtures pass for full
+alias/base/context publication and immediate descriptor invalidation. The
+shared model remains portable; the non-macOS adapter continues to report that
+native identity discovery is unavailable. Windows compilation and live native
+command execution were not tested in this pass.
+
+## Startup descriptor capture
+
+`NativeCommandDescriptors::capture(requestedSavedIds)` obtains a copied subset of
+verified command records on the GUI thread at committed-profile publication or
+readiness changes. It borrows an already-open native editor without changing its
+model; otherwise it uses the existing verified native factory to initialize a
+temporary hidden editor and destroys only that owned editor after capture.
+Native source-model discovery is shared with `NativeCommandBrowser` through
+`nativeCommandModel`, including command-widget ownership and proxy unwrapping.
+No shortcuts are reassigned, no dialog is shown, and no action is invoked by this
+capture path. It does not run inside physical input callbacks.
+
+The returned descriptor map is pointer-free. Missing exact saved IDs remain
+missing; no QAction-caption lookup, alias guessing or qualifier stripping fills
+them. Status distinguishes Ready, Unavailable, WrongThread and InvalidRequest;
+retryable failures retain factory/model readiness reasons. This loader does not
+have an independent project-readiness signal: its coordinator must gate project
+readiness and bound lifecycle retries. Draft profile edits must not trigger it.
+
+The isolated injected factory/model fixture passed hidden-instance cleanup,
+borrowed-model preservation, alias/context retention, unknown identities, worker
+thread rejection and retry reasons. Live hidden-factory startup capture has not
+yet been accepted in Resolve; existing native factory validation remains in force.

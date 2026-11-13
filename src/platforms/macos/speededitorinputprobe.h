@@ -2,7 +2,7 @@
 #pragma once
 #include "diagnostics.h"
 #include "speededitorinputlease.h"
-#include "../../core/nativezoomcommanddispatch.h"
+#include "../../core/nativecommanddispatch.h"
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QElapsedTimer>
@@ -60,15 +60,15 @@ private:
         start(seconds);
     }
     void inspectZoom() {
-        NativeZoomCommandDispatch dispatch([]{return MacNativeImageVerification::supportedImage().valid;});
+        NativeCommandDispatch dispatch([]{return MacNativeImageVerification::supportedImage().valid;});
         for(const auto id:{"viewZoomSubZoomOut","viewZoomSubZoomIn"}) {
-            const auto result=dispatch.inspect(QString::fromLatin1(id));
+            const auto result=dispatch.inspect({QString::fromLatin1(id),QString::fromLatin1(id),{{},"Application"}});
             QJsonArray candidates;
             for(const auto &c:result.candidates)candidates.append(QJsonObject{
                 {"class",c.actionClass},{"name",c.actionName},{"menu_class",c.menuClass},{"menu_name",c.menuName},
                 {"owner_class",c.ownerClass},{"owner_name",c.ownerName},{"enabled",c.enabled},
                 {"native",c.native},{"member",c.member},{"rejection",c.rejection}});
-            report("command",{{"id",id},{"status",NativeZoomCommandDispatch::statusName(result.status)},
+            report("command",{{"id",id},{"status",NativeCommandDispatch::statusName(result.status)},
                 {"reason",result.reason},{"candidates",candidates},{"candidate_count",result.candidateCount},
                 {"truncated",result.diagnosticsTruncated},{"invoked",false}});
         }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "../platform/nativecommandidentity.h"
 #include <QAction>
 #include <QApplication>
 #include <QMenu>
@@ -10,10 +11,12 @@
 #include <memory>
 
 namespace Unbound {
-// Resolves existing native Application zoom actions. Native page routing remains
-// on QAction; profile scopes, hardware ownership and repetition belong to callers.
-class NativeZoomCommandDispatch {
+// Resolves a verified catalog descriptor to an existing native Application menu
+// action. Native routing stays on QAction; binding scope and input ownership are
+// caller responsibilities. Context-specific dispatch is explicitly unavailable.
+class NativeCommandDispatch {
 public:
+    using Command=NativeCommandIdentity::Command;
     enum class Status { Supported, Unsupported, Unavailable, Disabled, Ambiguous, Invoked };
     struct Candidate { QPointer<QAction> action; QPointer<QMenu> menu; };
     struct Diagnostic {
@@ -32,7 +35,7 @@ public:
     using ImageValidator=std::function<bool()>;
     using NativeOwner=std::function<bool(QAction *,QMenu *)>;
 
-    explicit NativeZoomCommandDispatch(ImageValidator image={}, Candidates candidates={}, NativeOwner owner={})
+    explicit NativeCommandDispatch(ImageValidator image={}, Candidates candidates={}, NativeOwner owner={})
         : imageVerified(std::move(image)), provide(std::move(candidates)), nativeOwner(std::move(owner)) {}
 
     static const char *statusName(Status status) {
@@ -46,16 +49,16 @@ public:
         }
         return "unavailable";
     }
-    static bool supports(const QString &id) {
-        return id==QLatin1String("viewZoomSubZoomIn") || id==QLatin1String("viewZoomSubZoomOut");
+    static bool supports(const Command &command) {
+        return !command.id.isEmpty() && !command.nativeId.isEmpty() && command.context.id.isEmpty();
     }
-    Result inspect(const QString &id) const { return resolve(id).result; }
-    Result execute(const QString &id) const {
-        auto selected=resolve(id);
+    Result inspect(const Command &command) const { return resolve(command).result; }
+    Result execute(const Command &command) const {
+        auto selected=resolve(command);
         if(selected.result.status!=Status::Supported)return selected.result;
         const auto action=selected.action;
         const auto menu=selected.menu;
-        if(!action || !menu || !menu->actions().contains(action) || action->objectName()!=id) {
+        if(!action || !menu || !menu->actions().contains(action) || action->objectName()!=command.nativeId) {
             selected.result.status=Status::Unavailable;selected.result.reason="native-action-changed";
             return selected.result;
         }
@@ -64,7 +67,7 @@ public:
             return selected.result;
         }
         // Retain guard state independently: a triggered callback can destroy the
-        // coordinator/dispatcher, delete the action, or recursively request zoom.
+        // coordinator/dispatcher, delete the action, or recursively request a command.
         const auto retainedGuard=invoking;
         struct Guard { std::shared_ptr<bool> state; ~Guard(){*state=false;} } guard{retainedGuard};
         *retainedGuard=true;
@@ -72,7 +75,7 @@ public:
         selected.result.status=Status::Invoked;
         selected.result.reason="native-action-triggered";
         selected.result.actionRetained=bool(action);
-        return selected.result; // Invocation is not evidence of visible zoom.
+        return selected.result; // Invocation is not evidence of an application state change.
     }
 private:
     struct Selection { Result result; QPointer<QAction> action; QPointer<QMenu> menu; };
@@ -93,30 +96,34 @@ private:
         }
         return object!=nullptr; // Unexpected ancestry depth is not trusted.
     }
-    static QList<Candidate> menuCandidates() {
+    static QList<Candidate> menuCandidates(const QString &nativeId) {
         QList<Candidate> result;
         for(auto widget:QApplication::allWidgets())if(auto menu=qobject_cast<QMenu *>(widget)) {
             for(auto action:menu->actions()) {
-                if(supports(action->objectName()))result.append({action,menu});
+                if(action->objectName()==nativeId)result.append({action,menu});
                 if(result.size()>10000)return result;
             }
         }
         return result;
     }
-    Selection resolve(const QString &id) const {
+    Selection resolve(const Command &command) const {
         Selection selected;auto &result=selected.result;
-        if(!supports(id)){result.status=Status::Unsupported;result.reason="unsupported-native-command";return selected;}
+        if(!supports(command)) {
+            result.status=Status::Unsupported;
+            result.reason=command.context.id.isEmpty()?"unverified-native-command-descriptor":"native-context-dispatch-unavailable";
+            return selected;
+        }
         if(!qApp || QThread::currentThread()!=qApp->thread()) {
             result.reason="native-command-requires-gui-thread";return selected;
         }
         if(*invoking){result.reason="native-command-reentrant";return selected;}
         if(!imageVerified || !imageVerified()){result.reason="native-command-image-unverified";return selected;}
-        const auto candidates=provide ? provide():menuCandidates();
+        const auto candidates=provide ? provide():menuCandidates(command.nativeId);
         if(candidates.size()>10000){result.reason="native-command-candidate-limit";return selected;}
         QSet<QAction *> accepted;
         for(const auto &candidate:candidates) {
             auto action=candidate.action;auto menu=candidate.menu;
-            if(!action || action->thread()!=qApp->thread() || action->objectName()!=id)continue;
+            if(!action || action->thread()!=qApp->thread() || action->objectName()!=command.nativeId)continue;
             ++result.candidateCount;
             Diagnostic info;
             info.actionClass=token(action->metaObject()->className());info.actionName=token(action->objectName());
@@ -133,7 +140,7 @@ private:
                 info.native=nativeOwner ? nativeOwner(action,menu):action->inherits("UiMenuItemAction");
                 if(!action || !menu)info.rejection="native-action-destroyed";
                 else if(!info.native)info.rejection="native-owner-unverified";
-                else if(!menu->actions().contains(action) || action->objectName()!=id)info.rejection="native-action-changed";
+                else if(!menu->actions().contains(action) || action->objectName()!=command.nativeId)info.rejection="native-action-changed";
                 else {accepted.insert(action);selected.action=action;selected.menu=menu;}
             }
             if(result.candidates.size()<8)result.candidates.append(info);else result.diagnosticsTruncated=true;

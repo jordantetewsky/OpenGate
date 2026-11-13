@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 #include "diagnostics.h"
 #include "devicecommandprojection.h"
+#include "nativecommandmodel.h"
 
 namespace Unbound {
 // Borrows the complete native command tree through separate read-only proxies.
@@ -118,21 +119,7 @@ public:
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
     std::function<void()> assignRequested,catalogChanged,choiceCanceled;
     bool bind(QWidget *nativeEditor) {
-        QAbstractItemModel *source=nullptr;
-        if(nativeEditor)for(auto view:nativeEditor->findChildren<QTreeView *>()) {
-            auto model=view->model();
-            if(!model || model->columnCount()<2)continue;
-            bool commandsWidget=false;
-            for(auto parent=view->parentWidget();parent && parent!=nativeEditor;parent=parent->parentWidget())
-                if(QByteArray(parent->metaObject()->className())=="UiActionsEditorCommandsWidgetImp")commandsWidget=true;
-            if(!commandsWidget)continue;
-            while(auto proxy=qobject_cast<QAbstractProxyModel *>(model)) {
-                if(!proxy->sourceModel())break;
-                model=proxy->sourceModel();
-            }
-            if(source && source!=model){source=nullptr;break;}
-            source=model;
-        }
+        auto source=nativeCommandModel(nativeEditor);
         bindModel(source);
         logEvent("keyboard.device.command-model",{{"bound",bool(source)},
             {"model_class",source?QString::fromLatin1(source->metaObject()->className()):QString()},
