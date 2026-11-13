@@ -116,3 +116,11 @@ Resolve reopened by authorized open action. Actual loaded build e261f78,
 PID22591, sessione37c536e-3258-43d6-bfaa-ca4458b53406. Installationreceiptupdated.
 Asked user async toconfirm disposabletesttimelineopen; Nativeprofile retained.
 Recorder stillOFF; nextstep AFTER userready armrequest thenUSBreconnect.
+
+Raw-map investigation completed: ignored stage/raw-button-map-evidence.json
+contains 106 exact native initializer entries. Only ten physical names are proven:
+first six, ROLL11, SHTL28/JOG29/SCRL30. IMPORTANT: IDs1..43 are NOT established as
+all43physicalcontrols; native table includes fullkeyboard/Replay extras and actual
+SpeedEditor physical IDs may exceed43. Retain numeric unknownIDs and correlate
+ordered livecapture/nativeevents; do not claim exactnamedmissingbuttons from a
+fabricated contiguousID whitelist. Agent finished; no background work running.
