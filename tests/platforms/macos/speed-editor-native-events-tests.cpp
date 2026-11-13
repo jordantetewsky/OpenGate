@@ -69,14 +69,22 @@ int main(int argc,char **argv) {
     check(s.entries[2].event.origin==Origin::DialBegin && !s.entries[2].event.stateReadable && s.entries[2].event.movement==1.25,"queued payload does not dereference unregistered device");
     check(s.entries[3].event.origin==Origin::DialEnd && s.entries[3].event.device==0,"dial completion never rereads possibly destroyed device");
 #endif
+    const auto beforeStorm=s.next.load();
+    const auto dialBefore=s.dialSeen.load();
+    for(unsigned n=0;n<State::dialCapacity+1000;++n){Event e;e.origin=Origin::Dial;record(e);}
+    check(s.next.load()==beforeStorm+State::dialCapacity-dialBefore,"dial storm stops at its own quota");
+    Event lateButton;lateButton.origin=Origin::Press;lateButton.key=3;lateButton.selector=310;
+    const auto lateIndex=s.next.load();record(lateButton);
+    check(s.entries[lateIndex].ready.load() && s.entries[lateIndex].event.key==3,"button remains observable after dial quota is exhausted");
+    const auto producerStart=s.next.load();
     std::vector<std::thread> producers;
     for(int thread=0;thread<8;++thread)producers.emplace_back([thread]{
-        for(int n=0;n<150;++n){Event event;event.selector=1000+thread;event.value=n;record(event);}
+        for(int n=0;n<5000;++n){Event event;event.selector=1000+thread;event.value=n;record(event);}
     });
     for(auto &thread:producers)thread.join();
     check(s.next.load()>s.entries.size() && s.writers.load()==0,"overflow is bounded and writers settle");
     bool allReady=true,allValid=true;
-    for(unsigned i=4;i<s.entries.size();++i){allReady&=s.entries[i].ready.load();allValid&=s.entries[i].event.selector>=1000 && s.entries[i].event.selector<1008;}
+    for(unsigned i=producerStart;i<s.entries.size();++i){allReady&=s.entries[i].ready.load();allValid&=s.entries[i].event.selector>=1000 && s.entries[i].event.selector<1008;}
     check(allReady && allValid,"concurrent producers publish complete distinct records");
     s.armed.store(false);
     const auto before=s.next.load();record({});

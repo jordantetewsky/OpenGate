@@ -56,7 +56,7 @@ private:
         if(operation=="stop"){stop("requested");return;}
         if(operation!="start")return;
         const auto seconds=request.value("seconds").toInt();
-        if(seconds<5 || seconds>120){report("rejected",{{"reason","duration-must-be-5-to-120-seconds"}});return;}
+        if(seconds<5 || seconds>600){report("rejected",{{"reason","duration-must-be-5-to-600-seconds"}});return;}
         start(seconds);
     }
     void inspectZoom() {
@@ -85,7 +85,7 @@ private:
         duration=seconds*1000;elapsed.start();active=true;
         s.armed.store(true,std::memory_order_release);timer.start();
         mach_timebase_info_data_t timebase{};mach_timebase_info(&timebase);
-        report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"all_input_forwarded",true},
+        report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},{"all_input_forwarded",true},
             {"gui_thread",ordinal(threads,reinterpret_cast<std::uintptr_t>(pthread_self()))},
             {"tick_numerator",int(timebase.numer)},{"tick_denominator",int(timebase.denom)}});
         inspectZoom();
@@ -125,13 +125,14 @@ private:
         if(finishing && !s.writers.load(std::memory_order_acquire) &&
            consumed>=qMin<unsigned>(s.next.load(std::memory_order_acquire),unsigned(s.entries.size()))) {
             finishing=false;report("finished",{{"samples",int(consumed)},
-                {"overflow",s.next.load(std::memory_order_relaxed)>s.entries.size()}});
+                {"overflow",s.next.load(std::memory_order_relaxed)>s.entries.size()},
+                {"dial_samples_dropped",double(s.dialSeen.load()>MacSpeedEditorEvents::State::dialCapacity?
+                    s.dialSeen.load()-MacSpeedEditorEvents::State::dialCapacity:0)}});
         }
     }
     void tick() {
         drain();
-        if(active && (elapsed.elapsed()>=duration || consumed>=MacSpeedEditorEvents::state().entries.size()))
-            stop("capture-limit");
+        if(active && elapsed.elapsed()>=duration)stop("duration-limit");
         if(!active) {
             if(cleanupAttempts<3) {
                 ++cleanupAttempts;release();

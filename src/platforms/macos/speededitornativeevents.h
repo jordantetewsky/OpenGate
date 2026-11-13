@@ -29,8 +29,9 @@ struct Slot { Event event;std::atomic<bool> ready{false}; };
 struct State {
     std::atomic<std::uintptr_t> originalEnqueue{0},originalDial{0},slide{0};
     std::atomic<bool> armed{false},claimed{false};
-    std::atomic<unsigned> next{0},writers{0};
-    std::array<Slot,512> entries;
+    std::atomic<unsigned> next{0},writers{0},dialSeen{0};
+    static constexpr unsigned dialCapacity=24576;
+    std::array<Slot,32768> entries;
 };
 inline State &state() {static State *value=new State;return *value;} // In-flight tail calls may outlive the Qt probe.
 inline Origin origin(std::uintptr_t link,std::uintptr_t slide) {
@@ -62,6 +63,13 @@ inline void record(Event event) {
     auto &s=state();if(!s.armed.load(std::memory_order_acquire))return;
     s.writers.fetch_add(1,std::memory_order_acq_rel);
     if(s.armed.load(std::memory_order_acquire)) {
+        // Wheel traffic cannot consume the final 8192 event positions reserved
+        // for button/mode observations. Full capture never stops the native path.
+        const bool dial=event.origin==Origin::Dial || event.origin==Origin::HeldDial ||
+            event.origin==Origin::Shuttle || event.origin==Origin::DialBegin || event.origin==Origin::DialEnd;
+        if(dial && s.dialSeen.fetch_add(1,std::memory_order_relaxed)>=State::dialCapacity) {
+            s.writers.fetch_sub(1,std::memory_order_release);return;
+        }
         const auto index=s.next.fetch_add(1,std::memory_order_relaxed);
         if(index<s.entries.size()) {
             event.ticks=mach_absolute_time();event.thread=reinterpret_cast<std::uintptr_t>(pthread_self());
