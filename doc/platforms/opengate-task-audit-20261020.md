@@ -2967,3 +2967,14 @@ Native return retain their existing entry points; this pass does not replace or
 re-accept their assembled flow. Preserve the combined color/tear-off baseline
 when preparing the diagnostic candidate. No installation, live hook or hardware
 acceptance has occurred for this runtime pass.
+
+## Full Speed Editor capture candidate — November 13
+
+Accepted saved single-press remapping checkpoint is installed `ce2404c` and
+merged into local main `6a137e2`; Jordan confirmed zoom and frame commands on
+supported keys. New isolated full-capture branch preserves that checkpoint.
+All physical raw reports, shared native observation, 900-second requests and a
+nonrotating artifact are prepared; no automatic arming or broader remap support.
+See [capture evidence, ownership and contract review](opengate-speed-editor-full-capture-20261113.md).
+Installation and complete live capture remain pending; workspace live gaps are
+unchanged. No push/publication or main merge of the new probe.

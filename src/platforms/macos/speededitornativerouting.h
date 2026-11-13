@@ -76,6 +76,7 @@ public:
         s.accepting=false;s.mappings.clear();s.ready.clear();++s.epoch;
         if(!s.down.empty() || tagCount(s)) {s.reason="owned-input-draining";return false;}
         const auto pop=dequeueLease.release(),push=enqueueLease.release();
+        if(!enqueueLease.hasLease())MacSpeedEditorEvents::state().routingObserverAvailable.store(false,std::memory_order_release);
         const auto d0=deletingLease.release(),d1=destructorLease.release();
         if(!pop.ok() || !push.ok() || !d0.ok() || !d1.ok()) {s.reason="pointer-restoration-pending";return false;}
         s.reason="native-slots-restored";return true;
@@ -257,6 +258,10 @@ inline SpeedEditorNativeRouting::Admission SpeedEditorNativeRouting::acquire() {
     const auto pop=dequeueLease.acquire(s.slide+0x11d328228ULL,s.originalDequeue,
         reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingDequeue));
     if(!pop.ok()) {release();return {false,"dequeue-slot-unavailable"};}
+    auto &observer=MacSpeedEditorEvents::state();
+    observer.slide.store(image.slide,std::memory_order_relaxed);
+    observer.originalEnqueue.store(s.originalEnqueue,std::memory_order_release);
+    observer.routingObserverAvailable.store(true,std::memory_order_release);
     s.claimed=true;s.accepting=true;s.reason="native-routing-acquired";return {true,s.reason};
 #else
     return {};
@@ -275,6 +280,7 @@ inline void SpeedEditorNativeRouting::destroy(void *receiver,bool deleting) noex
     catch(...) {std::lock_guard<std::recursive_mutex> lock(s.mutex);reject(s,"native-destructor-exception");}
 }
 inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame &frame) noexcept {
+    MacSpeedEditorEvents::observe(frame);
     auto &s=state();
     bool forwarded=false,newDown=false,tagged=false;
     Node physical{};

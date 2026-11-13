@@ -3,6 +3,7 @@
 #include "diagnostics.h"
 #include "speededitorinputlease.h"
 #include "../../core/nativecommanddispatch.h"
+#include "../../core/speededitortracefile.h"
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QElapsedTimer>
@@ -29,6 +30,7 @@ private:
     QTimer timer;
     QElapsedTimer elapsed;
     QString requestPath,lastRequest;
+    SpeedEditorTraceFile trace;
     SpeedEditorInputLease lease;
     QHash<quintptr,int> devices,threads;
     int duration=0,cleanupAttempts=0;
@@ -37,7 +39,9 @@ private:
 
     void report(const QString &event,QJsonObject values={}) {
         values.insert("observation_only",true);
-        logEvent("speed-editor.input-trace."+event,values);
+        if(trace.isOpen())trace.append(event,values);
+        // Keep the complete sample stream outside rotating application logs.
+        if(event!="sample")logEvent("speed-editor.input-trace."+event,values);
     }
     void consume() {
         if(QFile::exists(requestPath) && !watcher.files().contains(requestPath))watcher.addPath(requestPath);
@@ -56,7 +60,7 @@ private:
         if(operation=="stop"){stop("requested");return;}
         if(operation!="start")return;
         const auto seconds=request.value("seconds").toInt();
-        if(seconds<5 || seconds>600){report("rejected",{{"reason","duration-must-be-5-to-600-seconds"}});return;}
+        if(seconds<5 || seconds>900){report("rejected",{{"reason","duration-must-be-5-to-900-seconds"}});return;}
         start(seconds);
     }
     void inspectZoom() {
@@ -76,6 +80,9 @@ private:
     void start(int seconds) {
         using namespace MacSpeedEditorEvents;
         if(active || finishing){report("rejected",{{"reason","trace-already-active"}});return;}
+        if(!trace.isOpen() && !trace.open(QFileInfo(requestPath).absolutePath(),diagnosticSessionId())) {
+            report("rejected",{{"reason","trace-file-unavailable"}});return;
+        }
         const auto result=lease.acquire();
         if(!result.ok) {
             report("rejected",{{"reason",result.reason},{"status",int(result.status)},{"mach_error",int(result.error)}});
@@ -85,10 +92,15 @@ private:
         duration=seconds*1000;elapsed.start();active=true;
         s.armed.store(true,std::memory_order_release);timer.start();
         mach_timebase_info_data_t timebase{};mach_timebase_info(&timebase);
-        report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},{"all_input_forwarded",true},
+        report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},
+            {"shared_runtime_observer",lease.borrowingRoutingObserver()},
+            {"routing_policy_unchanged",true},{"trace_path",trace.path()},
+            {"session",diagnosticSessionId()},{"pid",QCoreApplication::applicationPid()},
+            {"build",QStringLiteral(UNBOUND_BUILD_ID)},
             {"gui_thread",ordinal(threads,reinterpret_cast<std::uintptr_t>(pthread_self()))},
             {"tick_numerator",int(timebase.numer)},{"tick_denominator",int(timebase.denom)}});
         inspectZoom();
+        trace.flush();
     }
     void release() {
         for(const auto &result:lease.release())if(result.attempted)
@@ -104,6 +116,7 @@ private:
             finishing=true;report("stopped",{{"reason",reason}});inspectZoom();
         }
         drain();
+        if(trace.isOpen())trace.flush();
         if(finishing || lease.pending())timer.start();
     }
     static int ordinal(QHash<quintptr,int> &map,std::uintptr_t value) {
@@ -132,6 +145,12 @@ private:
     }
     void tick() {
         drain();
+        if(trace.isOpen() && !trace.flush() && active) {
+            report("storage-error",{{"reason","trace-file-write-failed"}});stop("trace-file-write-failed");
+        }
+        if(active && lease.borrowingRoutingObserver() &&
+           !MacSpeedEditorEvents::state().routingObserverAvailable.load(std::memory_order_acquire))
+            stop("routing-observer-released");
         if(active && elapsed.elapsed()>=duration)stop("duration-limit");
         if(!active) {
             if(cleanupAttempts<3) {

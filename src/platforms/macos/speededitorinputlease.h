@@ -5,7 +5,8 @@
 #include <dlfcn.h>
 
 namespace Unbound {
-// Owns exact-image admission and the two observation-only native pointer leases.
+// Owns exact-image admission and observation-only native pointer leases; borrows
+// the routing adapter's observation tap when it already owns the enqueue slot.
 // The owner explicitly releases; pinned callback code outlives late native calls.
 class SpeedEditorInputLease {
 public:
@@ -41,9 +42,12 @@ public:
         s.slide.store(image.slide,std::memory_order_relaxed);
         s.originalEnqueue.store(image.slide+0x1014869f4ULL,std::memory_order_release);
         s.originalDial.store(image.slide+0x1009b956cULL,std::memory_order_release);
-        const auto enqueue=enqueueLease.acquire(image.slide+0x11d328220ULL,image.slide+0x1014869f4ULL,
-            reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorEnqueueEntry));
-        if(!enqueue.ok())return {false,"enqueue-lease-failed",enqueue.status,enqueue.error};
+        borrowedRouting=s.routingObserverAvailable.load(std::memory_order_acquire);
+        if(!borrowedRouting) {
+            const auto enqueue=enqueueLease.acquire(image.slide+0x11d328220ULL,image.slide+0x1014869f4ULL,
+                reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorEnqueueEntry));
+            if(!enqueue.ok())return {false,"enqueue-lease-failed",enqueue.status,enqueue.error};
+        }
         const auto dial=dialLease.acquire(image.slide+0x11d2e9738ULL,image.slide+0x1009b956cULL,
             reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorDialEntry));
         if(!dial.ok())return {false,"dial-lease-failed",dial.status,dial.error};
@@ -62,8 +66,10 @@ public:
         return dialLease.hasLease() || enqueueLease.hasLease() ||
             dialLease.needsProtectionRepair() || enqueueLease.needsProtectionRepair();
     }
+    bool borrowingRoutingObserver() const {return borrowedRouting;}
 private:
     NativePointerLease enqueueLease,dialLease;
+    bool borrowedRouting=false;
     static Restoration restore(NativePointerLease &lease,const char *slot) {
         if(!lease.hasLease() && !lease.needsProtectionRepair())return {slot};
         const auto result=lease.release();

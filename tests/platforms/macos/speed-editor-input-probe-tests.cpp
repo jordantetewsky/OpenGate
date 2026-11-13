@@ -28,14 +28,16 @@ int main(int argc,char **argv) {
     write(QJsonDocument(invalid).toJson());run();check(log().isEmpty(),"stale session request ignored even if PID reused");
     write(QByteArray(1025,'x'));run();check(log().isEmpty(),"oversized request rejected before parsing");
     write("not json");run();check(log().isEmpty(),"malformed request ignored");
-    invalid=request;invalid["seconds"]=601;
+    invalid=request;invalid["seconds"]=901;
     write(QJsonDocument(invalid).toJson());run();
-    check(log().contains("duration-must-be-5-to-600-seconds"),"capture duration bounded");
+    check(log().contains("duration-must-be-5-to-900-seconds"),"capture duration bounded");
     invalid=request;invalid["operation"]="stop";
     const auto beforeStop=log();write(QJsonDocument(invalid).toJson());run();
     check(log()==beforeStop,"stopping unarmed probe does not invent a completed capture");
+    request["seconds"]=900;
     write(QJsonDocument(request).toJson());run();
     check(log().contains("unsupported-native-image"),"unrecognized host cannot install native hooks");
+    check(log().count("duration-must-be-5-to-900-seconds")==1,"fifteen minutes reaches native-image admission");
     auto &state=Unbound::MacSpeedEditorEvents::state();
     check(!state.claimed.load() && !state.armed.load() && !state.originalEnqueue.load() && !state.originalDial.load(),
         "unsupported image leaves native slot targets and trace admission untouched");
@@ -47,14 +49,24 @@ int main(int argc,char **argv) {
     invalid=request;invalid["seconds"]=4;write(QJsonDocument(invalid).toJson());
     QEventLoop loop;QTimer poll,deadline;
     poll.setInterval(10);deadline.setSingleShot(true);
-    QObject::connect(&poll,&QTimer::timeout,&loop,[&]{if(log().count("duration-must-be-5-to-600-seconds")>=2)loop.quit();});
+    QObject::connect(&poll,&QTimer::timeout,&loop,[&]{if(log().count("duration-must-be-5-to-900-seconds")>=2)loop.quit();});
     QObject::connect(&deadline,&QTimer::timeout,&loop,&QEventLoop::quit);
     poll.start();deadline.start(3000);loop.exec();poll.stop();deadline.stop();
-    const auto count=log().count("duration-must-be-5-to-600-seconds");
+    const auto count=log().count("duration-must-be-5-to-900-seconds");
     if(count!=2)std::fprintf(stderr,"watcher rejection count=%d; log=%s\n",count,log().constData());
     check(count==2,"atomic request replacement is observed by directory watcher");
     write(QJsonDocument(invalid).toJson());QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
-    check(log().count("duration-must-be-5-to-600-seconds")==count,"duplicate file notification is idempotent");
+    check(log().count("duration-must-be-5-to-900-seconds")==count,"duplicate file notification is idempotent");
+    Unbound::SpeedEditorTraceFile trace;
+    check(trace.open(files.path(),"fixture"),"capture artifact opens once without overwrite");
+    for(int i=0;i<10000;++i)check(trace.append("sample",{{"index",i}}),"trace sample persisted");
+    check(trace.flush() && trace.healthy(),"complete trace flushes independently of rotating logs");
+    QFile captured(trace.path());check(captured.open(QIODevice::ReadOnly),"trace artifact readable");
+    const auto content=captured.readAll();
+    check(content.count('\n')==10000 && content.contains("\"index\":0}") && content.contains("\"index\":9999"),
+        "first and last observations retained in one capture artifact");
+    Unbound::SpeedEditorTraceFile duplicate;
+    check(!duplicate.open(files.path(),"fixture"),"existing capture cannot be truncated");
     std::printf("input probe guards: %d checks, %d failures\n",checks,failures);
     return failures?1:0;
 }

@@ -58,6 +58,18 @@ class SpeedEditorNativeRoutingTests {
 public:
     static int run() {
         R routing;int selector=0,value=0;
+        reset();routing.publish({});
+        auto &observer=MacSpeedEditorEvents::state();observer.slide=R::state().slide;observer.armed=true;
+        edge(4,true);edge(4,false);
+        check(observer.next==2 && observer.entries[0].ready && observer.entries[1].ready &&
+              observer.entries[0].event.key==4 && observer.entries[0].event.origin==MacSpeedEditorEvents::Origin::Press &&
+              observer.entries[1].event.origin==MacSpeedEditorEvents::Origin::Release,
+              "shared routing tap records physical press and release without a second enqueue hook");
+        drain(selector,value);check(selector==311 && value==1,"Native-profile press passes while recording");
+        drain(selector,value);check(selector==311 && value==0 && calls==2,"Native-profile release passes exactly once while recording");
+        SpeedEditorInputLease traceLease;traceLease.release();
+        check(!observer.armed && R::state().accepting,"stopping capture leaves runtime admission intact");
+        edge(4,true);check(observer.next==2 && calls==3,"disarmed tap records nothing and still forwards input");
         reset();check(R::speedEditorDevice(R::state(),reinterpret_cast<std::uintptr_t>(device.data())),"fixture physical device matches guarded subtype");routing.publish({{4,311,41},{5,312,42}});
         edge(4,true);edge(4,true);edge(4,false);push(nullptr,999,17,0);drain(selector,value);
         check(selector==999 && value==17,"owned pairs/repeats consumed; unrelated native node forwarded unchanged");

@@ -1,0 +1,80 @@
+SPEED EDITOR — 15-MINUTE CAPTURE
+
+Wait for GO. Use Native Speed Editor on a disposable timeline containing clips.
+Leave this profile selected. Use the mouse to stop playback/restore the view.
+
+FOR EACH BUTTON BELOW, DO THIS SAME SEQUENCE:
+  A. Tap once. Pause one second.
+  B. Double-tap at your normal speed. Pause one second.
+  C. Hold two seconds, release. Pause one second.
+  D. Tap, then immediately press again and HOLD two seconds; release. Pause.
+  E. Hold the button; turn the wheel a little LEFT, then a little RIGHT;
+     release the button. Pause one second before the next button.
+
+Don't wait for something to move onscreen. We need the input even if that
+function has nothing to act on. Stop if anything feels wrong and tell me.
+Pause five seconds between groups. Aim for about 15 seconds per button.
+
+LEFT EDIT BUTTONS — read left to right, top row then bottom row:
+  01 SMART INSRT
+  02 APPND
+  03 RIPL O/WR
+  04 CLOSE UP
+  05 PLACE ON TOP
+  06 SRC O/WR
+
+LEFT LOWER BUTTONS:
+  07 IN
+  08 OUT
+  09 TRIM IN
+  10 TRIM OUT
+  11 ROLL
+  12 SLIP SRC
+  13 SLIP DEST
+  14 TRANS DUR
+  15 CUT
+  16 DIS
+  17 SMTH CUT
+
+MIDDLE TOP — left to right, top row then bottom row:
+  18 ESC
+  19 SYNC BIN
+  20 AUDIO LEVEL
+  21 FULL VIEW
+  22 TRANS
+  23 SPLIT
+  24 SNAP
+  25 RIPL DEL
+
+CAMERA GRID — left to right, top to bottom:
+  26 CAM 7
+  27 CAM 8
+  28 CAM 9
+  29 CAM 4
+  30 CAM 5
+  31 CAM 6
+  32 CAM 1
+  33 CAM 2
+  34 CAM 3
+
+REMAINING MIDDLE BUTTONS:
+  35 LIVE O/WR
+  36 VIDEO ONLY
+  37 AUDIO ONLY
+  38 STOP/PLAY
+
+RIGHT BUTTONS:
+  39 SOURCE
+  40 TIMELINE
+  41 SHTL
+  42 JOG
+  43 SCRL
+
+FINAL WHEEL PASS — no other button held:
+  44 Tap JOG. Turn slowly left, slowly right; then faster left/right. Stop.
+  45 Tap SHTL. Turn a little left/right. Use the mouse to stop playback if needed.
+  46 Tap SCRL. Turn slowly left/right; then faster left/right. Stop.
+  47 Tap JOG again to finish.
+
+Say DONE when finished. You can finish before the 15-minute limit.
+If you skip a button or lose your place, tell me the number; don't restart.
