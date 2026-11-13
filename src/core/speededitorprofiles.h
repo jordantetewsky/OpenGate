@@ -8,6 +8,7 @@
 #include <QLockFile>
 #include <QSet>
 #include <QUuid>
+#include <functional>
 
 namespace Unbound {
 // Sole owner of device profiles, active selection and recoverable editing drafts.
@@ -21,6 +22,10 @@ public:
         failure=read(path,original);
         if(failure.isEmpty())failure=decode(original,state);
     }
+    // Published only after a successful committed profile/selection change.
+    // Draft edits never notify runtime consumers; this remains the sole writer.
+    std::function<void(const QJsonObject &)> committedProfileChanged;
+    QJsonObject committedProfile() const {return saved(activeId());}
     QString error() const {return failure;}
     QString activeId() const {return state["active"].toString();}
     QJsonArray list() const {
@@ -142,10 +147,17 @@ public:
             if(!QFile::copy(path,archive))return "Cannot preserve the current profile file.";
         }
         if(!AtomicJsonFile::replace(path,bytes))return "Cannot recover previous profiles.";
-        state=recovered;original=bytes;failure.clear();return {};
+        const auto before=committedProfile();
+        state=recovered;original=bytes;failure.clear();lock.unlock();
+        publishCommitted(before);return {};
     }
 private:
     QString path,failure;QByteArray original;QJsonObject state;
+    void publishCommitted(const QJsonObject &before) {
+        const auto after=committedProfile();
+        const auto notify=committedProfileChanged;
+        if(before!=after && notify)notify(after);
+    }
     static QJsonObject empty() {return {{"version",1},{"active",SpeedEditorProfile::nativeId()},
         {"profiles",QJsonArray{}},{"drafts",QJsonObject{}}};}
     static QString read(const QString &file,QByteArray &bytes) {
@@ -212,7 +224,9 @@ private:
             return "Cannot preserve the previous profile format before upgrading.";
         if(!original.isEmpty() && !AtomicJsonFile::replace(path+".previous",original))return "Cannot preserve previous device profiles.";
         if(!AtomicJsonFile::replace(path,bytes))return "Cannot save Speed Editor profiles.";
-        state=next;original=bytes;return {};
+        const auto before=committedProfile();
+        state=next;original=bytes;lock.unlock();
+        publishCommitted(before);return {};
     }
 };
 }

@@ -69,6 +69,8 @@ private:
         const auto result=lease.release();
         return {slot,true,result.exchanged,lease.hasLease(),lease.needsProtectionRepair(),result.status,result.error};
     }
+public:
+    // Shared exact-image ABI guard for observation and execution adapters.
     static bool codeMatches(std::uintptr_t slide) {
         struct Range {std::uintptr_t address;int size;const char *hash;};
         const Range ranges[]{
