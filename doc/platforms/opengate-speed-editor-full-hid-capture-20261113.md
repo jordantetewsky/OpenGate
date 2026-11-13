@@ -94,3 +94,57 @@ Artifacts:
 `/private/tmp/opengate-hid-readiness-unsandboxed-1794538369201.jsonl` (open/close
 success). The actual fifteen-minute launch needs unsandboxed execution of this
 read-only helper; no macOS permission denial was observed in the second check.
+
+
+## Corrected capture while Resolve owns the device
+
+The successful standalone readiness check did not establish coexistence. With
+Resolve running, the same nonexclusive second-client open returned
+`0xe00002c5` (`kIOReturnExclusiveAccess`). The external helper is therefore not the
+full native-behavior capture path. Resolve's manager run method calls
+`IOHIDManagerOpen(manager, 1)` at `0x1009b6c58`, and later unconditionally calls
+`IOHIDManagerOpen(manager, 0)` at `0x1009b6d1c`. It does not branch on a failed seize
+attempt to establish an explicit shared-open fallback. No exclusive flag is
+changed. Previously failed DYLD startup insertion is not repeated.
+
+The corrected probe waits for a **new registration by Resolve**, caused by a USB
+reconnection after arming. `SpeedEditorReportLease` leases only Resolve's existing
+`IOHIDDeviceRegisterInputReportCallback` import slot at `0x11d293790`. It substitutes
+a passive callback only when every argument matches the recovered native call:
+
+- Return address `0x1009afb94`, callback `0x1009b7a84`.
+- Native context vptr `0x11d2e94e8`; vendor/product `0x1edb / 0xda0e`; not closing.
+- HID argument equals native context `+0x318`.
+- Buffer argument equals context `+0x320`, size exactly 128.
+
+The original registration function is called exactly once with unchanged device,
+buffer, size and context. The passive callback copies at most 128 bytes and calls
+the native callback exactly once with every original argument, including errors.
+It does not re-register an already active device, take over the HID connection,
+send feature/output reports or alter native authentication.
+
+Registration method `0x1009afb5c` and callback `0x1009b7a84` are hash guarded, as is
+the exact import stub `0x108526144`, in addition to the existing full binary identity
+verification. Added-device code constructs the object at `0x1009b5650`; constructor
+`0x1009af3fc` installs the derived vptr and HID/vendor/product fields before the
+registration virtual slot `+0x48` is invoked at `0x1009b56ac`.
+
+`MacSpeedEditorReports` owns only raw recording. Its reusable bounded rings reserve
+8192 reports for button/unknown/error packets and 32768 for dial-only traffic.
+Native callbacks allocate no memory and never wait for the GUI reader; overrun,
+copy failure and oversized reports are explicit counters. Parsing, device ordinals,
+and JSON serialization occur during GUI drain. Atomic in-flight writer accounting
+and an armed recheck prevent late records from being omitted by final drain.
+Registration count and actual report callback count are separate readiness signals.
+
+Stopping disarms recording and restores only the owned import pointer. Callback
+code and raw state remain process-pinned because native device objects may already
+hold the forwarding callback. Those callbacks transparently forward until native
+disconnection/destruction. No blind callback restoration is attempted.
+
+`test-speed-editor-native-reports.sh` uses synthetic contexts and native-function
+stubs, without opening hardware or installing hooks. It verifies exact registration
+matching, argument preservation, callback forwarding before/after stop, ring reuse,
+concurrent producers, wheel flood reservation, bounded malformed input handling,
+and final drain racing with disarm. Actual registration and physical report delivery
+remain live acceptance steps after installation and USB reconnection.

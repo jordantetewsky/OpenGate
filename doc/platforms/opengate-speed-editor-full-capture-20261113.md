@@ -9,12 +9,17 @@ installed `ce2404c`. Jordan additionally confirmed frame-left/frame-right comman
 work when assigned to supported Close Up/Place on Top. Slip Src/Dest remain
 unverified for runtime interception; this capture does not enable more mappings.
 
-## Ownership and data flow
+## Ownership and data flow (corrected connected-device probe)
 
 - `speededitorhidreports.h` decodes physical reports and per-device edge sets;
-  it does not infer gestures or commands. A macOS CLI owns a separate nonexclusive
-  IOHIDManager and writes raw/decoded reports. No device output, feature report,
-  authentication, reset or seizure is implemented.
+  it does not infer gestures or commands. The original standalone IOHID CLI is
+  retained for offline device checks only: it cannot open while Resolve owns the
+  device exclusively. Production capture uses `speededitorreportlease.h` to lease
+  Resolve's existing registration import and `speededitornativereports.h` to copy
+  raw reports before forwarding the exact original callback. It does not open or
+  seize a second connection, change device flags, send reports or reset hardware.
+  `speededitorreportstream.h` decodes/drains on the GUI thread with per-device
+  edge histories, sharing native device ordinals supplied by the coordinator.
 - `speededitornativeevents.h` owns bounded native provenance recording. It keeps
   131072 observations, with at most 98304 wheel observations, reserving capacity
   for buttons. Overflow/dropped wheel counts remain explicit.
@@ -29,8 +34,11 @@ unverified for runtime interception; this capture does not enable more mappings.
 
 Raw and native records use the same mach_absolute_time clock with timebase
 metadata. Native capture is once per Resolve launch and requires exact PID plus
-session identity. It is never automatically armed. The raw recorder is a
-separate process, with independent timer, stop-file and SIGINT support.
+session identity. It is never automatically armed. Raw recording now shares the
+same start/stop lifecycle and artifact. The lease observes only new verified
+Speed Editor registrations. After arming, USB must be reconnected. On stop, the
+registration import is restored; already-registered callbacks remain pinned and
+forward normally with recording disarmed. No blind callback re-registration.
 
 ## Operator flow
 
@@ -39,14 +47,14 @@ separate process, with independent timer, stop-file and SIGINT support.
 2. User selects Native Speed Editor and opens a disposable populated timeline.
    Keep that profile for the whole capture; native insert/delete/trim commands
    really run. Use the mouse to stop playback or recover the view.
-3. Start passive CLI outside the execution sandbox, await its device-ready line,
-   then atomically request native start with seconds=900/current PID/session.
-   Verify input-trace.started and its dedicated trace_path before saying GO.
-   Stop the passive recorder if native admission fails. Do not spend the user's
-   test window waiting for setup or assume that device-ready means reports arrived.
+3. Atomically request native start with seconds=900/current PID/session. Verify
+   input-trace.started and its dedicated trace_path before asking for USB reconnect.
+   User unplugs/reconnects USB once AFTER arming. Require device-registered then
+   reports-received from a known test press before GO. Current connected Bluetooth
+   or USB devices are not retroactively wrapped; a restart alone is insufficient.
 4. User follows speed-editor-full-capture-checklist.txt. Keep a five-second pause
-   between groups. End early on user DONE by writing native stop and the raw
-   recorder's stop-file. Preserve both artifacts and active-session metadata.
+   between groups. End early on user DONE by writing native stop; wait for both
+   recorders to drain and input-trace.finished. Preserve artifact/session metadata.
 5. Report button coverage, both edges, observed gesture sequences, native origins,
    missing controls, overflow, disconnects and write errors. No UI movement does
    not imply no input; ROLL may trim without moving the playhead. Do not promote
@@ -80,3 +88,27 @@ Commands access and navigation; 10 retains actual viewport/maximize behavior.
 This diagnostic changes none of these paths. Prior assembled-flow evidence and
 open native-GPU/platform gaps remain; it does not close item 12 live acceptance.
 Build, installation and full live capture must be recorded separately below.
+
+## Live readiness correction, November 13 evening
+
+Installed4aee086 passed25file verification and loaded PID21588. With Resolve
+running, the separate helper failed kIOReturnExclusiveAccess0xe00002c5, recording
+zero reports. Prior nonexclusive readiness occurred with Resolve closed and did
+not establish concurrent delivery. No15minute capture was started. User selected
+Native, connected USB and quit Resolve, requesting corrected installation.
+
+The registration wrapper must match exact native caller, callback, derived vptr,
+HID handle,128byte buffer, vendor/product and nonclosing state. USB reconnection
+after explicitarm uses Resolve's ordinary new-device registration. All other
+registration calls and all original report arguments pass unchanged. No startup
+DYLD preload (previously failed), native blind re-registration or deviceflag edits.
+New module fixtures, integration build/install and liveUSB registration status
+must be recorded separately; current fullcapture hardware acceptance pending.
+
+Corrected integration fixture passes: raw samples reach the GUI decoder with
+complete press/release edges, exact bytes and shared native-device ordinals.
+The input request watcher, 900-second limit and nonrotating artifact tests pass.
+Organization review: registration ownership, callback recording and GUI report
+decoding are separate focused modules; the existing probe coordinates them.
+Standalone HID capture is removed from the live operator flow. No profile state
+owner, duplicate runtime controller or workspace implementation was introduced.

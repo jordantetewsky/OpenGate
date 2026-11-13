@@ -2,6 +2,8 @@
 #pragma once
 #include "diagnostics.h"
 #include "speededitorinputlease.h"
+#include "speededitorreportlease.h"
+#include "speededitorreportstream.h"
 #include "../../core/nativecommanddispatch.h"
 #include "../../core/speededitortracefile.h"
 #include <QFileSystemWatcher>
@@ -32,16 +34,20 @@ private:
     QString requestPath,lastRequest;
     SpeedEditorTraceFile trace;
     SpeedEditorInputLease lease;
+    SpeedEditorReportLease reportLease;
+    SpeedEditorReportStream reportStream;
     QHash<quintptr,int> devices,threads;
     int duration=0,cleanupAttempts=0;
     unsigned consumed=0;
     bool active=false,finishing=false;
+    std::uint64_t announcedRegistrations=0;
+    bool announcedReports=false;
 
     void report(const QString &event,QJsonObject values={}) {
         values.insert("observation_only",true);
         if(trace.isOpen())trace.append(event,values);
         // Keep the complete sample stream outside rotating application logs.
-        if(event!="sample")logEvent("speed-editor.input-trace."+event,values);
+        if(event!="sample" && event!="raw-sample")logEvent("speed-editor.input-trace."+event,values);
     }
     void consume() {
         if(QFile::exists(requestPath) && !watcher.files().contains(requestPath))watcher.addPath(requestPath);
@@ -88,13 +94,20 @@ private:
             report("rejected",{{"reason",result.reason},{"status",int(result.status)},{"mach_error",int(result.error)}});
             stop("lease-failed");return;
         }
+        const auto raw=reportLease.acquire();
+        if(!raw.ok) {
+            report("rejected",{{"reason",raw.reason},{"status",int(raw.status)},{"mach_error",int(raw.error)}});
+            stop("report-lease-failed");return;
+        }
         auto &s=state();
         duration=seconds*1000;elapsed.start();active=true;
         s.armed.store(true,std::memory_order_release);timer.start();
+        MacSpeedEditorReports::arm();
         mach_timebase_info_data_t timebase{};mach_timebase_info(&timebase);
         report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},
             {"shared_runtime_observer",lease.borrowingRoutingObserver()},
             {"routing_policy_unchanged",true},{"trace_path",trace.path()},
+            {"raw_reports","awaiting-usb-reconnection"},
             {"session",diagnosticSessionId()},{"pid",QCoreApplication::applicationPid()},
             {"build",QStringLiteral(UNBOUND_BUILD_ID)},
             {"gui_thread",ordinal(threads,reinterpret_cast<std::uintptr_t>(pthread_self()))},
@@ -103,12 +116,18 @@ private:
         trace.flush();
     }
     void release() {
+        if(reportLease.pending()) {
+            const auto result=reportLease.release();
+            report("lease-release",{{"slot","raw-report-registration"},{"status",int(result.status)},
+                {"mach_error",int(result.error)},{"restored",result.exchanged},{"lease_retained",reportLease.pending()}});
+        }
         for(const auto &result:lease.release())if(result.attempted)
             report("lease-release",{{"slot",result.slot},{"status",int(result.status)},{"mach_error",int(result.error)},
                 {"restored",result.restored},{"lease_retained",result.retained},
                 {"protection_repair_pending",result.protectionPending}});
     }
     void stop(const char *reason) {
+        MacSpeedEditorReports::disarm();
         MacSpeedEditorEvents::state().armed.store(false,std::memory_order_release);
         const bool wasActive=active;active=false;
         release();
@@ -117,7 +136,7 @@ private:
         }
         drain();
         if(trace.isOpen())trace.flush();
-        if(finishing || lease.pending())timer.start();
+        if(finishing || lease.pending() || reportLease.pending())timer.start();
     }
     static int ordinal(QHash<quintptr,int> &map,std::uintptr_t value) {
         if(!value)return 0;
@@ -126,6 +145,16 @@ private:
         const auto id=map.size()+1;map.insert(quintptr(value),id);return id;
     }
     void drain() {
+        for(const auto &value:reportStream.drain([this](std::uintptr_t device){return ordinal(devices,device);}))
+            report("raw-sample",value);
+        const auto raw=MacSpeedEditorReports::stats();
+        if(raw.registrations!=announcedRegistrations) {
+            announcedRegistrations=raw.registrations;
+            report("device-registered",{{"registrations",double(raw.registrations)}});
+        }
+        if(raw.callbacks && !announcedReports) {
+            announcedReports=true;report("reports-received",{{"callbacks",double(raw.callbacks)}});
+        }
         auto &s=MacSpeedEditorEvents::state();
         while(consumed<s.entries.size() && s.entries[consumed].ready.load(std::memory_order_acquire)) {
             const auto &e=s.entries[consumed].event;
@@ -136,8 +165,13 @@ private:
                 {"pressed",double(e.pressed)},{"movement",e.movement},{"state_readable",e.stateReadable}});
         }
         if(finishing && !s.writers.load(std::memory_order_acquire) &&
+           !raw.writers && reportStream.count()>=raw.recorded &&
            consumed>=qMin<unsigned>(s.next.load(std::memory_order_acquire),unsigned(s.entries.size()))) {
             finishing=false;report("finished",{{"samples",int(consumed)},
+                {"raw_registrations",double(raw.registrations)},{"raw_callbacks",double(raw.callbacks)},
+                {"raw_samples",double(reportStream.count())},{"raw_button_drops",double(raw.buttonDrops)},
+                {"raw_dial_drops",double(raw.dialDrops)},{"raw_oversize",double(raw.oversize)},
+                {"raw_copy_failures",double(raw.copyFailures)},{"raw_errors",double(reportStream.errorCount())},
                 {"overflow",s.next.load(std::memory_order_relaxed)>s.entries.size()},
                 {"dial_samples_dropped",double(s.dialSeen.load()>MacSpeedEditorEvents::State::dialCapacity?
                     s.dialSeen.load()-MacSpeedEditorEvents::State::dialCapacity:0)}});
@@ -156,7 +190,7 @@ private:
             if(cleanupAttempts<3) {
                 ++cleanupAttempts;release();
             }
-            const bool pending=lease.pending();
+            const bool pending=lease.pending() || reportLease.pending();
             if(!finishing && (!pending || cleanupAttempts>=3)) {
                 timer.stop();
                 if(pending)report("cleanup-blocked",{{"callback_code_pinned",true},{"input_forwarded",true}});

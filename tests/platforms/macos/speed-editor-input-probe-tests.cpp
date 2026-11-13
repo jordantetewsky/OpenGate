@@ -67,6 +67,23 @@ int main(int argc,char **argv) {
         "first and last observations retained in one capture artifact");
     Unbound::SpeedEditorTraceFile duplicate;
     check(!duplicate.open(files.path(),"fixture"),"existing capture cannot be truncated");
+    std::array<unsigned char,13> physical{{4,1}};
+    Unbound::MacSpeedEditorReports::arm();
+    Unbound::MacSpeedEditorReports::record(nullptr,0,kIOHIDReportTypeInput,4,physical.data(),physical.size());
+    physical[1]=0;
+    Unbound::MacSpeedEditorReports::record(nullptr,0,kIOHIDReportTypeInput,4,physical.data(),physical.size());
+    Unbound::MacSpeedEditorReports::disarm();
+    Unbound::SpeedEditorReportStream stream;
+    const auto reports=stream.drain([](std::uintptr_t){return 7;});
+    check(reports.size()==2 && stream.count()==2 && !stream.errorCount(),"native raw reports reach GUI stream");
+    if(reports.size()==2) {
+        const auto down=reports[0]["decoded"].toArray().first().toObject();
+        const auto up=reports[1]["decoded"].toArray().first().toObject();
+        check(down["down"].toArray()==QJsonArray{1} && up["up"].toArray()==QJsonArray{1},
+            "GUI stream retains complete button edges");
+        check(reports[0]["device"].toInt()==7 && reports[0]["raw"].toString().startsWith("0401"),
+            "raw bytes and shared device ordinal preserved");
+    }
     std::printf("input probe guards: %d checks, %d failures\n",checks,failures);
     return failures?1:0;
 }

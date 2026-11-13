@@ -2978,3 +2978,14 @@ nonrotating artifact are prepared; no automatic arming or broader remap support.
 See [capture evidence, ownership and contract review](opengate-speed-editor-full-capture-20261113.md).
 Installation and complete live capture remain pending; workspace live gaps are
 unchanged. No push/publication or main merge of the new probe.
+
+### November 13 connected-device correction
+
+Build 4aee086 was installed and loaded; all 25 managed files verified. Full
+physical capture readiness failed because Resolve holds exclusive HID access;
+the earlier Resolve-closed open test was insufficient evidence. No full live
+capture is accepted. Jordan selected Native, connected USB and quit Resolve,
+explicitly requesting the corrected probe installation. The corrected pass leases
+native report registration and forwards the original callback; USB reconnection
+after arming supplies the new registration. Existing command
+routing remains unchanged; workspace acceptance gates are unchanged.
