@@ -10,6 +10,7 @@
 #include "surfacetrace.h"
 #include "clipcolorprobe.h"
 #include "keyboardprobe.h"
+#include "speededitorinputprobe.h"
 #include "boundarydiagnostics.h"
 #include "pagepanelinventory.h"
 #include "workflowcommandbridge.h"
@@ -37,6 +38,7 @@ public:
         new PagePanelInventory(this);
         directory = qEnvironmentVariable("UNBOUND_LAUNCH_DIRECTORY",
             QDir::homePath() + QStringLiteral("/Library/Logs/OpenGate"));
+        new SpeedEditorInputProbe(this,directory);
         launches=new ControlLaunchRequests(this,directory,[this]{showControls();});
         #ifdef UNBOUND_FEATURE_MANIFEST
         logEvent("helper.feature-manifest", {{"manifest", QJsonDocument::fromJson(QByteArray(UNBOUND_FEATURE_MANIFEST)).object()}});
