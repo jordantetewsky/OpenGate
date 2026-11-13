@@ -28,9 +28,9 @@ int main(int argc,char **argv) {
     write(QJsonDocument(invalid).toJson());run();check(log().isEmpty(),"stale session request ignored even if PID reused");
     write(QByteArray(1025,'x'));run();check(log().isEmpty(),"oversized request rejected before parsing");
     write("not json");run();check(log().isEmpty(),"malformed request ignored");
-    invalid=request;invalid["seconds"]=121;
+    invalid=request;invalid["seconds"]=601;
     write(QJsonDocument(invalid).toJson());run();
-    check(log().contains("duration-must-be-5-to-120-seconds"),"capture duration bounded");
+    check(log().contains("duration-must-be-5-to-600-seconds"),"capture duration bounded");
     invalid=request;invalid["operation"]="stop";
     const auto beforeStop=log();write(QJsonDocument(invalid).toJson());run();
     check(log()==beforeStop,"stopping unarmed probe does not invent a completed capture");
@@ -47,14 +47,14 @@ int main(int argc,char **argv) {
     invalid=request;invalid["seconds"]=4;write(QJsonDocument(invalid).toJson());
     QEventLoop loop;QTimer poll,deadline;
     poll.setInterval(10);deadline.setSingleShot(true);
-    QObject::connect(&poll,&QTimer::timeout,&loop,[&]{if(log().count("duration-must-be-5-to-120-seconds")>=2)loop.quit();});
+    QObject::connect(&poll,&QTimer::timeout,&loop,[&]{if(log().count("duration-must-be-5-to-600-seconds")>=2)loop.quit();});
     QObject::connect(&deadline,&QTimer::timeout,&loop,&QEventLoop::quit);
     poll.start();deadline.start(3000);loop.exec();poll.stop();deadline.stop();
-    const auto count=log().count("duration-must-be-5-to-120-seconds");
+    const auto count=log().count("duration-must-be-5-to-600-seconds");
     if(count!=2)std::fprintf(stderr,"watcher rejection count=%d; log=%s\n",count,log().constData());
     check(count==2,"atomic request replacement is observed by directory watcher");
     write(QJsonDocument(invalid).toJson());QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
-    check(log().count("duration-must-be-5-to-120-seconds")==count,"duplicate file notification is idempotent");
+    check(log().count("duration-must-be-5-to-600-seconds")==count,"duplicate file notification is idempotent");
     std::printf("input probe guards: %d checks, %d failures\n",checks,failures);
     return failures?1:0;
 }
