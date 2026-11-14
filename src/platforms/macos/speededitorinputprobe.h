@@ -83,31 +83,47 @@ private:
                 {"truncated",result.diagnosticsTruncated},{"invoked",false}});
         }
     }
-    void start(int seconds) {
-        using namespace MacSpeedEditorEvents;
-        if(active || finishing){report("rejected",{{"reason","trace-already-active"}});return;}
-        if(!trace.isOpen() && !trace.open(QFileInfo(requestPath).absolutePath(),diagnosticSessionId())) {
-            report("rejected",{{"reason","trace-file-unavailable"}});return;
-        }
-        const auto result=lease.acquire();
-        if(!result.ok) {
-            report("rejected",{{"reason",result.reason},{"status",int(result.status)},{"mach_error",int(result.error)}});
-            stop("lease-failed");return;
+protected:
+    // Hardware ownership boundary; the coordinator retains the complete capture
+    // lifecycle, request watcher, buffers, and artifacts in host-independent tests.
+    virtual bool acquireSources() {
+        const auto native=lease.acquire();
+        if(!native.ok) {
+            report("rejected",{{"reason",native.reason},{"status",int(native.status)},{"mach_error",int(native.error)}});return false;
         }
         const auto raw=reportLease.acquire();
         if(!raw.ok) {
-            report("rejected",{{"reason",raw.reason},{"status",int(raw.status)},{"mach_error",int(raw.error)}});
-            stop("report-lease-failed");return;
+            report("rejected",{{"reason",raw.reason},{"status",int(raw.status)},{"mach_error",int(raw.error)}});return false;
         }
+        return true;
+    }
+    virtual bool sourcesPending() const {return lease.pending() || reportLease.pending();}
+private:
+    void start(int seconds) {
+        using namespace MacSpeedEditorEvents;
+        if(active || finishing || sourcesPending()){report("rejected",{{"reason","trace-already-active-or-cleaning-up"}});return;}
+        trace.close();
+        const auto captureId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if(!trace.open(QFileInfo(requestPath).absolutePath(),diagnosticSessionId()+"-"+captureId)) {
+            report("rejected",{{"reason","trace-file-unavailable"}});return;
+        }
+        cleanupAttempts=0;
+        if(!acquireSources()) {stop("lease-failed");return;}
         auto &s=state();
-        duration=seconds*1000;elapsed.start();active=true;
-        s.armed.store(true,std::memory_order_release);timer.start();
-        MacSpeedEditorReports::arm();
+        if(!prepareCapture() || !MacSpeedEditorReports::prepareCapture()) {
+            report("rejected",{{"reason","previous-capture-not-drained"}});stop("buffers-busy");return;
+        }
+        reportStream.reset();consumed=0;devices.clear();threads.clear();announcedReports=false;
+        announcedRegistrations=MacSpeedEditorReports::stats().registrations;
+        if(!s.capture.arm() || !MacSpeedEditorReports::arm()) {
+            report("rejected",{{"reason","capture-admission-busy"}});stop("admission-failed");return;
+        }
+        duration=seconds*1000;elapsed.start();active=true;timer.start();
         mach_timebase_info_data_t timebase{};mach_timebase_info(&timebase);
         report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},
             {"shared_runtime_observer",lease.borrowingRoutingObserver()},
             {"routing_policy_unchanged",true},{"trace_path",trace.path()},
-            {"raw_reports","awaiting-usb-reconnection"},
+            {"raw_reports","awaiting-input"},{"capture_id",captureId},
             {"session",diagnosticSessionId()},{"pid",QCoreApplication::applicationPid()},
             {"build",QStringLiteral(UNBOUND_BUILD_ID)},
             {"gui_thread",ordinal(threads,reinterpret_cast<std::uintptr_t>(pthread_self()))},
@@ -115,7 +131,8 @@ private:
         inspectZoom();
         trace.flush();
     }
-    void release() {
+protected:
+    virtual void release() {
         if(reportLease.pending()) {
             const auto result=reportLease.release();
             report("lease-release",{{"slot","raw-report-registration"},{"status",int(result.status)},
@@ -126,9 +143,10 @@ private:
                 {"restored",result.restored},{"lease_retained",result.retained},
                 {"protection_repair_pending",result.protectionPending}});
     }
+private:
     void stop(const char *reason) {
         MacSpeedEditorReports::disarm();
-        MacSpeedEditorEvents::state().armed.store(false,std::memory_order_release);
+        MacSpeedEditorEvents::state().capture.disarm();
         const bool wasActive=active;active=false;
         release();
         if(wasActive) {
@@ -136,7 +154,8 @@ private:
         }
         drain();
         if(trace.isOpen())trace.flush();
-        if(finishing || lease.pending() || reportLease.pending())timer.start();
+        if(finishing || sourcesPending())timer.start();
+        else {timer.stop();trace.close();}
     }
     static int ordinal(QHash<quintptr,int> &map,std::uintptr_t value) {
         if(!value)return 0;
@@ -164,7 +183,7 @@ private:
                 {"key",e.key},{"coalesce",e.coalesce},{"mode",e.mode},{"held",e.held},
                 {"pressed",double(e.pressed)},{"movement",e.movement},{"state_readable",e.stateReadable}});
         }
-        if(finishing && !s.writers.load(std::memory_order_acquire) &&
+        if(finishing && !s.capture.inFlight() &&
            !raw.writers && reportStream.count()>=raw.recorded &&
            consumed>=qMin<unsigned>(s.next.load(std::memory_order_acquire),unsigned(s.entries.size()))) {
             finishing=false;report("finished",{{"samples",int(consumed)},
@@ -190,10 +209,11 @@ private:
             if(cleanupAttempts<3) {
                 ++cleanupAttempts;release();
             }
-            const bool pending=lease.pending() || reportLease.pending();
+            const bool pending=sourcesPending();
             if(!finishing && (!pending || cleanupAttempts>=3)) {
                 timer.stop();
                 if(pending)report("cleanup-blocked",{{"callback_code_pinned",true},{"input_forwarded",true}});
+                trace.close();
             }
         }
     }

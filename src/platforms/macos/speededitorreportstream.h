@@ -12,6 +12,7 @@ namespace Unbound {
 // its own pressed-set history; recording/registration lifetimes live elsewhere.
 class SpeedEditorReportStream {
 public:
+    void reset() {pressed.clear();consumed=0;errors=0;}
     std::vector<QJsonObject> drain(const std::function<int(std::uintptr_t)> &deviceOrdinal) {
         std::vector<QJsonObject> result;
         for(const auto &e:MacSpeedEditorReports::drain()) {

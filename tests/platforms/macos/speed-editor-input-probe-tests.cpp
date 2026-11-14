@@ -39,7 +39,7 @@ int main(int argc,char **argv) {
     check(log().contains("unsupported-native-image"),"unrecognized host cannot install native hooks");
     check(log().count("duration-must-be-5-to-900-seconds")==1,"fifteen minutes reaches native-image admission");
     auto &state=Unbound::MacSpeedEditorEvents::state();
-    check(!state.claimed.load() && !state.armed.load() && !state.originalEnqueue.load() && !state.originalDial.load(),
+    check(state.capture.idle() && !state.originalEnqueue.load() && !state.originalDial.load(),
         "unsupported image leaves native slot targets and trace admission untouched");
     check(!log().contains("input-trace.started") && !log().contains("input-trace.sample") &&
           !log().contains("input-trace.command"),"guard failure cannot claim trace or native command evidence");

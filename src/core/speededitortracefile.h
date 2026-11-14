@@ -27,6 +27,7 @@ public:
         if(!file.isOpen() || failed)return false;
         failed=!file.flush();return !failed;
     }
+    void close() {file.close();}
     bool isOpen() const {return file.isOpen();}
     bool healthy() const {return file.isOpen() && !failed;}
     QString path() const {return file.fileName();}

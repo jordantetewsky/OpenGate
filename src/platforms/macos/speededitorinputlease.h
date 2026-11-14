@@ -37,7 +37,6 @@ public:
                 dlopen(info.dli_fname,RTLD_NOW|RTLD_NODELETE)!=nullptr;
         }();
         if(!pinned)return {false,"callback-code-cannot-be-pinned"};
-        if(!claimCapture())return {false,"one-capture-per-resolve-launch"};
         auto &s=state();
         s.slide.store(image.slide,std::memory_order_relaxed);
         s.originalEnqueue.store(image.slide+0x1014869f4ULL,std::memory_order_release);
@@ -59,7 +58,7 @@ public:
     // Caller handles partial acquisition failure through this same release path,
     // including a successful CAS followed by a protection-restoration failure.
     std::array<Restoration,2> release() {
-        MacSpeedEditorEvents::state().armed.store(false,std::memory_order_release);
+        MacSpeedEditorEvents::state().capture.disarm();
         return {restore(dialLease,"dial"),restore(enqueueLease,"enqueue")};
     }
     bool pending() const {

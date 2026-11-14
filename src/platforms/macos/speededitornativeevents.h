@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeimageverification.h"
+#include "../../core/speededitorcaptureepoch.h"
 #include <array>
 #include <atomic>
 #include <pthread.h>
@@ -28,8 +29,9 @@ struct Event {
 struct Slot { Event event;std::atomic<bool> ready{false}; };
 struct State {
     std::atomic<std::uintptr_t> originalEnqueue{0},originalDial{0},slide{0};
-    std::atomic<bool> armed{false},claimed{false},routingObserverAvailable{false};
-    std::atomic<unsigned> next{0},writers{0},dialSeen{0};
+    SpeedEditorCaptureEpoch capture;
+    std::atomic<bool> routingObserverAvailable{false};
+    std::atomic<unsigned> next{0},dialSeen{0};
     static constexpr unsigned dialCapacity=98304;
     std::array<Slot,131072> entries;
 };
@@ -59,16 +61,16 @@ inline const char *name(Origin value) {
     default:return "other-native-caller";
     }
 }
-inline void record(Event event) {
-    auto &s=state();if(!s.armed.load(std::memory_order_acquire))return;
-    s.writers.fetch_add(1,std::memory_order_acq_rel);
-    if(s.armed.load(std::memory_order_acquire)) {
+inline void record(Event event,SpeedEditorCaptureEpoch::Token token) {
+    auto &s=state();
+    SpeedEditorCaptureEpoch::Writer writer(s.capture,token);
+    if(writer) {
         // Wheel traffic cannot consume the final 32768 event positions reserved
         // for button/mode observations. Full capture never stops the native path.
         const bool dial=event.origin==Origin::Dial || event.origin==Origin::HeldDial ||
             event.origin==Origin::Shuttle || event.origin==Origin::DialBegin || event.origin==Origin::DialEnd;
         if(dial && s.dialSeen.fetch_add(1,std::memory_order_relaxed)>=State::dialCapacity) {
-            s.writers.fetch_sub(1,std::memory_order_release);return;
+            return;
         }
         const auto index=s.next.fetch_add(1,std::memory_order_relaxed);
         if(index<s.entries.size()) {
@@ -82,26 +84,27 @@ inline void record(Event event) {
             s.entries[index].event=event;s.entries[index].ready.store(true,std::memory_order_release);
         }
     }
-    s.writers.fetch_sub(1,std::memory_order_release);
 }
+inline void record(Event event) {record(event,state().capture.token());}
 inline std::uintptr_t observe(const Frame &frame) {
     auto &s=state();
-    if(s.armed.load(std::memory_order_acquire)) {
+    const auto token=s.capture.token();
+    if(token) {
         Event event;event.origin=origin(frame.link,s.slide.load(std::memory_order_relaxed));
         event.selector=int(frame.arguments[1]);event.value=int(frame.arguments[2]);event.coalesce=int(frame.arguments[3]);
         if(event.origin==Origin::Press || event.origin==Origin::Release) {
             event.device=frame.preserved[event.origin==Origin::Press?0:1];event.key=int(frame.preserved[2]);
         } else if(event.origin==Origin::Dial || event.origin==Origin::HeldDial || event.origin==Origin::Shuttle)event.device=frame.preserved[2];
         else if(event.origin==Origin::Mode)event.device=frame.preserved[0];
-        if(event.origin!=Origin::Other || (event.selector>=308 && event.selector<=310))record(event);
+        if(event.origin!=Origin::Other || (event.selector>=308 && event.selector<=310))record(event,token);
     }
     return s.originalEnqueue.load(std::memory_order_acquire);
 }
-// One immutable capture per process: no buffer reuse while native callers may
-// have loaded the entry pointer but not entered our recorder yet.
-inline bool claimCapture() {
-    bool expected=false;
-    return state().claimed.compare_exchange_strong(expected,true,std::memory_order_acq_rel);
+// Called only after the previous capture has drained, with admission closed.
+inline bool prepareCapture() {
+    auto &s=state();if(!s.capture.idle())return false;
+    for(auto &entry:s.entries)entry.ready.store(false,std::memory_order_relaxed);
+    s.next.store(0);s.dialSeen.store(0);return true;
 }
 }
 
@@ -127,15 +130,16 @@ extern "C" __attribute__((naked,used,noinline)) inline void OpenGateSpeedEditorE
 }
 extern "C" inline void OpenGateSpeedEditorDialEntry(void *payload) {
     using namespace Unbound::MacSpeedEditorEvents;
+    const auto token=state().capture.token();
     Event event;event.origin=Origin::DialBegin;
     const auto address=reinterpret_cast<std::uintptr_t>(payload);
     Unbound::MacNativeImageVerification::copyMemory(address+0x18,&event.device,sizeof(event.device));
     Unbound::MacNativeImageVerification::copyMemory(address+8,&event.movement,sizeof(event.movement));
-    record(event);
+    record(event,token);
     const auto original=state().originalDial.load(std::memory_order_acquire);
     reinterpret_cast<void (*)(void *)>(original)(payload);
     // Do not dereference the device after native dispatch; disconnect/reentrancy
     // may have ended its lifetime. The end marker only correlates the captured ID.
-    event.origin=Origin::DialEnd;event.device=0;record(event);
+    event.origin=Origin::DialEnd;event.device=0;record(event,token);
 }
 #endif

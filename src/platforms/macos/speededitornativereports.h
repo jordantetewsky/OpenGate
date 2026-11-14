@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeimageverification.h"
+#include "../../core/speededitorcaptureepoch.h"
 #include <IOKit/hid/IOHIDLib.h>
 #include <mach/mach_time.h>
 #include <pthread.h>
@@ -52,15 +53,21 @@ struct Stats {
 };
 struct State {
     std::atomic<std::uintptr_t> originalRegister{0},originalCallback{0},slide{0};
-    std::atomic<bool> armed{false},claimed{false};
-    std::atomic<std::uint64_t> registrations{0},callbacks{0},recorded{0},buttonDrops{0},dialDrops{0},oversize{0},copyFailures{0},writers{0};
+    SpeedEditorCaptureEpoch capture;
+    std::atomic<std::uint64_t> registrations{0},callbacks{0},recorded{0},buttonDrops{0},dialDrops{0},oversize{0},copyFailures{0};
+    std::uint64_t drained=0; // GUI consumer only.
     Ring<8192> buttons;Ring<32768> dial;
 };
 inline State &state() {static auto *value=new State;return *value;} // Lifetime of registered native callbacks.
-inline void arm() {state().armed.store(true,std::memory_order_release);}
-inline void disarm() {state().armed.store(false,std::memory_order_release);}
+inline bool arm() {return state().capture.arm();}
+inline void disarm() {state().capture.disarm();}
+inline bool prepareCapture() {
+    auto &s=state();if(!s.capture.idle() || s.drained!=s.recorded.load())return false;
+    s.callbacks=0;s.recorded=0;s.buttonDrops=0;s.dialDrops=0;s.oversize=0;s.copyFailures=0;s.drained=0;
+    return true; // Ring positions and lifetime registration count remain intact.
+}
 inline Stats stats() {
-    auto &s=state();const auto writers=s.writers.load(std::memory_order_acquire);
+    auto &s=state();const auto writers=s.capture.inFlight();
     return {s.registrations.load(),s.callbacks.load(),s.recorded.load(),s.buttonDrops.load(),s.dialDrops.load(),s.oversize.load(),s.copyFailures.load(),writers};
 }
 inline bool dialOnly(const Event &event) noexcept {
@@ -69,11 +76,9 @@ inline bool dialOnly(const Event &event) noexcept {
         if(event.bytes[offset]!=3 || event.copied-offset<7)return false;
     return true;
 }
-inline void record(void *context,IOReturn result,IOHIDReportType type,std::uint32_t id,const unsigned char *bytes,CFIndex length) noexcept {
-    auto &s=state();if(!s.armed.load(std::memory_order_acquire))return;
-    s.writers.fetch_add(1,std::memory_order_acq_rel);
-    struct Writer {std::atomic<std::uint64_t> &count;~Writer(){count.fetch_sub(1,std::memory_order_release);}} writer{s.writers};
-    if(!s.armed.load(std::memory_order_acquire))return;
+inline void record(void *context,IOReturn result,IOHIDReportType type,std::uint32_t id,const unsigned char *bytes,CFIndex length,SpeedEditorCaptureEpoch::Token token) noexcept {
+    auto &s=state();SpeedEditorCaptureEpoch::Writer writer(s.capture,token);
+    if(!writer)return;
     s.callbacks.fetch_add(1,std::memory_order_relaxed);
     Event event;event.ticks=mach_absolute_time();event.thread=reinterpret_cast<std::uintptr_t>(pthread_self());
     event.device=reinterpret_cast<std::uintptr_t>(context);event.result=int(result);event.reportType=int(type);event.reportID=id;event.length=length;
@@ -88,6 +93,9 @@ inline void record(void *context,IOReturn result,IOHIDReportType type,std::uint3
     if(stored)s.recorded.fetch_add(1,std::memory_order_relaxed);
     else (wheel?s.dialDrops:s.buttonDrops).fetch_add(1,std::memory_order_relaxed);
 }
+inline void record(void *context,IOReturn result,IOHIDReportType type,std::uint32_t id,const unsigned char *bytes,CFIndex length) noexcept {
+    record(context,result,type,id,bytes,length,state().capture.token());
+}
 // Exactly one GUI consumer. Limit each drain to bounded work; repeated drains
 // reclaim capacity throughout the fifteen-minute capture.
 inline std::vector<Event> drain(std::size_t limit=4096) {
@@ -97,6 +105,7 @@ inline std::vector<Event> drain(std::size_t limit=4096) {
     while(result.size()<half && s.buttons.pop(event))result.push_back(event);
     while(result.size()<limit && s.dial.pop(event))result.push_back(event);
     while(result.size()<limit && s.buttons.pop(event))result.push_back(event);
+    s.drained+=result.size();
     std::stable_sort(result.begin(),result.end(),[](const auto &a,const auto &b){return a.ticks<b.ticks;});
     return result;
 }

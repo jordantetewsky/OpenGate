@@ -21,7 +21,7 @@ public:
     static bool matches(IOHIDDeviceRef device,unsigned char *buffer,CFIndex size,IOHIDReportCallback callback,void *context,std::uintptr_t caller) {
         using namespace MacSpeedEditorReports;
         const auto slide=state().slide.load(std::memory_order_relaxed),object=reinterpret_cast<std::uintptr_t>(context);
-        if(!state().armed.load(std::memory_order_acquire) || caller!=slide+0x1009afb94ULL ||
+        if(!state().capture.token() || caller!=slide+0x1009afb94ULL ||
            reinterpret_cast<std::uintptr_t>(callback)!=slide+0x1009b7a84ULL ||
            size!=128 || reinterpret_cast<std::uintptr_t>(buffer)!=object+0x320)return false;
         std::uintptr_t vptr=0,hid=0;int vendor=0,product=0;unsigned char closing=1;
@@ -76,8 +76,7 @@ inline SpeedEditorReportLease::Admission SpeedEditorReportLease::acquire() {
     Dl_info own{};
     if(!dladdr(reinterpret_cast<void *>(&OpenGateSpeedEditorRawReport),&own) || !own.dli_fname ||
        !dlopen(own.dli_fname,RTLD_NOW|RTLD_NODELETE))return {false,"report-callback-code-cannot-be-pinned"};
-    auto &s=state();bool expected=false;
-    if(!s.claimed.compare_exchange_strong(expected,true))return {false,"one-raw-report-capture-per-resolve-launch"};
+    auto &s=state();
     s.slide.store(image.slide,std::memory_order_relaxed);
     s.originalRegister.store(reinterpret_cast<std::uintptr_t>(original),std::memory_order_release);
     s.originalCallback.store(image.slide+0x1009b7a84ULL,std::memory_order_release);

@@ -2989,3 +2989,22 @@ explicitly requesting the corrected probe installation. The corrected pass lease
 native report registration and forwards the original callback; USB reconnection
 after arming supplies the new registration. Existing command
 routing remains unchanged; workspace acceptance gates are unchanged.
+
+### November 14 reusable capture
+
+The corrected e261f78 recorder captured 40 physical IDs with no drops/errors;
+TRANS (34), SNAP (46), and SPLIT (47) remain absent. The re-arm pass replaces
+once-per-process admission with shared epoch admission, resets only drained
+capture storage, and creates a distinct immutable file for every run. It does
+not change dispatch, mappings, command availability, native hook addresses or
+workspace entry behavior. Native forwarding, raw reports, shared routing,
+request admission, and the assembled watcher Start → Stop → Start fixtures pass.
+The latter uses the real coordinator/recorders/files with only hardware lease
+acquisition substituted; actual connected-device reuse remains a live gate.
+
+Numbered Native-entry contract reread: items 1–11 retain existing workspace,
+menu/hotkey, native gesture, panel, band and persistence entry points unchanged;
+item 12 assembled workspace/native GPU and Windows acceptance gaps are unchanged.
+The earlier capture scope review remains applicable. This candidate stays on the
+isolated capture branch; accepted main and rollback installation are preserved.
+Build, installation and live re-arm acceptance will be recorded separately.

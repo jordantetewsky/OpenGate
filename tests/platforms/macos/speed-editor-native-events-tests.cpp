@@ -30,7 +30,7 @@ int main(int argc,char **argv) {
     check(origin(1,4096)==Origin::Other,"invalid return address cannot underflow");
     check(origin(0x1009b3998ULL,0)==Origin::Other,"nearby call instruction is not accepted return site");
     auto &s=state();
-    check(claimCapture() && !claimCapture(),"capture cannot be reset/rearmed within process");
+    check(prepareCapture(),"idle capture storage prepares");
     s.originalEnqueue.store(reinterpret_cast<std::uintptr_t>(&target));
     s.originalDial.store(reinterpret_cast<std::uintptr_t>(&dialTarget));
 #if defined(__aarch64__)
@@ -46,7 +46,7 @@ int main(int argc,char **argv) {
 #endif
     Event ignored;record(ignored);
     check(s.next.load()==0,"disarmed recorder does not allocate slots");
-    s.armed.store(true);
+    s.capture.arm();
     std::array<unsigned char,192> device{};
     const int mode=3,held=9;const std::uint64_t pressed=2;
     std::memcpy(device.data()+0x90,&mode,sizeof(mode));
@@ -82,11 +82,11 @@ int main(int argc,char **argv) {
         for(int n=0;n<5000;++n){Event event;event.selector=1000+thread;event.value=n;record(event);}
     });
     for(auto &thread:producers)thread.join();
-    check(s.next.load()>s.entries.size() && s.writers.load()==0,"overflow is bounded and writers settle");
+    check(s.next.load()>s.entries.size() && s.capture.inFlight()==0,"overflow is bounded and writers settle");
     bool allReady=true,allValid=true;
     for(unsigned i=producerStart;i<s.entries.size();++i){allReady&=s.entries[i].ready.load();allValid&=s.entries[i].event.selector>=1000 && s.entries[i].event.selector<1008;}
     check(allReady && allValid,"concurrent producers publish complete distinct records");
-    s.armed.store(false);
+    s.capture.disarm();
     const auto before=s.next.load();record({});
     check(before==s.next.load(),"stop prevents new samples without resetting live storage");
 #if defined(__aarch64__)
