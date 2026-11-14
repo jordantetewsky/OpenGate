@@ -124,3 +124,17 @@ all43physicalcontrols; native table includes fullkeyboard/Replay extras and actu
 SpeedEditor physical IDs may exceed43. Retain numeric unknownIDs and correlate
 ordered livecapture/nativeevents; do not claim exactnamedmissingbuttons from a
 fabricated contiguousID whitelist. Agent finished; no background work running.
+
+## LIVE CAPTURE FINISHED — latest state
+
+New session9598d306-43df-4630-9cd6-97b50fbaa66f PID23025 build e261f78.
+Armed900s, replugUSB successful, JOGverified thenfulluserpass. Userchangedorder,
+performed IN/OUTclear, saidDONE. Explicitstop completed/allthreeleasesrestored.
+7650raw+17021native records; zeroerrors/drops/overflow,40distinctbuttonIDs with
+balanceddown/up. AllnineCAM51..59 present. IN7+OUT8chord recorded. Missingexactly
+TRANS34,SNAP46,SPLIT47 basednativehandlerproof from native_ownership agent.
+RecordingOFF. Nextshorttestonlymissingthree requires freshResolve launch
+(onecaptureperprocess), arming thenUSBreconnect asbefore. Do notretstuntilready.
+Artifact build/speed-editor-connected-capture-20261113/capture-9598d306/{trace.jsonl,
+active-session.json,coverage.json}. Receiptupdated scopedlivecaptureacceptance.
+No broader remapping support, installation, push or mergeperformedaftercapture.

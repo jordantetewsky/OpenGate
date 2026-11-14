@@ -112,3 +112,35 @@ Organization review: registration ownership, callback recording and GUI report
 decoding are separate focused modules; the existing probe coordinates them.
 Standalone HID capture is removed from the live operator flow. No profile state
 owner, duplicate runtime controller or workspace implementation was introduced.
+
+## Completed live capture — session 9598d306
+
+Corrected source `e261f78` installed and verified (25 managed files, signature,
+three protected settings files unchanged); transaction
+`8E944A57-328C-41C7-AE5B-6B85C1CB16DE`. Resolve loaded PID23025/session
+`9598d306-43df-4630-9cd6-97b50fbaa66f`, Native profile. The request armed 900 seconds;
+USB reconnection produced a guarded native registration and actual raw reports.
+JOG29 press/release and native mode selector605 were confirmed before GO.
+
+Jordan changed test order, performed the IN/OUT clear functions, and ended early.
+Explicit stop completed: all three pointer leases restored with no retained lease.
+Captured7650 raw reports and17021 native observations across about537 seconds of
+physical activity; zero raw errors, copy failures, oversize reports, dropped
+button/dial reports or native overflow. All40 observed raw button IDs have balanced
+press/release counts. All nine cameras (raw51–59) are present. IN7/OUT8 and their
+combined chord are captured. This records input, not independent proof of the
+Clear In/Out editing result.
+
+The three absent buttons are TRANS34, SNAP46 and SPLIT47. Labels are established
+from native selector-to-handler evidence, not the user's changed order. Camera
+selectors370–378 enter the same camera handler with indices0–8. Detailed raw
+coverage, durations, gaps, held-wheel directions and chords are preserved under
+`build/speed-editor-connected-capture-20261113/capture-9598d306/coverage.json` with
+its immutable `trace.jsonl` and session snapshot. No all-gesture acceptance is
+claimed from similar camera behavior or measured press durations. The remaining
+short physical pass is those three buttons, once another capture is armed.
+
+This establishes live report capture/forwarding for observed inputs. It does not
+enable new custom mappings, close all43-button coverage, or satisfy outstanding
+workspace/GPU/platform acceptance. Recording is now off; future retest needs a
+fresh Resolve session because the current probe admits one capture per launch.
