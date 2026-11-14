@@ -36,3 +36,12 @@ request. Each request must match current PID and diagnostic session. Maximum
 capture duration stays 900 seconds. Nothing automatically arms at launch.
 
 Installation and actual hardware re-arm verification pending at this commit.
+
+Installed 23095dd after universal O2 build and strict signing verification.
+All 25 managed files and three protected settings files verified. Temporary
+install/rollback restored the preceding installation byte-for-byte.
+Actual transaction: 5E466B7F-ECBB-4959-808B-DD3DB4FA1AB1.
+Receipt: build/speed-editor-rearm-20261114/installation-receipt.json.
+Helper SHA-256: ca22cb822357cb0605ab68a096d6275fb4a07f1705cde5c11279eea706df34b5.
+Resolve was closed before installation; new runtime load and actual hardware
+re-arm remain pending. No new capture is armed. No main merge or publication.
