@@ -45,3 +45,25 @@ Receipt: build/speed-editor-rearm-20261114/installation-receipt.json.
 Helper SHA-256: ca22cb822357cb0605ab68a096d6275fb4a07f1705cde5c11279eea706df34b5.
 Resolve was closed before installation; new runtime load and actual hardware
 re-arm remain pending. No new capture is armed. No main merge or publication.
+
+## Live missing-button capture and wheel regression
+
+Loaded 23095dd in PID 5408, session 918896b4-d114-49da-8270-45ad8b32f7c4,
+with Native profile selected. Capture 6abcded4-91f7-46a5-bff0-cc7c524536f3:
+83 raw reports, 749 native observations, no drops/errors/overflow. TRANS 34
+(9 down/up pairs), SPLIT 47 (17), SNAP 46 (7) captured with tap and hold
+sequences; no unreleased keys. Existing first capture need not be repeated.
+
+User reports wheel inactive after armed USB reconnection. Before reconnect,
+native wheel events were observed; afterwards raw reports contain only one
+zero-movement dial report and no nonzero wheel movement. Therefore held-wheel
+coverage and transparent live dial behavior are NOT accepted. Explicit stop
+restored all three leases without retained ownership. User confirmed jogwheel
+working after the requested recorder-off USB reconnect and JOG test. This
+narrows investigation to the capture/reconnect sequence but does not establish
+causation. Recorder remains OFF. Same-process hardware re-arm not yet exercised.
+Do not merge/promote this probe as accepted or repeat all button captures.
+
+Immutable evidence: build/speed-editor-rearm-20261114/
+capture-918896b4-d114-49da-8270-45ad8b32f7c4/{trace.jsonl,coverage.json}.
+Trace SHA-256: 1717ec287d086d530b97be2c988b55a6b04e141ef02ad2dc56b3481b088248da.
