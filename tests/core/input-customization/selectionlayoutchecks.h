@@ -40,6 +40,13 @@ template<class Check> void speedEditorSelectionLayoutChecks(QTabWidget *tabs,Unb
         check(session.window()->isVisible() && diagram->selectedKey()=="smart_insrt",
             "changing button behavior keeps the editor and selected control open");
         selectAssignmentRow(page,"hold");stable();
+        click(diagram,QPointF(diagram->width()/2.,diagram->height()/2.));stable();
+        check(diagram->selectedKey()=="smart_insrt" && assignmentRows(page)->isVisible() &&
+            assignmentRows(page)->selectedGesture()=="hold",
+            "gray device surface keeps selected key, gesture and assignments visible");
+        diagram->button("smart_insrt")->click();stable();
+        check(diagram->selectedKey()=="smart_insrt" && assignmentRows(page)->isVisible(),
+            "repeated key selection keeps the assignment area open");
         click(page,QPointF(1,1));settle();
         check(diagram->selectedKey()=="smart_insrt","page background is not the device deselection surface");
         click(page->findChild<QLabel *>("openGateSpeedEditorActiveKey"),QPointF(1,1));settle();

@@ -69,11 +69,8 @@ public:
             scopes.append({it.key(),it.key()+" (unavailable)"});scopeIds.append(it.key());
         }
         QStringList modifiers;
-        for(const auto &id:speedEditorControlIds())if(id!=key && id!="dial") {
-            bool used=controls[id].toObject()["behavior"]=="modifier" || control["modifiers"].toObject().contains(id);
-            for(auto it=contexts.begin();it!=contexts.end();++it)used=used || it.value().toObject()["modifiers"].toObject().contains(id);
-            if(used)modifiers.append(id);
-        }
+        for(const auto &id:speedEditorControlIds())if(id!=key && id!="dial" &&
+            controls[id].toObject()["behavior"]=="modifier")modifiers.append(id);
         const auto shape=key+'|'+behavior+'|'+modifiers.join('|')+'|'+scopeIds.join('|');const bool rebuild=shape!=structure;
         if(rebuild){clear();structure=shape;}
         const auto gestures=SpeedEditorProfile::gestures(behavior);
@@ -88,15 +85,15 @@ public:
             if(rebuild)root->setExpanded(scope.id==activeContext);
             const auto local=scope.id.isEmpty()?control:contexts[scope.id].toObject();
             const auto base=local["gestures"].toObject(),layers=local["modifiers"].toObject();
-            int assignmentCount=base.size();for(auto it=layers.begin();it!=layers.end();++it)assignmentCount+=it.value().toObject().size();
+            int assignmentCount=base.size();
+            for(const auto &modifier:modifiers)assignmentCount+=layers[modifier].toObject().size();
             root->setText(1,assignmentCount?QString("%1 assignment%2").arg(assignmentCount).arg(assignmentCount==1?"":"s"):QString());
             QStringList groups{QString()};groups.append(modifiers);int groupIndex=0;
             for(const auto &modifier:groups) {
-                const bool active=modifier.isEmpty() || controls[modifier].toObject()["behavior"]=="modifier";
                 auto group=root;
                 if(!modifiers.isEmpty()) {
                     group=rebuild?new QTreeWidgetItem(root):root->child(groupIndex);
-                    group->setText(0,modifier.isEmpty()?"Without a modifier held":"While "+speedEditorControlName(modifier)+" is held"+(active?"":" (inactive)"));
+                    group->setText(0,modifier.isEmpty()?"Without a modifier held":"While "+speedEditorControlName(modifier)+" is held");
                     group->setData(0,Qt::UserRole+2,scope.id);group->setFirstColumnSpanned(true);group->setExpanded(true);
                 }
                 ++groupIndex;const auto bindings=modifier.isEmpty()?base:layers[modifier].toObject();int rowIndex=0;
@@ -114,7 +111,7 @@ public:
                         else if(base.contains(gesture))inherited=base[gesture].toObject();
                     }
                     auto description=scope.label+" · "+speedEditorControlName(key)+" · "+SpeedEditorProfile::gestureLabel(gesture);
-                    if(!modifier.isEmpty())description+=" · while "+speedEditorControlName(modifier)+" held"+(active?"":" (inactive)");
+                    if(!modifier.isEmpty())description+=" · while "+speedEditorControlName(modifier)+" held";
                     field->present(binding,labels(binding["command"].toString()),!modifier.isEmpty() || !scope.id.isEmpty(),
                         inherited.isEmpty() || inherited["native"]==true?nativeName:title(inherited,labels),writable,description,nativeName);
                     row->setToolTip(0,description);

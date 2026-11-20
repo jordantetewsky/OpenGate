@@ -29,17 +29,17 @@ template <typename Check> void speedEditorDiagramChecks(Check check) {
     check(!diagram.setSelectedKey("missing") && diagram.selectedKey() == "cam_7",
           "unknown control cannot replace selected key");
     diagram.button("cam_7")->click();
-    check(selections==2 && lastSelection.isEmpty() && diagram.selectedKey().isEmpty() &&
-              !diagram.button("cam_7")->isChecked(),"clicking selected key again clears editor selection");
+    check(selections==2 && lastSelection=="cam_7" && diagram.selectedKey()=="cam_7" &&
+              diagram.button("cam_7")->isChecked(),"clicking selected key again retains editor selection");
     diagram.button("dial")->click();diagram.button("dial")->click();
-    check(diagram.selectedKey().isEmpty() && !diagram.button("dial")->isChecked(),
-          "clicking selected dial again clears its highlight");
+    check(diagram.selectedKey()=="dial" && diagram.button("dial")->isChecked(),
+          "clicking selected dial again retains its highlight");
     diagram.button("jog")->click();
     diagram.resize(diagram.minimumSizeHint());
     QMouseEvent background(QEvent::MouseButtonPress,QPointF(diagram.width()/2.,diagram.height()*.02),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QApplication::sendEvent(&diagram,&background);
-    check(diagram.selectedKey().isEmpty() && lastSelection.isEmpty() && !diagram.button("jog")->isChecked(),
-          "clicking diagram gray background clears selected control");
+    check(diagram.selectedKey()=="jog" && lastSelection=="jog" && diagram.button("jog")->isChecked(),
+          "clicking diagram gray background preserves selected control");
     diagram.button("jog")->click();
     diagram.resize(diagram.minimumSizeHint().width()*2,diagram.minimumSizeHint().height());
     QMouseEvent outsideBody(QEvent::MouseButtonPress,QPointF(1,diagram.height()/2.),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);

@@ -39,7 +39,10 @@ template<class SelectCommand,class Check> void modifierUiChecks(Unbound::SpeedEd
     dialogs.expected=[](QMessageBox *message){for(auto button:message->buttons())if(button->text()=="Disable Modifier"){button->click();return;}};
     behavior->setCurrentIndex(0);
     check(owner->current()["controls"].toObject()["shtl"]==layered,"confirmed disable preserves normal and modified assignments");
-    selectKey("shtl");check(assignmentRows(&view)->topLevelItem(0)->child(1)->text(0).contains("inactive"),"disabled modifier assignments remain inspectable with inactive label");
+    selectKey("shtl");
+    check(assignmentRows(&view)->topLevelItem(0)->childCount()==2 &&
+        !assignmentCell(&view,"left","cut") && !diagram->button("shtl")->toolTip().contains("While CUT"),
+        "disabled modifier rows and hover details disappear while saved assignments remain");
     selectKey("cut");behavior->setCurrentIndex(2);selectKey("shtl");
     check(!assignmentRows(&view)->topLevelItem(0)->child(1)->text(0).contains("inactive") &&
         assignmentDisplays(&view,"left","Previous Marker","cut"),"re-enabling modifier restores the retained assignment layer");

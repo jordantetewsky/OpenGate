@@ -41,8 +41,8 @@ struct SpeedEditorAssignmentPreview {
             if(gestures.isEmpty())summary.clear();
             const auto modifiers=control["modifiers"].toObject();
             for(auto modifier=modifiers.begin();modifier!=modifiers.end();++modifier) {
-                const bool active=controls[modifier.key()].toObject()["behavior"]=="modifier";
-                details.append("While "+speedEditorControlName(modifier.key())+" is held"+(active?"":" (inactive)"));
+                if(controls[modifier.key()].toObject()["behavior"]!="modifier")continue;
+                details.append("While "+speedEditorControlName(modifier.key())+" is held");
                 const auto bindings=modifier.value().toObject();
                 for(const auto &gesture:SpeedEditorProfile::gestures(behavior)) {
                     const auto binding=bindings[gesture].toObject();const auto command=binding["command"].toString();
