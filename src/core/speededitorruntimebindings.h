@@ -97,6 +97,23 @@ public:
         }
         result.kind=Kind::Native;return result;
     }
+    // Enumerate effective outcomes that this control can reach, using the same
+    // inheritance rules as dispatch. Retained former roles and removed modifier
+    // layers remain stored in the profile but cannot affect runtime discovery.
+    QList<Binding> potentialBindings(const QString &key) const {
+        QList<Binding> result;
+        if(!valid() || !speedEditorControlIds().contains(key) || role(key)==Role::Modifier)return result;
+        const auto control=profile.value("controls").toObject().value(key).toObject();
+        QStringList scopes{QString()},modifiers{QString()};
+        scopes.append(control.value("contexts").toObject().keys());
+        for(const auto &candidate:speedEditorControlIds())
+            if(candidate!=key && role(candidate)==Role::Modifier)modifiers.append(candidate);
+        const auto gestures=SpeedEditorProfile::gestures(role(key)==Role::Mode?"mode":"actions");
+        for(const auto &scope:scopes)for(const auto &modifier:modifiers)for(const auto &gesture:gestures)
+            result.append(resolve(key,gesture,scope.isEmpty()?QStringList():QStringList{scope},
+                modifier.isEmpty()?QStringList():QStringList{modifier}));
+        return result;
+    }
 private:
     CommandCheck capability;
     QJsonObject profile;

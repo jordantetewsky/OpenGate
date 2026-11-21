@@ -68,11 +68,15 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
         for(const auto &gesture:Unbound::SpeedEditorProfile::gestures(key=="dial"?"mode":"actions"))
             check(!nativeLabel(key,gesture).isEmpty(),"every physical gesture retains a truthful display fallback");
     }
-    check(families==36 && operationFamily("cut").isEmpty() && operationFamily("unknown").isEmpty(),
-          "36 recovered operation families remain distinct from complete 43-button gesture coverage");
+    check(families==38 && operationFamily("cut").isEmpty() && operationFamily("unknown").isEmpty(),
+          "38 recovered operation families remain distinct from complete 43-button gesture coverage");
     check(nativeLabel("sync_bin","press")=="Native single press — Sync Bin" &&
           nativeCommandId("sync_bin","press").isEmpty() && !forKey("sync_bin"),
           "Sync Bin family display does not invent a context-independent command or lifecycle");
+    check(nativeLabel("dis","press")=="Native single press — Dissolve" &&
+          nativeLabel("smth_cut","press")=="Native single press — Smooth Cut" &&
+          nativeCommandId("dis","press").isEmpty() && nativeCommandId("smth_cut","press").isEmpty(),
+          "native transition menu names qualify family display without inventing transferable commands");
     check(find("Go to Nearest Edit")==nullptr && label("resolve.some-command").isEmpty() &&
           !accepts("speed-editor.native.unknown","press"),
           "native descriptors do not alias keyboard approximations or unknown operations");

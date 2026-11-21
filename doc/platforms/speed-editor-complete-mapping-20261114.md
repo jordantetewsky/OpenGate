@@ -112,7 +112,7 @@ does not authorize closing the user's Resolve session or installing a partial bu
 ### Integrated evidence — November 21
 
 - Whole raw report → committed profile → gesture/modifier/context resolution →
-  QAction fixture: **57 checks, zero failures under optimized ASAN**, including
+  QAction fixture: **74 checks, zero failures under optimized ASAN**, including
   repeat rate, no catch-up bursts, release/wheel/modifier/context/disconnect cancellation.
 - Report filter: **4,595 checks** plus replay of **940 captured records** covering
   all 43 physical IDs and 296 wheel records. Native recognizer timing is substituted
@@ -121,12 +121,13 @@ does not authorize closing the user's Resolve session or installing a partial bu
   input-activity, native wheel access and native-context fixtures pass.
 - Probe coordinator: **10,041 checks, zero failures** with macOS watcher access.
   The sandbox run could not receive its watcher event; no capture was armed.
-- Native labels/category: **300 checks, zero failures**. Sixteen whole-operation
-  descriptors, fourteen exact extra gesture names, 36/43 named operation families.
-  Seven direct-handler families and unresolved gestures remain qualified, not guessed.
+- Native labels/category: **301 checks, zero failures**. Sixteen whole-operation
+  descriptors, fourteen exact extra gesture names, 38/43 named operation families.
+  Five direct-handler families and unresolved gestures remain qualified, not guessed.
 - Profile editor with repeat assignment/replacement/disable: pass with display access.
 - Final full helper built for **arm64 and x86_64**, including cross-page monitor
-  ownership, quit cleanup, refresh cadence, final wheel guards and 36/43 naming.
+  ownership, quit cleanup, refresh cadence, final wheel guards, 38/43 naming and
+  shared active-assignment discovery.
   Physical mapping remains ARM64/exact-image only. This build was not installed.
 - Numbered Native-entry assembled fixture: zero failures with display access.
   Separate monitor caller-flow fixture passes under optimized ASAN: first opening
@@ -183,3 +184,57 @@ These are bounded static findings, not observed live execution. Remaining proof
 requires a native operation's complete preparation/end/cancel and target lifetime,
 including release or page/project target disappearance while held. Whole-control
 custom mapping fixtures do not close that requirement.
+
+### Follow-up: dormant context admission and prepared observation
+
+The admission review found one remaining removed-modifier edge: a Native key
+with only retained modifier assignments inside a page context could be reported
+as unsupported. The existing binding model now enumerates effective assignments through its own
+resolver. Native-only classification, command catalog discovery, and context
+requirements share that enumeration. Dormant modifiers and former button roles
+therefore cannot trigger unavailable catalogs or unnecessary context requirements.
+Restoring a modifier reactivates its stored validation and command; no profile
+data is deleted. All 74 whole-runtime checks pass under optimized ASAN, including
+remove/re-enable/remove through raw reports, unavailable context, a platform with
+no context provider, and a failing catalog containing only dormant commands.
+The focused admission, binding and command-runtime fixtures also pass. The older
+command-runtime assertion was updated to require exclusion of dormant commands,
+matching the new assembled removal/reactivation coverage.
+
+A focused CLOSE UP lifecycle observation is prepared, not armed, under
+`build/speed-editor-button-ownership-20261120/mixed-native-gestures/lifecycle-observation/`.
+The guarded script, runbook and coverage checker passed syntax and 23 offline
+checks. It has a fifteen-minute ceiling and bounded records, never invokes native
+operations, and detaches its owned entry listeners on stop/error. Frida listeners
+are active instrumentation and add timing overhead; these checks are not a live
+ABI or lifecycle result. Local Frida device discovery succeeded without attachment.
+The next capture requires the user at the physical device, Native selected, and
+a disposable timeline; no full button recapture is needed.
+
+### Registration boundary review
+
+Native-to-custom profile switching retains the shared callback registration and
+publishes new mappings; a wrapped device does not require a reconnect. Startup
+still has an unobserved ordering gap: ControlService starts after a two-second Qt
+delay, so an already-registered device can predate interception. The focused native
+re-registration method preserves the HID device, buffer and context without
+changing mode or runloop, but safe late adoption lacks a verified current-callback
+owner, native object lifetime/runloop lease and in-flight delivery synchronization.
+Calling the broader device discovery path would destroy/recreate the device and
+reset Jog, so it is not an acceptable adoption shortcut. No such calls were made.
+Evidence: `build/speed-editor-button-ownership-20261120/late-registration-adoption/findings.json`.
+
+Native command naming now covers 38/43 operation families, including verified
+Dissolve and Smooth Cut menu labels. Further context-specific evidence is recorded
+for CUT, TIMELINE, VIDEO ONLY, STOP/PLAY and RIPL DEL. These have distinct state or
+page-dependent paths; family labels must not imply universal transferable commands.
+
+Follow-up organization review: active assignment discovery moved into the existing
+`SpeedEditorRuntimeBindings` resolver. The recursive raw-JSON command scan and
+blanket stored-context gate were removed; immutable command projection and
+admission consume resolved outcomes instead. The runtime coordinator changed only
+its discovery argument to the complete profile. No persistence writer or secondary
+inheritance model was added. The new dormant-mapping checks reuse the assembled
+raw-report fixture and its requested-command catalog; acquisition counters and
+controlled catalog failures make stale command discovery observable. Shared APIs compile through the macOS helper;
+Windows build/live verification remains outstanding.

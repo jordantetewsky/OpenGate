@@ -16,8 +16,11 @@ passes; the new monitor caller-flow fixture also passes optimized ASAN, includin
 Color-first opening, actual page changes, lazy visibility, and retained recall. Item 12's
 actual GPU/input/focus/Native-return acceptance remains live work.
 
-Final universal helper compilation and 57 optimized-ASAN whole-runtime checks
-pass, including the final monitor, naming and wheel-guard changes. Mixed original Native
+Final universal helper compilation and 74 optimized-ASAN whole-runtime checks
+pass, including monitor, 38/43 naming, wheel guards and shared active-assignment
+discovery. Removed modifiers no longer affect command loading or context gates;
+restoring them reactivates retained mappings. Admission, bindings and command
+runtime fixtures also pass. Mixed original Native
 single/hold with a custom double is not supported yet: lifecycle safety remains
 unproven. A fully custom control fixture is not acceptance for that requirement.
 No installation is proposed by this audit, and no live action/capture occurred.

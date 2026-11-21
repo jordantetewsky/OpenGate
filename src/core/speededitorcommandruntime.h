@@ -207,7 +207,7 @@ private:
         const auto profile=profiles->committedProfile();
         QSet<QString> ids,verified;
         for(const auto &control:adapter.controls)verified.insert(control.key);
-        ids=SpeedEditorRuntimeCommands::commandIds(profile.value("controls").toObject());
+        ids=SpeedEditorRuntimeCommands::commandIds(profile);
         NativeCommandDescriptors::Snapshot catalog;
         if(ids.isEmpty())catalog.status=NativeCommandDescriptors::Status::Ready;
         else {

@@ -49,6 +49,14 @@ template<class Check> void checkWholeReportAdmission(Check check) {
     unsafe=SpeedEditorProfileEdits::behavior(unsafe,"cut","actions");
     plan=prepare(unsafe,{"close_up"});
     check(plan.control("close_up")->status==Plan::Status::Eligible,"removed modifier leaves retained unsupported layer inactive");
+    auto dormant=SpeedEditorProfileEdits::assign({},"place_on_top","press",{{"command","unverified"}},"cut","EditTimeline");
+    plan=prepare(dormant,{});
+    check(plan.control("place_on_top")->status==Plan::Status::Native && plan.control("place_on_top")->issues.isEmpty(),
+        "Native key with only a removed modifier's scoped assignment remains Native without hardware or command requirements");
+    dormant=SpeedEditorProfileEdits::behavior(dormant,"cut","modifier");
+    plan=prepare(dormant,{"cut","place_on_top"});
+    check(F::hasIssue(plan.control("place_on_top"),"gesture-command-unavailable","press"),
+        "restoring the modifier reactivates validation of its retained scoped command");
     auto mode=SpeedEditorProfileEdits::behavior({},"shtl","mode");
     mode=SpeedEditorProfileEdits::assign(mode,"shtl","left",{{"command","someVerifiedCommand"}},{});
     mode=SpeedEditorProfileEdits::assign(mode,"shtl","right",{{"disabled",true}},{});

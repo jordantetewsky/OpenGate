@@ -12,7 +12,7 @@ template<class Check> void checkContextRuntime(Check check) {
             f.profiles->assign("cam_7","press",{{"command","someOtherAction"}},"cut","ColorNodes").isEmpty() &&
             f.profiles->save().isEmpty(),"save nested context and inactive modifier mappings");
         check(f.capturedIds.contains("EditTimeline.sharedAction") && f.capturedIds.contains("ColorNodes.sharedAction") &&
-            f.capturedIds.contains("someOtherAction") && f.mappings.size()==1,"capture includes nested command identities and inactive modifier does not reject ownership");
+            !f.capturedIds.contains("someOtherAction") && f.mappings.size()==1,"capture includes active contextual commands and excludes inactive modifier commands");
         const auto reads=f.contextReads;f.runtime->drain();f.runtime->drain();
         check(f.contextReads==reads,"idle poll does not scan native context registry");
         f.press(7);f.runtime->drain();

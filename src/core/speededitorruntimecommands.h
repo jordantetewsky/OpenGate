@@ -26,19 +26,16 @@ public:
     SpeedEditorRuntimeCommands(const QJsonObject &profile,NativeCommandDescriptors::Snapshot catalog,
             SpeedEditorRuntimeBindings::CommandCheck check)
         :bindings(profile,std::move(check)),catalog(std::move(catalog)) {
-        const auto controls=profile.value("controls").toObject();
-        for(auto it=controls.begin();it!=controls.end();++it) {
-            if(!it.value().toObject().value("contexts").toObject().isEmpty())contextual.insert(it.key());
-            for(const auto &id:commandIds(it.value().toObject()))
-                if(!this->catalog.commands.value(id).context.id.isEmpty())contextual.insert(it.key());
-        }
+        for(const auto &key:speedEditorControlIds())for(const auto &binding:bindings.potentialBindings(key))
+            if(!binding.assignmentContext.isEmpty() ||
+               (binding.kind==SpeedEditorRuntimeBindings::Kind::Command &&
+                !this->catalog.commands.value(binding.commandId).context.id.isEmpty()))contextual.insert(key);
     }
-    static QSet<QString> commandIds(const QJsonObject &object) {
+    static QSet<QString> commandIds(const QJsonObject &profile) {
         QSet<QString> result;
-        for(auto it=object.begin();it!=object.end();++it) {
-            if(it.key()=="command" && it.value().isString())result.insert(it.value().toString());
-            else if(it.value().isObject())result.unite(commandIds(it.value().toObject()));
-        }
+        const SpeedEditorRuntimeBindings bindings(profile);
+        for(const auto &key:speedEditorControlIds())for(const auto &binding:bindings.potentialBindings(key))
+            if(binding.kind==SpeedEditorRuntimeBindings::Kind::Command)result.insert(binding.commandId);
         result.remove(QString());return result;
     }
     bool requiresContext(const QString &key) const {return contextual.contains(key);}

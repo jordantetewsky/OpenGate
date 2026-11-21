@@ -51,8 +51,9 @@ public:
             if(!wholeReportRouting && entry.role!=Bindings::Role::Actions)reject("button-role-unsupported",
                 "This runtime supports button actions; modifier and dial mode roles are not active yet.");
             const auto contexts=control.value("contexts").toObject();
-            if(!contexts.isEmpty() && !contextDispatch)reject("context-overrides-unsupported",
-                "This button has page or panel assignments but the platform cannot verify native context.");
+            if(!contextDispatch)for(const auto &binding:bindings.potentialBindings(key))
+                if(!binding.assignmentContext.isEmpty())reject("context-overrides-unsupported",
+                    "This button has page or panel assignments but the platform cannot verify native context.");
             QStringList scopes{QString()};for(auto it=contexts.begin();it!=contexts.end();++it)scopes.append(it.key());
             bool assigned=false;
             QStringList modifierCases{QString()};
@@ -135,12 +136,10 @@ private:
     QList<Entry> entries;
     static bool nativeOnly(const QString &key,const QJsonObject &control,const Bindings &bindings) {
         if(control.isEmpty())return true;
-        if(control.value("behavior").toString()!=SpeedEditorProfile::defaultBehavior(key) ||
-           !control.value("contexts").toObject().isEmpty())return false;
-        const auto modifiers=control.value("modifiers").toObject();
-        for(auto it=modifiers.begin();it!=modifiers.end();++it)if(bindings.role(it.key())==Bindings::Role::Modifier)return false;
-        const auto gestures=control.value("gestures").toObject();
-        for(auto it=gestures.begin();it!=gestures.end();++it)if(it.value().toObject().value("native")!=true)return false;
+        const auto behavior=SpeedEditorProfile::defaultBehavior(key);
+        if(control.value("behavior").toString()!=behavior)return false;
+        for(const auto &binding:bindings.potentialBindings(key))
+            if(binding.kind!=Bindings::Kind::Native)return false;
         return true;
     }
 };

@@ -237,3 +237,121 @@ Diff review confirms the production change is one family entry and its evidence
 comment in the existing catalog; no new state writer, controller, dependency,
 or runtime path was added. `git diff --check` is clean. Installation and hardware
 acceptance remain outside this focused naming change.
+
+### Transition-menu metadata follow-up — 2026-11-21
+
+Named-family coverage is now **38/43**. Native UI construction provides the
+missing transition type names independently of Speed Editor legends:
+
+- At `0x103b99380..0x103b993bc`, the native Cut transition menu translates
+  literal `Dissolve` (`0x11ccd7832`), creates QVariant integer **1**, and passes
+  the label/value pair to `0x103b99b98`; the action is stored at owner `+0x50`.
+- At `0x103b993fc..0x103b99438`, it translates literal `Smooth Cut`
+  (`0x11ccc8d52`), creates QVariant integer **23**, calls the same helper, and
+  stores the action at owner `+0x58`.
+- These values match DIS's Edit helper `0x1049459b8` and SMTH CUT's Edit helper
+  `0x1049459e0`. The Cut SMTH helper also compares the selected action with
+  owner `+0x50`, substitutes `+0x58` when equal, then calls `QAction::activate`
+  at `0x103b40b18`. Selection/default variants remain native context behavior.
+
+The catalog adds only `Native single press — Dissolve` / `Native single press
+— Smooth Cut` family display (and equivalently qualified other gestures).
+It adds no OriginalGesture entry, callable QAction identity, transferable
+operation, or runtime support. Unknown native gesture behavior stays unknown.
+
+The additional viewer lookup proves TIMELINE's value **2** reaches native
+`PlayerSourceModeChanged(PlayerSourceMode)` in both Edit/Cut paths through
+`0x10421bdb8`. Qt metadata at `0x108ad60f0`, string table `0x11d7b6798`, and
+metaobject `0x11d44fce0` identify signal 67, method-name index 145 and parameter
+name index 146. The semantic name of enum value 2 is still unresolved, so this
+does not produce a guessed primary label. VIDEO ONLY reaches native state/menu
+selection; a nearby named action is explicitly multicam-target-specific and
+was not conflated with the insert-target menu without precise wiring evidence.
+
+Five family gaps remain: CUT, RIPL DEL, VIDEO ONLY, STOP/PLAY and TIMELINE.
+The retained `direct/enum-followup-findings.json`, bounded assembly and prior
+context table document the exact remaining boundaries. Executable held aliases and exact per-context gesture
+coverage remain open work; the following lookup continues those boundaries. Production changes stay within the existing
+shared semantic catalog, with no runtime writer, state owner or dependency added.
+
+The focused native-name/browser fixture now passes **301 checks, zero failures**;
+the added regression requires qualified labels and empty callable IDs for both
+transition families. Final diff review covers only these catalog rows, the
+focused existing fixture checks, and this evidence record. `git diff --check`
+is clean. No installation or live acceptance is claimed.
+
+
+### Context-qualified consumer evidence — 2026-11-21
+
+This follow-up changes evidence only. Production coverage remains **38/43**:
+`nativeLabel` currently has no page or panel argument, so context-specific
+meanings below must not become unconditional labels or callable identities.
+The existing catalog still owns semantic metadata only; no runtime, ownership,
+profile, or native dispatch code changed in this follow-up.
+
+| Physical control | Verified contextual meaning | Exact limitation |
+| --- | --- | --- |
+| TIMELINE | Primary Edit and Cut branches select viewer source-mode **2**, matching the native **Timeline** viewer button. | The same enum is **Photo Album** in Photo UI; physical TIMELINE's helper handles Edit/Cut only. Held result 3 has a separate Cut popup/key-event path. |
+| STOP/PLAY | The ordinary queued event **2** dispatches **controlPlayToggle**. A distinct Cut branch dispatches **controlStop**. | An earlier active-Cut-widget branch enters a range-state helper with a **Convert to marker on clear** transaction. Its complete UI-state meaning is unresolved, so even a universal Playback family would overstate the evidence. |
+| VIDEO ONLY | Insert-media state **1** is **Insert Video Only**; state **3** is **Insert Video & Audio**. Native modifier state chooses between these values. | The handler supports Edit/Cut. Nearby multicam-target names describe a different setting. Exact selection/default interaction remains native, and neither state is a new transferable QAction identity. |
+| CUT | The unmodified primary Edit and Cut routes both reach the named **Delete Transitions** transaction. | Native modifier/debug-context branches take other paths. This is not proof that every CUT gesture means Delete Transitions. |
+| RIPL DEL | The general fallback uses **editDelete**. The Cut route explicitly reads the Speed Editor's temporary **+0x334** flag and enables a separate no-selection operation. | Naming every branch Delete would lose native behavior. The no-selection helper's UI command identity and the selected-target variants remain unresolved. |
+
+TIMELINE's native button is constructed from UI field `+0x48` with action
+index **2** and icon `:/Player/Controls/mode_timeline` at
+`0x10432653c..0x104326570`. The same field receives translated tooltip
+**Timeline**, string `0x11ccbc0bf`, at `0x10433b8bc..0x10433b8e8`.
+`UiCollapsibleButtonsWidget::ActionTriggered` is connected at
+`0x1043311f0..0x104331244` to closure `0x10433bf58`, whose index-2 branch emits
+`PlayerSourceModeChanged(2)` at `0x10433c004`. Photo's button at owner `+0x280`
+receives tooltip **Photo Album**, string `0x11ccc9cb4`, at `0x104201950..97c`;
+its callback `0x104201ec4` also emits source mode 2. Thus the enum alone does
+not provide a globally valid command name.
+
+STOP/PLAY producer `0x103b35524` posts **UiFirstCutPanelCustomEvent** with
+QVariant integer 2. Consumer `0x103b45338` compares that event name and, for
+payload 2 at `0x103b453c4..3f0`, loads action slot `0x11d7d4e40` pointing to
+**controlPlayToggle** (`0x11ce88544`) before calling `0x104d57504`.
+The separate stop helper `0x104693540` uses **controlStop** via slot
+`0x11d7d4e30`. The earlier Cut predicate `0x103b34e64` compares the current
+widget with native UI field `+0x118`; its true branch calls `0x103ba6a00(0)`.
+That helper reaches `0x103ba6a78`, containing the **Convert to marker on clear**
+transaction (`0x11ce38c2d`) and a state update through `0x101276b64`. This is
+recorded as an unresolved special branch, not relabeled from the key legend.
+
+VIDEO ONLY's insert-button construction at `0x1058d1c44..0x1058d1cb4`
+pairs **Insert Video Only** (`0x11ce5246a`) with value **1**.
+The preceding entry at `0x1058d1bbc..0x1058d1c30` pairs **Insert Video & Audio**
+(`0x11ce52455`) with value **3**. The native menu constructor repeats these
+label/data pairs at `0x1058d2368..239c` and `0x1058d23e0..2414`, matching the
+state values selected by `0x1046b0120` and the menu/button activation helpers
+`0x1058d2920` / `0x1058d28d8`.
+
+CUT's Cut-page call at `0x103b03860` reaches `0x104b22f78` with the same
+argument values (1, 0) as the Edit path through `0x104943ca4`; that transaction
+uses literal **Delete Transitions** at `0x11ce77a3f`. RIPL DEL's distinct Cut
+no-selection branch reads native owner `+0x334` at `0x103d22f44` and only then
+enters `0x103cd31a0`. That helper gathers candidate targets or computes a
+negative range adjustment before `0x1047e1828`; no user-facing identity was
+established for those alternatives in this lookup.
+
+Retained evidence is under
+`build/speed-editor-native-names-20261121/direct/`: `context-ranges.json`,
+`context-qualified-findings.json`, `timeline-ui-*.asm`, `photo-album-*.asm`,
+`stopplay-event-*.asm`, `stopplay-special-cut.asm`, `insert-media-*-names.asm`,
+`ripple-cut-flag.asm`, and `ripple-cut-no-selection.asm`. These are bounded
+reads of the previously identified exact ARM64 image, not live captures.
+No installation or physical acceptance is implied. The prior **301-check**
+fixture result applies to the two transition-family catalog additions; this
+follow-up adds no production changes requiring that fixture to run again.
+
+The final bounded STOP/PLAY predicate check resolves `0x103b34e64` to a
+comparison of the current widget (owner `+0x50/+0x58`, with validity check)
+against UI object `+0x40` field `+0x118`. It does not identify that widget's
+user-facing mode name. Eight direct callers of `0x103ba6a00` were retained in
+`stopplay-special-callers.json`; two ordinary viewer paths and two keyboard
+callback wrappers share this helper, so it is not exclusive to the Speed Editor.
+The exact residual boundary is the UI identity of field `+0x118` and the
+meaning of the range state updated by `0x101276b64`. No universal STOP/PLAY
+label, callable native alias, or inference from a physical legend was added.
+The bounded naming audit stops here with those gaps recorded.

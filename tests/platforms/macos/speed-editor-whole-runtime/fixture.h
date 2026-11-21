@@ -27,8 +27,11 @@ struct WholeFixture {
     double jogScale=5.;
     qint64 repeatNow=0;
     QString block;
+    QSet<QString> captured;
+    int captures=0;
+    bool failCapture=false;
     bool published=true;
-    WholeFixture():dispatch([]{return true;},[this] {
+    explicit WholeFixture(bool contextAvailable=true):dispatch([]{return true;},[this] {
         QList<WholeDispatch::Candidate> result;
         for(auto action:actions)result.append({action,&menu});return result;
     },[this](QAction *,QMenu *owner){return owner==&menu;}) {
@@ -61,13 +64,17 @@ struct WholeFixture {
             ReportFilter::Event event;event.deviceGeneration=request.device;event.epoch=request.epoch;return filter.current(event);
         };
         port.capture=[this](const QSet<QString> &ids) {
+            ++captures;captured=ids;
+            if(failCapture) {
+                Unbound::NativeCommandDescriptors::Snapshot result;result.reason="fixture catalog unavailable";result.retryable=true;return result;
+            }
             Unbound::NativeCommandDescriptors::Snapshot result;result.status=Unbound::NativeCommandDescriptors::Status::Ready;
             for(const auto &id:ids)if(actions.contains(id))result.commands.insert(id,{id,id,{}});else result.missing.insert(id);
             return result;
         };
         port.inspect=[this](const auto &command){return dispatch.inspect(command);};
         port.execute=[this](const auto &command){return dispatch.execute(command);};
-        port.blocked=[this]{return block;};port.contexts=[this]{return context;};
+        port.blocked=[this]{return block;};if(contextAvailable)port.contexts=[this]{return context;};
         runtime=std::make_unique<WholeRuntime>(profiles,std::move(port));runtime->refresh();
     }
     static QByteArray buttons(std::initializer_list<quint16> keys) {

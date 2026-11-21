@@ -151,7 +151,11 @@ inline QString operationFamily(const QString &key) {
         // Raw 31 dispatches action enum 1. Its Cut fallback resolves
         // workspaceShowPanelSyncBin; other branches manipulate viewer state.
         // This proves a family name, not a universal QAction/gesture alias.
-        {"sync_bin","Sync Bin"}
+        {"sync_bin","Sync Bin"},
+        // Native transition menu data 1/23 is named Dissolve/Smooth Cut and
+        // matches the direct Edit handlers. Context/default variants remain
+        // native behavior, so these are family labels without callable IDs.
+        {"dis","Dissolve"},{"smth_cut","Smooth Cut"}
     };
     for(const auto &family:families)if(key==family.key)return family.name;
     for(int camera=1;camera<=9;++camera)

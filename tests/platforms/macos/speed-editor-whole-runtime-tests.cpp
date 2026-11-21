@@ -4,11 +4,13 @@
 // catalog discovery are substituted; this is not live Resolve/hardware acceptance.
 #include "speed-editor-whole-runtime/fixture.h"
 #include "speed-editor-whole-runtime/repeatchecks.h"
+#include "speed-editor-whole-runtime/dormantchecks.h"
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0,checks=0;
     const auto check=[&](bool pass,const char *message){++checks;if(!pass){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     using namespace Unbound;
+    checkWholeDormantBindings(check);
     checkWholeHoldRepeat(check);
     {
         WholeFixture f;f.profiles->create("Any physical key");
