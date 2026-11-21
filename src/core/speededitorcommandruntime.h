@@ -2,6 +2,11 @@
 #pragma once
 #include "speededitorprofiles.h"
 #include "speededitorruntimeadmission.h"
+#include "speededitorruntimecommands.h"
+#include "speededitorgesturerouter.h"
+#include "speededitorwheelsteps.h"
+#include "speededitorcommandqueue.h"
+#include "speededitorholdrepeat.h"
 #include "nativecommanddescriptors.h"
 #include "nativecommanddispatch.h"
 #include "panelcommandcontext.h"
@@ -16,22 +21,33 @@ class SpeedEditorCommandRuntime : public QObject {
 public:
     using Command=NativeCommandIdentity::Command;
     struct Control {QString key;int logicalKey=0,selector=0;};
-    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;};
-    struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;};
+    struct Mapping {
+        int logicalKey=0,selector=0;quint64 token=0;bool pairedEdges=false;
+        SpeedEditorRuntimeBindings::Role role=SpeedEditorRuntimeBindings::Role::Actions;
+        bool heldWheel=false;
+    };
+    using Request=SpeedEditorGestureRouter::Input;
     struct Port {
         QList<Control> controls;
+        SpeedEditorGestureSession::Factory gestures;
+        SpeedEditorHoldRepeat::Clock repeatClock;
         std::function<QString()> acquire;
         std::function<void(const QList<Mapping> &)> publish;
         std::function<QList<Request>()> takeReady;
         std::function<bool()> release;
         std::function<QString()> inputFailure;
+        std::function<QString()> inputStatus;
+        std::function<bool(const Request &)> requestCurrent=[](const Request &){return true;};
+        bool wholeReportRouting=false;
         std::function<NativeCommandDescriptors::Snapshot(const QSet<QString> &)> capture;
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
+        std::function<bool(const Command &)> supports=NativeCommandDispatch::supports;
+        std::function<SpeedEditorRuntimeCommands::Context()> contexts;
         std::function<QString()> blocked=PanelCommandContext::blocked;
         std::function<bool()> workspaceReady=[] {return true;};
     };
     explicit SpeedEditorCommandRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,Port port,QObject *parent=nullptr)
-        :QObject(parent),profiles(std::move(profiles)),port(std::move(port)) {
+        :QObject(parent),profiles(std::move(profiles)),port(std::move(port)),gestures(this->port.gestures),repeats(this->port.repeatClock) {
         poll.setInterval(8);poll.setTimerType(Qt::PreciseTimer);
         connect(&poll,&QTimer::timeout,this,[this]{drain();});
         this->profiles->committedProfileChanged=[guard=QPointer<SpeedEditorCommandRuntime>(this)](const QJsonObject &) {
@@ -41,6 +57,7 @@ public:
     }
     ~SpeedEditorCommandRuntime() override {profiles->committedProfileChanged={};stop();}
     bool needsRefresh() const {return retryable && !stopped;}
+    QHash<QString,QString> commandLabels() const {return commands?commands->commandLabels():QHash<QString,QString>();}
     QString describe(const QString &key) const {
         if(!profiles->error().isEmpty())return profiles->error();
         const auto entry=plan.control(key);
@@ -51,14 +68,25 @@ public:
         }
         const auto inputFailure=port.inputFailure?port.inputFailure():QString();
         if(!inputFailure.isEmpty())return "Physical remapping is paused because native input could not be verified. Diagnostic details have been recorded.";
+        const auto inputStatus=port.inputStatus?port.inputStatus():QString();
+        if(!inputStatus.isEmpty())return inputStatus;
         if(!active)return "Hardware remapping is not active. "+failure;
-        return "Saved Single press command is active. The other gestures on this button are cleared.";
+        bool keyActive=false;
+        for(auto it=bindings.begin();it!=bindings.end();++it)if(it->key==key){keyActive=true;break;}
+        if(!keyActive)return "Saved mapping is not active. "+failure;
+        if(!gestures.failure().isEmpty())return "Gesture recognition is paused. "+gestures.failure();
+        if(!deliveryFailure.isEmpty())return "Custom command delivery is paused. "+deliveryFailure;
+        if(entry && entry->role==SpeedEditorRuntimeBindings::Role::Modifier)return "Saved modifier is active.";
+        if(entry && entry->role==SpeedEditorRuntimeBindings::Role::Mode)return "Saved wheel mode is active.";
+        return entry && entry->pairedEdges?"Saved button gestures are active.":"Saved Single press command is active. The other gestures on this button are cleared.";
     }
     void refresh() {
         if(stopped)return;
         if(refreshing){refreshAgain=true;return;}
         refreshing=true;refreshAgain=false;
+        const QPointer<SpeedEditorCommandRuntime> guard(this);
         apply();
+        if(!guard)return;
         refreshing=false;
         if(refreshAgain)QTimer::singleShot(0,this,[this]{refresh();});
     }
@@ -66,84 +94,165 @@ public:
         if(stopped)return;
         stopped=true;active=false;poll.stop();
         if(port.publish)port.publish({});
-        bindings.clear();
+        ++generation;bindings.clear();commands.reset();cancelGestures();
         const bool restored=!port.release || port.release();
         logEvent("speed-editor.runtime.stopped",{{"native_slots_restored",restored}});
     }
     void drain() {
-        if(!active || stopped || !port.takeReady)return;
-        const auto ready=port.takeReady();
-        const auto inputFailure=port.inputFailure?port.inputFailure():QString();
+        if(!active || stopped || !port.takeReady || draining)return;
+        draining=true;
+        const auto adapter=port;
+        const QPointer<SpeedEditorCommandRuntime> guard(this);
+        struct DrainGuard {QPointer<SpeedEditorCommandRuntime> owner;~DrainGuard(){if(owner)owner->draining=false;}} drainGuard{guard};
+        const auto currentGeneration=generation;
+        const auto current=[&]{return guard && !stopped && generation==currentGeneration;};
+        const auto ready=adapter.takeReady();if(!current())return;
+        if(ready.isEmpty() && !gestures.hasPending() && !delivery.hasPending() && !repeats.hasPending())return;
+        auto context=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};if(!current())return;
+        if(context!=lastContext) {
+            // Drop old timers and releases before interpreting input in new focus.
+            cancelGestures();lastContext=context;
+        }
+        const auto inputFailure=adapter.inputFailure?adapter.inputFailure():QString();if(!current())return;
         if(inputFailure!=lastInputFailure) {
             lastInputFailure=inputFailure;
             logEvent("speed-editor.runtime.input-status",{{"reason",inputFailure}});
         }
+        const auto blockedInput=!inputFailure.isEmpty()?inputFailure:(adapter.blocked?adapter.blocked():QString());if(!current())return;
+        gestures.suspend(!blockedInput.isEmpty());
+        if(!blockedInput.isEmpty()){delivery.clear();wheelSteps.clear();repeats.clear();return;}
+        if(!deliveryFailure.isEmpty())return;
         for(const auto &request:ready) {
+            const bool admitted=!adapter.requestCurrent || adapter.requestCurrent(request);if(!current())return;
             const auto found=bindings.constFind(request.token);
-            if(found==bindings.cend() || found->logicalKey!=request.logicalKey)continue;
-            const auto binding=found.value();
-            const auto blocked=!inputFailure.isEmpty()?inputFailure:(port.blocked?port.blocked():QString());
-            if(!blocked.isEmpty()) {
-                reportDispatch(binding,request,"blocked",blocked);continue;
+            if(found==bindings.cend() || found->logicalKey!=request.logicalKey ||
+               (commands->requiresContext(found->key) && !context.valid()) || !admitted)continue;
+            repeats.edge(request);
+            if(found->role==SpeedEditorRuntimeBindings::Role::Modifier) {
+                repeats.cancelDevice(request.device);delivery.cancelRepeats(request.device);
             }
-            const QPointer<SpeedEditorCommandRuntime> guard(this);
-            const auto result=port.execute(binding.command);
-            if(!guard)return;
+            if(request.wheel) {
+                if(found->role==SpeedEditorRuntimeBindings::Role::Actions)gestures.useWheel(request);
+                const auto steps=wheelSteps.advance(request,context.fingerprint);
+                if(!steps.reason.isEmpty()){deliveryFailure=steps.reason;cancelGestures();return;}
+                const bool mode=found->role==SpeedEditorRuntimeBindings::Role::Mode;
+                const auto gesture=mode?(steps.steps<0?"left":"right"):(steps.steps<0?"hold_left":"hold_right");
+                delivery.append({request,gesture},std::abs(steps.steps));
+            } else if(found->role==SpeedEditorRuntimeBindings::Role::Actions)gestures.edge(request);
+            for(const auto &gesture:gestures.take())delivery.append(gesture);
+            if(!current())return;
+        }
+        for(const auto &gesture:gestures.take())delivery.append(gesture);
+        for(const auto &gesture:repeats.take())delivery.append(gesture);
+        if(!delivery.failure().isEmpty()){deliveryFailure=delivery.failure();cancelGestures();return;}
+        for(const auto &gesture:delivery.take()) {
+            const auto request=gesture.input;
+            const bool admitted=!adapter.requestCurrent || adapter.requestCurrent(request);if(!current())return;
+            const auto found=bindings.constFind(request.token);
+            if(found==bindings.cend() || found->logicalKey!=request.logicalKey || !admitted) {repeats.cancel(request);continue;}
+            if(gesture.repeated && !gestures.isHeld(request)){repeats.cancel(request);continue;}
+            auto binding=found.value();
+            // Earlier dispatches can change native focus without changing profile.
+            const auto latest=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};if(!current())return;
+            if(latest!=context) {cancelGestures();lastContext=latest;return;}
+            binding.command=commands->resolve(binding.key,gesture.gesture,context,request.modifiers);
+            if(binding.command.id.isEmpty())continue;
+            if(gesture.gesture=="hold" && !gesture.repeated && gestures.isHeld(request))
+                repeats.start(request,commands->holdRepeatRate(binding.key,context,request.modifiers));
+            const auto blocked=!inputFailure.isEmpty()?inputFailure:(adapter.blocked?adapter.blocked():QString());if(!current())return;
+            if(!blocked.isEmpty()) {reportDispatch(binding,request,"blocked",blocked);continue;}
+            const auto execute=adapter.execute;
+            const auto result=execute(binding.command);
+            if(!current())return;
             reportDispatch(binding,request,NativeCommandDispatch::statusName(result.status),result.reason);
-            if(stopped)return;
         }
     }
+
 private:
-    struct Binding {QString key,profileId;int logicalKey=0;Command command;};
+    struct Binding {
+        QString key,profileId;int logicalKey=0;Command command;
+        SpeedEditorRuntimeBindings::Role role=SpeedEditorRuntimeBindings::Role::Actions;
+    };
     std::shared_ptr<SpeedEditorProfiles> profiles;
     Port port;
+    SpeedEditorGestureRouter gestures;
+    SpeedEditorHoldRepeat repeats;
+    SpeedEditorWheelSteps wheelSteps;
+    SpeedEditorCommandQueue delivery;
+    QString deliveryFailure;
     QTimer poll;
     SpeedEditorRuntimeAdmission plan;
     QHash<quint64,Binding> bindings;
+    std::shared_ptr<SpeedEditorRuntimeCommands> commands;
+    SpeedEditorRuntimeCommands::Context lastContext;
+    quint64 generation=0;
     quint64 nextToken=0;
     QString failure="Waiting for the native command catalog.",lastInputFailure;
-    bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false;
+    bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false,draining=false;
+    void cancelGestures() {
+        gestures.suspend(true);gestures.suspend(false);
+        delivery.clear();wheelSteps.clear();repeats.clear();
+    }
     void apply() {
-        active=false;retryable=false;poll.stop();bindings.clear();
-        if(port.publish)port.publish({});
+        const QPointer<SpeedEditorCommandRuntime> guard(this);
+        const auto adapter=port;
+        ++generation;active=false;retryable=false;poll.stop();bindings.clear();commands.reset();gestures.clear();
+        delivery.clear();wheelSteps.clear();repeats.clear();deliveryFailure.clear();
+        if(adapter.publish)adapter.publish({});
+        if(!guard || stopped)return;
         if(!profiles->error().isEmpty()){failure=profiles->error();return;}
-        if(!port.acquire || !port.publish || !port.takeReady || !port.capture || !port.inspect || !port.execute) {
+        if(!adapter.acquire || !adapter.publish || !adapter.takeReady || !adapter.capture || !adapter.inspect || !adapter.execute) {
             failure="The physical input adapter is unavailable.";return;
         }
         const auto profile=profiles->committedProfile();
         QSet<QString> ids,verified;
-        for(const auto &control:port.controls)verified.insert(control.key);
-        const auto controls=profile.value("controls").toObject();
-        for(auto it=controls.begin();it!=controls.end();++it) {
-            const auto id=it.value().toObject().value("gestures").toObject().value("press").toObject().value("command").toString();
-            if(!id.isEmpty())ids.insert(id);
-        }
+        for(const auto &control:adapter.controls)verified.insert(control.key);
+        ids=SpeedEditorRuntimeCommands::commandIds(profile.value("controls").toObject());
         NativeCommandDescriptors::Snapshot catalog;
         if(ids.isEmpty())catalog.status=NativeCommandDescriptors::Status::Ready;
-        else if(port.workspaceReady && !port.workspaceReady()) {
-            catalog.reason="Open a project to activate saved mappings.";catalog.retryable=true;
-        } else catalog=port.capture(ids);
+        else {
+            const bool ready=!adapter.workspaceReady || adapter.workspaceReady();
+            if(!guard)return;
+            if(!ready) {catalog.reason="Open a project to activate saved mappings.";catalog.retryable=true;}
+            else catalog=adapter.capture(ids);
+        }
+        if(!guard)return;
         // A native initializer can process application callbacks. Never activate a
         // snapshot superseded by a reentrant profile change during discovery.
         if(refreshAgain || profile!=profiles->committedProfile()){refreshAgain=true;return;}
         retryable=catalog.retryable;
         failure=catalog.reason;
-        plan=SpeedEditorRuntimeAdmission::prepare(profile,[&](const QJsonObject &assignment) {
-            SpeedEditorRuntimeBindings::CommandCapability result;
-            const auto command=catalog.commands.value(assignment.value("command").toString());
-            result.nativeContext=command.context.id;
-            if(assignment.size()!=1){result.reason="Command parameters are not supported yet.";return result;}
-            if(!NativeCommandDispatch::supports(command)) {
-                result.reason=command.id.isEmpty()?QString("The native command identity is unavailable."):QString("Page or panel commands are not supported yet.");
-                return result;
+        QHash<QString,SpeedEditorRuntimeBindings::CommandCapability> capabilities;
+        for(auto it=catalog.commands.begin();it!=catalog.commands.end();++it) {
+            SpeedEditorRuntimeBindings::CommandCapability result;result.nativeContext=it->context.id;
+            const auto command=it.value();
+            if(adapter.supports && adapter.supports(command)) {
+                if(!guard)return;
+                if(!command.context.id.isEmpty()) {
+                    result.supported=bool(adapter.contexts);result.reason=result.supported?QString():QStringLiteral("Native context is unavailable.");
+                } else {
+                    const auto inspected=adapter.inspect(command);if(!guard)return;
+                    result.supported=inspected.status==NativeCommandDispatch::Status::Supported || inspected.status==NativeCommandDispatch::Status::Disabled;
+                    result.reason=inspected.reason;
+                }
+            } else result.reason="The platform does not support this native command identity.";
+            if(!guard)return;
+            capabilities.insert(it.key(),result);
+            if(stopped || refreshAgain || profile!=profiles->committedProfile()){refreshAgain=!stopped;return;}
+        }
+        const auto eligibility=[capabilities](const QJsonObject &assignment) {
+            auto result=capabilities.value(assignment.value("command").toString());
+            if(!SpeedEditorProfile::fields(assignment,{"command","repeat_per_second"})) {
+                result.supported=false;result.reason="Command parameters are not supported yet.";
             }
-            const auto inspected=port.inspect(command);
-            // Disabled native actions remain valid mappings: execute rechecks
-            // enablement at each press and never falls back to the old action.
-            result.supported=inspected.status==NativeCommandDispatch::Status::Supported ||
-                inspected.status==NativeCommandDispatch::Status::Disabled;
-            result.reason=inspected.reason;return result;
-        },verified);
+            return result;
+        };
+        plan=SpeedEditorRuntimeAdmission::prepare(profile,eligibility,verified,bool(adapter.gestures),bool(adapter.contexts),adapter.wholeReportRouting);
+        commands=std::make_shared<SpeedEditorRuntimeCommands>(profile,catalog,eligibility);
+        const auto initialContext=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};
+        if(!guard)return;
+        lastContext=initialContext;
+        if(stopped || refreshAgain || profile!=profiles->committedProfile()){refreshAgain=!stopped;return;}
         QJsonArray rejected;
         for(const auto &entry:plan.controls())if(entry.status==SpeedEditorRuntimeAdmission::Status::Unsupported) {
             QJsonArray issues;for(const auto &issue:entry.issues)issues.append(issue.code);
@@ -152,15 +261,29 @@ private:
         const auto eligible=plan.eligible();
         if(!plan.valid())failure=plan.error();
         else if(!eligible.isEmpty()) {
-            failure=port.acquire();
+            const auto acquisition=adapter.acquire();
+            if(!guard)return;
+            failure=acquisition;
+            if(stopped || refreshAgain || profile!=profiles->committedProfile()){refreshAgain=!stopped;return;}
             if(failure.isEmpty()) {
                 QList<Mapping> mappings;
-                for(const auto &entry:eligible)for(const auto &control:port.controls)if(control.key==entry.key) {
+                for(const auto &entry:eligible)for(const auto &control:adapter.controls)if(control.key==entry.key) {
                     const auto token=++nextToken;
-                    bindings.insert(token,{entry.key,profile.value("id").toString(),control.logicalKey,catalog.commands.value(entry.press.commandId)});
-                    mappings.append({control.logicalKey,control.selector,token});break;
+                    Binding binding;binding.key=entry.key;binding.profileId=profile.value("id").toString();binding.logicalKey=control.logicalKey;
+                    binding.role=entry.role;
+                    if(entry.role==SpeedEditorRuntimeBindings::Role::Actions && !gestures.configure(token,entry.pairedEdges,entry.doublePress)) {
+                        failure="Native gesture detection is unavailable.";
+                        rejected.append(QJsonObject{{"key",entry.key},{"issues",QJsonArray{"native-detector-unavailable"}}});break;
+                    }
+                    if(!guard)return;
+                    if(stopped || refreshAgain || profile!=profiles->committedProfile()){refreshAgain=!stopped;return;}
+                    bindings.insert(token,std::move(binding));
+                    mappings.append({control.logicalKey,control.selector,token,entry.pairedEdges,entry.role,entry.heldWheel});break;
                 }
-                port.publish(mappings);active=!mappings.isEmpty();
+                adapter.publish(mappings);
+                if(!guard || stopped)return;
+                if(refreshAgain || profile!=profiles->committedProfile()){refreshAgain=true;return;}
+                active=!mappings.isEmpty();
                 if(active)poll.start();
             }
         }

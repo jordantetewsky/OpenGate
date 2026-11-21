@@ -6,11 +6,13 @@
 #include <cstring>
 #include <thread>
 
+#include "speed-editor-report-fixture.h"
+
 namespace {
 using namespace Unbound;
 using namespace Unbound::MacSpeedEditorReports;
 std::array<unsigned char,0x3a0> device{};
-unsigned forwarded=0,registrations=0;IOHIDReportCallback registered=nullptr;
+unsigned forwarded=0,registrations=0;IOHIDReportCallback registered=nullptr;void *registeredContext=nullptr;
 void *expectedContext=nullptr,*expectedSender=nullptr;unsigned char *expectedBytes=nullptr;
 IOHIDDeviceRef expectedDevice=nullptr;bool exact=true;
 void nativeReport(void *context,IOReturn result,void *sender,IOHIDReportType type,std::uint32_t id,unsigned char *bytes,CFIndex length) {
@@ -18,7 +20,9 @@ void nativeReport(void *context,IOReturn result,void *sender,IOHIDReportType typ
         result==kIOReturnError && type==kIOHIDReportTypeInput && id==4 && length==13;
 }
 void nativeRegistration(IOHIDDeviceRef actualDevice,unsigned char *buffer,CFIndex length,IOHIDReportCallback callback,void *context) {
-    ++registrations;registered=callback;exact=exact && actualDevice==expectedDevice && buffer==device.data()+0x320 && length==128 && context==device.data();
+    ++registrations;registered=callback;registeredContext=context;
+    exact=exact && actualDevice==expectedDevice && buffer==device.data()+0x320 && length==128 &&
+        (callback==&OpenGateSpeedEditorRawReport?context!=device.data():context==device.data());
 }
 template<class T> void put(std::size_t offset,T value) {std::memcpy(device.data()+offset,&value,sizeof(value));}
 }
@@ -42,22 +46,30 @@ int main(int argc,char **argv) {
     const auto object=reinterpret_cast<std::uintptr_t>(device.data());expectedDevice=reinterpret_cast<IOHIDDeviceRef>(0x12345678ULL);
     put(0,std::uintptr_t(s.slide.load()+0x11d2e94e8ULL));put(0x318,reinterpret_cast<std::uintptr_t>(expectedDevice));put(0x2dc,0x1edb);put(0x2e0,0xda0e);
     const auto native=reinterpret_cast<IOHIDReportCallback>(s.slide.load()+0x1009b7a84ULL);const auto caller=s.slide.load()+0x1009afb94ULL;
-    arm();
+    arm();SpeedEditorNativeReportTests::registrationAdmission(true);
     check(SpeedEditorReportLease::matches(expectedDevice,device.data()+0x320,128,native,device.data(),caller),"exact native Speed Editor registration recognized");
     check(!SpeedEditorReportLease::matches(expectedDevice,device.data()+0x320,128,native,device.data(),caller+4),"other registration callers never intercepted");
     check(!SpeedEditorReportLease::matches(expectedDevice,device.data()+0x320,127,native,device.data(),caller),"unexpected native buffer size rejected");
     put(0x2e0,0xda11);check(!SpeedEditorReportLease::matches(expectedDevice,device.data()+0x320,128,native,device.data(),caller),"Replay Editor registration untouched");put(0x2e0,0xda0e);
     SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,native,device.data(),caller);
     check(registrations==1 && registered==&OpenGateSpeedEditorRawReport && stats().registrations==1 && exact,"only callback changes and original registration runs once");
+    check(registeredContext!=device.data(),"wrapped registration receives immutable session context");
     disarm();SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,native,device.data(),caller);
-    check(registrations==2 && registered==native && stats().registrations==1,"late registration after stop is forwarded untouched");
+    check(registrations==2 && registered==&OpenGateSpeedEditorRawReport && stats().registrations==2,
+        "registration ownership continues independently of capture arming");
+    SpeedEditorNativeReportTests::registrationAdmission(false);
+    SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,native,device.data(),caller);
+    check(registrations==3 && registered==native,"registration without any owner forwards untouched");
 
-    s.originalCallback=reinterpret_cast<std::uintptr_t>(&nativeReport);std::array<unsigned char,13> bytes{{4,43,0}};
+    SpeedEditorNativeReportTests::registrationAdmission(true);
+    SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,native,device.data(),caller);
+    SpeedEditorNativeReportTests::callback(registeredContext,&nativeReport);
+    std::array<unsigned char,13> bytes{{4,43,0}};
     expectedContext=device.data();expectedSender=reinterpret_cast<void *>(0x1234);expectedBytes=bytes.data();
-    arm();OpenGateSpeedEditorRawReport(expectedContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+    arm();OpenGateSpeedEditorRawReport(registeredContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
     auto events=drain();check(events.size()==1 && events[0].bytes[1]==43 && events[0].device==object && events[0].result==int(kIOReturnError),"raw mode/hold key identity and callback errors retained");
     check(forwarded==1 && exact,"native report forwarded once with every argument unchanged");
-    disarm();OpenGateSpeedEditorRawReport(expectedContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+    disarm();OpenGateSpeedEditorRawReport(registeredContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
     check(forwarded==2 && exact && drain().empty(),"pinned forwarding callback remains transparent after capture stop");
     arm();unsigned char dial[]{3,0,0,0,0,0,0};for(unsigned i=0;i<32770;++i)record(device.data(),0,kIOHIDReportTypeInput,3,dial,sizeof(dial));
     record(device.data(),0,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());

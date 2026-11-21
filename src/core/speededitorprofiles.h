@@ -128,7 +128,7 @@ public:
         QJsonParseError parse;const auto doc=QJsonDocument::fromJson(bytes,&parse);const auto object=doc.object();
         if(parse.error!=QJsonParseError::NoError || !doc.isObject() ||
            !SpeedEditorProfile::fields(object,{"format","version","profile"}) ||
-           object["format"]!="opengate-speed-editor-profile" || (object["version"]!=1 && object["version"]!=2 && object["version"]!=3) || !object["profile"].isObject())
+           object["format"]!="opengate-speed-editor-profile" || (object["version"]!=1 && object["version"]!=2 && object["version"]!=3 && object["version"]!=4) || !object["profile"].isObject())
             return "Invalid or unsupported Speed Editor export.";
         auto profile=object["profile"].toObject();problem=SpeedEditorProfile::validate(profile);
         if(!problem.isEmpty())return problem;
@@ -167,7 +167,7 @@ private:
     }
     static QString decode(const QByteArray &bytes,QJsonObject &result) {
         QJsonParseError parse;const auto doc=QJsonDocument::fromJson(bytes,&parse);const auto root=doc.object();
-        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || (root["version"]!=1 && root["version"]!=2 && root["version"]!=3) ||
+        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || (root["version"]!=1 && root["version"]!=2 && root["version"]!=3 && root["version"]!=4) ||
            !SpeedEditorProfile::fields(root,{"version","active","profiles","drafts"}) ||
            !root["profiles"].isArray() || !root["drafts"].isObject() || root["profiles"].toArray().size()>128)
             return "Invalid or unsupported Speed Editor profile file; original preserved.";

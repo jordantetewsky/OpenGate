@@ -11,7 +11,12 @@ namespace Unbound::NativeCommandIdentity {
 struct Context {QString id,label;};
 // Stable copied metadata, not a native action/record pointer. id is the saved
 // identity (including context/alias); nativeId is the actual native action ID.
-struct Command {QString id,nativeId;Context context;};
+struct Command {
+    QString id,nativeId;Context context;
+    // Verified native catalog coordinates, distinct from the user binding scope.
+    // Defaults keep loaders without native context evidence explicitly unavailable.
+    int contextA=-1,contextB=-1;
+};
 struct Snapshot {
     QHash<QPersistentModelIndex,QString> ids;
     QString status;

@@ -30,14 +30,14 @@ struct Slot { Event event;std::atomic<bool> ready{false}; };
 struct State {
     std::atomic<std::uintptr_t> originalEnqueue{0},originalDial{0},slide{0};
     SpeedEditorCaptureEpoch capture;
-    std::atomic<bool> routingObserverAvailable{false};
     std::atomic<unsigned> next{0},dialSeen{0};
     static constexpr unsigned dialCapacity=98304;
     std::array<Slot,131072> entries;
 };
 inline State &state() {static State *value=new State;return *value;} // In-flight tail calls may outlive the Qt probe.
 inline Origin origin(std::uintptr_t link,std::uintptr_t slide) {
-    if(link<slide)return Origin::Other;
+    // Mach slides can be negative. Both addresses use unsigned modular
+    // arithmetic, so subtract before matching the exact unslid return site.
     switch(link-slide) {
     case 0x1009b399cULL:return Origin::Press;
     case 0x1009b0e48ULL:return Origin::Release;

@@ -3,6 +3,7 @@
 #include "../../../src/core/speededitorcustomization.h"
 #include "assignmentrowfixture.h"
 #include "modifieruichecks.h"
+#include "holdrepeatchecks.h"
 #include <QProcess>
 #include <QStandardItemModel>
 
@@ -67,6 +68,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     chooseAssignment(&view,"double_press");selectCommand(1);
     check(savedGesture("cam_1","double_press")=="fixture.command.1" && savedGesture("cam_1","press")=="fixture.command.0",
         "single and double assignments are independent");
+    speedEditorHoldRepeatChecks(&view,owner,selectCommand,check);
     check(diagram->button("cam_1")->assignmentLabel()==labels[0] && diagram->button("cam_1")->secondaryAssignmentLabel()==labels[1] &&
         diagram->button("cam_1")->toolTip().contains("Single press: "+labels[0]) &&
         diagram->button("cam_1")->toolTip().contains("Double press: "+labels[1]) &&

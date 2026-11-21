@@ -109,7 +109,7 @@ Custom Workspace Presets until the candidate is validated and installed.
 
 The opt-in keyboard/Speed Editor preview uses `SpeedEditorProfiles.json` in the
 existing settings profile directory. `OPENGATE_SPEED_EDITOR_PROFILES_FILE`
-overrides this path for fixtures. Versions 1 and 2 store custom `profiles`, an `active`
+overrides this path for fixtures. Versions 1–4 store custom `profiles`, an `active`
 ID and separate `drafts`. The immutable Native Speed Editor profile is synthesized
 first and is never written as a custom record. This store does not change native
 keyboard presets or the selected workspace.
@@ -155,7 +155,25 @@ explicit Disabled or Native records). The first upgrade retains the exact prior
 file as `.version-1-<UUID>` in addition to `.previous`. Version-1 exports remain
 available for profiles that need no extended fields. An older build cannot read
 version 2: restore the pre-upgrade checkpoint when rolling back to that build.
-These are stored configurations; modifier and gesture hardware dispatch is inactive.
+Version 3 adds native context assignments and explicit Unassigned rows. Version 4
+adds `repeat_per_second` on custom Hold assignments, an integer from 1 to 60.
+The Hold row offers Repeat while held and its rate. Replacing its command retains
+that rate; Native, Disabled and removal clear it. The first version upgrade preserves
+the exact prior file. Older builds reject newer schemas; use the saved checkpoint
+for rollback rather than editing a version number.
+
+The experimental ARM64 runtime now owns fully custom controls through native raw
+input and gesture adapters. Hold repetition begins at native hold recognition,
+does not catch up after GUI stalls, and stops on release, wheel use, modifier/context
+change, profile switch or disconnect. Original Native and custom gestures mixed on
+one control are not yet supported. Saving configuration alone is not hardware acceptance.
+
+The Context selector can follow the active native panel or select a manual preview.
+It retains workspace context while customization has focus. Two independent Panels
+entries, Speed Editor Shortcuts and Speed Editor Input, show committed mappings and
+physical input. They share the existing panel placement/persistence owner, are created
+on first opening, stay available across page changes, and stop observation/render
+timers while hidden or minimized.
 
 Assignment rows have separated fields and no redundant Normally heading. Modifier
 selection hides its empty assignment table while retaining layout size. Keycap top

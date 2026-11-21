@@ -52,7 +52,7 @@ struct Stats {
     std::uint64_t registrations=0,callbacks=0,recorded=0,buttonDrops=0,dialDrops=0,oversize=0,copyFailures=0,writers=0;
 };
 struct State {
-    std::atomic<std::uintptr_t> originalRegister{0},originalCallback{0},slide{0};
+    std::atomic<std::uintptr_t> originalRegister{0},slide{0};
     SpeedEditorCaptureEpoch capture;
     std::atomic<std::uint64_t> registrations{0},callbacks{0},recorded{0},buttonDrops{0},dialDrops{0},oversize{0},copyFailures{0};
     std::uint64_t drained=0; // GUI consumer only.
@@ -110,11 +110,3 @@ inline std::vector<Event> drain(std::size_t limit=4096) {
     return result;
 }
 } // namespace Unbound::MacSpeedEditorReports
-
-extern "C" __attribute__((used,noinline)) inline void OpenGateSpeedEditorRawReport(
-        void *context,IOReturn result,void *sender,IOHIDReportType type,std::uint32_t id,unsigned char *bytes,CFIndex length) {
-    using namespace Unbound::MacSpeedEditorReports;
-    record(context,result,type,id,bytes,length);
-    const auto original=state().originalCallback.load(std::memory_order_acquire);
-    reinterpret_cast<IOHIDReportCallback>(original)(context,result,sender,type,id,bytes,length);
-}

@@ -1,0 +1,185 @@
+# Complete Speed Editor mapping pass
+
+User scope: make the entire setup mappable through the existing saved-profile
+editor, preserving native behavior where not overridden. No new capture of
+nothing/one/multiple selected items is needed to identify physical input.
+Those are command-effect acceptance cases, not prerequisites for input identity.
+
+Required assembled flow:
+1. Every physical button is identified independently of its current function.
+2. Single, double, hold and held-wheel left/right assignments use the saved profile.
+3. Any chosen supported button may select a persistent wheel mode; native mode
+   selection exits it. A held-wheel mapping is temporary and returns on release.
+4. A designated modifier changes other button/wheel assignments while held;
+   release returns to ordinary mappings. Profile changes retire pending input.
+5. Page/panel context follows the native keyboard model; custom command dispatch
+   respects availability, selection and focus without changing the user's focus.
+6. Native assignments retain native gesture timing and continuous operation
+   lifecycles, including AUDIO LEVEL and TRANS DUR. No generic timing guess is
+   inserted into unmapped input, and native commands must not fire alongside custom ones.
+7. Runtime status, previews and saved assignments agree. Unsupported native
+   execution paths remain explicit, never presented as active merely because
+   their editor/model/fixture supports saving them.
+8. Fixtures replay captured physical input and verify ownership and dispatch;
+   installed live acceptance separately exercises ordinary use, context/selection,
+   disconnect, profile switches, and return to Native.
+
+Current evidence: 43 unique physical keys across the full and missing-button
+captures. Name coverage and all native dispatch families still require source-
+anchored catalog checks. Native ordinary wheel emits no navigation while pressed
+key count is nonzero; therefore enlarging the six-button enqueue whitelist alone
+cannot provide generic hold+wheel mappings. Native-held BEGIN/UPDATE/END provide
+an additional proven boundary, with physical owner distinct from operation kind.
+
+Production responsibilities to preserve:
+- Profile/bindings: authoritative committed configuration and inheritance.
+- Admission: eligibility for the platform's proven execution capabilities.
+- Gesture interpretation: custom gesture state only, distinct from persistence.
+- Native input adapter: physical identity, ownership, native bookkeeping and safe release.
+- Command dispatcher: existing native command execution in its valid context.
+- Runtime coordinator: wires profile, input and dispatch; does not implement them.
+
+The last installation recorded by this branch was capture23095dd, with its recorder
+OFF at the last acceptance check; this is not a fresh observation of the current
+Resolve process. Accepted main6a137e2 and previous transactions are retained. The re-arm capture's wheel failure is still
+an open issue; don't promote that candidate as transparent wheel acceptance.
+No installation or full-mapping acceptance is claimed by this planning ledger.
+
+## Resumed acceptance inventory — November 20
+
+This inventory includes Jordan's UX notes as well as runtime work. A working
+component does not close an assembled-flow or hardware acceptance item.
+
+| User experience | Current evidence | Remaining acceptance |
+| --- | --- | --- |
+| Clicking the chassis or the selected key must not make the assignment area disappear | Diagram selection now stays selected on both; assembled selection/layout fixture passes at 100% and 150% | Live Resolve selection and scale stability |
+| Resizing the diagram is intentional, via a remembered horizontal divider | Existing persisted vertical splitter and scalable diagram | Live restore at Jordan's chosen size; no selection-driven resize |
+| Primary command on the top face, double command on the front face; wrap, then ellipsis, full tooltip; Disabled displayed | Existing diagram/assignment preview implementation and UI fixtures | Verify final native/context labels and actual active LED state with runtime |
+| Readable command field, nearby remove button, Native/Disabled/Custom selector; immediate reassignment after removal | Existing assembled context/assignment fixture passes; profile save/replace runtime fixture passes | Live native model removal/reassignment without reopening |
+| Native assignments show their actual command and reveal it in Commands; native Speed Editor category | Existing semantic catalog and gesture-specific naming/reveal tests | Catalog is incomplete; native held transactions are not interchangeable one-shot commands |
+| Five action rows per Application/page/panel; both wheel directions together | Existing context assignment tree and fixture | Actual native context routing and inheritance at runtime |
+| Context dropdown and context row synchronize the diagram | Live/manual provider, pre-editor focus capture, one preview state owner; 17 optimized ASAN checks pass | Live Resolve native focus and unavailable-context behavior |
+| Convert any key to modifier, explain Shift/Control-like behavior; show affected keys on removal | Existing role UI/dependency warning | Arbitrary physical modifier operation, including same-report button combinations |
+| Removed modifier groups disappear; restoring modifier restores saved assignments | Updated rows and tooltip preview; assembled UI fixture passes | Live acceptance; stored profiles remain unchanged by hiding |
+| Chosen buttons, not hardcoded Smart Insert/Append, execute the active saved profile | Existing single-command acceptance is limited to six input families | All 43 raw identities, doubles, holds, modifiers and mode routing |
+| Double-only CLOSE UP runs Full Extent Zoom without inserting clips | Paired-input suppression and native-detector-port fixture pass | Actual native detector + new raw ownership + command dispatch assembled live |
+| Hold a key for temporary directional wheel commands; release restores behavior | Native held-operation evidence retained | Raw wheel ownership, scale/accumulation, modifiers, direction reversal, native restoration |
+| Persistent custom mode, native Jog/Shuttle/Scroll exit, modifier alternate mode actions | Profile/schema support exists | Physical runtime integration and mode transition tests |
+| Native Audio Level/Transition Duration/Roll and IN/OUT chords remain intact when unmodified | Captures and native implementation evidence retained | Mixed native/custom ownership and live effects with actual selection |
+| Native single/hold can coexist with a custom double on one key | Not implemented by whole-button suppression | Verified per-gesture native execution/lifecycle; must not advertise as working |
+| Configurable repeat while held | Version 4 profile setting, Hold-row checkbox/rate, native hold onset, bounded scheduler; assembled runtime/profile fixtures pass | Live rate/feel and cancellation; no replay bursts after stalls |
+| Separate context-shortcuts panel and live input animation panel, rendering only while visible | Independent flat panel entries and lazy surfaces; shared resolver and visibility-scoped raw activity observation implemented | Assembled caller flow passes, including Color-first opening and actual page switching; live Resolve acceptance remains |
+| Drag commands onto single/double key zones with previews | Explicitly deferred by Jordan until assignment flow works | Keep deferred; wheel-direction drag is also deferred |
+| Switch profiles without rebooting the device | Accepted limited single-command profile switching | New raw callback startup/reconnect and both USB/Bluetooth acceptance |
+
+### Current input-boundary decision
+
+The six-key native queue adapter cannot handle arbitrary modifiers: native chord
+filtering can discard a second key before it reaches that queue, and mode/held
+families take other paths. The next adapter filters only custom-owned keys in a
+copied raw report before native interpretation. Unowned bytes retain their native
+path. Custom-owned keys deliberately stay outside Resolve's native pressed set;
+the mapper owns those complete episodes. Ownership is latched through release
+even when a profile changes. This departure was described to Jordan before coding.
+
+Raw parser/callback evidence is retained under
+`build/speed-editor-button-ownership-20261120/`. Filtering wheel records before
+event creation avoids reinterpreting old queued native movement as custom input.
+Native event destruction itself invokes wheel payloads; dropping/deleting a queued
+event is not a safe substitute. The lifecycle audit is retained under
+`build/speed-editor-hold-wheel-evidence-20261114/wheel-lifecycle-20261120.json`.
+
+Registration currently proves only new device callbacks. Adoption of an already
+connected unwrapped device, USB/Bluetooth parity, native jog sensitivity, mixed
+native/custom gestures, and live cancellation remain explicit gaps. This work
+does not authorize closing the user's Resolve session or installing a partial build.
+
+### Verification so far (November 20)
+
+- Native event forwarding: 27 checks, zero failures. Exact return-site matching
+  now also handles negative image relocation without accepting nearby addresses.
+- The old six-key native queue routing controller and its fixture have been removed;
+  raw report ownership is now the only production custom-input path.
+- Gesture router: zero failures for cancellation, duplicate edges, device isolation,
+  stale callbacks, bounded delivery and bounded recognizer storage. Native bridge
+  compiles and rejects a non-Resolve process; this is not live timing acceptance.
+- Command runtime and existing admission fixtures: zero failures.
+- Assembled customization fixture: zero failures, including removed-modifier
+  hiding/restoration and sticky chassis/key selection at both tested scales.
+- Exact-context adapter: 28 optimized ASAN checks and identity fixture pass;
+  integrated through native priority and qualified command dispatch.
+
+### Integrated evidence — November 21
+
+- Whole raw report → committed profile → gesture/modifier/context resolution →
+  QAction fixture: **57 checks, zero failures under optimized ASAN**, including
+  repeat rate, no catch-up bursts, release/wheel/modifier/context/disconnect cancellation.
+- Report filter: **4,595 checks** plus replay of **940 captured records** covering
+  all 43 physical IDs and 296 wheel records. Native recognizer timing is substituted
+  in the assembled fixture; actual Resolve detector timing is not live accepted.
+- Shared report broker/wheel integration: optimized ASAN pass. Capture/rearm,
+  input-activity, native wheel access and native-context fixtures pass.
+- Probe coordinator: **10,041 checks, zero failures** with macOS watcher access.
+  The sandbox run could not receive its watcher event; no capture was armed.
+- Native labels/category: **300 checks, zero failures**. Sixteen whole-operation
+  descriptors, fourteen exact extra gesture names, 36/43 named operation families.
+  Seven direct-handler families and unresolved gestures remain qualified, not guessed.
+- Profile editor with repeat assignment/replacement/disable: pass with display access.
+- Final full helper built for **arm64 and x86_64**, including cross-page monitor
+  ownership, quit cleanup, refresh cadence, final wheel guards and 36/43 naming.
+  Physical mapping remains ARM64/exact-image only. This build was not installed.
+- Numbered Native-entry assembled fixture: zero failures with display access.
+  Separate monitor caller-flow fixture passes under optimized ASAN: first opening
+  from Color, actual Edit/Color switching, flat entries, modifier/context labels,
+  physical pulse/wheel animation, hide/minimize suspension, retained-window recall
+  and balanced observer leases. Existing caller-flow cases also pass.
+
+The supported runtime boundary is complete custom ownership of a control. A custom
+double with the same key's original Native single/hold remains **unimplemented**.
+The native release path requires pressed-tree membership, and native held actions
+have additional UI setup/cleanup. Raw replay cannot substitute for that lifecycle.
+Evidence: `build/speed-editor-button-ownership-20261120/mixed-native-gestures/`.
+
+Organization review: shared core owns physical report decoding/filtering, profile
+inheritance, native-recognizer sessions, bounded wheel steps/delivery/repetition,
+and presentation. macOS owns verified native callbacks, modes and context access.
+The old enqueue routing implementation and borrowed-observer branch were removed.
+The callback broker is the sole registration owner; capture and mapping acquire
+independent leases. `OwnedPanelSurfaces` replaces the coordinator's repeated
+input/color special cases and registers monitors through existing panel sessions.
+Application-wide monitors use the main window as their existing session owner,
+so page changes do not hide them; native page-owned panels retain their original
+owner. No second visibility controller was added. Profiles remain the sole settings
+writer. Runtime dispatch and monitor projection
+reuse `SpeedEditorRuntimeBindings`; monitors do not execute commands.
+
+Windows receives default unavailable live providers and retains manual context UI;
+Windows compilation and live behavior have not been verified. No new installation,
+main merge, push or publication has occurred. Do not infer current loaded state.
+
+The last installation recorded in this branch remains the November 14 capture
+candidate. No November 20 installation, main merge, publication or hardware
+acceptance has occurred. Do not infer the currently loaded build from this ledger.
+
+### Remaining native gesture boundary
+
+The bounded lifecycle follow-up found that native hold cleanup resolves the current
+UI target rather than retaining the original target; it can reject the original
+key owner or leave held state uncleared if the target disappears. A native held
+transaction cannot safely be reconstructed by calling only its update function.
+Physical registration identity is already captured; another full button tour
+would not resolve this gap.
+
+A second approach, intercepting only native double callbacks, was also checked.
+CLOSE UP's native detector has no double callback. SMART INSERT can execute its
+single action on first down in some contexts, and its double slot includes
+reconciliation. Queued selector/value records and zero-argument detector signals
+do not preserve physical registration/profile epoch. A generic late replacement
+would therefore leave either unwanted edits or ambiguous cancellation.
+
+Evidence is retained under `build/speed-editor-button-ownership-20261120/` in
+`mixed-native-gestures/lifecycle-followup/` and `resolved-slot-alternative/`.
+These are bounded static findings, not observed live execution. Remaining proof
+requires a native operation's complete preparation/end/cancel and target lifetime,
+including release or page/project target disappearance while held. Whole-control
+custom mapping fixtures do not close that requirement.

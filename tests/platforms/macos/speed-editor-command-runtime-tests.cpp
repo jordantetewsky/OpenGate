@@ -3,68 +3,35 @@
 #include <QTemporaryDir>
 #include <cstdio>
 
-namespace {
-using Runtime=Unbound::SpeedEditorCommandRuntime;
-using Dispatch=Unbound::NativeCommandDispatch;
-struct Fixture {
-    QTemporaryDir directory;
-    std::shared_ptr<Unbound::SpeedEditorProfiles> profiles=std::make_shared<Unbound::SpeedEditorProfiles>(directory.path()+"/profiles.json");
-    QMenu menu;
-    QAction *marker=menu.addAction("Translated marker"),*other=menu.addAction("Other translated command");
-    QList<Runtime::Mapping> mappings;
-    QList<Runtime::Request> ready;
-    int consumed=0,nativeCalls=0,markerCalls=0,otherCalls=0,acquired=0,released=0,captured=0,executed=0;
-    quint64 epoch=1;
-    QString acquireError,block,inputFailure;
-    bool workspace=true;
-    Dispatch dispatch;
-    std::unique_ptr<Runtime> runtime;
-    Fixture():dispatch([]{return true;},[this]{return QList<Dispatch::Candidate>{{marker,&menu},{other,&menu}};},
-        [this](QAction *,QMenu *owner){return owner==&menu;}) {
-        marker->setObjectName("markAddMarker");other->setObjectName("someOtherAction");
-        QObject::connect(marker,&QAction::triggered,[this]{++markerCalls;});
-        QObject::connect(other,&QAction::triggered,[this]{++otherCalls;});
-        Runtime::Port port;
-        port.controls={{"cam_7",7,31},{"roll",19,43}};
-        port.acquire=[this]{++acquired;return acquireError;};
-        port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
-        port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
-        port.release=[this]{++released;return true;};
-        port.inputFailure=[this]{return inputFailure;};
-        port.capture=[this](const QSet<QString> &ids){
-            ++captured;Unbound::NativeCommandDescriptors::Snapshot out;
-            out.status=Unbound::NativeCommandDescriptors::Status::Ready;
-            for(const auto &id:ids) {
-                if(id=="savedMarkerAlias")out.commands.insert(id,{id,"markAddMarker",{}});
-                else if(id=="someOtherAction")out.commands.insert(id,{id,id,{}});
-                else out.missing.insert(id);
-            }
-            return out;
-        };
-        port.inspect=[this](const auto &command){return dispatch.inspect(command);};
-        port.execute=[this](const auto &command){++executed;return dispatch.execute(command);};
-        port.blocked=[this]{return block;};port.workspaceReady=[this]{return workspace;};
-        runtime=std::make_unique<Runtime>(profiles,std::move(port));runtime->refresh();
-    }
-    QString configure(const QString &key,const QString &command="savedMarkerAlias") {
-        auto error=profiles->assign(key,"press",{{"command",command}});if(!error.isEmpty())return error;
-        for(const auto &gesture:Unbound::SpeedEditorProfile::gestures("actions"))if(gesture!="press") {
-            error=profiles->assign(key,gesture,{{"disabled",true}});if(!error.isEmpty())return error;
-        }
-        return {};
-    }
-    void press(int logicalKey) {
-        for(const auto &mapping:mappings)if(mapping.logicalKey==logicalKey) {
-            ++consumed;ready.append({mapping.token,logicalKey,1,epoch});return;
-        }
-        ++nativeCalls;
-    }
-};
-}
+#include "speed-editor-command-runtime/fixture.h"
+#include "speed-editor-command-runtime/contextchecks.h"
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
     const auto check=[&](bool pass,const char *message){if(!pass){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     using namespace Unbound;
+    checkContextRuntime(check);
+    {
+        Fixture f(true);
+        check(f.profiles->create("Double-only Close Up").isEmpty() && f.configure("close_up").isEmpty(),"prepare Close Up profile");
+        check(f.profiles->assign("close_up","press",{{"unassigned",true}}).isEmpty() &&
+            f.profiles->assign("close_up","double_press",{{"command","savedMarkerAlias"}}).isEmpty() &&
+            f.profiles->save().isEmpty(),"save double-only command with cleared single");
+        check(f.mappings.size()==1 && f.mappings.first().pairedEdges && f.detectors.size()==1 && f.detectors.first()->doubles,
+            "double-only assignment owns paired input and requests native double recognition");
+        f.press(4);f.press(4,false);f.runtime->drain();
+        check(f.nativeCalls==0 && f.markerCalls==0 && f.detectors.first()->edges==QList<bool>{true,false},
+            "first tap reaches detector without firing custom or original native command");
+        f.detectors.first()->deliver("press");f.runtime->drain();
+        check(f.markerCalls==0,"cleared single remains cleared after native delayed-single emission");
+        f.press(4);f.runtime->drain();f.detectors.first()->deliver("double_press");f.runtime->drain();
+        check(f.markerCalls==1 && f.nativeCalls==0,"native double emission dispatches saved command exactly once without native fallback");
+        auto stale=f.detectors.first();
+        check(f.profiles->assign("close_up","double_press",{{"command","someOtherAction"}}).isEmpty() && f.profiles->save().isEmpty(),"replace double command without reopening");
+        stale->deliver("double_press");f.runtime->drain();
+        check(f.markerCalls==1 && f.otherCalls==0,"obsolete detector callback cannot dispatch after profile publication");
+        f.press(4);f.runtime->drain();f.detectors.last()->deliver("double_press");f.runtime->drain();
+        check(f.otherCalls==1,"replacement double command routes through new generation");
+    }
     {
         Fixture f;
         check(f.profiles->create("Saved command flow").isEmpty() && f.configure("cam_7").isEmpty(),"prepare arbitrary physical key through real profile owner");

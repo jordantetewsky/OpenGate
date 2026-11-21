@@ -43,7 +43,7 @@ template<class Check> void contextAssignmentChecks(const QString &directory,Chec
         return (modifier.isEmpty()?control["gestures"].toObject():control["modifiers"].toObject()[modifier].toObject())[gesture].toObject();
     };
     diagram->button("smart_insrt")->click();QApplication::processEvents();
-    check(rows->topLevelItemCount()==4 && rows->topLevelItem(1)->childCount()==5 && context->count()==4,
+    check(rows->topLevelItemCount()==4 && rows->topLevelItem(1)->childCount()==5 && context->count()==5,
         "native context overview contains all five gesture rows under each context");
     chooseAssignment(&view,"press");command(ids[0]);
     check(binding("smart_insrt",{},"press")["command"]==ids[0],"Application assignment uses qualified identity without changing native model");

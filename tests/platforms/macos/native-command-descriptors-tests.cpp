@@ -14,18 +14,20 @@ int main(int argc,char **argv) {
     const auto factory=[&](QString &)->QDialog *{
         ++created;auto dialog=new QDialog;temporary=dialog;
         QObject::connect(dialog,&QObject::destroyed,[&]{++destroyed;});
-        new QStandardItemModel(dialog);return dialog;
+        auto model=new QStandardItemModel(dialog);model->appendRow(new QStandardItem("Translated marker name"));return dialog;
     };
-    const auto loader=[&](QAbstractItemModel *){
+    const auto loader=[&](QAbstractItemModel *model){
         ++loaded;Identity result;
         result.commands.insert("savedAlias",{"savedAlias","markAddMarker",{{},"Application"}});
         result.commands.insert("EditTimeline.savedAlias",{"EditTimeline.savedAlias","markAddMarker",{"EditTimeline","Edit Timeline"}});
+        if(model->rowCount())result.ids.insert(QPersistentModelIndex(model->index(0,0)),"savedAlias");
         return result;
     };
     const auto source=[](QWidget *editor){return editor->findChild<QAbstractItemModel *>();};
     Capture capture(factory,loader,[]{return QList<QPointer<QDialog>>{};},source);
     auto result=capture.capture({"savedAlias","EditTimeline.savedAlias","unknown"});
     check(result.status==Capture::Status::Ready && created==1 && destroyed==1 && !temporary,"temporary initialized editor is released after capture");
+    check(result.labels.value("savedAlias")=="Translated marker name","copied display labels survive temporary native model destruction");
     check(result.commands.value("savedAlias").nativeId=="markAddMarker" &&
         result.commands.value("EditTimeline.savedAlias").context.id=="EditTimeline" && result.missing==QSet<QString>{"unknown"},
         "copied descriptors preserve alias/context and unknown saved IDs stay missing");

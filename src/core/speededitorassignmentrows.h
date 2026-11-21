@@ -113,7 +113,7 @@ public:
                     auto description=scope.label+" · "+speedEditorControlName(key)+" · "+SpeedEditorProfile::gestureLabel(gesture);
                     if(!modifier.isEmpty())description+=" · while "+speedEditorControlName(modifier)+" held";
                     field->present(binding,labels(binding["command"].toString()),!modifier.isEmpty() || !scope.id.isEmpty(),
-                        inherited.isEmpty() || inherited["native"]==true?nativeName:title(inherited,labels),writable,description,nativeName);
+                        inherited.isEmpty() || inherited["native"]==true?nativeName:title(inherited,labels),writable,description,nativeName,gesture=="hold");
                     row->setToolTip(0,description);
                     if(rebuild) {
                         setItemWidget(row,1,field);

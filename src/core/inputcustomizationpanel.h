@@ -17,8 +17,9 @@ class InputCustomizationPanel {
 public:
     using Factory=std::function<QDialog *(QWidget *,QString &)>;
     explicit InputCustomizationPanel(Factory factory=NativeKeyboardEditor::create,
-        std::shared_ptr<SpeedEditorProfiles> profiles={},SpeedEditorCustomization::RuntimeStatus runtimeStatus={})
-        :factory(std::move(factory)),deviceProfiles(std::move(profiles)),runtimeStatus(std::move(runtimeStatus)){}
+        std::shared_ptr<SpeedEditorProfiles> profiles={},SpeedEditorCustomization::RuntimeStatus runtimeStatus={},
+        NativeContextPreview::Provider contextProvider={})
+        :factory(std::move(factory)),deviceProfiles(std::move(profiles)),runtimeStatus(std::move(runtimeStatus)),contextProvider(std::move(contextProvider)){}
     InputCustomizationPanel(const InputCustomizationPanel &)=delete;
     InputCustomizationPanel &operator=(const InputCustomizationPanel &)=delete;
     ~InputCustomizationPanel() {
@@ -31,8 +32,13 @@ public:
     static QString label() {return "Keyboard & Speed Editor Customization";}
     std::function<void()> closeRequested;
     QWidget *ensure(QWidget *page,QString &error) {
-        if(content)return content;
+        if(content) {
+            if(!content->isVisible() && speedEditor && contextProvider)speedEditor->seedNativeContext(contextProvider());
+            return content;
+        }
         if(!page){error="The Edit workspace is not available.";return nullptr;}
+        // Observe workspace context before constructing/focusing either editor.
+        const auto initialContext=contextProvider?contextProvider():NativeContextPreview::Snapshot{};
         auto parked=new QWidget(page);parked->setObjectName("openGateInputCustomizationParking");parked->hide();
         auto editor=factory(parked,error);
         if(!editor){delete parked;return nullptr;}
@@ -52,7 +58,8 @@ public:
         new EmbeddedDialogAnchor(editor);
         NativeKeyboardInputGuard::install(editor);
         if(!deviceProfiles)deviceProfiles=std::make_shared<SpeedEditorProfiles>();
-        auto device=new SpeedEditorCustomization(deviceProfiles,tabs,NativeCommandIdentity::snapshot,runtimeStatus);speedEditor=device;
+        auto device=new SpeedEditorCustomization(deviceProfiles,tabs,NativeCommandIdentity::snapshot,runtimeStatus,contextProvider);speedEditor=device;
+        device->seedNativeContext(initialContext);
         tabs->addTab(device,"Speed Editor Customization");
         device->bindNativeCommands(editor);
         device->closeRequested=[this]{if(closeRequested)closeRequested();};
@@ -74,6 +81,7 @@ private:
     Factory factory;
     std::shared_ptr<SpeedEditorProfiles> deviceProfiles;
     SpeedEditorCustomization::RuntimeStatus runtimeStatus;
+    NativeContextPreview::Provider contextProvider;
     QPointer<QWidget> parking;
     QPointer<QTabWidget> content;
     QPointer<QDialog> keyboard;

@@ -31,6 +31,7 @@ struct SpeedEditorAssignmentPreview {
                 auto line=SpeedEditorProfile::gestureLabel(gesture)+": "+title;
                 for(const auto field:{"target","units"})if(!binding[field].toString().isEmpty())line+=" · "+binding[field].toString();
                 if(binding.contains("increment"))line+=" · increment "+QString::number(binding["increment"].toDouble());
+                if(binding.contains("repeat_per_second"))line+=" · repeat "+QString::number(binding["repeat_per_second"].toInt())+" / sec while held";
                 details.append(line);
                 if(behavior=="mode")summary.append((gesture=="left"?QString::fromUtf8("◀ "):QString::fromUtf8("▶ "))+title);
                 else if(disabled || unassigned || !command.isEmpty()) {

@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "speededitorphysicalkeys.h"
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+namespace Unbound {
+// Owns physical press ownership and filtered report copies. The caller serializes
+// access and delivers the returned events only after its native callback returns.
+// No gesture timing, command dispatch, native calls or profile persistence here.
+class SpeedEditorReportFilter {
+public:
+    enum class Role {Actions,Modifier,Mode};
+    struct Mapping {
+        std::uint16_t rawKey=0;
+        std::uint64_t token=0;
+        Role role=Role::Actions;
+        bool heldWheel=false;
+    };
+    enum class Kind {Button,Wheel};
+    struct Event {
+        Kind kind=Kind::Button;
+        std::uint64_t deviceGeneration=0,epoch=0,token=0,pressSequence=0;
+        std::uint16_t rawKey=0;
+        bool pressed=false;
+        std::array<std::uint16_t,6> heldRaw{};
+        std::size_t heldCount=0;
+        std::array<std::uint16_t,6> heldModifiers{};
+        std::size_t modifierCount=0;
+        std::int32_t wheelUnits=0;
+        std::uint8_t wheelFlags=0;
+    };
+    struct WheelOwnership {
+        std::uint64_t token=0,epoch=0;std::uint16_t rawKey=0;
+        bool dispatchable=false;
+    };
+    struct Batch {
+        std::array<unsigned char,128> bytes{};
+        std::size_t length=0;
+        std::array<Event,128> events{};
+        std::size_t eventCount=0;
+        std::uint16_t nativeModeSelected=0;
+        // An unchanged batch must use the original pointer/length. This also
+        // preserves oversized or malformed input when entirely in Native mode.
+        bool unchanged=true,accepted=false;
+    };
+    bool publish(const std::vector<Mapping> &next,std::uint64_t defaultWheelToken=0) {
+        ++generation;mappingCount=0;defaultWheel=0;problem="";
+        for(auto &device:devices)device.mode={};
+        if(next.size()>mappings.size())return fail("mapping-capacity-exceeded");
+        for(std::size_t index=0;index<next.size();++index) {
+            const auto &mapping=next[index];
+            if(!mapping.token || !SpeedEditorPhysicalKeys::find(mapping.rawKey) ||
+               (mapping.role!=Role::Actions && mapping.role!=Role::Modifier && mapping.role!=Role::Mode))
+                return fail("invalid-physical-mapping");
+            for(std::size_t i=0;i<index;++i)
+                if(next[i].rawKey==mapping.rawKey)return fail("duplicate-physical-mapping");
+        }
+        std::copy(next.begin(),next.end(),mappings.begin());mappingCount=next.size();
+        defaultWheel=defaultWheelToken;
+        return true;
+    }
+    bool connect(std::uint64_t id) {
+        if(!id)return fail("invalid-device-generation");
+        if(device(id))return true;
+        for(auto &slot:devices)if(!slot.id) {slot={};slot.id=id;return true;}
+        return fail("device-capacity-exceeded");
+    }
+    void retire(std::uint64_t id) {if(auto *found=device(id))*found={};}
+    bool current(const Event &event) const {
+        return !*problem && event.epoch==generation && device(event.deviceGeneration);
+    }
+    std::uint64_t epoch() const {return generation;}
+    const char *failure() const {return problem;}
+    // A delivery failure must not expose the remainder of an owned press to
+    // native processing. Publication is the explicit recovery boundary.
+    void pause(const char *reason) {fail(reason);}
+    bool waitingForNeutral(std::uint64_t id) const {
+        const auto *found=device(id);if(!found)return false;
+        for(const auto &held:found->held)
+            if(held.owner.mapping.token && !held.owner.epoch)return true;
+        return false;
+    }
+    bool nativeHeld(std::uint64_t id) const {
+        const auto *found=device(id);if(!found)return false;
+        for(const auto &held:found->held)
+            if(held.key && !held.owner.mapping.token)return true;
+        return false;
+    }
+    WheelOwnership wheelOwnership(std::uint64_t id) const {
+        const auto *found=device(id);if(!found)return {};
+        const auto owner=wheel(*found);
+        return {owner.mapping.token,owner.epoch,owner.mapping.rawKey,
+            owner.mapping.token && owner.epoch==generation && !*problem};
+    }
+    bool pending() const {
+        if(defaultWheel)return true;
+        for(const auto &slot:devices) {
+            if(slot.mode.mapping.token)return true;
+            for(const auto &key:slot.held)if(key.owner.mapping.token)return true;
+        }
+        return false;
+    }
+    Batch process(std::uint64_t id,const unsigned char *bytes,std::size_t length) {
+        Batch result;result.length=length;
+        const bool nativeOnly=!mappingCount && !pending();
+        if(length>result.bytes.size() || (length && !bytes) || !valid(bytes,length)) {
+            if(!nativeOnly) {fail("malformed-input-report");result.unchanged=false;result.length=0;}
+            return result;
+        }
+        if(length)std::memcpy(result.bytes.data(),bytes,length);
+        auto *found=device(id);
+        if(!found) {
+            if(!nativeOnly) {fail("unregistered-device-generation");result.unchanged=false;result.length=0;}
+            return result;
+        }
+        result.accepted=true;
+        std::size_t output=0;
+        for(std::size_t offset=0;offset<length;) {
+            const auto size=recordSize(bytes[offset]);
+            bool keep=true;
+            if(bytes[offset]==4) {
+                buttons(*found,bytes+offset,result);
+                for(std::size_t i=0;i<6;++i) {
+                    const auto key=readKey(bytes+offset+1+2*i);
+                    const auto *held=findHeld(*found,key);
+                    if(held && held->owner.mapping.token) {
+                        result.bytes[offset+1+2*i]=0;result.bytes[offset+2+2*i]=0;
+                        result.unchanged=false;
+                    }
+                }
+            } else if(bytes[offset]==3) {
+                const auto owner=wheel(*found);
+                if(owner.mapping.token) {
+                    keep=false;result.unchanged=false;
+                    if(owner.epoch==generation && !*problem) {
+                        auto event=eventFor(*found,owner);
+                        event.kind=Kind::Wheel;event.wheelFlags=bytes[offset+1];
+                        const auto u=std::uint32_t(bytes[offset+2]) | (std::uint32_t(bytes[offset+3])<<8) |
+                            (std::uint32_t(bytes[offset+4])<<16) | (std::uint32_t(bytes[offset+5])<<24);
+                        event.wheelUnits=u<=0x7fffffffU?std::int32_t(u):std::int32_t(std::int64_t(u)-0x100000000LL);
+                        append(result,event);
+                    }
+                }
+            }
+            if(keep) {
+                if(output!=offset)std::memmove(result.bytes.data()+output,result.bytes.data()+offset,size);
+                output+=size;
+            }
+            offset+=size;
+        }
+        result.length=output;
+        if(*problem)result.eventCount=0;
+        return result;
+    }
+private:
+    struct Owner {Mapping mapping;std::uint64_t epoch=0,sequence=0;};
+    struct Held {std::uint16_t key=0;Owner owner;};
+    struct Device {
+        std::uint64_t id=0;
+        bool observed=false;
+        std::array<Held,6> held{};
+        Owner mode;
+    };
+    std::array<Mapping,43> mappings{};
+    std::size_t mappingCount=0;
+    std::array<Device,8> devices{};
+    std::uint64_t generation=0,sequence=0,defaultWheel=0;
+    const char *problem="";
+    bool fail(const char *reason) {problem=reason;return false;}
+    static std::size_t recordSize(unsigned char tag) {return tag==4?13:tag==3?7:tag==10?5:1;}
+    static bool valid(const unsigned char *bytes,std::size_t length) {
+        for(std::size_t offset=0;offset<length;) {
+            const auto size=recordSize(bytes[offset]);
+            if(size>length-offset)return false;
+            offset+=size;
+        }
+        return true;
+    }
+    static std::uint16_t readKey(const unsigned char *bytes) {
+        return std::uint16_t(bytes[0]) | (std::uint16_t(bytes[1])<<8);
+    }
+    Device *device(std::uint64_t id) {
+        if(id)for(auto &slot:devices)if(slot.id==id)return &slot;
+        return nullptr;
+    }
+    const Device *device(std::uint64_t id) const {
+        if(id)for(const auto &slot:devices)if(slot.id==id)return &slot;
+        return nullptr;
+    }
+    const Mapping *mapping(std::uint16_t key) const {
+        for(std::size_t i=0;i<mappingCount;++i)if(mappings[i].rawKey==key)return &mappings[i];
+        return nullptr;
+    }
+    static const Held *findHeld(const Device &device,std::uint16_t key) {
+        if(key)for(const auto &held:device.held)if(held.key==key)return &held;
+        return nullptr;
+    }
+    Event eventFor(const Device &device,const Owner &owner) const {
+        Event event;event.deviceGeneration=device.id;event.epoch=owner.epoch;
+        event.token=owner.mapping.token;event.rawKey=owner.mapping.rawKey;event.pressSequence=owner.sequence;
+        for(const auto &held:device.held)if(held.key) {
+            event.heldRaw[event.heldCount++]=held.key;
+            if(held.owner.epoch==generation && held.owner.mapping.token && held.owner.mapping.role==Role::Modifier)
+                event.heldModifiers[event.modifierCount++]=held.key;
+        }
+        return event;
+    }
+    void append(Batch &batch,const Event &event) {
+        if(batch.eventCount==batch.events.size()) {fail("input-event-capacity-exceeded");batch.eventCount=0;return;}
+        batch.events[batch.eventCount++]=event;
+    }
+    void buttons(Device &device,const unsigned char *record,Batch &batch) {
+        const auto before=device.held;
+        device.held={};std::size_t count=0;
+        // Build the entire physical held snapshot first. In particular, action
+        // events see modifiers in the same report regardless of slot order.
+        for(std::size_t i=0;i<6;++i) {
+            const auto key=readKey(record+1+2*i);
+            if(!key || findHeld(device,key))continue;
+            Held held;held.key=key;
+            for(const auto &old:before)if(old.key==key)held=old;
+            device.held[count++]=held;
+        }
+        if(!device.observed) {
+            // Registration may begin with a key already held. Hide configured
+            // custom keys, without synthesizing a press, until physical release.
+            if(!*problem)for(auto &held:device.held)
+                if(const auto *chosen=mapping(held.key))held.owner={*chosen,0,0};
+            device.observed=true;return;
+        }
+        for(auto &held:device.held)if(held.key) {
+            bool existed=false;for(const auto &old:before)if(old.key==held.key)existed=true;
+            if(existed)continue;
+            const auto *chosen=!*problem?mapping(held.key):nullptr;
+            if(chosen) {
+                held.owner={*chosen,generation,++sequence};
+                if(chosen->role==Role::Mode)device.mode=held.owner;
+            } else if(SpeedEditorPhysicalKeys::nativeWheelMode(held.key)) {
+                device.mode={};batch.nativeModeSelected=held.key;
+            }
+        }
+        for(const auto &old:before)if(old.key && !findHeld(device,old.key) &&
+            old.owner.mapping.token && old.owner.epoch==generation && !*problem) {
+            auto event=eventFor(device,old.owner);event.pressed=false;append(batch,event);
+        }
+        for(const auto &held:device.held)if(held.owner.mapping.token && held.owner.epoch==generation && !*problem) {
+            bool existed=false;for(const auto &old:before)if(old.key==held.key)existed=true;
+            if(!existed) {auto event=eventFor(device,held.owner);event.pressed=true;append(batch,event);}
+        }
+    }
+    Owner wheel(const Device &device) const {
+        Owner owner;
+        // An unowned native key may be running a native held-wheel operation.
+        // Yield current custom modes/holds without forgetting their latch. A
+        // previously owned hold still cannot become native mid-press, however.
+        if(nativeHeld(device.id)) {
+            for(const auto &held:device.held)
+                if(held.owner.mapping.token && held.owner.mapping.heldWheel && held.owner.epoch!=generation &&
+                    (!owner.mapping.token || held.owner.sequence>owner.sequence))owner=held.owner;
+            return owner;
+        }
+        // A stale or quarantined owned hold still hides its wheel input until
+        // release. Its epoch prevents command delivery across publication.
+        for(const auto &held:device.held)if(held.owner.mapping.token && held.owner.mapping.heldWheel &&
+            (!owner.mapping.token || held.owner.sequence>owner.sequence))owner=held.owner;
+        if(owner.mapping.token)return owner;
+        if(device.mode.mapping.token)return device.mode;
+        if(device.observed && !waitingForNeutral(device.id) && defaultWheel)
+            return {{0,defaultWheel,Role::Actions,false},generation,0};
+        return {};
+    }
+};
+}

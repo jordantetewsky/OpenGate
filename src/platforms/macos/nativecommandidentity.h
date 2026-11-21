@@ -74,7 +74,8 @@ inline Snapshot project(QAbstractItemModel *source,const MacNativeCommandRecords
             owners.insert(record->id,address);result.ids.insert(QPersistentModelIndex(index),record->id);
             const Context context{record->context.id,record->context.label};
             result.contexts.insert(record->id,context);
-            result.commands.insert(record->id,{record->id,record->baseId,context});
+            result.commands.insert(record->id,{record->id,record->baseId,context,
+                record->entry.contextA,record->entry.contextB});
             if(!scopeIds.contains(context.id))additionalScopes.insert(context.id,context);
         }
     }

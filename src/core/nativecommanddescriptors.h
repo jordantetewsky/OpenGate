@@ -23,6 +23,7 @@ public:
         Status status=Status::Unavailable;
         QString reason;
         bool retryable=false;
+        QHash<QString,QString> labels;
     };
     using Factory=std::function<QDialog *(QString &)>;
     using Models=std::function<NativeCommandIdentity::Snapshot(QAbstractItemModel *)>;
@@ -71,6 +72,9 @@ public:
             if(command.id!=id || command.nativeId.isEmpty()) {out.missing.insert(id);continue;}
             out.commands.insert(id,command);
         }
+        for(auto it=captured.ids.begin();it!=captured.ids.end();++it)
+            if(out.commands.contains(it.value()) && it.key().isValid() && !out.labels.contains(it.value()))
+                out.labels.insert(it.value(),it.key().data(Qt::DisplayRole).toString());
         out.status=Status::Ready;
         return out;
     }

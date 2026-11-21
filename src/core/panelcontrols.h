@@ -57,6 +57,7 @@
 #include "clipcolorpreviewcommands.h"
 #include "colormanagerpanel.h"
 #include "inputcustomizationpanel.h"
+#include "speededitormonitorpanels.h"
 #include "nativekeyboardentryroute.h"
 #include "panelcommandmenu.h"
 #include "nativeeditcommands.h"
@@ -80,8 +81,10 @@ class PanelControls : public QWidget
 public:
     explicit PanelControls(Unbound::InputCustomizationPanel::Factory keyboardFactory=Unbound::NativeKeyboardEditor::create,
         std::shared_ptr<Unbound::SpeedEditorProfiles> deviceProfiles={},
-        Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={})
-        : QWidget(nullptr, Qt::Window), inputCustomizationPanel(std::move(keyboardFactory),std::move(deviceProfiles),std::move(speedEditorRuntimeStatus))
+        Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={},
+        Unbound::NativeContextPreview::Provider contextProvider={},Unbound::SpeedEditorMonitor::Port monitorPort={})
+        : QWidget(nullptr, Qt::Window), inputCustomizationPanel(std::move(keyboardFactory),std::move(deviceProfiles),std::move(speedEditorRuntimeStatus),std::move(contextProvider)),
+          speedEditorMonitors(std::move(monitorPort))
     {
         setObjectName(QStringLiteral("unboundPanelTest"));
         setWindowTitle(QStringLiteral("OpenGate Panel Manager"));
@@ -217,11 +220,16 @@ public:
             {"Timeline Toolbar", "frameEditToolbarTop", "", false},
             {"Workspace Toolbar", "unboundWorkspaceToolbar", "", false}
         };
-        if(colorManagerEnabled)
-            panels.append(Panel{Unbound::ColorManagerPanel::label(),Unbound::ColorManagerPanel::id(),"",false});
+        if(colorManagerEnabled)ownedSurfaces.add({Unbound::ColorManagerPanel::id(),Unbound::ColorManagerPanel::label(),false,
+            [this](QWidget *page,QString &)->QWidget *{return colorManagerPanel.ensure(page);},{}});
         if(inputCustomizationEnabled) {
-            Panel input{Unbound::InputCustomizationPanel::label(),Unbound::InputCustomizationPanel::id(),"",false};
-            input.layoutIndependent=true;panels.append(input);
+            ownedSurfaces.add({Unbound::InputCustomizationPanel::id(),Unbound::InputCustomizationPanel::label(),true,
+                [this](QWidget *page,QString &error){return inputCustomizationPanel.ensure(page,error);},
+                [this]{inputCustomizationPanel.recalled();}});
+            speedEditorMonitors.registerWith(ownedSurfaces);
+        }
+        for(const auto &surface:ownedSurfaces.all()) {
+            Panel panel{surface.label,surface.id,"",false};panel.layoutIndependent=surface.layoutIndependent;panels.append(panel);
         }
         settings.data=Unbound::migrateWorkspaceHeader(settings.data);
         const QJsonObject savedPanels = settings.data["panels"].toObject();
@@ -444,8 +452,9 @@ public:
         workspaceMenu->showPanelShortcuts=[this] { commands->showEditor(); };
         auto panelCallers=new Unbound::PanelCallerMenu(this);
         panelCallers->currentPage=[] { return Unbound::currentWorkspacePage(Unbound::resolveMainWindow()); };
-        for (int i=0;i<panels.size();++i) if(panels[i].name!="frameEditToolbarTop")panelCallers->add({panels[i].name,panels[i].label,"edit",
-            [this] { return !quitting && page() && page()->isVisible(); },
+        for (int i=0;i<panels.size();++i) if(panels[i].name!="frameEditToolbarTop")panelCallers->add({panels[i].name,panels[i].label,
+            ownedSurfaces.applicationWide(panels[i].name)?"global":"edit",
+            [this,i] { const auto root=panelRoot(i);return !quitting && root && root->isVisible(); },
             [this,i] {
                 if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar")return workspaceHeader->shown();
                 return panelShown(i);
@@ -638,9 +647,13 @@ protected:
         return false;
     }
 private:
+    QWidget *panelRoot(int index) const {
+        return ownedSurfaces.owner(panels[index].name,page(),Unbound::resolveMainWindow());
+    }
     void revealOwnedPanel(const QString &id) {
-        if (quitting || !page() || !page()->isVisible()) return;
+        if (quitting) return;
         for (int i=0;i<panels.size();++i) if (panels[i].name==id) {
+            const auto root=panelRoot(i);if(!root || !root->isVisible())return;
             if (!panels[i].session->active()) requestUndock(i);
             if (panels[i].session->active()) {
                 showPanel(i,true);
@@ -659,8 +672,8 @@ private:
     }
     void showPanel(int i,bool visible,bool activate=true)
     {
-        if(visible&&panels[i].name==Unbound::InputCustomizationPanel::id())inputCustomizationPanel.recalled();
-        if(visible&&(panels[i].name==Unbound::ColorManagerPanel::id()||panels[i].name==Unbound::InputCustomizationPanel::id())&&!panels[i].session->active()){requestUndock(i);return;}
+        if(visible)ownedSurfaces.recall(panels[i].name);
+        if(visible&&ownedSurfaces.contains(panels[i].name)&&!panels[i].session->active()){requestUndock(i);return;}
         if(!visible && expansionController->retainsExpansionOnHide(i)){expansionController->close(i);return;}
         if(visible && panels[i].layoutIndependent && panels[i].saved["expanded"].toBool() &&
            panels[i].session->active() && !panels[i].session->grouped() && expansionController->index()!=i)
@@ -776,10 +789,11 @@ private:
             auto group=groupFor(i);
             return !session->hiddenByUser() && (!group || (!group->windowHidden() && group->selected(session))) && session->window() && session->window()->isVisible();
         }
-        auto target=Unbound::panelSurface(page(),panels[i].name);return target && target->isVisible();
+        auto target=Unbound::panelSurface(panelRoot(i),panels[i].name);return target && target->isVisible();
     }
     void beginPanelDrag(int i) {
-        if(quitting || QApplication::activeModalWidget() || !page() || !page()->isVisible())return;
+        const auto root=panelRoot(i);
+        if(quitting || QApplication::activeModalWidget() || !root || !root->isVisible())return;
         if(!panels[i].layoutIndependent)enterManagedFromGesture(panels[i].name);
         restoreExpanded();nativeDrag->begin(panels[i].name);
         if(nativeWorkspace->contains(panels[i].name))nativeWorkspace->detach(panels[i].name);
@@ -901,8 +915,11 @@ private:
         action(QStringLiteral("expand-toggle"),panels[i].label);
         if (expansionController->index()==i) { restoreExpanded(); return; }
         restoreExpanded();
-        if (!page() || !page()->isVisible() || QApplication::activeModalWidget()) {
-            status->setText(QStringLiteral("Open the Edit page and close dialogs before expanding a panel.")); return;
+        const auto root=panelRoot(i);
+        if (!root || !root->isVisible() || QApplication::activeModalWidget()) {
+            status->setText(ownedSurfaces.applicationWide(panels[i].name)?
+                QStringLiteral("Show Resolve and close dialogs before expanding this panel."):
+                QStringLiteral("Open the Edit page and close dialogs before expanding a panel.")); return;
         }
         // Restore needs a current in-memory snapshot, not disk persistence or
         // menu rewiring before the first visible maximize result.
@@ -915,7 +932,7 @@ private:
         target.reveal=reveal;
         target.workspace=panel.session->grouped()?panel.session->window()->window():
             (footer->primarySurface?footer->primarySurface():nullptr);
-        if(!target.workspace)target.workspace=page()->window();
+        if(!target.workspace)target.workspace=root->window();
         target.saved=panel.saved; target.native=nativeWorkspace->contains(panel.name) ? nativeWorkspace->saved() : QJsonObject();
         target.pending=[this,i] { return panels[i].pending; };
         target.undock=[this,i] { requestUndock(i,true); };
@@ -923,7 +940,7 @@ private:
         target.restoreSaved=[this,i](QJsonObject value) { panels[i].saved=value; };
         target.restoreNative=[this](QJsonObject value) { return nativeWorkspace->restorePresentation(value); };
         target.restored=[this,i] { panels[i].desired=panels[i].session->active() && !panels[i].session->dockPending(); };
-        expansionController->begin(std::move(target),page());
+        expansionController->begin(std::move(target),root);
     }
     void restoreExpanded() { expansionController->restore(); }
     void outcome(const QString &operation, int i, const QString &error)
@@ -943,13 +960,11 @@ private:
         auto &p = panels[i];
         if (p.name=="unboundWorkspaceToolbar" && !p.saved.contains("toolbar_float_pinned")) p.saved["toolbar_float_pinned"]=true;
         if (p.pending || p.session->active()) return;
-        QWidget *root = page();
-        if(p.name==Unbound::InputCustomizationPanel::id()) {
-            QString error;
-            if(!inputCustomizationPanel.ensure(root,error)){outcome("undock",i,error);return;}
-        }
+        QWidget *root = panelRoot(i);
+        QString surfaceError;
+        if(p.layoutIndependent && !ownedSurfaces.ensure(p.name,root,surfaceError)){outcome("undock",i,surfaceError);return;}
         if (!restoring) { if(!p.layoutIndependent)enterManagedFromGesture(p.name);p.saved["hidden"] = false; }
-        if(p.name==Unbound::ColorManagerPanel::id())colorManagerPanel.ensure(root);
+        if(!p.layoutIndependent && !ownedSurfaces.ensure(p.name,root,surfaceError)){outcome("undock",i,surfaceError);return;}
         QWidget *target = Unbound::panelSurface(root, p.name);
         if (!restoring && p.name=="frameEditToolbarTop" && panels[1].session->active() && target && !target->isVisible()) {
             showPanel(1,true);
@@ -1010,7 +1025,7 @@ private:
     void finishUndock(int i)
     {
         if (quitting) return;
-        auto &p = panels[i]; QWidget *root = page();
+        auto &p = panels[i]; QWidget *root = panelRoot(i);
         QWidget *target = Unbound::panelSurface(root, p.name);
         Unbound::logEvent(QStringLiteral("panel.undock.preconditions"), {{"panel", p.name},
             {"page_found", bool(root)}, {"page_visible", root && root->isVisible()}, {"target_found", bool(target)},
@@ -1021,7 +1036,7 @@ private:
         Unbound::logEvent("panel.undock.scope",{{"panel",p.name},{"managed_owner",Unbound::widgetState(managedOwner)},
             {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
         const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id(),false,managedOwner);
+            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||ownedSurfaces.contains(p.name),false,managedOwner);
         if (error.isEmpty()) {
             groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
@@ -1342,6 +1357,7 @@ private:
             // expansion checkpoint without restoring or refreshing any widgets.
             quitting=true; ++bulkVersion; saveTimer.stop(); restoreTimer.stop();
             inputCustomizationPanel.abandonForQuit();
+            speedEditorMonitors.abandonForQuit();
             if(nativeKeyboardEntry)nativeKeyboardEntry->abandonForQuit();
             persistWorkspace(false,true);
             if(workspaceRestore)workspaceRestore->cancel();
@@ -1389,6 +1405,8 @@ private:
     QList<Panel> panels;
     Unbound::ColorManagerPanel colorManagerPanel;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
+    Unbound::SpeedEditorMonitorPanels speedEditorMonitors;
+    Unbound::OwnedPanelSurfaces ownedSurfaces;
     Unbound::NativeKeyboardEntryRoute *nativeKeyboardEntry=nullptr;
     Unbound::NativeSurfaceDoors nativeSurfaceDoors;
     Unbound::NativePanelToggles *nativeToggles=nullptr;

@@ -54,7 +54,11 @@ template<class Check> void checkNativeContexts(const Check &check) {
             projected.contexts.value("viewZoomSubZoomOut").id.isEmpty(),"projection exposes native context metadata with full identity keys");
         const auto aliasCommand=projected.commands.value("EditTimeline.savedAlias");
         check(aliasCommand.id=="EditTimeline.savedAlias" && aliasCommand.nativeId=="baseAction" &&
-            aliasCommand.context.id=="EditTimeline","dispatch descriptor retains saved alias, base identity, and native panel separately");
+            aliasCommand.context.id=="EditTimeline" && aliasCommand.contextA==7 && aliasCommand.contextB==-1,
+            "dispatch descriptor retains saved alias, base identity, and numeric native panel separately");
+        check(projected.commands.value("EditPage.pageAction").contextA==0x40000 &&
+            projected.commands.value("EditPage.pageAction").contextB==0x40000,
+            "page descriptor preserves both native context coordinates");
         const auto globalCommand=projected.commands.value("viewZoomSubZoomOut");
         check(globalCommand.id=="viewZoomSubZoomOut" && globalCommand.nativeId=="viewZoomSubZoomOut" &&
             globalCommand.context.id.isEmpty(),"Application descriptor preserves exact native action identity without category prefix");

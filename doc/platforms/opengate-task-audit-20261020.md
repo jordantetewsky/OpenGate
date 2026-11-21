@@ -1,3 +1,27 @@
+## November 21 Speed Editor implementation review — not installed
+
+The isolated complete-mapping branch replaces six-button enqueue routing with
+shared raw report ownership, native gesture recognition, contextual dispatch,
+modifiers, custom modes/held wheel, hold repeat, and separate lazy monitor panels.
+The accepted main and installed payload have not been changed. Current full
+scope/evidence/gaps are tracked in
+[complete mapping ledger](speed-editor-complete-mapping-20261114.md).
+
+Numbered Native-entry contract reviewed: 1–3 and 5–8/10–11 retain their existing
+workspace/drag/group/viewport owners. Items 4/9 continue through native keyboard
+entry, the existing command submenu and flat panel inventory; monitor surfaces
+use the same ManagedPanelSession placement and visibility owner. No additional
+workspace/settings writer was introduced. The assembled Native-entry fixture
+passes; the new monitor caller-flow fixture also passes optimized ASAN, including
+Color-first opening, actual page changes, lazy visibility, and retained recall. Item 12's
+actual GPU/input/focus/Native-return acceptance remains live work.
+
+Final universal helper compilation and 57 optimized-ASAN whole-runtime checks
+pass, including the final monitor, naming and wheel-guard changes. Mixed original Native
+single/hold with a custom double is not supported yet: lifecycle safety remains
+unproven. A fully custom control fixture is not acceptance for that requirement.
+No installation is proposed by this audit, and no live action/capture occurred.
+
 ## November 13 accepted physical remapping checkpoint
 
 Jordan reports the installed `ce2404c` mapping test worked and requests merging

@@ -22,6 +22,11 @@ int main(int argc,char **argv) {
     int failures=0,checks=0;
     auto check=[&](bool ok,const char *message){++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     check(origin(0x1009b399cULL+4096,4096)==Origin::Press,"press origin uses native slide");
+    const auto negativeSlide=std::uintptr_t(0)-0x1000000;
+    check(origin(0x1009b399cULL+negativeSlide,negativeSlide)==Origin::Press,
+        "negative relocation still identifies the exact native press return site");
+    check(origin(0x1009b3998ULL+negativeSlide,negativeSlide)==Origin::Other,
+        "negative relocation does not admit a nearby instruction");
     check(origin(0x1009b0e48ULL,0)==Origin::Release,"release origin");
     check(origin(0x1009b0bd4ULL,0)==Origin::Dial,"ordinary dial origin");
     check(origin(0x1009b0c08ULL,0)==Origin::HeldDial,"held dial remains distinct");

@@ -13,6 +13,7 @@
 #include "../../core/input-customization/floatingpresentationchecks.h"
 #include "../../core/workspace-callers/nativefallbackchecks.h"
 #include "../../core/workspace-callers/tearoffcontinuitychecks.h"
+#include "../../core/speed-editor-monitors/callerflowchecks.h"
 static void settle(int ms=600){QElapsedTimer t;t.start();while(t.elapsed()<ms){QApplication::processEvents();QThread::msleep(1);}}
 template<class T>T *component(QObject *owner){for(auto child:owner->children())if(auto v=dynamic_cast<T *>(child))return v;return nullptr;}
 int main(int argc,char **argv){
@@ -47,7 +48,8 @@ int main(int argc,char **argv){
  main.show();settle();
  QJsonObject expandedCheckpoint;
  {
- PanelControls controls(OpenGateTest::inputEditorFixture);settle(1800);auto binding=component<Unbound::NativeWorkspaceBinding>(&controls);
+ OpenGateTest::MonitorCallerScenario monitorScenario(files.path()+"/monitor-profiles.json");
+ PanelControls controls(OpenGateTest::inputEditorFixture,{},{},{},monitorScenario.port());settle(1800);auto binding=component<Unbound::NativeWorkspaceBinding>(&controls);
  auto callers=component<Unbound::PanelCallerMenu>(&controls);auto ui=bar->findChild<QMenu *>("unboundWorkspaceUI");
  auto checked=[&](const QString &title){QMenu menu;callers->populateFlat(&menu);for(auto action:menu.actions())if(action->text()==title)return action->isChecked();check(false,"caller exists");return false;};
  auto call=[&](const QString &title){QMenu menu;callers->populateFlat(&menu);for(auto action:menu.actions())if(action->text()==title){action->trigger();break;}settle(250);};
@@ -75,6 +77,7 @@ int main(int argc,char **argv){
  auto nativeReturn=ui?ui->findChild<QAction *>("unboundRestoreNativeWorkspace"):nullptr;if(nativeReturn)nativeReturn->trigger();settle(450);
  check(!binding->active()&&page->layout()==native,"Native return restores original layout after caller operations");
  check(buttons["MediaPool"]->isChecked()==nativePanels["frameEditPageMediaPool"]->isVisible()&&buttons["EditIndex"]->isChecked()==nativePanels["frameEditPageEditIndex"]->isVisible(),"Native return reflects native slot visibility rather than stale OpenGate door state");
+ OpenGateTest::monitorCallerChecks(controls,callers,&main,monitorScenario,check,settle);
  OpenGateTest::inputModeIndependentChecks(controls,ui,callers,&main,nativePanels["frameConformTimelines"],check,settle);
  if(auto input=OpenGateTest::inputSession(controls)){
   input->setHiddenByUser(false);settle(100);

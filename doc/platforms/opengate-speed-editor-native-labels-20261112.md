@@ -125,3 +125,115 @@ flags or strings do not prove no action: direct handlers and page-specific
 paths exist. Keep truthful physical-key fallback for those cells. Complete
 43-button × all-gesture naming remains unfulfilled; the table identifies safe
 incremental display improvements without changing the compiled candidate.
+
+
+## Evidence-backed catalog extension — 2026-11-21
+
+The shared catalog now has 16 whole-operation descriptors (previously nine).
+Source Overwrite is the sixth press/release family, selector 313, through
+consumer `0x102d0d2b4` to detector `0x1046a9494`. Six additional descriptors
+retain a complete Begin/Dial/End lifecycle and accept only the Hold assignment
+row: Trim In, Trim Out, Slip Source, Slip Destination, Transition Duration,
+and Audio Level. Directional rows can reveal the corresponding whole operation
+but cannot assign an incomplete update as a standalone native command.
+These are semantic descriptors; platform execution must still independently
+establish support. No private native calls or runtime routing changed here.
+
+The added Slip identities now have the previously missing physical path:
+
+| Physical key | Native kind / begin | Consumer / entry | Named transaction |
+| --- | --- | --- | --- |
+| SLIP SRC / raw 12 | Press case `0x1009b3680`, kind 4, begin 299 | `0x102d0b914` → `0x10469e248`, transaction kind 2 | `Keyboard Slip Source`, `0x11ce6d6d2` |
+| SLIP DEST / raw 13 | Press case `0x1009b3678`, kind 5, begin 300 | `0x102d08858` → `0x10469e61c`, transaction kind 3 | `Keyboard Slip Destination`, `0x11ce6d6e7` |
+
+Both share native held update 307 and release end 306. The native press table
+at `0x1085c317a`, held table at `0x1085c3240`, and consumer table at
+`0x1089975aa` establish those links independently of the key legends. See the
+retained `press.asm`, `consumer.asm`, `slip-*-entry.asm`, and `slip-body.asm`
+in `build/speed-editor-mapping-audit-20261114`, and `held.asm`, `dial.asm`,
+`release.asm` in `build/speed-editor-hold-wheel-evidence-20261114`.
+
+The previous exact hold names retain these lifecycle values: Trim In kind 1 /
+begin 296; Trim Out kind 2 / begin 297; Transition Duration kind 8 / begin 303;
+Audio Level kind 13 / begin 362. Their named transaction callbacks are listed
+above. Naming a held transaction does not make it a transferable one-shot action.
+
+### Individual clears and the IN + OUT chord
+
+Fresh bounded reads reconfirm that IN's native DoublePressed connection calls
+`0x1046c1d68`, selecting enum 6 (`markResetIn`), while OUT's calls
+`0x1046c1e20`, selecting enum 7 (`markResetOut`). Their single callbacks also
+check the other key's timer state; when active, both timers stop and enum 8
+selects the separate `markResetInOut` operation. This preserves Jordan's chord
+observation without replacing or conflating the individual double-clear labels.
+The `[7,8]` chord was recorded in capture `9598d306`; that capture alone does
+not prove the resulting edit. Dedicated page branches remain native behavior.
+
+The recovered constant slots are `0x11d7d4a28` → `markResetIn`,
+`0x11d7d4a30` → `markResetOut`, and `0x11d7d4a38` → `markResetInOut`.
+`build/speed-editor-native-names-20261121` retains bounded callback/dispatch
+assembly, byte hashes, resolved constants, all-43 coverage, and `findings.json`.
+
+### Display coverage and remaining gaps
+
+Operation-family display names now cover 35 of the 43 physical controls.
+Where only the detector family is known, the existing fallback remains
+qualified—for example, `Native double press — Camera 9`—and returns no guessed
+command identity. The exact original-key gesture table grew from 12 to 14
+with the two Slip holds. None of this claims complete gesture naming.
+
+Eight families still use physical-key fallback: CUT, DIS, SMTH CUT, SYNC BIN,
+RIPL DEL, VIDEO ONLY, STOP/PLAY, and TIMELINE. Their direct/context handlers
+were retained, but this pass has not proven a universal semantic name and
+complete lifecycle. Unknown secondary gestures on otherwise named families
+also remain unknown. No cell is labeled as having no native action.
+
+The focused naming/browser fixture passes 299 checks. It uses the production
+command browser to reveal all 16 descriptors under **Speed Editor**, verifies
+separate individual/combined clear identities, rejects incomplete held
+assignments, and checks that borrowed native command rows remain unchanged.
+Module review: only the existing shared semantic catalog gained production
+behavior; no second state owner or alternate dispatcher was introduced. The
+catalog's old physical-label fallback is refined in place. Tests reuse existing
+catalog checks and the standard Qt fixture runner. macOS compilation and fixture
+behavior are verified; Windows runtime, installation, and live hardware execution
+are not part of this pass.
+
+### Bounded direct-handler follow-up — 2026-11-21
+
+The follow-up raises operation-family display coverage to **36/43** by naming
+SYNC BIN. Raw 31 reaches `0x1046afea4`, which dispatches action enum 1 on press.
+The Cut-page branch either operates on its active viewer or falls through
+`0x10469cdf0` to constant slot `0x11d7d4898`, whose exact-image value resolves
+to `workspaceShowPanelSyncBin` at `0x11ce88ea9`. The Edit branch instead changes
+viewer state through `0x102d809d0` and `0x1042a706c`. The catalog therefore adds
+only the qualified family label `Native single press — Sync Bin`; it does not
+return that QAction ID as a universal native gesture or transferable descriptor.
+
+The other seven retain physical-control fallback. Their boundaries are now
+more specific; none is proven to be missing a native action:
+
+| Key | Exact-image observation | Remaining boundary |
+| --- | --- | --- |
+| CUT | Unmodified Edit path `0x104943ca4` calls `0x104b22f78`, whose transaction is literally `Delete Transitions` (`0x11ce77a3f`). | Cut page uses `0x103b037ec`; a native modifier path uses `0x1046aff4c`. A universal Delete Transitions identity would overstate the checked path. |
+| DIS | Edit helper `0x1049459b8` passes type 1 to `0x104943dc8`; Cut helper `0x103b06e04` also handles type 1 or a context-selected default. | Type-to-display-name metadata and both native modifier/default paths are not resolved. Do not infer Dissolve solely from the key legend. |
+| SMTH CUT | Edit helper `0x1049459e0` passes type 23 to the same transition helper; Cut page uses `0x103b40ac4`. | Type 23's actual named operation and the Cut widget action need independent proof. |
+| RIPL DEL | `0x1046b0290` brackets action enum 13 with owner state `+0x334`; Edit path reaches `0x104917168` and `0x10497d18c`. Other-page fallback loads `editDelete` from `0x11d7d3d60` → `0x11ce35ac3`. | The flag and page-specific operations distinguish this family from blindly invoking a generic Delete or guessed Ripple Delete ID. |
+| VIDEO ONLY | `0x1046b0120` selects numeric state 1 or 3 from native modifier state, then `0x1058d1944` routes to Edit `0x102d9c120` or Cut `0x103b44e10`. | The ultimate state-enum name/semantics remain unresolved (`0x1058d2920` / `0x1058d28d8`). |
+| STOP/PLAY | `0x1046b9588` chooses among native transport paths. One reaches `0x104693540`, loading exact command `controlStop` from `0x11d7d4e30` → `0x11ce88556`; another emits `UiFirstCutPanelCustomEvent` enum 2 through `0x103b35524`. | The event consumer and current-transport predicates must be established before naming the full toggle as a single transferable operation. |
+| TIMELINE | The detector's literal is `NEW TIMELINE`, but primary result 1 at `0x1046c2600` calls `0x1046ab9ec`, which selects context-specific viewer state. Result 3 enters Cut-page popup/key-event work. | Neither the detector string alone nor the printed legend establishes a universal primary command. Viewer state enum 2 and the distinct held path need semantic naming. |
+
+These are static observations of the same ARM64 image, SHA-256
+`801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9`.
+The retained bounded assembly and gap ledger are under
+`build/speed-editor-native-names-20261121/direct/`; no live execution, native
+mutation, timer inference, or new command IDs were introduced. The seven gaps
+may be closed with additional targeted static metadata/consumer evidence; this
+pass does not assert that a hardware capture is required for each one.
+
+The updated naming/browser fixture passes **300 checks, zero failures**. The new
+check verifies the Sync Bin name without inventing a callable ID or descriptor.
+Diff review confirms the production change is one family entry and its evidence
+comment in the existing catalog; no new state writer, controller, dependency,
+or runtime path was added. `git diff --check` is clean. Installation and hardware
+acceptance remain outside this focused naming change.

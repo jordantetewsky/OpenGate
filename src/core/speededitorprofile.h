@@ -37,7 +37,7 @@ struct SpeedEditorProfile {
         if(value.contains("unassigned"))return value.size()==1 && value["unassigned"]==true?QString():QString("Unassigned must be an exclusive true assignment.");
         if(value.contains("disabled"))return value.size()==1 && value["disabled"]==true?QString():QString("Disabled must be an exclusive true assignment.");
         if(value.contains("native"))return value.size()==1 && value["native"]==true?QString():QString("Native must be an exclusive true assignment.");
-        if(!fields(value,{"command","target","units","increment"}) ||
+        if(!fields(value,{"command","target","units","increment","repeat_per_second"}) ||
            !value["command"].isString() || value["command"].toString().trimmed().isEmpty() ||
            value["command"].toString().size()>2048)return "Invalid device command identity.";
         for(const auto field:{"target","units"})if(value.contains(field) &&
@@ -45,9 +45,21 @@ struct SpeedEditorProfile {
         if(value.contains("increment") && (!value["increment"].isDouble() ||
             !std::isfinite(value["increment"].toDouble()) || value["increment"].toDouble()<=0))
             return "Device increments must be positive finite values.";
+        if(value.contains("repeat_per_second")) {
+            const auto rate=value["repeat_per_second"].toDouble(-1);
+            if(!value["repeat_per_second"].isDouble() || !std::isfinite(rate) || rate<1 || rate>60 || std::floor(rate)!=rate)
+                return "Hold repeat rate must be a whole number from 1 to 60 per second.";
+        }
         return {};
     }
+    static bool containsRepeat(const QJsonObject &object) {
+        if(object.contains("repeat_per_second"))return true;
+        for(auto it=object.begin();it!=object.end();++it)
+            if(it.value().isObject() && containsRepeat(it.value().toObject()))return true;
+        return false;
+    }
     static int controlsVersion(const QJsonObject &controls) {
+        if(containsRepeat(controls))return 4;
         int version=1;
         for(auto it=controls.begin();it!=controls.end();++it) {
             const auto control=it.value().toObject();
@@ -71,6 +83,8 @@ struct SpeedEditorProfile {
             if(!gestures(behavior).contains(assignment.key()) || !assignment.value().isObject())
                 return "Gesture does not belong to this button behavior.";
             const auto error=validateAssignment(assignment.value().toObject());if(!error.isEmpty())return error;
+            if(assignment.key()!="hold" && assignment.value().toObject().contains("repeat_per_second"))
+                return "Repeating is available only for a Hold assignment.";
         }
         return {};
     }

@@ -38,6 +38,27 @@ inline const QVector<Descriptor> &entries() {
         {"speed-editor.native.place-on-top","place_on_top","Place on Top",
          "Place on Top with native press and release behavior in the current editing context.",
          Lifecycle::PressRelease,{"press"},"Native selector 312; PLACE ON TOP detector 0x1046a92e8 and callback 0x1046c3aa0."},
+        {"speed-editor.native.source-overwrite","src_owr","Source Overwrite",
+         "Source Overwrite with native press and release behavior in the current editing context.",
+         Lifecycle::PressRelease,{"press"},"Native selector 313; SOURCE OVERWRITE detector 0x1046a9494; consumer 0x102d0d2b4."},
+        {"speed-editor.native.trim-in","trim_in","Trim In",
+         "Hold to begin native Trim In, turn the dial to adjust, and release to complete.",
+         Lifecycle::BeginDialEnd,{"hold"},"Native kind 1: begin 296, update 307, end 306; result-3 callback 0x1046c1f54; Keyboard Trim In transaction."},
+        {"speed-editor.native.trim-out","trim_out","Trim Out",
+         "Hold to begin native Trim Out, turn the dial to adjust, and release to complete.",
+         Lifecycle::BeginDialEnd,{"hold"},"Native kind 2: begin 297, update 307, end 306; result-3 callback 0x1046c1fec; Keyboard Trim Out transaction."},
+        {"speed-editor.native.slip-source","slip_src","Slip Source",
+         "Hold to begin native Slip Source, turn the dial to adjust, and release to complete.",
+         Lifecycle::BeginDialEnd,{"hold"},"Raw 12: kind 4, begin 299, update 307, end 306; 0x10469e248 selects transaction kind 2, Keyboard Slip Source."},
+        {"speed-editor.native.slip-destination","slip_dest","Slip Destination",
+         "Hold to begin native Slip Destination, turn the dial to adjust, and release to complete.",
+         Lifecycle::BeginDialEnd,{"hold"},"Raw 13: kind 5, begin 300, update 307, end 306; 0x10469e61c selects transaction kind 3, Keyboard Slip Destination."},
+        {"speed-editor.native.transition-duration","trans_dur","Transition Duration",
+         "Hold to begin native Transition Duration adjustment, turn the dial, and release to complete.",
+         Lifecycle::BeginDialEnd,{"hold"},"Native kind 8: begin 303, update 307, end 306; result-3 callback 0x1046c2148; Keyboard Transition Duration transaction."},
+        {"speed-editor.native.audio-level","audio_level","Audio Level",
+         "Hold to begin native Audio Level adjustment, turn the dial, and release to complete. Double press remains a separate Add Marker gesture.",
+         Lifecycle::BeginDialEnd,{"hold"},"Raw 44: kind 13, begin 362, update 307, end 306; result-3 callback 0x1046c5ef8; Audio Level transaction."},
         {"speed-editor.native.roll","roll","Roll",
          "Hold to begin native Roll trimming, turn the dial to adjust, and release to complete.",
          Lifecycle::BeginDialEnd,{"hold"},"Native begin 298(kind 3), update 307, end 306; Keyboard Roll transaction at 0x10469e800."},
@@ -77,7 +98,9 @@ inline QString label(const QString &id) {
 // Display/reveal metadata for an original physical-key gesture. These are not
 // transferable device-operation descriptors; named hold transactions in particular
 // do not establish independently assignable press/dial/release lifecycles.
-// Evidence: doc/platforms/opengate-speed-editor-native-labels-20261112.md.
+// Evidence: doc/platforms/opengate-speed-editor-native-labels-20261112.md and
+// build/speed-editor-native-names-20261121/findings.json. IN/OUT double presses
+// clear individual marks; the paired IN+OUT operation independently clears both.
 struct OriginalGesture {
     QString key,gesture,name,commandId;
 };
@@ -92,6 +115,8 @@ inline const OriginalGesture *originalGesture(const QString &key,const QString &
         {"audio_level","double_press","Add Marker","markAddMarkerCurrentSelected"},
         {"trim_in","hold","Trim In",{}},
         {"trim_out","hold","Trim Out",{}},
+        {"slip_src","hold","Slip Source",{}},
+        {"slip_dest","hold","Slip Destination",{}},
         {"trans_dur","hold","Transition Duration",{}},
         {"audio_level","hold","Audio Level",{}},
         {"split","hold","Move",{}}
@@ -100,12 +125,37 @@ inline const OriginalGesture *originalGesture(const QString &key,const QString &
     return nullptr;
 }
 inline QString nativeCommandId(const QString &key,const QString &gesture) {
-    if(const auto original=originalGesture(key,gesture))return original->commandId;
+    if(const auto original=originalGesture(key,gesture);original && !original->commandId.isEmpty())
+        return original->commandId;
     const auto entry=forKey(key);
     // A secondary or unknown gesture must never reveal the primary operation.
     if(entry && (entry->supportedGestures.contains(gesture) ||
         (entry->lifecycle==Lifecycle::BeginDialEnd && (gesture=="hold_left" || gesture=="hold_right")) ||
         (entry->lifecycle==Lifecycle::SelectPersistentMode && (gesture=="left" || gesture=="right"))))return entry->id;
+    return {};
+}
+
+// Native detector names identify operation families, not every gesture's effect.
+// Only originalGesture/Descriptor above supplies an exact action/lifecycle. This
+// display-only fallback adds no command identity or assignment compatibility.
+inline QString operationFamily(const QString &key) {
+    if(const auto entry=forKey(key))return entry->name;
+    struct Family {const char *key,*name;};
+    // Literal addresses and handler paths: native-labels-20261112.md. The CAM
+    // detector formats CAM %1; consumer selectors 370..378 supply indices 0..8.
+    static const Family families[]{
+        {"in","Mark In"},{"out","Mark Out"},{"esc","Escape"},
+        {"full_view","Full View"},{"trans","Transition"},{"split","Split"},
+        {"snap","Snap"},{"audio_only","Audio Only"},{"source","Source"},
+        {"live_owr","Live Overwrite"},
+        // Raw 31 dispatches action enum 1. Its Cut fallback resolves
+        // workspaceShowPanelSyncBin; other branches manipulate viewer state.
+        // This proves a family name, not a universal QAction/gesture alias.
+        {"sync_bin","Sync Bin"}
+    };
+    for(const auto &family:families)if(key==family.key)return family.name;
+    for(int camera=1;camera<=9;++camera)
+        if(key==QString("cam_%1").arg(camera))return QString("Camera %1").arg(camera);
     return {};
 }
 
@@ -125,6 +175,8 @@ inline QString nativeLabel(const QString &key,const QString &gesture) {
                  (entry->lifecycle==Lifecycle::SelectPersistentMode &&
                   (gesture=="left" || gesture=="right"))))
         return entry->name+" — "+SpeedEditorProfile::gestureLabel(gesture);
-    return "Native "+SpeedEditorProfile::gestureLabel(gesture).toLower()+" — "+speedEditorControlName(key);
+    const auto family=operationFamily(key);
+    return "Native "+SpeedEditorProfile::gestureLabel(gesture).toLower()+" — "+
+        (family.isEmpty()?speedEditorControlName(key):family);
 }
 }

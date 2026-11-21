@@ -121,6 +121,8 @@ OpenGate is not affiliated with Blackmagic Design.
 
 The opt-in keyboard/Speed Editor development preview now has an independent
 profile editor (assignment rows, modifier layers, Save, Import/Export and draft recovery).
-Command selection requires the guarded native catalog adapter; live acceptance
-is pending. Hardware remapping remains disabled. See the
-[implementation and acceptance plan](doc/platforms/opengate-input-customization-plan-20261111.md).
+Command selection requires the guarded native catalog adapter. This branch adds
+custom button gestures, modifiers, wheel modes, contextual dispatch, Hold repeat
+and separate shortcut/input monitors. Complete live acceptance is pending;
+original Native gestures mixed with custom gestures on one button remain unsupported.
+See the [complete mapping evidence and remaining gaps](doc/platforms/speed-editor-complete-mapping-20261114.md).

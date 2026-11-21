@@ -51,7 +51,7 @@ public:
         logEvent(QStringLiteral("helper.start"), {{"executable", QCoreApplication::applicationFilePath()}});
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
-        controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus());
+        controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),speedEditorContext(),speedEditorRuntime->monitorPort());
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
         new WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls && controls->invokeWorkflowCommand(id);
@@ -68,7 +68,7 @@ public:
     ~ControlService() override { delete controls.data(); }
     void showControls()
     {
-        if (!controls) controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus());
+        if (!controls) controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),speedEditorContext(),speedEditorRuntime->monitorPort());
         controls->showNormal();
         keepOnDisplay(controls);
         controls->raise();
@@ -82,6 +82,12 @@ private:
     QPointer<SpeedEditorRuntime> speedEditorRuntime;
     QPointer<PanelControls> controls;
     QString directory;
+    static NativeContextPreview::Provider speedEditorContext() {
+        return [] {
+            const auto context=MacNativeContextDispatch{}.context();
+            return NativeContextPreview::Snapshot{context.active,context.reason};
+        };
+    }
     SpeedEditorCustomization::RuntimeStatus speedEditorStatus() const {
         return [runtime=speedEditorRuntime](const QString &key) {
             return runtime?runtime->describe(key):QString("Hardware remapping is not active.");

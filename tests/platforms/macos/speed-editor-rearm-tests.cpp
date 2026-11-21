@@ -3,6 +3,7 @@
 #include <QSaveFile>
 #include <cstdio>
 #include "../../../src/platforms/macos/speededitorinputprobe.h"
+#include "speed-editor-report-fixture.h"
 
 using namespace Unbound;
 namespace {
@@ -60,7 +61,8 @@ int main(int argc,char **argv) {
 #endif
     events.capture.disarm();Reports::disarm();
 
-    raw.originalCallback=reinterpret_cast<std::uintptr_t>(&nativeReport);
+    std::array<unsigned char,0x289> nativeContext{};
+    auto *reportContext=SpeedEditorNativeReportTests::publish(nativeContext.data(),&nativeReport);
     Probe probe(nullptr,files.path());
     const auto logs=[&] {
         flushDiagnostics();QFile f(files.path()+"/events.jsonl");
@@ -81,12 +83,12 @@ int main(int argc,char **argv) {
     for(int run=1;run<=2;++run) {
         request("start",run);
         check(events.capture.token() && raw.capture.token(),"both native recorders armed by coordinator");
-        bytes[1]=34;OpenGateSpeedEditorRawReport(nullptr,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
-        bytes[1]=0;OpenGateSpeedEditorRawReport(nullptr,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+        bytes[1]=34;OpenGateSpeedEditorRawReport(reportContext,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+        bytes[1]=0;OpenGateSpeedEditorRawReport(reportContext,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
         Events::Event e;e.key=34;e.origin=Events::Origin::Press;Events::record(e);
         request("stop",run);
         check(events.capture.idle() && raw.capture.idle(),"stop settles both recorders");
-        OpenGateSpeedEditorRawReport(nullptr,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+        OpenGateSpeedEditorRawReport(reportContext,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
     }
     check(forwarded==6,"same installed raw callback forwards exactly once during and between captures");
     check(probe.acquisitions==2 && probe.releases==2,"same coordinator reacquires and restores each run");

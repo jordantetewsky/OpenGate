@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorprofile.h"
+#include "speededitorholdrepeatcontrol.h"
 #include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -9,6 +10,7 @@
 #include <QMouseEvent>
 #include <QSignalBlocker>
 #include <QToolButton>
+#include <QVBoxLayout>
 #include <functional>
 
 namespace Unbound {
@@ -17,8 +19,8 @@ namespace Unbound {
 class SpeedEditorAssignmentField : public QWidget {
 public:
     explicit SpeedEditorAssignmentField(QWidget *parent):QWidget(parent) {
-        auto layout=new QHBoxLayout(this);
-        layout->setContentsMargins(0,4,0,4);layout->setSpacing(8);
+        auto rows=new QVBoxLayout(this);rows->setContentsMargins(0,4,0,4);rows->setSpacing(6);
+        auto layout=new QHBoxLayout;layout->setContentsMargins(0,0,0,0);layout->setSpacing(8);rows->addLayout(layout);
         command=new QLineEdit(this);command->setReadOnly(true);
         command->setObjectName("openGateSpeedEditorCommandField");
         command->setCursor(Qt::PointingHandCursor);command->installEventFilter(this);
@@ -31,6 +33,8 @@ public:
         clear->setObjectName("openGateSpeedEditorClearAssignment");clear->setToolTip("Remove assignment");
         clear->setAccessibleName("Remove assignment");
         layout->addWidget(command);layout->addWidget(clear);layout->addStretch(1);layout->addWidget(mode);
+        repeat=new SpeedEditorHoldRepeatControl(this);rows->addWidget(repeat);repeat->hide();
+        repeat->editRequested=[this](QJsonObject value){if(editRequested)editRequested(value);};
         connect(clear,&QToolButton::clicked,this,[this]{
             if(editRequested)editRequested({{"unassigned",true}});
             beginChoosing();
@@ -44,7 +48,7 @@ public:
         });
     }
     void present(const QJsonObject &binding,const QString &label,bool isModified,
-                 const QString &inherited,bool writable,const QString &description,const QString &nativeLabel=QString("Native behavior")) {
+                 const QString &inherited,bool writable,const QString &description,const QString &nativeLabel=QString("Native behavior"),bool hold=false) {
         updating=true;modified=isModified;canWrite=writable;
         mode->clear();if(modified)mode->addItem("Inherit","inherit");
         mode->addItem("Native","native");mode->addItem("Disabled","disabled");mode->addItem("Custom","custom");
@@ -62,6 +66,7 @@ public:
         command->setAccessibleName(description+" assignment");
         mode->setToolTip("Native restores Resolve's action. Disabled prevents this gesture. Custom chooses a command.");
         command->setEnabled(true);mode->setEnabled(writable);clear->setEnabled(writable && !text.isEmpty());updating=false;
+        repeat->present(binding,writable);repeat->setVisible(hold);
     }
     void cancelChoosing() {
         if(!picking)return;
@@ -87,6 +92,7 @@ private:
     QLineEdit *command;
     QComboBox *mode;
     QToolButton *clear;
+    SpeedEditorHoldRepeatControl *repeat;
     bool modified=false,updating=false,picking=false,canWrite=false;
     QString fullText,savedKind;
     void updateText() {

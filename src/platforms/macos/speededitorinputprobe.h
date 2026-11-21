@@ -121,7 +121,6 @@ private:
         duration=seconds*1000;elapsed.start();active=true;timer.start();
         mach_timebase_info_data_t timebase{};mach_timebase_info(&timebase);
         report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},
-            {"shared_runtime_observer",lease.borrowingRoutingObserver()},
             {"routing_policy_unchanged",true},{"trace_path",trace.path()},
             {"raw_reports","awaiting-input"},{"capture_id",captureId},
             {"session",diagnosticSessionId()},{"pid",QCoreApplication::applicationPid()},
@@ -201,9 +200,6 @@ private:
         if(trace.isOpen() && !trace.flush() && active) {
             report("storage-error",{{"reason","trace-file-write-failed"}});stop("trace-file-write-failed");
         }
-        if(active && lease.borrowingRoutingObserver() &&
-           !MacSpeedEditorEvents::state().routingObserverAvailable.load(std::memory_order_acquire))
-            stop("routing-observer-released");
         if(active && elapsed.elapsed()>=duration)stop("duration-limit");
         if(!active) {
             if(cleanupAttempts<3) {
