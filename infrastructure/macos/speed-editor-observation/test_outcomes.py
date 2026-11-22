@@ -13,9 +13,12 @@ class Clock:
 class Clip:
     def __init__(self, key="a"):
         self.key = key; self.start = 100; self.end = 120; self.db = -3; self.track = 1; self.linked = []
+        self.source_start = 5; self.source_end = 25
     def GetUniqueId(self): return self.key
     def GetStart(self, precision): return self.start
     def GetEnd(self, precision): return self.end
+    def GetSourceStartFrame(self): return self.source_start
+    def GetSourceEndFrame(self): return self.source_end
     def GetTrackTypeAndIndex(self): return ["audio", self.track]
     def GetProperties(self): return {"AudioVolume": self.db, "AudioVolumeEnabled": True}
     def GetLinkedItems(self): return self.linked
@@ -24,6 +27,7 @@ class Clip:
 class Fixture:
     def __init__(self):
         self.clock = Clock(); self.clip = Clip(); self.selected = [self.clip]
+        self.track_items = [self.clip]; self.current_video = self.clip
         self.project = "p"; self.timeline = "t"; self.page = "edit"
     def GetProjectManager(self): return self
     def GetCurrentProject(self): return self.Project(self)
@@ -37,8 +41,11 @@ class Fixture:
         def GetUniqueId(self): return self.f.timeline
         def GetSelectedClips(self): return self.f.selected
         def GetSettings(self): return {"timelineFrameRate": "23.976"}
-    def capture(self, duration=1):
-        return sample_outcomes(self, "fixture", duration, 4, clock=self.clock)
+        def GetItemListInTrack(self, track_type, index): return self.f.track_items
+        def GetCurrentVideoItem(self): return self.f.current_video
+        def GetCurrentTimecode(self): return "01:00:04:04"
+    def capture(self, duration=1, policy="selected"):
+        return sample_outcomes(self, "fixture", duration, 4, target_policy=policy, clock=self.clock)
 
 
 class OutcomeTests(unittest.TestCase):
@@ -117,6 +124,34 @@ class OutcomeTests(unittest.TestCase):
         events[2]["truncated"] = True
         self.assertTrue(any("truncation" in note for note in analyze(capture, events)["limitations"]))
         self.assertFalse(analyze(capture, events + events)["inputWindowBracketed"])
+
+    def test_roll_retains_both_edit_boundaries_and_source_changes(self):
+        f = Fixture(); before = Clip("before"); before.start = 80; before.end = 100
+        f.track_items = [f.clip, before]
+        def roll():
+            before.end += 1; before.source_end += 1
+            f.clip.start += 1; f.clip.source_start += 1
+        f.clock.on_sleep = roll
+        capture = f.capture(policy="selected-neighbors")
+        self.assertEqual(capture["stopReason"], "duration-limit")
+        report = analyze(capture, [])
+        clips = {clip["id"]: clip for clip in report["clips"]}
+        self.assertEqual(clips["before"]["endDeltaFrames"], 4)
+        self.assertEqual(clips["a"]["startDeltaFrames"], 4)
+        self.assertEqual(clips["a"]["endDeltaFrames"], 0)
+        self.assertEqual(clips["a"]["sourceStartDeltaFrames"], 4)
+        self.assertEqual(clips["before"]["targetRoles"], ["neighbor-candidate"])
+
+    def test_playhead_targets_are_explicit_and_neighbor_scans_bounded(self):
+        f = Fixture(); f.selected = []
+        self.assertEqual(f.capture(policy="selected-neighbors")["trackedIds"], [])
+        capture = f.capture(policy="playhead-neighbors")
+        self.assertEqual(capture["targetRoles"]["a"], ["playhead-video"])
+        self.assertEqual(capture["baselineSelectedIds"], [])
+        f = Fixture(); f.track_items = [Clip(str(i)) for i in range(257)]
+        self.assertIn("exceeds 256", f.capture(policy="selected-neighbors")["stopReason"])
+        f = Fixture(); f.current_video = None; f.selected = []
+        self.assertIn("playhead target unavailable", f.capture(policy="playhead-neighbors")["stopReason"])
 
 
 if __name__ == "__main__":

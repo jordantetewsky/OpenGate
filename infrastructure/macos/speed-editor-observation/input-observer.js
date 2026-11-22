@@ -5,6 +5,8 @@
 if (typeof Process !== 'undefined') (() => {
   const config = OBSERVER_CONFIG, selectedKeys = Object.keys(config.selectedKeys).map(Number);
   const listeners = [], pending = new Set();
+  const keyStates = new Map();
+  let operations = null;
   let timer = null, slide = null, device = null, hid = null, retired = false, held = [], callId = 0;
   let foreignCallbacks = 0;
   const ptrText = value => value ? value.toString() : null;
@@ -20,7 +22,8 @@ if (typeof Process !== 'undefined') (() => {
   function stop(reason, truncated = false) {
     if (!recorder.status().stopped) recorder.record('coverage', {
       selectedDevice: ptrText(device), selectedHid: ptrText(hid), selectedHeld: held,
-      pendingCalls: Array.from(pending), foreignCallbacks, retired
+      pendingCalls: Array.from(pending), foreignCallbacks, retired,
+      operations: operations ? operations.status() : []
     });
     recorder.stop(reason, truncated);
   }
@@ -113,6 +116,12 @@ if (typeof Process !== 'undefined') (() => {
       }
       if (retired || !reports.some(report => report.id === 3 || report.id === 4)) return;
       const selection = ObserverCore.selection(reports, held, selectedKeys); held = selection.after;
+      for (const edge of selection.edges) {
+        const state = keyStates.get(edge.key) || {held: false, lastPressEpochMs: null, lastReleaseEpochMs: null};
+        state.held = edge.down;
+        if (edge.down) state.lastPressEpochMs = Date.now(); else state.lastReleaseEpochMs = Date.now();
+        keyStates.set(edge.key, state);
+      }
       // Every wheel record for this selected device survives, including records
       // after release. No wheel sampling cap or outcome-unit interpretation.
       begin(this, 'report', {reports, rawHex: hex(bytes), selectedHeldBefore: selection.before,
@@ -133,6 +142,11 @@ if (typeof Process !== 'undefined') (() => {
       recorder.record('device-destruction', {deviceBefore: snapshot()});
       retired = true; stop('selected-device-destruction', true);
     }, function () {});
+    operations = OperationObserver.install(config, {attach, address: at, hex, stop,
+      selected: () => !!device && !retired, device: snapshot,
+      keyState: key => ({...(keyStates.get(key) || {held: false, lastPressEpochMs: null, lastReleaseEpochMs: null})}),
+      record: (kind, data) => recorder.record(kind, data), callback: () => recorder.callback(),
+      nextCallId: () => ++callId});
     timer = setTimeout(() => stop('duration-limit', true), config.limits.durationMs);
     rpc.exports = {stop: () => { stop('manual-stop'); return recorder.status(); }, status: () => recorder.status()};
     recv('stop', () => stop('manual-message'));

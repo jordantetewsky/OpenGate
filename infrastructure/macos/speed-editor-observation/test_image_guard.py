@@ -29,7 +29,7 @@ class ImageGuardTests(unittest.TestCase):
 
     def test_retained_configuration_and_bounds(self):
         value = configuration(Path(__file__).with_name("input-guards.json"))
-        self.assertEqual(len(value["guards"]), 6)
+        self.assertEqual(len(value["guards"]), 14)
         for mutate in [lambda item: item["limits"].update(records=100001),
                        lambda item: item["guards"][0].update(sha256="00" * 32),
                        lambda item: item["selectedKeys"].update({"4": "OTHER"})]:

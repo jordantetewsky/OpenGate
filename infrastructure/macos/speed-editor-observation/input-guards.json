@@ -38,6 +38,61 @@
       "address": "0x1009af7d0",
       "hex": "f44fbea9fd7b01a9fd430091f30300aac8490ed008a11391080000f92800805208200a3908604b39a800003440068052a0c0de9768624b39a8ffff35608e41f9",
       "sha256": "6ba5add487f77564c94a51449ce38e66decbb674a9c00d7d04127fdaecefcdbb"
+    },
+    {
+      "name": "roll-result3-slot",
+      "address": "0x1046c2084",
+      "length": 52,
+      "hex": "1f040071a000005440010035210100b4e00301aab400fa14200840f9084041f9082140b91f0d007141000054d471ff17c0035fd6",
+      "sha256": "4f68d5a82246b457d9d0cfef44eee1301ad428d4ca0e50234aeffcb9bdde7a39"
+    },
+    {
+      "name": "move-result3-slot",
+      "address": "0x1046c2bc4",
+      "length": 64,
+      "hex": "ff4303d1fc6f07a9fa6708a9f85f09a9f6570aa9f44f0ba9fd7b0ca9fd0303911f0400718001005420100035011000b4e00301aafd7b4ca9f44f4ba9f6574aa9",
+      "sha256": "37075151a7d4c3b712a2fdf4d9c16ff801962078604501252d9ffceb044b8979"
+    },
+    {
+      "name": "audio-result3-slot",
+      "address": "0x1046c5ef8",
+      "length": 64,
+      "hex": "ff0301d1f65701a9f44f02a9fd7b03a9fdc300911f04007120010054c0080035a10800b4e00301aafd7b43a9f44f42a9f65741a9ff0301910ef1f914350840f9",
+      "sha256": "cb852f66ec0f1e8389a16186587ca056ffb97e852a5f76f65a9576ef055b8069"
+    },
+    {
+      "name": "shared-ui-update",
+      "address": "0x10469ed04",
+      "length": 64,
+      "hex": "ff4306d1e923126dfc6f13a9fa6714a9f85f15a9f65716a9f44f17a9fd7b18a9fd030691f50301aaf30300aa2000c03d006c803df4060094a0300037685240b9",
+      "sha256": "b494e6f54c527af5415ac1a7511a0672acadd8ccf22f5d82b82a028a008aaf70"
+    },
+    {
+      "name": "shared-ui-end",
+      "address": "0x10469c1ec",
+      "length": 64,
+      "hex": "ff4302d1fc6f03a9fa6704a9f85f05a9f65706a9f44f07a9fd7b08a9fd030291f30300aa280400511f5d007148080054698b09f029c105918a0000102b696838",
+      "sha256": "a45b30d81fb14b663096ea6109a7e0f50fa1ace5fa6d49cb606616627ab5f148"
+    },
+    {
+      "name": "family-cleanup",
+      "address": "0x1046b066c",
+      "length": 64,
+      "hex": "ff0302d1fa6703a9f85f04a9f65705a9f44f06a9fd7b07a9fdc30191f30300aa4d3fa1971f440071810000548829a1972900d2970001003794ff0b9701008012",
+      "sha256": "96f6cd86c7a99959f1639fa57da070833282c89ae42c4399a4f5fb69e76604e2"
+    },
+    {
+      "name": "owner-destructor",
+      "address": "0x10469b0b0",
+      "length": 64,
+      "hex": "f85fbca9f65701a9f44f02a9fd7b03a9fdc30091f30300aaa86e0cf008c1219109410091090000f908010291080800f900601091f539fa9460220391d251fa94",
+      "sha256": "f2f21e2102cf714cc7442fdeb0ad3062cc501a781634396a4e0308f7ffc41f80"
+    },
+    {
+      "name": "ui-target-resolver",
+      "address": "0x102b0e800",
+      "hex": "f44fbea9fd7b01a9fd430091f30301aaba0fff97e10313aa0f30ff971f0400710b010054f30300aa22f5ff9709204aa9080109cb08fd43d37f02086b6d000054000080d2050000141af5ff97085040f9084d338b00815ff8fd7b41a9f44fc2a8",
+      "sha256": "d29ba95d185f8802950fa07c711ef16d21828b43373240b1a523e01144e6c1b7"
     }
   ],
   "sourceEvidence": "build/speed-editor-button-ownership-20261120/mixed-native-gestures/lifecycle-observation/guards.json",
@@ -60,12 +115,52 @@
   "selectedKeys": {
     "4": "CLOSE UP",
     "47": "SPLIT / MOVE",
-    "44": "AUDIO LEVEL"
+    "44": "AUDIO LEVEL",
+    "11": "ROLL"
   },
   "limits": {
     "durationMs": 900000,
     "records": 100000,
     "callbacks": 60000,
     "reportBytes": 128
+  },
+  "operations": {
+    "sourceEvidence": "build/speed-editor-move-audio-evidence-20261122/operation-lifecycle-guards.json",
+    "ownerOffsets": {
+      "transaction": 24,
+      "page": 76,
+      "operation": 80
+    },
+    "detectorVptr": "0x11d4df648",
+    "definitions": [
+      {
+        "name": "move",
+        "rawKey": 47,
+        "heldKind": 19,
+        "operationKind": 15,
+        "beginGuard": "move-result3-slot",
+        "detectorOffset": 656,
+        "beginResult": 3
+      },
+      {
+        "name": "roll",
+        "rawKey": 11,
+        "heldKind": 3,
+        "operationKind": 4,
+        "beginGuard": "roll-result3-slot",
+        "detectorOffset": 640,
+        "beginResult": 3
+      },
+      {
+        "name": "audio-level",
+        "rawKey": 44,
+        "heldKind": 13,
+        "operationKind": 11,
+        "beginGuard": "audio-result3-slot",
+        "detectorOffset": 568,
+        "beginResult": 3
+      }
+    ],
+    "maxOwners": 8
   }
 }

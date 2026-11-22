@@ -250,3 +250,22 @@ trackpad gestures; use native Audio Level behavior where it already meets the ne
 Native MOVE does not yet prove vertical clip movement. Capturing these paths does
 not itself implement a safe latched operation or resolve mixed Native/custom taps.
 No capture armed, installation or production runtime changes in this preparation.
+
+### November 22: capture reusable operation lifecycles, including ROLL
+
+Jordan clarified that MOVE, ROLL and AUDIO LEVEL should become reusable native
+operations in the command catalog. A context-aware keyboard key plus three/four-
+finger trackpad movement, a Speed Editor hold plus dial, and a latched mode should
+ultimately drive the same owned native operation. This capture extension observes
+GUI begin callbacks, transaction/page/operation snapshots, native update values,
+end requests and cleanup returns, with partial/cancel evidence kept explicit.
+It adds ROLL raw11 and neighboring clip/source-frame snapshots to distinguish
+rolling an edit from translating a clip. No reusable executor or trackpad input
+path is implemented by this observation pass; safe begin/end/cancel remains open.
+
+Operation-capture preparation verified: 49 offline checks pass (16 input, 13 native
+lifecycle, 5 image guards, 10 API outcomes, 5 offline stage coverage); installed
+arm64 image hash and all 14 guarded sites match. The bundle and read-only outcome
+payloads are generated but unarmed. No Resolve attachment or installation occurred.
+Delayed END provenance and ROLL neighboring/source-boundary observations have
+explicit regressions. This is capture readiness, not native operation acceptance.

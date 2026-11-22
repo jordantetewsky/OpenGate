@@ -27,12 +27,68 @@ def clip_snapshot(item):
     return {
         "id": identity(item), "startFrame": number(item.GetStart(True)),
         "endFrame": number(item.GetEnd(True)), "trackType": track[0],
+        "sourceStartFrame": number(item.GetSourceStartFrame()),
+        "sourceEndFrame": number(item.GetSourceEndFrame()),
         "trackIndex": number(track[1]), "audioVolumeDb": number(props.get("AudioVolume")),
         "audioVolumeEnabled": props.get("AudioVolumeEnabled"),
     }
 
 
-def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, clock=time):
+def baseline_targets(timeline, selected, policy):
+    """Bounded baseline target set; neighbors are candidates, not inferred edits."""
+    tracked, roles = {}, {}
+
+    def add(item, role):
+        key = identity(item)
+        tracked[key] = item
+        roles.setdefault(key, [])
+        if role not in roles[key]:
+            roles[key].append(role)
+        if len(tracked) > 32:
+            raise ValueError("tracked clips exceed 32")
+
+    for item in selected:
+        add(item, "selected")
+    if policy == "playhead-neighbors":
+        item = timeline.GetCurrentVideoItem()
+        if not item:
+            raise ValueError("explicit playhead target unavailable")
+        add(item, "playhead-video")
+    for item in list(tracked.values()):
+        linked = item.GetLinkedItems()
+        if not isinstance(linked, list) or len(linked) > 32:
+            raise ValueError("linked clip list unavailable or exceeds bound")
+        for other in linked:
+            add(other, "linked")
+    if policy != "selected":
+        tracks = {}
+        for key, item in list(tracked.items()):
+            track = item.GetTrackTypeAndIndex()
+            if not isinstance(track, (list, tuple)) or len(track) != 2:
+                raise ValueError("neighbor track unavailable")
+            track = tuple(track)
+            if track not in tracks:
+                if len(tracks) >= 8:
+                    raise ValueError("neighbor tracks exceed 8")
+                values = timeline.GetItemListInTrack(*track)
+                if not isinstance(values, list) or len(values) > 256:
+                    raise ValueError("neighbor track unavailable or exceeds 256 items")
+                positioned = [(number(i.GetStart(True)), number(i.GetEnd(True)), identity(i), i) for i in values]
+                if any(start is None or end is None for start, end, _, _ in positioned):
+                    raise ValueError("neighbor position unavailable")
+                tracks[track] = sorted(positioned, key=lambda entry: entry[:3])
+            ordered = tracks[track]
+            matches = [index for index, entry in enumerate(ordered) if entry[2] == key]
+            if len(matches) != 1:
+                raise ValueError("baseline target missing or duplicated in neighbor track")
+            index = matches[0]
+            for other_index in (index - 1, index + 1):
+                if 0 <= other_index < len(ordered):
+                    add(ordered[other_index][3], "neighbor-candidate")
+    return tracked, roles
+
+
+def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, target_policy="selected", clock=time):
     """Track baseline selected clips plus their linked items, without selection writes.
 
     Empty selection is retained as an explicit baseline, not silently substituted
@@ -45,9 +101,11 @@ def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, clock=time):
         raise ValueError("duration must be 0..45 seconds")
     if number(rate_hz) is None or not 1 <= rate_hz <= 4:
         raise ValueError("sampling rate must be 1..4 Hz")
+    if target_policy not in ("selected", "selected-neighbors", "playhead-neighbors"):
+        raise ValueError("unknown target policy")
     result = {"schema": "speed-editor-outcomes-v1", "trial": trial,
-              "rateHz": rate_hz, "samples": [], "stopReason": None,
-              "limitations": ["non-atomic API snapshots", "selected and linked baseline clips only",
+              "rateHz": rate_hz, "targetPolicy": target_policy, "samples": [], "stopReason": None,
+              "limitations": ["non-atomic API snapshots", "explicit baseline targets only; neighbors are candidates",
                               "not a gesture latency measurement", "input/output correlation is not causation"]}
     try:
         manager = resolve.GetProjectManager()
@@ -60,17 +118,10 @@ def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, clock=time):
         selected = timeline.GetSelectedClips()
         if not isinstance(selected, list) or len(selected) > 16:
             raise ValueError("selection unavailable or exceeds 16 clips")
-        tracked = {identity(item): item for item in selected}
-        result["baselineSelectedIds"] = list(tracked)
-        for item in selected:
-            linked = item.GetLinkedItems()
-            if not isinstance(linked, list) or len(linked) > 32:
-                raise ValueError("linked clip list unavailable or exceeds bound")
-            for other in linked:
-                tracked[identity(other)] = other
-            if len(tracked) > 32:
-                raise ValueError("tracked clips exceed 32")
+        result["baselineSelectedIds"] = [identity(item) for item in selected]
+        tracked, roles = baseline_targets(timeline, selected, target_policy)
         result["trackedIds"] = list(tracked)
+        result["targetRoles"] = roles
         start = clock.monotonic()
         while len(result["samples"]) < 181:
             sample = {"epochStartMs": clock.time() * 1000}
@@ -81,7 +132,8 @@ def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, clock=time):
             current_selection = timeline.GetSelectedClips()
             if not isinstance(current_selection, list) or len(current_selection) > 16:
                 raise ValueError("selection unavailable or exceeds 16 clips")
-            sample.update(page=resolve.GetCurrentPage(), selectedIds=[identity(i) for i in current_selection],
+            sample.update(page=resolve.GetCurrentPage(), playheadTimecode=timeline.GetCurrentTimecode(),
+                          selectedIds=[identity(i) for i in current_selection],
                           items=[clip_snapshot(i) for i in tracked.values()])
             if [i["id"] for i in sample["items"]] != list(tracked):
                 raise ValueError("tracked clip identity changed")

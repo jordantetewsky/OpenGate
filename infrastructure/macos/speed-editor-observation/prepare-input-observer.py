@@ -10,7 +10,7 @@ from image_guard import configuration, verify_image
 def bundle(config):
     root = Path(__file__).resolve().parent
     return "'use strict';\nconst OBSERVER_CONFIG = " + json.dumps(config, separators=(",", ":")) + ";\n" + \
-        (root / "observer-core.js").read_text() + "\n" + (root / "input-observer.js").read_text()
+        (root / "observer-core.js").read_text() + "\n" + (root / "operation-observer.js").read_text() + "\n" + (root / "input-observer.js").read_text()
 
 
 def main():

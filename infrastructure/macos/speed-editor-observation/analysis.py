@@ -5,6 +5,7 @@ does not fit or invent a universal frames/dB/trackpad conversion.
 """
 import json
 import sys
+from operations import summarize_operations
 
 
 def records(value):
@@ -45,6 +46,9 @@ def analyze(outcomes, input_data):
         result["clips"].append({"id": item["id"],
             "startDeltaFrames": difference(original, item, "startFrame"),
             "endDeltaFrames": difference(original, item, "endFrame"),
+            "sourceStartDeltaFrames": difference(original, item, "sourceStartFrame"),
+            "sourceEndDeltaFrames": difference(original, item, "sourceEndFrame"),
+            "targetRoles": outcomes.get("targetRoles", {}).get(item["id"], []),
             "audioDeltaDb": difference(original, item, "audioVolumeDb"),
             "trackDelta": difference(original, item, "trackIndex") if same_track_type else None,
             "trackTypeBefore": original["trackType"], "trackTypeAfter": item["trackType"],
@@ -57,6 +61,7 @@ def analyze(outcomes, input_data):
     event_list = list(records(input_data))
     result["inputStops"] = [e for e in event_list if e.get("kind") == "stopped"]
     lo, hi = result["windowEpochMs"]
+    result["operationCoverage"] = summarize_operations(event_list, lo, hi)
     armed = [e for e in event_list if e.get("kind") == "armed"]
     starts = [e.get("epochMs") for e in armed if isinstance(e.get("epochMs"), (int, float))]
     stops = [e.get("epochMs") for e in result["inputStops"] if isinstance(e.get("epochMs"), (int, float))]

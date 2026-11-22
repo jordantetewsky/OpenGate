@@ -8,11 +8,25 @@ import struct
 def configuration(path):
     value = json.loads(pathlib.Path(path).read_text())
     required = {"report-callback", "held-state-helper", "native-release",
-                "device-destructor-a", "device-destructor-b", "device-destructor-c"}
+                "device-destructor-a", "device-destructor-b", "device-destructor-c",
+                "move-result3-slot", "roll-result3-slot", "audio-result3-slot", "shared-ui-update",
+                "shared-ui-end", "family-cleanup", "owner-destructor", "ui-target-resolver"}
     if {item["name"] for item in value["guards"]} != required or len(value["guards"]) != len(required):
         raise ValueError("unexpected guard inventory")
-    if value["selectedKeys"] != {"4": "CLOSE UP", "47": "SPLIT / MOVE", "44": "AUDIO LEVEL"}:
+    if value["selectedKeys"] != {"4": "CLOSE UP", "47": "SPLIT / MOVE", "44": "AUDIO LEVEL", "11": "ROLL"}:
         raise ValueError("unexpected selected controls")
+    operations = value["operations"]
+    if operations["maxOwners"] != 8:
+        raise ValueError("invalid operation owner bound")
+    if operations["ownerOffsets"] != {"transaction": 24, "page": 76, "operation": 80} or operations["detectorVptr"] != "0x11d4df648":
+        raise ValueError("unverified operation fields")
+    expected = {(47, 19, 15, 0x290, "move", "move-result3-slot"),
+                (11, 3, 4, 0x280, "roll", "roll-result3-slot"),
+                (44, 13, 11, 0x238, "audio-level", "audio-result3-slot")}
+    actual = {(item["rawKey"], item["heldKind"], item["operationKind"], item["detectorOffset"], item["name"], item["beginGuard"])
+              for item in operations["definitions"] if item["beginResult"] == 3}
+    if actual != expected or len(operations["definitions"]) != 3:
+        raise ValueError("unverified native operation mapping")
     limits = value["limits"]
     for field, maximum in {"durationMs": 900000, "records": 100000, "callbacks": 60000, "reportBytes": 128}.items():
         if type(limits[field]) is not int or not 1 <= limits[field] <= maximum:

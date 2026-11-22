@@ -1,8 +1,8 @@
 'use strict';
 // Executes only pure code and a fake Frida memory/process adapter. No attachment.
-const assert = require('assert'), fs = require('fs'), vm = require('vm');
+const assert = require('assert');
+const {fixture} = require('./mock-frida');
 const core = require('./observer-core');
-const retained = JSON.parse(fs.readFileSync(__dirname + '/input-guards.json', 'utf8'));
 let checks = 0;
 function test(name, run) { run(); ++checks; console.log('PASS ' + name); }
 const keys = (...values) => {
@@ -43,75 +43,6 @@ test('callback and wall-time bounds terminate recording', () => {
   }
 });
 
-function fixture(options = {}) {
-  const config = JSON.parse(JSON.stringify(retained)); config.imageVerified = !options.unverified;
-  if (options.records) config.limits.records = options.records;
-  const memory = new Map(), hooks = new Map(), messages = [];
-  let attached = 0, detached = 0, timer = null, cleared = 0, now = 100000;
-  const base = 0x100000000n, deviceAddress = 0x200000000n, reportAddress = 0x300000000n;
-  const put = (address, bytes) => { for (let i = 0; i < bytes.length; ++i) memory.set(BigInt(address) + BigInt(i), bytes[i]); };
-  class Pointer {
-    constructor(value) { this.value = BigInt(value); }
-    add(value) { return new Pointer(this.value + BigInt(value)); }
-    sub(value) { return new Pointer(this.value - BigInt(value)); }
-    compare(other) { return this.value < other.value ? -1 : this.value > other.value ? 1 : 0; }
-    equals(other) { return this.value === other.value; }
-    isNull() { return this.value === 0n; }
-    toString() { return '0x' + this.value.toString(16); }
-    toInt32() { return Number(BigInt.asIntN(32, this.value)); }
-    readByteArray(size) {
-      return Uint8Array.from(Array.from({length: size}, (_, i) => {
-        const value = memory.get(this.value + BigInt(i)); if (value === undefined) throw Error('unmapped fake read'); return value;
-      })).buffer;
-    }
-    readU8() { return new Uint8Array(this.readByteArray(1))[0]; }
-    readU32() { return new DataView(this.readByteArray(4)).getUint32(0, true); }
-    readS32() { return new DataView(this.readByteArray(4)).getInt32(0, true); }
-    readU64() { return new DataView(this.readByteArray(8)).getBigUint64(0, true); }
-    readPointer() { return new Pointer(this.readU64()); }
-  }
-  const header = Buffer.alloc(56);
-  header.writeUInt32LE(0xfeedfacf); header.writeUInt32LE(0x100000c, 4); header.writeUInt32LE(1, 16);
-  header.writeUInt32LE(24, 20); header.writeUInt32LE(0x1b, 32); header.writeUInt32LE(24, 36);
-  Buffer.from(config.uuid, 'hex').copy(header, 40); put(base, header);
-  for (const guard of config.guards) put(BigInt(guard.address), Buffer.from(guard.hex, 'hex'));
-  if (options.badByte) memory.set(BigInt(config.guards.at(-1).address), 0);
-  if (options.badUUID) memory.set(base + 40n, 0);
-  const offsets = config.device.offsets;
-  const update = (field, value, size = 4) => {
-    const bytes = Buffer.alloc(size);
-    if (size === 8) bytes.writeBigUInt64LE(BigInt(value)); else bytes.writeInt32LE(value);
-    put(deviceAddress + BigInt(offsets[field]), bytes);
-  };
-  put(deviceAddress, Buffer.alloc(0x400));
-  const vptr = Buffer.alloc(8); vptr.writeBigUInt64LE(BigInt(config.device.vptr)); put(deviceAddress, vptr);
-  update('vendor', config.device.vendor); update('product', config.device.product); update('hid', 0x400000000n, 8);
-  const context = {
-    Process: {arch: options.badArch ? 'x64' : 'arm64', pointerSize: 8,
-      mainModule: {name: 'Resolve', path: config.path, base: new Pointer(base)},
-      findRangeByAddress: () => ({protection: 'r-x', base: new Pointer(base), size: 0x20000000})},
-    Interceptor: {attach: (address, hook) => {
-      ++attached; if (attached === options.failAttach) throw Error('fake attach failure');
-      const guard = config.guards.find(item => BigInt(item.address) === address.value); hooks.set(guard.name, hook);
-      return {detach: () => { ++detached; if (options.failDetach) throw Error('fake cleanup failure'); }};
-    }},
-    send: row => messages.push(JSON.parse(JSON.stringify(row))), Date: {now: () => now},
-    setTimeout: fn => {timer = fn; return 1;}, clearTimeout: () => {++cleared;}, rpc: {exports: {}}, recv: () => {}
-  };
-  const source = 'const OBSERVER_CONFIG=' + JSON.stringify(config) + ';\n' + fs.readFileSync(__dirname + '/observer-core.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/input-observer.js', 'utf8');
-  vm.runInNewContext(source, context);
-  const invoke = (name, args, during = () => {}) => {
-    const hook = hooks.get(name), call = {threadId: 7}; hook.onEnter.call(call, args); during(); hook.onLeave.call(call, new Pointer(0));
-  };
-  return {context, messages, update, invoke, hooks, device: new Pointer(deviceAddress),
-    report(bytes, candidate = new Pointer(deviceAddress), during) {
-      put(reportAddress, bytes); now += 1;
-      invoke('report-callback', [candidate, null, null, null, null, new Pointer(reportAddress), new Pointer(bytes.length)], during);
-    },
-    expire: () => timer(), pointer: value => new Pointer(value),
-    get attached() { return attached; }, get detached() { return detached; }, get cleared() { return cleared; }
-  };
-}
 test('all guards checked before any attachment', () => {
   for (const option of ['badByte', 'badUUID', 'badArch', 'unverified']) {
     const f = fixture({[option]: true}); assert.strictEqual(f.attached, 0); assert(f.messages.at(-1).truncated);
@@ -122,13 +53,13 @@ test('partial attachment failure cleans only acquired listeners', () => {
 });
 test('manual and duration cleanup detach exactly once and cancel timeout', () => {
   for (const expiry of [false, true]) {
-    const f = fixture(); assert.strictEqual(f.attached, 6);
+    const f = fixture(); assert.strictEqual(f.attached, 14);
     if (expiry) f.expire(); else f.context.rpc.exports.stop(); f.context.rpc.exports.stop();
-    assert.strictEqual(f.detached, 6); assert.strictEqual(f.cleared, 1); assert.strictEqual(f.messages.at(-1).truncated, expiry);
+    assert.strictEqual(f.detached, 14); assert.strictEqual(f.cleared, 1); assert.strictEqual(f.messages.at(-1).truncated, expiry);
   }
 });
 test('cleanup failures remain explicitly reported', () => {
-  const f = fixture({failDetach: true}); f.context.rpc.exports.stop(); assert.strictEqual(f.messages.at(-1).cleanupErrors.length, 6);
+  const f = fixture({failDetach: true}); f.context.rpc.exports.stop(); assert.strictEqual(f.messages.at(-1).cleanupErrors.length, 14);
 });
 test('selected identity starts at selected key and records every wheel beyond old sample cap', () => {
   const f = fixture(); f.report(keys(51)); f.report(wheel(4096));
@@ -165,13 +96,13 @@ test('identity change, decoder error and destruction stop with explicit partial 
     if (kind === 'identity') {f.update('hid', 0x77770000, 8); f.report(wheel(1));}
     if (kind === 'decoder') f.report(Buffer.from([99]));
     if (kind === 'destructor') f.invoke('device-destructor-a', [f.device]);
-    assert.strictEqual(f.detached, 6); assert(f.messages.at(-1).truncated);
+    assert.strictEqual(f.detached, 14); assert(f.messages.at(-1).truncated);
     const count = f.messages.length; f.report(wheel(1)); assert.strictEqual(f.messages.length, count);
   }
 });
 test('full adapter budget stops rather than silently sampling wheel reports', () => {
   const f = fixture({records: 8}); f.report(keys(4));
   for (let i = 0; i < 20; ++i) f.report(wheel(i));
-  assert.strictEqual(f.messages.at(-1).reason, 'record-limit'); assert(f.messages.at(-1).truncated); assert.strictEqual(f.detached, 6);
+  assert.strictEqual(f.messages.at(-1).reason, 'record-limit'); assert(f.messages.at(-1).truncated); assert.strictEqual(f.detached, 14);
 });
 console.log(`PASS ${checks} offline checks; no Frida session or Resolve process access`);
