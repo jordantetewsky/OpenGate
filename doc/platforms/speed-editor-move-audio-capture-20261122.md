@@ -1,0 +1,139 @@
+# MOVE and AUDIO LEVEL capture — prepared, not run
+
+Jordan requested adding native SPLIT/MOVE and AUDIO LEVEL to the next testing
+capture, alongside the existing CLOSE UP lifecycle investigation. The intended
+later features are horizontal clip movement, a separate clip-up/down-track mode,
+and latched native operations that do not require holding a button. Retain the
+measurements for future trackpad gesture input. This pass builds observation tools;
+it does not implement or enable those modes or infer an equivalent trackpad scale.
+
+## Observation contract
+
+- Native profile, one Speed Editor, explicit current Resolve PID, user ready, and
+  a disposable timeline. Do not attach or arm merely because files were built.
+- Fifteen-minute input ceiling, with explicit record-budget/truncation reporting.
+  Capture raw key reports for CLOSE UP=4, SPLIT/MOVE=47, AUDIO LEVEL=44, and every
+  wheel report from the selected device, including after release. Preserve flags,
+  units, timestamps, direction changes, and before/after native held state.
+- Native hold operation evidence distinguishes raw keys from logical operations:
+  MOVE uses held kind 19 / BEGIN 366; AUDIO LEVEL kind 13 / BEGIN 362. Both use
+  update 307 / END 306. These selectors are not frames or dB.
+- Independently sample selected clips plus linked items through the documented
+  Resolve 21.1.1 API. Record stable item IDs, start/end frame positions with
+  subframe precision, track type/index, AudioVolume in dB, volume enable state,
+  selected IDs, page and timeline frame rate. Do not read names/media paths or
+  alter selections, clips, volume, playback, pages, settings or projects.
+- Outcome windows are 30 seconds by default, at up to 4 Hz, with a 45-second hard
+  ceiling so the connector can return safely. Start a separate labeled window
+  for each trial within the fifteen-minute input session. Gaps remain gaps.
+- Public API snapshots are non-atomic, not a per-packet timing measurement.
+  Capture each read span and preserve original samples. Input/output correlation
+  does not prove a universal scaling law, acceleration curve, or latency.
+
+## Operator sequence once the user is ready
+
+1. Run the existing CLOSE UP lifecycle sequence separately. Its twelve-sample
+   wheel limit remains suitable only for that bounded lifecycle check; do not
+   use it as MOVE/audio calibration. Unload it before the measurement observer.
+2. Load the guarded measurement observer and verify its `armed` record. A guard
+   mismatch means stop, not bypass. Confirm current process, profile and device.
+3. Select one clip with room to move on the disposable timeline. Start outcome
+   sampling, then hold SPLIT/MOVE and make small slow turns right, pause, left,
+   pause, release. Wait after release to observe whether movement stops or commits.
+   Retain unequal start/end deltas as possible trim/change evidence, not translation.
+4. Repeat as separate labeled trials for faster turns and reversals; record page,
+   snapping/zoom conditions, focused panel, and whether a boundary was reached.
+   The public API provides page and selection, not verified native panel focus. Use measured wheel
+   quantities, not guessed angular distance, when comparing trials.
+5. Repeat with multiple selected/linked clips if needed. Their individual frame and
+   track deltas must remain visible. A no-selection trial records no baseline targets
+   rather than guessing the playhead clip. Stop any destructive/unexpected edit.
+6. AUDIO LEVEL: select an audio clip with headroom, start a new outcome window,
+   hold AUDIO LEVEL, turn slowly both ways with pauses, release, then repeat faster.
+   Compare dB values, enabled state and each selected/linked clip independently.
+   Do not assume that a missing AudioVolume value means 0 dB or that saturation is
+   a different wheel scaling. No automatic level changes are performed by the tools.
+7. Track movement is a distinct trial. Establish whether Jordan means an existing
+   native gesture or a proposed new mode before prescribing an input. Measure
+   track-index changes and simultaneous frame changes if that gesture is exercised.
+   Native track-header movement commands are not interchangeable with moving clips.
+8. For eventual latch behavior, observe release, selection change and page change
+   as separate labeled lifecycle trials; do not derive a latch by replaying key-down
+   or writing native held fields. Existing CLOSE UP cancellation evidence remains
+   relevant but does not prove MOVE/audio transactions have equivalent cleanup.
+9. On done/timeout/error unload the observer and close the owned Frida session,
+   preserving cleanup status and full messages. Never terminate Resolve. Retain
+   each outcome result and inspect coverage before requesting only missing trials.
+
+## Files and responsibilities
+
+`infrastructure/macos/speed-editor-observation/` contains preparation tools only:
+
+- The input observer owns bounded guarded native input/held-state observation.
+  It makes no native function calls, replacements, or native state writes.
+  Interceptor entry listeners still patch executable instructions and add overhead.
+- `outcomes.py` owns read-only baseline target selection and bounded API snapshots.
+  Importing it does nothing. For the Resolve connector, concatenate its source with
+  `result = sample_outcomes(resolve, "move-slow", duration_s=30)` only when ready.
+  The sampler retains at most 16 selected and 32 total selected/linked clips. It
+  stops on project/timeline change, identity change, unreadable data or bounds.
+- `analysis.py` owns offline endpoint comparisons and timestamp-window input
+  summaries. Run `python3 analysis.py outcomes.json input-messages.json`. It
+  separates flags and signed/absolute wheel units from measured frames, tracks
+  and dB, retaining reversals and all original samples for subsequent analysis.
+- Offline tests use mocked objects and clocks. Passing them is not evidence of
+  live Resolve API availability, native ABI acceptance or a measured response.
+
+No second profile, input runtime, native executor, or settings owner was added.
+The production helper and installed payload are unchanged by this capture pass.
+
+## Evidence and unresolved work
+
+The connected Resolve 21.1.1 scripting stubs/documentation were inspected on
+November 22: Timeline.GetSelectedClips; TimelineItem.GetStart/GetEnd with subframe
+precision; GetTrackTypeAndIndex; GetLinkedItems; GetProperties; and
+TimelineItemProperties.AudioVolume explicitly specified as −100..30 dB. These are
+API contracts, not observations from Jordan's live timeline.
+
+Exact-image static evidence lives in
+`build/speed-editor-move-audio-evidence-20261122/` and
+`build/speed-editor-audio-level-evidence-20261122/`. The MOVE Edit consumer receives
+a candidate displacement after accumulation/clamping; that argument alone is not
+the final clip position. AUDIO Edit/Cut share a volume consumer; its raw delta
+is not labeled dB without correlation to the documented clip property.
+
+Still requires live evidence: actual frame/dB response, speed dependence,
+quantization, snapping and boundaries; selections and linked clips; release and
+context cancellation; and any native gesture for vertical clip movement. A safe
+latched BEGIN/UPDATE/END/CANCEL executor and future trackpad transfer function are
+subsequent implementation work, not claimed complete by this capture package.
+
+## Prepared artifact and verification
+
+Prepared bundle: `build/speed-editor-move-audio-capture-20261122/observe-input.js`.
+Rebuild with:
+
+```sh
+python3 infrastructure/macos/speed-editor-observation/prepare-input-observer.py --output build/speed-editor-move-audio-capture-20261122/observe-input.js
+```
+
+This command only reads/verifies the installed on-disk arm64 slice and writes the
+local script; it never attaches or installs. On November 22, full slice SHA-256
+`801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9`, UUID
+`423a147254b039ce9124697b0d504821`, and all six selected code ranges matched.
+The generated script rechecks the live UUID and all six ranges before attaching
+its first listener. The loaded process still must be selected explicitly.
+
+Verification: 16 mocked/pure JavaScript observer checks, five synthetic Mach-O
+validation tests, and eight outcome/correlation tests passed; generated JavaScript
+syntax passed. The input record ceiling is 100,000, selected callback ceiling 60,000,
+and time ceiling 900 seconds. Reaching any ceiling ends capture with explicit
+truncation; a 15-minute ceiling is not a promise of 15 minutes of continuous high-rate
+input. Partial exports and missing sequence records remain visible in analysis.
+No live ABI, actual frame/dB response, or latched behavior is claimed by these tests.
+
+Final responsibility review: code-image verification/bundle preparation, native
+input observation, read-only timeline sampling, and offline outcome comparison
+have separate interfaces. No application production code or state writer changed.
+Existing CLOSE UP lifecycle tooling is retained for its separate internal cleanup
+question; it is not reused as a sampled or truncated calibration input source.

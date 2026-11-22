@@ -238,3 +238,15 @@ inheritance model was added. The new dormant-mapping checks reuse the assembled
 raw-report fixture and its requested-command catalog; acquisition counters and
 controlled catalog failures make stale command discovery observable. Shared APIs compile through the macOS helper;
 Windows build/live verification remains outstanding.
+
+### November 22: native MOVE/audio measurement requested
+
+The next capture now includes native SPLIT/MOVE and AUDIO LEVEL with the wheel.
+[Measurement contract](speed-editor-move-audio-capture-20261122.md) records the
+operator flow, actual-result API sampling, raw input correlation and limits.
+Future requested work: latch MOVE as a mode while clips are selected; establish a
+separate clip-up/down-track mode; retain the native response measurements for
+trackpad gestures; use native Audio Level behavior where it already meets the need.
+Native MOVE does not yet prove vertical clip movement. Capturing these paths does
+not itself implement a safe latched operation or resolve mixed Native/custom taps.
+No capture armed, installation or production runtime changes in this preparation.
