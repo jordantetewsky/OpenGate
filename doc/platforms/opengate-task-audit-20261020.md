@@ -1,5 +1,12 @@
 ## November 23 internal operation observation
 
+Installation update: clean universal build ab41bd5 installed atomically under
+transaction 2C08671D-8676-4E54-B3AE-43367D794F96. Eighteen files/hash inventory and
+strict signature verified; all three protected settings files unchanged. Exact
+working 2628793 rollback is retained. Resolve was not quit; restart and new native
+callback live acceptance remain pending. No capture was armed, main merged or
+source pushed. Full receipt is linked from the observer ledger.
+
 The existing explicitly armed capture coordinator now includes native detector
 and consumer-window state. This is the internal replacement for the external
 attachment route that was unavailable. Exact pointer seams, responsibility
@@ -10,8 +17,8 @@ executor, mixed-gesture support or installed ABI acceptance is claimed.
 
 Numbered Native-entry contract items 1–11 retain their existing entry points;
 item 12's live workspace/GPU/Windows gaps remain unchanged. Ordinary-launch
-hotkeys and command submenu have no changed code. Installation remains 2628793;
-the new build, installation and live results must be recorded separately.
+hotkeys and command submenu have no changed code. The installed/loaded/live
+distinctions above supersede the earlier 2628793 installed checkpoint.
 
 ## November 23 wheel assignment lifetime
 

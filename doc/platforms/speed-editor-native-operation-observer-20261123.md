@@ -1,5 +1,23 @@
 # Internal native operation observation
 
+## Build and installation
+
+Clean source `ab41bd5` built for arm64 and x86_64 and was installed atomically.
+Helper SHA-256: `c5271272e8d4bff8ab417962008210ae334818c3026435cfab20c5b6eebcfdb7`.
+All 18 installed files match the staged hashes, strict bundle signature verifies,
+and Workspace, SpeedEditorProfiles and Arrangements settings are unchanged.
+The staged install/rollback fixture restored its baseline byte-for-byte.
+
+Transaction: `/Library/Application Support/CineWaltz/OpenGate/Transactions/2C08671D-8676-4E54-B3AE-43367D794F96`.
+Its `Restore Previous OpenGate.command` restores the working 2628793 checkpoint.
+The older pre-test installation remains separately retained under transaction
+F6F760CB-43DA-467C-B1E6-43140C796393. Source main was not merged or pushed.
+Receipt: `build/speed-editor-operation-install-20261123/install-receipt.json`.
+
+Resolve was left running; the new helper requires restart. No capture was armed
+during this pass. Installed is not loaded or live accepted. New native callback
+acceptance and subsequent callable native-operation implementation remain open.
+
 This fills the GUI observation gap left by the successful November 23 physical
 input and public-API outcome captures. Those measurements remain valid; no full
 button tour is requested. This code observes native execution and does not enable

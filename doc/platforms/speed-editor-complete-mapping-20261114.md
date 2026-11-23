@@ -1,5 +1,13 @@
 # Complete Speed Editor mapping pass
 
+Latest November 23 installation: clean universal ab41bd5 includes the wheel
+lifetime repair below plus the internal native operation observer. Eighteen
+managed files and strict signature verified; profiles/settings unchanged; prior
+working 2628793 rollback preserved. Resolve requires restart, capture remains
+unarmed, and new native operation callbacks are not live accepted. See
+`speed-editor-native-operation-observer-20261123.md` for the exact receipt and
+remaining mixed-gesture/native-operation execution boundary.
+
 ## November 23: retire wheel commands when their assignment ends
 
 The raw report owner now stamps wheel events with a per-device ownership revision.
