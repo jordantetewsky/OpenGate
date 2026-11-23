@@ -2,6 +2,41 @@
 
 ## November 23 live capture outcome
 
+### MOVE repeat: measured translation, no split
+
+Jordan requested another capture and clarified that the demonstrated operation
+was MOVE, not SPLIT. The first capture's changed duration did not establish that
+Jordan had invoked SPLIT; describing it as a proven split was too strong.
+
+The existing outcome sampler now has an explicit `timeline-clips` policy: rescan
+video/audio tracks each sample, capture new identities and disappeared identities,
+and avoid dereferencing removed objects. Limits are 16 tracks, 256 clips per scan,
+512 distinct IDs across a trial and the existing 45-second/sample ceiling. Existing
+selected/neighborhood policies retain their behavior. Thirteen offline checks pass,
+including split-created clip movement after selection clears, removed objects and
+inventory bounds. No installed runtime or native state writer changed for this
+sampler correction. Public API calls remain read-only and snapshots non-atomic.
+
+Live repeat `d2f1286a-c896-469e-b700-cff0d8199803` used the same running build and
+Native profile. All six video/audio clips were inventoried across 153 snapshots.
+No clip identities appeared or disappeared. One linked video/audio pair moved
+from frame 31,916 to 32,889: **+973 frames for both start and end**, retaining a
+3,210-frame duration and unchanged source ranges. Other clips stayed fixed.
+This establishes actual translation in the observed test, not trimming or splitting.
+There were 174 native MOVE held updates and three balanced key-47 press/release
+episodes. Raw native integer values summed to 1,006 across the full input trace;
+do not equate that entire-trace sum with a universal frame conversion or silently
+ignore timing/transaction boundaries. Preserve the original samples for alignment.
+
+Recorder explicitly stopped; 471 raw / 1,206 native records, zero drops/errors,
+no overflow, no pending lease/protection repair. Artifacts alongside the earlier
+capture: `move-dynamic-repeat-outcomes.json`, `move-repeat-input-final.json`, and
+`move-repeat-summary.json`. Existing `analysis.py` only compares identities present
+at both window endpoints; it is insufficient alone for a future trial with new or
+removed IDs. This repeat's summary was checked across every inventoried identity.
+
+### Earlier capture and installation evidence
+
 External Frida attachment was denied, including outside the sandbox and an
 administrator-authorized check. The successful earlier capture route was the
 internal OpenGate recorder. Jordan authorized installing the latest branch. The

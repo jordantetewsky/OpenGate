@@ -88,6 +88,27 @@ def baseline_targets(timeline, selected, policy):
     return tracked, roles
 
 
+def timeline_targets(timeline):
+    """Fresh bounded inventory: split-created clips must not escape sampling."""
+    counts = {kind: timeline.GetTrackCount(kind) for kind in ("video", "audio")}
+    if any(type(n) is not int or n < 0 for n in counts.values()) or sum(counts.values()) > 16:
+        raise ValueError("timeline tracks unavailable or exceed 16")
+    tracked = {}
+    for kind, count in counts.items():
+        for index in range(1, count + 1):
+            items = timeline.GetItemListInTrack(kind, index)
+            if not isinstance(items, list) or len(items) > 256:
+                raise ValueError("timeline track unavailable or exceeds 256 clips")
+            for item in items:
+                key = identity(item)
+                if key in tracked:
+                    raise ValueError("duplicate clip identity during timeline scan")
+                tracked[key] = item
+                if len(tracked) > 256:
+                    raise ValueError("timeline clips exceed 256")
+    return tracked
+
+
 def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, target_policy="selected", clock=time):
     """Track baseline selected clips plus their linked items, without selection writes.
 
@@ -101,7 +122,7 @@ def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, target_policy="
         raise ValueError("duration must be 0..45 seconds")
     if number(rate_hz) is None or not 1 <= rate_hz <= 4:
         raise ValueError("sampling rate must be 1..4 Hz")
-    if target_policy not in ("selected", "selected-neighbors", "playhead-neighbors"):
+    if target_policy not in ("selected", "selected-neighbors", "playhead-neighbors", "timeline-clips"):
         raise ValueError("unknown target policy")
     result = {"schema": "speed-editor-outcomes-v1", "trial": trial,
               "rateHz": rate_hz, "targetPolicy": target_policy, "samples": [], "stopReason": None,
@@ -119,7 +140,15 @@ def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, target_policy="
         if not isinstance(selected, list) or len(selected) > 16:
             raise ValueError("selection unavailable or exceeds 16 clips")
         result["baselineSelectedIds"] = [identity(item) for item in selected]
-        tracked, roles = baseline_targets(timeline, selected, target_policy)
+        dynamic = target_policy == "timeline-clips"
+        if dynamic:
+            tracked = timeline_targets(timeline)
+            roles = {key: ["timeline-candidate"] for key in tracked}
+            result["limitations"][1] = "bounded timeline inventory per sample; new clips are candidates, not inferred native targets"
+        else:
+            tracked, roles = baseline_targets(timeline, selected, target_policy)
+        previous_ids = set(tracked)
+        result["baselineTrackedIds"] = list(tracked)
         result["trackedIds"] = list(tracked)
         result["targetRoles"] = roles
         start = clock.monotonic()
@@ -132,6 +161,18 @@ def sample_outcomes(resolve, trial, duration_s=30, rate_hz=4, *, target_policy="
             current_selection = timeline.GetSelectedClips()
             if not isinstance(current_selection, list) or len(current_selection) > 16:
                 raise ValueError("selection unavailable or exceeds 16 clips")
+            if dynamic:
+                tracked = timeline_targets(timeline)
+                current_ids = set(tracked)
+                sample["appearedIds"] = sorted(current_ids - previous_ids)
+                sample["disappearedIds"] = sorted(previous_ids - current_ids)
+                for key in tracked:
+                    if key not in roles:
+                        roles[key] = ["new-timeline-candidate"]
+                if len(roles) > 512:
+                    raise ValueError("observed clip identities exceed 512")
+                result["trackedIds"] = list(roles)
+                previous_ids = current_ids
             sample.update(page=resolve.GetCurrentPage(), playheadTimecode=timeline.GetCurrentTimecode(),
                           selectedIds=[identity(i) for i in current_selection],
                           items=[clip_snapshot(i) for i in tracked.values()])
