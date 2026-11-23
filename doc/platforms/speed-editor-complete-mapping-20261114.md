@@ -6,9 +6,11 @@ adoption/readiness and eight continuous native functions are implemented and
 compiled; assembled runtime has 663 passing optimized ASAN checks. Mixed
 Native/custom original gestures remain incomplete. This supersedes the older
 unresolved-operation/adoption implementation notes below, not their live gaps.
-No installation or complete-task acceptance is claimed by this update.
+Candidate 3e9f096 is installed with exact ab41bd5 rollback and 18 verified files.
+Profiles are unchanged; installed hardware acceptance and complete-task acceptance
+remain outstanding. The linked ledger contains the receipt and settings distinction.
 
-Latest November 23 installation: clean universal ab41bd5 includes the wheel
+Earlier November 23 installation: clean universal ab41bd5 includes the wheel
 lifetime repair below plus the internal native operation observer. Eighteen
 managed files and strict signature verified; profiles/settings unchanged; prior
 working 2628793 rollback preserved. Resolve requires restart, capture remains

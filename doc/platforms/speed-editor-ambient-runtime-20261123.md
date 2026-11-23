@@ -1,11 +1,24 @@
 # Saved Speed Editor mappings during ordinary Resolve use
 
+Installed candidate: **3e9f096**, clean universal build, helper SHA-256
+`a7476c92421224046eab2cf03739cbedb85a3031ad3f0f3691c9763da0fd0e75`.
+Transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/98210D7E-ED3C-4626-BF70-9B2705D691B8`.
+All 18 installed hashes and strict signature verified. Atomic exchange retains
+the old loaded inodes and exact ab41bd5 rollback. Existing 2628793 rollback remains.
+SpeedEditorProfiles.json and Arrangements.json are byte-identical. Workspace.json
+changed while Resolve was running (after the transaction); its current layout was
+preserved, not overwritten from staging. No capture was armed, project changed
+by the installer, main merged or source pushed. A normal restart/physical input
+check is required before reporting automatic activation or native ABI live accepted.
+Receipt: `build/speed-editor-ambient-install-20261123/install-receipt.json`.
+
 Requirement: the selected committed Speed Editor profile applies on ordinary
 startup, Save, profile selection and device connection. Opening customization,
 arming a recorder, reconnecting an already connected device, or rebooting the
 device must not be an activation step. Unsaved editor drafts remain drafts.
 
-## Implemented and compiled; live acceptance outstanding
+## Implemented and installed; live acceptance outstanding
 
 - Existing native HID devices can be adopted through their genuine registration
   method, on their original CFRunLoop and under the native device-tree lifetime

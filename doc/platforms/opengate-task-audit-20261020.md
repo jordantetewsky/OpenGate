@@ -2,11 +2,18 @@
 
 Implementation, assembled tests, ownership review and explicit remaining gaps:
 [Speed Editor ambient runtime](speed-editor-ambient-runtime-20261123.md).
+Installed 3e9f096 atomically under transaction
+98210D7E-ED3C-4626-BF70-9B2705D691B8; all 18 files and strict signature verified.
+Profiles and saved arrangements unchanged; running Workspace state changed after
+installation and was preserved as-is. Exact ab41bd5 rollback retained. No capture
+armed, Resolve quit, main merged or source pushed. Hardware acceptance requires
+ordinary restart and physical input, distinct from installation verification.
+
 The selected committed profile now has automatic native device adoption and
 bounded catalog/action readiness. Eight native continuous functions have guarded
 transaction adapters and linked assignment rows. Assembled runtime: 663 optimized
-ASAN checks, zero failures; profile UI and universal build pass. These are not
-installed/live results. Mixed Native/custom sibling execution remains incomplete;
+ASAN checks, zero failures; profile UI and universal build pass. These are fixture
+and build results, not live results. Mixed Native/custom sibling execution remains incomplete;
 do not call the entire Speed Editor task list complete or silently clear Native.
 The Native-entry numbered contract was reread; its existing workspace entry
 points and live GPU/pointer/Windows gaps remain unchanged. No merge or push.
