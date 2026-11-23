@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <pthread.h>
 #include "speed-editor-wheel-mode-fixture.h"
 
 namespace Unbound {
@@ -73,6 +74,10 @@ public:
         report(4);check(std::strcmp(routing.status(),"waiting-for-neutral-speed-editor-input")==0,
             "registration with custom key already held explicitly asks for neutral input");
         report(0);check(routing.takeReady().empty(),"initial held quarantine does not synthesize commands");
+        routing.publish({});report(29);
+        check(nativeReports.back()[1]==29 && routing.takeReady().empty(),
+            "native-profile JOG press forwards unchanged on the bounded HID worker stack");
+        report(0);routing.publish({{4,41,SpeedEditorReportFilter::Role::Actions,false}});
         check(!routing.activity().observing && Routing::state().activity.snapshot().revision==0,"hidden monitors do not decode physical reports");
         routing.acquireObservation();routing.acquireObservation();
         check(routing.activity().observing && routing.activity().deviceCount==1 && !routing.activity().devices[0].knownInput,
@@ -187,4 +192,18 @@ public:
     }
 };
 }
-int main(int argc,char **argv){QCoreApplication app(argc,argv);return Unbound::SpeedEditorReportRoutingTests::run();}
+int main(int argc,char **argv) {
+    QCoreApplication app(argc,argv);
+    // HID callbacks run on a worker thread, not the main thread's larger stack.
+    // Exercise the real broker/filter path, including native forwarding and overflow.
+    pthread_attr_t attributes;
+    if(pthread_attr_init(&attributes))return 1;
+    if(pthread_attr_setstacksize(&attributes,512*1024)) {pthread_attr_destroy(&attributes);return 1;}
+    int result=1;pthread_t worker;
+    const auto started=pthread_create(&worker,&attributes,[](void *output)->void * {
+        *static_cast<int *>(output)=Unbound::SpeedEditorReportRoutingTests::run();return nullptr;
+    },&result);
+    pthread_attr_destroy(&attributes);
+    if(started || pthread_join(worker,nullptr))return 1;
+    return result;
+}

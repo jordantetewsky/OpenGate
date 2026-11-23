@@ -1,3 +1,52 @@
+## November 23 first-JOG crash repair
+
+Build `2b3d990` loaded in PID 81625. Native profile was confirmed, the existing
+internal recorder armed, USB registration observed, and one JOG-down report (29)
+recorded. Resolve then crashed with signal 10 at
+`SpeedEditorReportRouting::prepare + 48`. The exact installed arm64 binary reserves
+`0xc3940` bytes (801,088) of stack at this entry before processing the report.
+Whole pending-queue aggregate resets produced the large temporary. The existing
+routing fixture moved to a 512 KiB pthread stack reproduces the same signal before
+the repair; it passes after the repair, including optimized AddressSanitizer and
+Native JOG forwarding. Capture is explicitly disarmed in the relaunched session.
+
+The routing module retains its single input ownership/delivery job. Queue and slot
+clearing now invalidate metadata in the existing heap-owned queue; all old aggregate
+queue reset paths were removed. Payload remains inaccessible without ticket/count
+and is overwritten before reuse. No new state owner, allocation path, native call,
+shared interface or Windows code was added. Existing overflow, stale generation,
+profile switch and native forwarding cases run through the same reused fixture.
+Crash report and exact binary are retained in `build/speed-editor-crash-20261123/`.
+Rebuilt production binary size verification and live acceptance are separate steps;
+the fixture pass alone does not establish that the live crash is resolved.
+
+## November 23 latest Speed Editor candidate installed
+
+Jordan explicitly requested installing the latest version after external Frida
+attachment failed, superseding the earlier instruction to retain the old runtime.
+Clean source `2b3d990` was rebuilt universal/O2 with input customization enabled.
+Existing atomic installation and rollback tooling was reused. The temporary-root
+install/rollback check restored its baseline byte-for-byte. The actual installed
+18 files and strict bundle signature verify; Workspace, SpeedEditorProfiles and
+Arrangements settings hashes are unchanged. Prior build `9038591` is retained in
+transaction `F6F760CB-43DA-467C-B1E6-43140C796393`. Receipt:
+`build/speed-editor-latest-install-20261123/installation-receipt.json`.
+
+Resolve PID 81148 still reports loaded build `9038591`; a user restart is required.
+Installation is complete, live acceptance is pending, and capture is not armed.
+The installed internal input recorder is available in this source; the separate
+Frida MOVE/ROLL/AUDIO operation observer has not been ported into it, and no new
+operation lifecycle or frame/dB capture is claimed. Mixed Native/custom gesture
+support remains the gap recorded below. No source merge or publication occurred.
+
+Numbered Native-entry contract reread: 1–3, 5–8 and 10–11 retain existing workspace,
+drag, placement and restoration entry points; 4/9 retain native keyboard/menu and
+flat Panels entry with the existing monitor session owner. Prior assembled fixture
+evidence is recorded below. Item 12's actual pointer/GPU/page/remapping acceptance
+remains unverified for this installation. No production module, state owner or
+responsibility changed in this installation pass; only staging and this audit
+were added. The current user's reported performance regression remains untriaged.
+
 ## November 21 Speed Editor implementation review — not installed
 
 The isolated complete-mapping branch replaces six-button enqueue routing with

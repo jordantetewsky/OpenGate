@@ -52,7 +52,7 @@ public:
     bool publish(const std::vector<Mapping> &mappings,std::uint64_t defaultWheelToken=0) {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
         if(!owned && (!mappings.empty() || defaultWheelToken))return false;
-        s.pending={};return s.filter.publish(mappings,defaultWheelToken);
+        clearPending(s);return s.filter.publish(mappings,defaultWheelToken);
     }
     std::vector<Ready> takeReady() {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
@@ -63,7 +63,7 @@ public:
             if(!next || !next->completed || result.size()+next->count>512)break;
             for(std::size_t i=0;i<next->count;++i)if(s.filter.current(next->events[i]) &&
                 SpeedEditorReportLease::activeGeneration(next->events[i].deviceGeneration))result.push_back({next->events[i],next->jogScale});
-            *next={};
+            next->clear();
         }
         return result;
     }
@@ -75,7 +75,7 @@ public:
         auto &s=state();bool drained=false;
         {
             std::lock_guard<std::mutex> lock(s.mutex);
-            if(owned) {s.filter.publish({});s.pending={};s.owner=false;owned=false;}
+            if(owned) {s.filter.publish({});clearPending(s);s.owner=false;owned=false;}
             drained=!s.filter.pending();
         }
         // Existing registered callbacks retain the static filter and continue
@@ -103,6 +103,9 @@ private:
     struct Pending {
         std::uint64_t ticket=0;bool completed=false;std::size_t count=0;double jogScale=0;
         std::array<Event,128> events{};
+        // Payload is valid only through ticket/count and overwritten before reuse.
+        // Avoid a whole-queue aggregate temporary on Resolve's HID thread stack.
+        void clear() noexcept {ticket=0;completed=false;count=0;jogScale=0;}
     };
     struct State {
         std::mutex mutex;SpeedEditorReportFilter filter;SpeedEditorWheelOverride wheel;bool owner=false;
@@ -110,6 +113,7 @@ private:
         std::uint64_t sequence=0;std::array<Pending,64> pending;
     };
     static State &state() {static auto *value=new State;return *value;}
+    static void clearPending(State &s) noexcept {for(auto &slot:s.pending)slot.clear();}
     SpeedEditorReportLease registration;
     bool owned=false;
     static void lifecycle(std::uint64_t generation,bool connected) noexcept {
@@ -145,7 +149,7 @@ private:
         if(batch.eventCount) {
             Pending *free=nullptr;for(auto &slot:s.pending)if(!slot.ticket){free=&slot;break;}
             if(!free) {
-                s.filter.pause("report-delivery-capacity-exceeded");s.pending={};
+                s.filter.pause("report-delivery-capacity-exceeded");clearPending(s);
             } else {
                 free->ticket=++s.sequence;free->count=batch.eventCount;free->events=batch.events;free->jogScale=jogScale;
                 result.ticket=free->ticket;result.complete=&complete;
@@ -157,14 +161,14 @@ private:
         const auto owner=s.filter.wheelOwnership(call.generation);
         const auto result=s.wheel.reconcile(call.generation,reinterpret_cast<std::uintptr_t>(call.context),
             reinterpret_cast<std::uintptr_t>(call.device),owner.token && owner.dispatchable,nativeSelected);
-        if(!result.ok){s.filter.pause(result.reason);s.pending={};}
+        if(!result.ok){s.filter.pause(result.reason);clearPending(s);}
     }
     static void after(const SpeedEditorReportLease::Call &call) noexcept {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);reconcile(s,call);
     }
     static void complete(std::uint64_t ticket,bool delivered) noexcept {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
-        if(!delivered) {s.filter.pause("native-report-callback-failed");s.pending={};return;}
+        if(!delivered) {s.filter.pause("native-report-callback-failed");clearPending(s);return;}
         for(auto &slot:s.pending)if(slot.ticket==ticket){slot.completed=true;return;}
     }
 };
