@@ -27,6 +27,11 @@ int main() {
         assert(windows.finish({11,true},reason,result));assert(!result.complete);
     }
     assert(!windows.finish({},Windows::Completion::ConsumerUnlock,result));
+    for(const int selector:{304,605}) {
+        assert(windows.begin(2,123,selector,0,{6,true}));
+        assert(windows.finish({7,true},Windows::Completion::ConsumerUnlock,result));
+        assert(result.complete && result.selector==selector);
+    }
     windows.reset();assert(windows.begin(3,456,298,1,{}));
     assert(windows.epoch()==3 && windows.event()==456);
     assert(windows.finish({4,true},Windows::Completion::NextRead,result));assert(result.sequence==1);

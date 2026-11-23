@@ -47,7 +47,8 @@ The initialized native owner is read without calling its lazy initializer.
 An exact primary QObject vtable and GUI-thread affinity guard the lifetime token.
 Post-call reads require the same living QObject and initialized owner. A missing
 or replaced owner produces unavailable state, not evidence of successful cleanup.
-No clip/transaction pointer is retained as an execution target or emitted to JSON.
+No clip/transaction pointer is retained as an execution target. The CLOSE UP
+snapshot extension below emits target identities as diagnostic values only.
 
 Native detector windows include ROLL, MOVE, AUDIO LEVEL and CLOSE UP. CLOSE UP
 ordinary selector 311 values 1/0 stay distinct from held BEGIN value 10; actual
@@ -63,6 +64,44 @@ The unarmed path forwards without owner discovery or snapshots.
 GUI snapshots include the native active value used by held cleanup. Existing
 native input records now also include device held-owner identity separately from
 held-operation kind, without changing their call-site or device lifetime rules.
+
+## CLOSE UP snapshot extension (source candidate)
+
+The candidate adds `closeUpBefore` and `closeUpAfter` to the existing armed
+operation records. It adds no leases, callbacks, timers, native calls or writes.
+`speededitoroperationreader.h`, also used by ordinary mapped operations, is
+unchanged and performs no additional reads. Diagnostic reads occur only inside
+an admitted observation window; unavailable or destroyed owners are not followed.
+
+`speededitorcloseupobservation.h` copies owner mode `+0x60`, operation-owned UI
+flag `+0x332`, preview flags `+0x5c/+0x410`, and the selected/source control blocks
+at `+0x70/+0xb0`. An invalidated control block is recorded without following its
+pointee. Selected target vtable slots `+0x270/+0x278` are copied as addresses for
+later static callee resolution. Read failure, invalidation, null and live targets
+remain distinct. Addresses are never used later to invoke or dereference a target.
+
+The current Cut timeline is read through the exact native getter chain:
+`[0x11df81660] -> +0x150 -> +0x60` gives the Cut object; its `+0x70` reference
+control must have a nonzero count at `+4`, then `Cut+0x78 -> +0x98` gives the
+timeline, whose child is at `+8`. The reader makes no native getter call and
+reports unavailable memory separately from an absent timeline. These offsets
+come from `102efacb8`, `102fa2640`, `103b3ab24` and `103d1edc8` in the exact image
+identified below. Selector 304 (preview begin) and 605 (mode notification) join
+the existing bounded selector windows.
+
+This permits a focused CLOSE UP observation: compare the first kind 6 to kind 7
+update, then the release window with its Cut timeline/child and UI flag. Existing
+evidence for other keys can be reused. A missing-timeline release can show
+whether cleanup happened before or after that window, but cannot identify an
+unobserved callback responsible for cleanup. Captured vtables identify persistent
+target implementations; snapshots alone do not prove that a virtual call occurred,
+establish manager-lock nesting, or prove absence of lock inversion. This extension
+does not enable mixed Native/custom mappings or certify their remaining lifecycle.
+
+The source fixture covers selected virtual slots, invalid control blocks, missing
+timeline versus unreadable memory, UI flag restoration, owner destruction and
+stale capture epochs. It passes with the existing forwarding fixture; core window
+pairing includes 304/605. This extension has not been installed or live accepted.
 
 ## Clock and analysis
 
@@ -102,17 +141,21 @@ observer and coordinator checks used optimized ASAN. The updated CLI was also
 run against the retained MOVE repeat: both +973-frame translations remain
 reported, while missing historical clock anchors are explicitly unaligned.
 
-The new native pointer seams still require installed live acceptance. No new
-capture has been armed, no project mutated, and no native executor advertised.
-The next live observation can collect the missing GUI lifecycle during the same
-ordinary operations already demonstrated; it does not require rediscovering all
-physical button identities. Native/custom mixed gestures and callable held or
-latched operations remain blocked on that lifecycle evidence and implementation.
+The observer's native pointer seams still require installed live acceptance. No
+new capture has been armed or project mutated. The separate
+[ambient runtime implementation](speed-editor-ambient-runtime-20261123.md) now
+provides eight guarded continuous native executors; they are not implementations
+of every original-key sibling gesture. The focused CLOSE UP snapshots above can
+identify remaining native implementations without rediscovering physical keys.
+Mixed Native/custom original gestures remain incomplete, and these snapshots do
+not themselves prove the outstanding virtual-call lock order or invalidation
+cleanup.
 
 ## Responsibility review
 
 - `SpeedEditorOperationWindows` pairs windows; it performs no native reads/calls.
 - `speededitoroperationreader.h` owns exact native identity and lifetime-safe reads.
+- `speededitorcloseupobservation.h` owns bounded, read-only CLOSE UP diagnostic snapshots.
 - `speededitoroperationobservation.h` owns callback observation and bounded storage.
 - `SpeedEditorOperationLease` owns admission/restoration of existing DATA pointers.
 - `SpeedEditorInputProbe` coordinates Start/Stop and serializes all three sources.

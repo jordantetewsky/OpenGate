@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitoroperationreader.h"
+#include "speededitorcloseupobservation.h"
 #include "../../core/speededitorcaptureepoch.h"
 #include "../../core/speededitoroperationwindows.h"
 #include <QJsonObject>
@@ -20,6 +21,11 @@ using Activate=void (*)(QObject *,const QMetaObject *,int,void **);
 using Reader=int (*)(void *);
 using Unlock=int (*)(void *);
 using Pop=int (*)(void *,int *,int *);
+using CloseUpSnapshot=MacSpeedEditorCloseUpObservation::Snapshot;
+using CloseUpReader=CloseUpSnapshot (*)(const Snapshot &,std::uintptr_t);
+inline CloseUpSnapshot closeUpSnapshot(const Snapshot &owner,std::uintptr_t slide) {
+    return owner.valid?MacSpeedEditorCloseUpObservation::snapshot(owner.owner,slide):CloseUpSnapshot{};
+}
 struct ReaderScope {
     std::uintptr_t event=0;
     bool popped=false;
@@ -28,6 +34,7 @@ struct ReaderScope {
 inline ReaderScope *&readerScope() {static thread_local ReaderScope *value=nullptr;return value;}
 struct Event {
     Windows::Window window;
+    CloseUpSnapshot closeUpBefore,closeUpAfter;
     std::uint64_t ticks=0,ownerEpisode=0;
     bool signal=false;
     int signalIndex=-1,detectorResult=-1,detectorState=-1,familyKind=-1;
@@ -41,6 +48,7 @@ struct State {
     // Native observation is restricted to the application's GUI thread.
     Windows windows;
     MacSpeedEditorOperationReader::Lifetime lifetime;
+    CloseUpSnapshot pendingCloseUp;
     unsigned consumed=0;
     unsigned readerDepth=0;
     std::uintptr_t episodeOwner=0;
@@ -63,12 +71,16 @@ inline void finish(Completion why) {
     const auto token=s.windows.epoch();
     Event event;
     const auto ticks=mach_absolute_time();const auto after=s.lifetime.after(s.slide.load(std::memory_order_relaxed));
-    if(s.windows.finish(after,why,event.window,ticks))record(event,token);
+    if(s.windows.finish(after,why,event.window,ticks)) {
+        event.closeUpBefore=s.pendingCloseUp;event.closeUpAfter=closeUpSnapshot(after,s.slide.load(std::memory_order_relaxed));
+        record(event,token);
+    }
+    s.pendingCloseUp={};
     s.lifetime.clear();
 }
 inline bool prepareCapture() {
     auto &s=state();if(!s.capture.idle() || !MacSpeedEditorOperationReader::guiThread())return false;
-    s.windows.reset();s.lifetime.clear();s.readerDepth=0;s.consumed=0;s.episode=0;s.episodeOwner=0;
+    s.windows.reset();s.lifetime.clear();s.pendingCloseUp={};s.readerDepth=0;s.consumed=0;s.episode=0;s.episodeOwner=0;
     for(auto &entry:s.records)entry.ready.store(false,std::memory_order_relaxed);
     s.next.store(0);s.drops.store(0);s.errors.store(0);return true;
 }
@@ -111,7 +123,9 @@ inline QList<QJsonObject> drain() {
             {"familyKind",event.familyKind},{"windowComplete",w.complete},{"completion",completionName(w.completion)},
             {"sameOwner",w.before.valid && w.after.valid && w.before.owner==w.after.owner},
             {"transactionChanged",w.before.valid && w.after.valid && w.before.transaction!=w.after.transaction},
-            {"before",snapshotJson(w.before)},{"after",snapshotJson(w.after)}});
+            {"before",snapshotJson(w.before)},{"after",snapshotJson(w.after)},
+            {"closeUpBefore",MacSpeedEditorCloseUpObservation::json(event.closeUpBefore,s.slide.load(std::memory_order_relaxed))},
+            {"closeUpAfter",MacSpeedEditorCloseUpObservation::json(event.closeUpAfter,s.slide.load(std::memory_order_relaxed))}});
     }
     return result;
 }
@@ -150,7 +164,9 @@ inline int OpenGateSpeedEditorOperationReadAt(void *event,std::uintptr_t link) {
     if(!local.popped)s.errors.fetch_add(1); // No current native receiver: event bytes may be stale.
     if(!nested && local.popped && s.capture.token()==token && Windows::relevant(local.selector)) {
         const auto before=Unbound::MacSpeedEditorOperationReader::snapshot(slide);
-        if(s.windows.begin(token,address,local.selector,local.value,before,mach_absolute_time()))s.lifetime.capture(before);
+        if(s.windows.begin(token,address,local.selector,local.value,before,mach_absolute_time())) {
+            s.lifetime.capture(before);s.pendingCloseUp=closeUpSnapshot(before,slide);
+        }
         else s.errors.fetch_add(1);
     }
     return result;
@@ -191,25 +207,31 @@ extern "C" __attribute__((noinline)) inline int OpenGateSpeedEditorOperationUnlo
 inline void OpenGateSpeedEditorOperationSignalWindow(QObject *sender,const QMetaObject *meta,int index,void **arguments,
     const Unbound::MacSpeedEditorOperationObservation::Snapshot &before,int family,int detectorResult,int detectorState,
     Unbound::SpeedEditorCaptureEpoch::Token token,std::uintptr_t slide,
-    Unbound::MacSpeedEditorOperationReader::SnapshotReader readSnapshot=&Unbound::MacSpeedEditorOperationReader::snapshot) {
+    Unbound::MacSpeedEditorOperationReader::SnapshotReader readSnapshot=&Unbound::MacSpeedEditorOperationReader::snapshot,
+    Unbound::MacSpeedEditorOperationObservation::CloseUpReader readCloseUp=&Unbound::MacSpeedEditorOperationObservation::closeUpSnapshot) {
     using namespace Unbound::MacSpeedEditorOperationObservation;
     auto &s=state();const auto original=reinterpret_cast<Activate>(s.originalActivate.load(std::memory_order_acquire));
     Unbound::SpeedEditorCaptureEpoch::Writer scope(s.capture,token);if(!scope) {original(sender,meta,index,arguments);return;}
     Event event;event.window.before=before;
+    event.closeUpBefore=readCloseUp(before,slide);
     Unbound::MacSpeedEditorOperationReader::Lifetime lifetime;lifetime.capture(event.window.before);
     event.signal=true;event.familyKind=family;event.signalIndex=index;event.window.epoch=token;
     event.window.beginTicks=mach_absolute_time();
     event.detectorResult=detectorResult;event.detectorState=detectorState;
     struct SignalExit {
         Event &event;Unbound::MacSpeedEditorOperationReader::Lifetime &lifetime;std::uintptr_t slide;
-        Unbound::MacSpeedEditorOperationReader::SnapshotReader readSnapshot;bool returned=false;
+        Unbound::MacSpeedEditorOperationReader::SnapshotReader readSnapshot;CloseUpReader readCloseUp;bool returned=false;
         ~SignalExit() {
-            if(!returned) {event.window.endTicks=mach_absolute_time();event.window.after=lifetime.after(slide,readSnapshot);event.window.completion=Completion::NativeException;
+            if(!returned) {event.window.endTicks=mach_absolute_time();event.window.after=lifetime.after(slide,readSnapshot);
+                if(state().capture.token()==event.window.epoch && event.window.after.valid)
+                    event.closeUpAfter=readCloseUp(event.window.after,slide);
+                event.window.completion=Completion::NativeException;
                 event.window.complete=false;state().errors.fetch_add(1);record(event,event.window.epoch);}
         }
-    } exit{event,lifetime,slide,readSnapshot};
+    } exit{event,lifetime,slide,readSnapshot,readCloseUp};
     original(sender,meta,index,arguments);
     exit.returned=true;event.window.endTicks=mach_absolute_time();event.window.after=lifetime.after(slide,readSnapshot);event.window.complete=true;event.window.completion=Completion::SignalReturn;
+    if(s.capture.token()==token && event.window.after.valid)event.closeUpAfter=readCloseUp(event.window.after,slide);
     record(event,token);
 }
 extern "C" __attribute__((noinline)) inline void OpenGateSpeedEditorOperationActivate(QObject *sender,const QMetaObject *meta,int index,void **arguments) {

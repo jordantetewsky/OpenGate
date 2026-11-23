@@ -18,7 +18,8 @@ public:
         std::uint64_t beginTicks=0,endTicks=0;
     };
     static bool relevant(int selector) {
-        return selector==298 || selector==366 || selector==362 || selector==306 || selector==307 || selector==311;
+        return selector==298 || selector==366 || selector==362 || selector==304 || selector==306 ||
+            selector==307 || selector==311 || selector==605;
     }
     bool pending() const {return active;}
     std::uintptr_t event() const {return current.event;}

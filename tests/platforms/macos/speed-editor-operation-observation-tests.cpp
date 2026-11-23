@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <stdexcept>
 #include "../../../src/platforms/macos/speededitoroperationlease.h"
+#include "speed-editor-close-up-observation-checks.h"
 namespace {
 struct NativeEvent {std::uintptr_t vptr=0x11d305ae0ULL;unsigned char padding[0x4c]{};int selector=0,value=0;};
 static_assert(offsetof(NativeEvent,selector)==0x54);
@@ -14,8 +15,14 @@ SignalAction signalAction=SignalAction::Normal;
 QObject *signalOwner=nullptr;
 Unbound::MacSpeedEditorOperationReader::Snapshot signalSnapshot;
 int snapshotReads=0;
+int closeUpReads=0;
 bool signalActive=false;
 Unbound::MacSpeedEditorOperationReader::Snapshot signalSnapshotReader(std::uintptr_t) {++snapshotReads;return signalSnapshot;}
+Unbound::MacSpeedEditorOperationObservation::CloseUpSnapshot closeUpSnapshotReader(
+    const Unbound::MacSpeedEditorOperationReader::Snapshot &,std::uintptr_t) {
+    ++closeUpReads;Unbound::MacSpeedEditorOperationObservation::CloseUpSnapshot result;
+    result.available=true;result.uiOwned=signalSnapshot.transaction?0:1;return result;
+}
 int pop(void *,int *selector,int *value) {++pops;*selector=nextSelector;*value=nextValue;return 1;}
 int reader(void *value) {
     ++reads;if(throws)throw std::runtime_error("native fixture exception");
@@ -39,6 +46,7 @@ void activate(QObject *,const QMetaObject *,int,void **) {
 }
 int main(int argc,char **argv) {
     QCoreApplication app(argc,argv);
+    CloseUpObservationChecks::run();
     using namespace Unbound::MacSpeedEditorOperationObservation;
     auto &s=state();s.originalReader.store(reinterpret_cast<std::uintptr_t>(&reader));
     s.originalPop.store(reinterpret_cast<std::uintptr_t>(&pop));s.originalUnlock.store(reinterpret_cast<std::uintptr_t>(&unlock));
@@ -87,7 +95,7 @@ int main(int argc,char **argv) {
     signalSnapshot={};signalSnapshot.valid=true;signalSnapshot.owner=reinterpret_cast<std::uintptr_t>(signalOwner);
     const auto signalBefore=signalSnapshot;
     const auto invokeSignal=[&](Unbound::SpeedEditorCaptureEpoch::Token token) {
-        OpenGateSpeedEditorOperationSignalWindow(signalOwner,nullptr,0,nullptr,signalBefore,15,3,2,token,0,&signalSnapshotReader);
+        OpenGateSpeedEditorOperationSignalWindow(signalOwner,nullptr,0,nullptr,signalBefore,15,3,2,token,0,&signalSnapshotReader,&closeUpSnapshotReader);
     };
     const auto priorActivations=activations;
     invokeSignal(s.capture.token());rows=drain();
@@ -95,23 +103,29 @@ int main(int argc,char **argv) {
     assert(rows[0]["stage"]=="detector-signal-window" && rows[0]["completion"]=="native-signal-return");
     assert(rows[0]["windowComplete"].toBool() && rows[0]["sameOwner"].toBool());
     assert(rows[0]["after"].toObject()["available"].toBool() && rows[0]["after"].toObject()["uiOperationKind"]==15);
+    assert(closeUpReads==2 && rows[0]["closeUpBefore"].toObject()["uiOwnedFlag332"]==1 &&
+        rows[0]["closeUpAfter"].toObject()["uiOwnedFlag332"]==0);
     assert(inFlight()==0);
     signalAction=SignalAction::Throw;
     try {invokeSignal(s.capture.token());assert(false);} catch(const std::runtime_error &) {}
     rows=drain();assert(activations==priorActivations+2 && snapshotReads==2 && rows.size()==1);
     assert(!rows[0]["windowComplete"].toBool() && rows[0]["completion"]=="native-exception");
     assert(rows[0]["sameOwner"].toBool() && inFlight()==0);
+    assert(closeUpReads==4);
     signalAction=SignalAction::DeleteOwner;invokeSignal(s.capture.token());rows=drain();
     assert(activations==priorActivations+3 && snapshotReads==2 && rows.size()==1);
     assert(rows[0]["windowComplete"].toBool() && !rows[0]["sameOwner"].toBool());
     assert(!rows[0]["after"].toObject()["available"].toBool() && inFlight()==0);
+    assert(closeUpReads==5 && !rows[0]["closeUpAfter"].toObject()["available"].toBool());
     signalActive=false;const auto staleToken=s.capture.token();disarm();assert(prepareCapture() && arm());
     // A previously admitted epoch cannot leak a signal row into a new capture.
     invokeSignal(staleToken);assert(activations==priorActivations+4 && drain().isEmpty() && inFlight()==0);
+    assert(closeUpReads==5); // No forensic reads for an unadmitted capture epoch.
     signalOwner=new QObject;signalActive=true;signalAction=SignalAction::Disarm;
     signalSnapshot.owner=reinterpret_cast<std::uintptr_t>(signalOwner);
-    OpenGateSpeedEditorOperationSignalWindow(signalOwner,nullptr,0,nullptr,signalSnapshot,15,3,2,s.capture.token(),0,&signalSnapshotReader);
+    OpenGateSpeedEditorOperationSignalWindow(signalOwner,nullptr,0,nullptr,signalSnapshot,15,3,2,s.capture.token(),0,&signalSnapshotReader,&closeUpSnapshotReader);
     assert(activations==priorActivations+5 && inFlight()==0 && drain().isEmpty());
+    assert(closeUpReads==6); // Disarming inside native activation suppresses the after diagnostic read.
     delete signalOwner;signalOwner=nullptr;signalActive=false;
     assert(prepareCapture() && arm());
     // Bounded callback storage declares loss and drains in bounded batches.
