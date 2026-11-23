@@ -1,4 +1,63 @@
-# MOVE, ROLL and AUDIO LEVEL operation capture — prepared, not run
+# MOVE, ROLL and AUDIO LEVEL capture — live input and outcome evidence
+
+## November 23 live capture outcome
+
+External Frida attachment was denied, including outside the sandbox and an
+administrator-authorized check. The successful earlier capture route was the
+internal OpenGate recorder. Jordan authorized installing the latest branch. The
+first JOG callback exposed a routing stack overflow in build `2b3d990`; commit
+`2628793` removes whole-queue aggregate reset temporaries. A 512 KiB worker-thread
+fixture reproduced signal 10 before the repair and passes afterward with optimized
+AddressSanitizer. Production arm64 callback stack allocation fell from 801,088 to
+12,624 bytes. Corrected installation and live JOG down/up/native mode were verified;
+Resolve remained open for the subsequent capture. This is scoped regression
+acceptance, not acceptance of every mapping or the reported performance issue.
+
+Retained artifacts: `build/speed-editor-live-capture-20261123/`. Resolve PID 82937,
+session `3abe2eb5-c2c7-423f-9777-036cc8006d73`, Native profile, build `2628793`.
+The internal recorder was explicitly armed twice and explicitly stopped; both
+finished with zero raw errors, drops, copy failures, oversized reports and native
+overflow. First trace: 3,575 raw / 9,174 native records. Second trace: 566 raw /
+1,270 native records. Both cleanup reports have no retained leases or protection
+repair pending. Registration wrappers retain the existing process-lifetime native
+forwarding contract; no Frida scripts were loaded.
+
+- CLOSE UP: physical press/release sequences, close double sequences and held-dial
+  selector 307 / held kind 10 recorded. This does not supply the unavailable
+  internal GUI transaction observation or fix mixed Native/custom double mapping.
+- SPLIT/MOVE: key 47 releases and 290 native held-dial updates, held kind 19,
+  recorded. The 30-second outcome sampler tracked a selected/linked pair whose
+  start stayed 0 while end changed from 8,228 to 323 frames. Selection cleared.
+  This is not a calibrated clip-translation result; changed target/split behavior
+  must not be mistaken for a frame-per-wheel-unit scale.
+- ROLL: key 11 press/releases and 488 native held-dial updates, held kind 3,
+  recorded. Neighbor candidates show edit-boundary and source-frame changes.
+  Jordan explicitly demonstrated and requires an edit operation that leaves the
+  playhead stationary while held. Full-window API timecodes also changed between
+  operations; post-trial wall/mach alignment found no complete API read wholly
+  inside a sampled short hold. Thus stationary playhead is a user observation and
+  required behavior, not independently proven by these non-atomic snapshots.
+- AUDIO LEVEL, native target selection: outcome sampling began with no selected
+  clips. One audio clip became selected and changed from +10 to -5 dB; another
+  tracked audio clip remained at +4 dB. Raw key 44 and held kind 13 updates were
+  recorded. Do not impose preselection as a prerequisite: Resolve chooses a native
+  target when no clip is selected. The exact targeting rule remains unproven.
+- AUDIO LEVEL, multiple selection: four audio clips on tracks A1/A2/A3 began at
+  [0, 0, 15, 4] dB, were observed at [-6, -6, 9, -2], then
+  [-13, -13, 2, -9], and finally [-5, -5, 10, -1] while still selected.
+  These consistent snapshots demonstrate relative group adjustment, preserving
+  different starting gains. Intermediate per-item reads are non-atomic. After
+  selection cleared, only the third tracked clip changed further, ending at -4 dB.
+
+This pass provides native input and bounded public-API outcome evidence. It does
+not contain the Frida GUI BEGIN/UPDATE/END/CANCEL records described in the prepared
+observer contract below. Do not claim that a callable native operation adapter,
+latched mode, keyboard/trackpad mapping, vertical clip movement or universal
+wheel-to-frame/dB transfer function is implemented or verified from this capture.
+User-facing remapping must preserve native target selection, group-relative gain,
+ROLL edit semantics, and release behavior rather than substitute playhead nudges.
+
+## Prepared operation-observer design (Frida route not run)
 
 Jordan requested capturing native SPLIT/MOVE, ROLL and AUDIO LEVEL as reusable
 context-aware operations, alongside the existing CLOSE UP investigation. The
