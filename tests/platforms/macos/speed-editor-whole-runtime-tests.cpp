@@ -5,6 +5,7 @@
 #include "speed-editor-whole-runtime/fixture.h"
 #include "speed-editor-whole-runtime/repeatchecks.h"
 #include "speed-editor-whole-runtime/dormantchecks.h"
+#include "speed-editor-whole-runtime/wheellifetimechecks.h"
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0,checks=0;
@@ -12,6 +13,7 @@ int main(int argc,char **argv) {
     using namespace Unbound;
     checkWholeDormantBindings(check);
     checkWholeHoldRepeat(check);
+    checkWholeWheelLifetime(check);
     {
         WholeFixture f;f.profiles->create("Any physical key");
         check(f.clear("cam_9").isEmpty(),"clear all gestures on user-selected CAM 9");f.assign("cam_9","press","singleAction");

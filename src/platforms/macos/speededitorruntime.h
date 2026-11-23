@@ -50,6 +50,7 @@ public:
                 request.token=input.token;request.logicalKey=input.rawKey;
                 request.device=quintptr(input.deviceGeneration);request.epoch=input.epoch;request.pressed=input.pressed;
                 request.pressSequence=input.pressSequence;request.wheel=input.kind==SpeedEditorReportFilter::Kind::Wheel;
+                request.wheelRevision=input.wheelRevision;
                 request.wheelUnits=input.wheelUnits;request.jogScale=ready.jogScale;
                 for(std::size_t i=0;i<input.modifierCount;++i)
                     if(const auto key=SpeedEditorPhysicalKeys::find(input.heldModifiers[i]))request.modifiers.append(QString::fromLatin1(key->key));
@@ -61,6 +62,8 @@ public:
             SpeedEditorReportRouting::Ready ready;
             ready.input.token=request.token;ready.input.rawKey=std::uint16_t(request.logicalKey);
             ready.input.deviceGeneration=request.device;ready.input.epoch=request.epoch;
+            ready.input.kind=request.wheel?SpeedEditorReportFilter::Kind::Wheel:SpeedEditorReportFilter::Kind::Button;
+            ready.input.wheelRevision=request.wheelRevision;
             return routing.current(ready);
         };
         port.release=[this] {return routing.release();};

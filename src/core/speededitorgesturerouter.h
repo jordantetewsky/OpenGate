@@ -13,7 +13,7 @@ public:
     struct Input {
         quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;bool pressed=true;
         QStringList modifiers{};
-        quint64 pressSequence=0;
+        quint64 pressSequence=0,wheelRevision=0;
         bool wheel=false;
         qint32 wheelUnits=0;
         double jogScale=0;

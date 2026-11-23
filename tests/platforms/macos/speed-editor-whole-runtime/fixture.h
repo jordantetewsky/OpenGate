@@ -61,7 +61,9 @@ struct WholeFixture {
         port.release=[] {return true;};
         port.inputFailure=[this] {return QString::fromLatin1(filter.failure());};
         port.requestCurrent=[this](const WholeRuntime::Request &request) {
-            ReportFilter::Event event;event.deviceGeneration=request.device;event.epoch=request.epoch;return filter.current(event);
+            ReportFilter::Event event;event.deviceGeneration=request.device;event.epoch=request.epoch;
+            event.kind=request.wheel?ReportFilter::Kind::Wheel:ReportFilter::Kind::Button;
+            event.wheelRevision=request.wheelRevision;return filter.current(event);
         };
         port.capture=[this](const QSet<QString> &ids) {
             ++captures;captured=ids;
@@ -107,6 +109,7 @@ struct WholeFixture {
             const auto &event=batch.events[i];WholeRuntime::Request request;
             request.token=event.token;request.logicalKey=event.rawKey;request.device=event.deviceGeneration;
             request.epoch=event.epoch;request.pressed=event.pressed;request.pressSequence=event.pressSequence;
+            request.wheelRevision=event.wheelRevision;
             request.wheel=event.kind==ReportFilter::Kind::Wheel;request.wheelUnits=event.wheelUnits;request.jogScale=jogScale;
             for(std::size_t j=0;j<event.modifierCount;++j)if(const auto key=Unbound::SpeedEditorPhysicalKeys::find(event.heldModifiers[j]))
                 request.modifiers.append(QString::fromLatin1(key->key));

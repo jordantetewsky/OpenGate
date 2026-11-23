@@ -24,7 +24,7 @@ public:
     enum class Kind {Button,Wheel};
     struct Event {
         Kind kind=Kind::Button;
-        std::uint64_t deviceGeneration=0,epoch=0,token=0,pressSequence=0;
+        std::uint64_t deviceGeneration=0,epoch=0,token=0,pressSequence=0,wheelRevision=0;
         std::uint16_t rawKey=0;
         bool pressed=false;
         std::array<std::uint16_t,6> heldRaw{};
@@ -72,7 +72,9 @@ public:
     }
     void retire(std::uint64_t id) {if(auto *found=device(id))*found={};}
     bool current(const Event &event) const {
-        return !*problem && event.epoch==generation && device(event.deviceGeneration);
+        const auto *found=device(event.deviceGeneration);
+        return !*problem && event.epoch==generation && found &&
+            (event.kind!=Kind::Wheel || event.wheelRevision==found->wheelRevision);
     }
     std::uint64_t epoch() const {return generation;}
     const char *failure() const {return problem;}
@@ -124,7 +126,9 @@ public:
             const auto size=recordSize(bytes[offset]);
             bool keep=true;
             if(bytes[offset]==4) {
+                const auto before=wheelIdentity(*found);
                 buttons(*found,bytes+offset,result);
+                if(!(before==wheelIdentity(*found)))++found->wheelRevision;
                 for(std::size_t i=0;i<6;++i) {
                     const auto key=readKey(bytes+offset+1+2*i);
                     const auto *held=findHeld(*found,key);
@@ -161,7 +165,7 @@ private:
     struct Owner {Mapping mapping;std::uint64_t epoch=0,sequence=0;};
     struct Held {std::uint16_t key=0;Owner owner;};
     struct Device {
-        std::uint64_t id=0;
+        std::uint64_t id=0,wheelRevision=0;
         bool observed=false;
         std::array<Held,6> held{};
         Owner mode;
@@ -203,12 +207,30 @@ private:
     Event eventFor(const Device &device,const Owner &owner) const {
         Event event;event.deviceGeneration=device.id;event.epoch=owner.epoch;
         event.token=owner.mapping.token;event.rawKey=owner.mapping.rawKey;event.pressSequence=owner.sequence;
+        event.wheelRevision=device.wheelRevision;
         for(const auto &held:device.held)if(held.key) {
             event.heldRaw[event.heldCount++]=held.key;
             if(held.owner.epoch==generation && held.owner.mapping.token && held.owner.mapping.role==Role::Modifier)
                 event.heldModifiers[event.modifierCount++]=held.key;
         }
         return event;
+    }
+    // Identify the effective wheel assignment, not merely a pressed key. A mode
+    // key's release keeps its latch; a held action's release, modifier transition,
+    // native held operation or new mode retires that assignment's queued motion.
+    struct WheelIdentity {
+        Owner owner;std::uint64_t modifiers=0;
+        bool operator==(const WheelIdentity &other) const {
+            return owner.mapping.token==other.owner.mapping.token && owner.epoch==other.owner.epoch &&
+                owner.sequence==other.owner.sequence && modifiers==other.modifiers;
+        }
+    };
+    WheelIdentity wheelIdentity(const Device &device) const {
+        WheelIdentity result{wheel(device),0};
+        for(const auto &held:device.held)
+            if(held.owner.mapping.token && held.owner.epoch==generation && held.owner.mapping.role==Role::Modifier)
+                result.modifiers|=std::uint64_t(1)<<held.key; // Verified physical IDs are below 64.
+        return result;
     }
     void append(Batch &batch,const Event &event) {
         if(batch.eventCount==batch.events.size()) {fail("input-event-capacity-exceeded");batch.eventCount=0;return;}

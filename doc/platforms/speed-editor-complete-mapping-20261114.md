@@ -1,5 +1,43 @@
 # Complete Speed Editor mapping pass
 
+## November 23: retire wheel commands when their assignment ends
+
+The raw report owner now stamps wheel events with a per-device ownership revision.
+The existing callback queue and command delivery checks reject stale revisions;
+the existing wheel-step accumulator also drops the previous fraction. Releasing
+a held-wheel action, changing modifiers, selecting another mode, or entering a
+native held operation retires pending motion. A modifier/native operation that
+starts and ends between GUI polls still invalidates old motion. Releasing a
+latched mode button alone does not retire that mode. HID slot reorder and activity
+on another device do not retire the current wheel assignment.
+
+This intentionally discards any undelivered motion belonging to an ended
+assignment, including a short held-wheel episode completed before GUI delivery.
+It prevents edits from continuing after release or under a new assignment. It
+does not undo already delivered commands or change native report forwarding.
+Live feel/latency remains to be tested; no universal frame/dB conversion is inferred.
+
+Verification: the new report-lifetime regression fails on the previous filter
+for modifier changes, modifier round trips and native mode exit. Updated filter:
+4,601 checks, zero failures, including 940 captured reports covering all 43 keys
+and 296 wheel records. Assembled committed profile → report → context → command
+runtime: 86 checks, zero failures under optimized ASAN. Callback routing also
+passes optimized ASAN, including the small-stack regression.
+
+Responsibility review: `SpeedEditorReportFilter` remains the only owner of
+physical ownership; `SpeedEditorWheelSteps` owns fractional accumulation;
+`SpeedEditorGestureRouter::Input` carries the immutable identity; the macOS
+runtime adapter transports it through the existing port. The old epoch-only
+wheel validity check is replaced, with no duplicate state writer/controller.
+Focused behavioral tests reuse the existing report and whole-runtime fixtures.
+Windows has no physical runtime caller of this port and remains unverified.
+
+Native MOVE/ROLL/AUDIO LEVEL effects have been measured, but their callable GUI
+transaction preparation/end/cancel interface remains unresolved. Native/custom
+mixed gestures still require that interface; ordinary custom command mapping
+tests are not evidence that this gap is closed. The installed build remains
+2628793. No install, main merge, push or new live capture accompanies this change.
+
 User scope: make the entire setup mappable through the existing saved-profile
 editor, preserving native behavior where not overridden. No new capture of
 nothing/one/multiple selected items is needed to identify physical input.

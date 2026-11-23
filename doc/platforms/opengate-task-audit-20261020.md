@@ -1,3 +1,24 @@
+## November 23 wheel assignment lifetime
+
+The numbered Native-entry contract was reread before preparing this build.
+Items 1–11 retain the same workspace, native-return, title-drag, flat Panels,
+pinned-band, unsaved-persistence, hotkey and command-submenu entry points. No
+workspace ownership or presentation code changes in this pass. Item 12's native
+GPU, pointer interaction and Windows acceptance gaps remain open.
+
+Speed Editor wheel delivery now stops when the effective assignment ends. The
+report filter owns a per-device revision; callback delivery, GUI dispatch and
+fractional accumulation reuse it. Mode-button release preserves a latched mode;
+modifier round trips and native held-operation interruptions retire old motion.
+4,601 filter checks, the 940-report capture replay, 86 assembled runtime checks
+and callback routing pass; the Qt runtime/routing checks use optimized ASAN.
+New regression checks fail against the previous filter. This is component and
+assembled fixture evidence, not installed live acceptance. Native held-operation
+execution and mixed native/custom double gestures remain open.
+
+Current installed/live checkpoint remains 2628793. Build output for this change
+will be recorded separately. No install, main merge, push or publication.
+
 ## November 23 first-JOG crash repair
 
 Build `2b3d990` loaded in PID 81625. Native profile was confirmed, the existing
