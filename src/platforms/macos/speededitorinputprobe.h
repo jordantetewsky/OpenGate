@@ -4,11 +4,13 @@
 #include "speededitorinputlease.h"
 #include "speededitorreportlease.h"
 #include "speededitorreportstream.h"
+#include "speededitoroperationlease.h"
 #include "../../core/nativecommanddispatch.h"
 #include "../../core/speededitortracefile.h"
 #include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QElapsedTimer>
+#include <QDateTime>
 
 namespace Unbound {
 // Owns an explicitly requested, bounded, observation-only native input trace.
@@ -35,6 +37,7 @@ private:
     SpeedEditorTraceFile trace;
     SpeedEditorInputLease lease;
     SpeedEditorReportLease reportLease;
+    SpeedEditorOperationLease operationLease;
     SpeedEditorReportStream reportStream;
     QHash<quintptr,int> devices,threads;
     int duration=0,cleanupAttempts=0;
@@ -43,11 +46,19 @@ private:
     std::uint64_t announcedRegistrations=0;
     bool announcedReports=false;
 
+    static QJsonObject clockSync() {
+        const auto before=mach_absolute_time();
+        const auto unixMs=QDateTime::currentMSecsSinceEpoch();
+        const auto after=mach_absolute_time();
+        return {{"ticks_before",QString::number(before)},{"ticks_after",QString::number(after)},
+            {"unix_ms",double(unixMs)}};
+    }
+
     void report(const QString &event,QJsonObject values={}) {
         values.insert("observation_only",true);
         if(trace.isOpen())trace.append(event,values);
         // Keep the complete sample stream outside rotating application logs.
-        if(event!="sample" && event!="raw-sample")logEvent("speed-editor.input-trace."+event,values);
+        if(event!="sample" && event!="raw-sample" && event!="operation-sample")logEvent("speed-editor.input-trace."+event,values);
     }
     void consume() {
         if(QFile::exists(requestPath) && !watcher.files().contains(requestPath))watcher.addPath(requestPath);
@@ -95,9 +106,14 @@ protected:
         if(!raw.ok) {
             report("rejected",{{"reason",raw.reason},{"status",int(raw.status)},{"mach_error",int(raw.error)}});return false;
         }
+        const auto operations=operationLease.acquire();
+        if(!operations.ok) {
+            report("rejected",{{"reason",operations.reason},{"status",int(operations.status)},
+                {"mach_error",int(operations.error)}});return false;
+        }
         return true;
     }
-    virtual bool sourcesPending() const {return lease.pending() || reportLease.pending();}
+    virtual bool sourcesPending() const {return lease.pending() || reportLease.pending() || operationLease.pending();}
 private:
     void start(int seconds) {
         using namespace MacSpeedEditorEvents;
@@ -110,12 +126,12 @@ private:
         cleanupAttempts=0;
         if(!acquireSources()) {stop("lease-failed");return;}
         auto &s=state();
-        if(!prepareCapture() || !MacSpeedEditorReports::prepareCapture()) {
+        if(!prepareCapture() || !MacSpeedEditorReports::prepareCapture() || !MacSpeedEditorOperationObservation::prepareCapture()) {
             report("rejected",{{"reason","previous-capture-not-drained"}});stop("buffers-busy");return;
         }
         reportStream.reset();consumed=0;devices.clear();threads.clear();announcedReports=false;
         announcedRegistrations=MacSpeedEditorReports::stats().registrations;
-        if(!s.capture.arm() || !MacSpeedEditorReports::arm()) {
+        if(!s.capture.arm() || !MacSpeedEditorReports::arm() || !MacSpeedEditorOperationObservation::arm()) {
             report("rejected",{{"reason","capture-admission-busy"}});stop("admission-failed");return;
         }
         duration=seconds*1000;elapsed.start();active=true;timer.start();
@@ -123,8 +139,10 @@ private:
         report("started",{{"seconds",seconds},{"capacity",int(s.entries.size())},{"dial_capacity",int(State::dialCapacity)},
             {"routing_policy_unchanged",true},{"trace_path",trace.path()},
             {"raw_reports","awaiting-input"},{"capture_id",captureId},
+            {"operation_observation","native-detector-and-consumer-windows"},
             {"session",diagnosticSessionId()},{"pid",QCoreApplication::applicationPid()},
             {"build",QStringLiteral(UNBOUND_BUILD_ID)},
+            {"clock_sync",clockSync()},
             {"gui_thread",ordinal(threads,reinterpret_cast<std::uintptr_t>(pthread_self()))},
             {"tick_numerator",int(timebase.numer)},{"tick_denominator",int(timebase.denom)}});
         inspectZoom();
@@ -132,6 +150,10 @@ private:
     }
 protected:
     virtual void release() {
+        for(const auto &result:operationLease.release())if(result.attempted)
+            report("lease-release",{{"slot",result.slot},{"status",int(result.status)},
+                {"mach_error",int(result.error)},{"restored",result.restored},{"lease_retained",result.retained},
+                {"protection_repair_pending",result.protectionPending}});
         if(reportLease.pending()) {
             const auto result=reportLease.release();
             report("lease-release",{{"slot","raw-report-registration"},{"status",int(result.status)},
@@ -144,12 +166,14 @@ protected:
     }
 private:
     void stop(const char *reason) {
+        const auto stoppedClock=active?clockSync():QJsonObject{};
         MacSpeedEditorReports::disarm();
         MacSpeedEditorEvents::state().capture.disarm();
+        MacSpeedEditorOperationObservation::disarm();
         const bool wasActive=active;active=false;
         release();
         if(wasActive) {
-            finishing=true;report("stopped",{{"reason",reason}});inspectZoom();
+            finishing=true;report("stopped",{{"reason",reason},{"clock_sync",stoppedClock}});inspectZoom();
         }
         drain();
         if(trace.isOpen())trace.flush();
@@ -163,6 +187,7 @@ private:
         const auto id=map.size()+1;map.insert(quintptr(value),id);return id;
     }
     void drain() {
+        for(const auto &value:MacSpeedEditorOperationObservation::drain())report("operation-sample",value);
         for(const auto &value:reportStream.drain([this](std::uintptr_t device){return ordinal(devices,device);}))
             report("raw-sample",value);
         const auto raw=MacSpeedEditorReports::stats();
@@ -179,13 +204,16 @@ private:
             report("sample",{{"index",int(consumed++)},{"ticks",QString::number(e.ticks)},
                 {"thread",ordinal(threads,e.thread)},{"device",ordinal(devices,e.device)},
                 {"origin",MacSpeedEditorEvents::name(e.origin)},{"selector",e.selector},{"value",e.value},
-                {"key",e.key},{"coalesce",e.coalesce},{"mode",e.mode},{"held",e.held},
+                {"key",e.key},{"coalesce",e.coalesce},{"mode",e.mode},{"held",e.held},{"held_owner",e.heldOwner},
                 {"pressed",double(e.pressed)},{"movement",e.movement},{"state_readable",e.stateReadable}});
         }
         if(finishing && !s.capture.inFlight() &&
+           !MacSpeedEditorOperationObservation::inFlight() && !MacSpeedEditorOperationObservation::unread() &&
            !raw.writers && reportStream.count()>=raw.recorded &&
            consumed>=qMin<unsigned>(s.next.load(std::memory_order_acquire),unsigned(s.entries.size()))) {
             finishing=false;report("finished",{{"samples",int(consumed)},
+                {"clock_sync",clockSync()},
+                {"native_operations",MacSpeedEditorOperationObservation::stats()},
                 {"raw_registrations",double(raw.registrations)},{"raw_callbacks",double(raw.callbacks)},
                 {"raw_samples",double(reportStream.count())},{"raw_button_drops",double(raw.buttonDrops)},
                 {"raw_dial_drops",double(raw.dialDrops)},{"raw_oversize",double(raw.oversize)},

@@ -42,6 +42,7 @@ int main(int argc,char **argv) {
     check(!stale && !inactive,"old and idle callbacks cannot enter new capture");gate.disarm();
 
     namespace Events=MacSpeedEditorEvents;namespace Reports=MacSpeedEditorReports;
+    namespace Operations=MacSpeedEditorOperationObservation;
     auto &events=Events::state();auto &raw=Reports::state();
     check(Events::prepareCapture() && Reports::prepareCapture(),"initial buffers prepare");
     events.capture.arm();Reports::arm();
@@ -82,12 +83,17 @@ int main(int argc,char **argv) {
     };
     for(int run=1;run<=2;++run) {
         request("start",run);
-        check(events.capture.token() && raw.capture.token(),"both native recorders armed by coordinator");
+        check(events.capture.token() && raw.capture.token() && Operations::state().capture.token(),
+            "input and operation recorders armed by the same coordinator");
         bytes[1]=34;OpenGateSpeedEditorRawReport(reportContext,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
         bytes[1]=0;OpenGateSpeedEditorRawReport(reportContext,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
         Events::Event e;e.key=34;e.origin=Events::Origin::Press;Events::record(e);
+        Operations::Event operation;operation.window.selector=307;operation.window.value=19;
+        operation.window.complete=true;operation.window.completion=Operations::Completion::NextRead;
+        Operations::record(operation,Operations::state().capture.token());
         request("stop",run);
-        check(events.capture.idle() && raw.capture.idle(),"stop settles both recorders");
+        check(events.capture.idle() && raw.capture.idle() && Operations::state().capture.idle(),
+            "stop settles all recorders before rearming");
         OpenGateSpeedEditorRawReport(reportContext,0,nullptr,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
     }
     check(forwarded==6,"same installed raw callback forwards exactly once during and between captures");
@@ -96,17 +102,30 @@ int main(int argc,char **argv) {
     check(artifacts.size()==2,"same Resolve session produces distinct immutable capture files");
     for(const auto &name:artifacts) {
         QFile f(files.path()+"/"+name);check(f.open(QIODevice::ReadOnly),"artifact readable");
-        const auto data=f.readAll();unsigned reports=0,samples=0;bool completed=false,firstDown=false;
+        const auto data=f.readAll();unsigned reports=0,samples=0,operations=0;bool completed=false,firstDown=false;
+        quint64 startTicks=0,stopTicks=0,finishTicks=0;
         for(const auto &line:data.split('\n')) {
             const auto value=QJsonDocument::fromJson(line).object();const auto event=value["event"].toString();
+            const auto clock=value["clock_sync"].toObject();
+            if(event.endsWith(".started"))startTicks=clock["ticks_after"].toString().toULongLong();
+            if(event.endsWith(".stopped"))stopTicks=clock["ticks_before"].toString().toULongLong();
+            if(event.endsWith(".finished"))finishTicks=clock["ticks_after"].toString().toULongLong();
             if(event.endsWith(".raw-sample")) {
                 if(!reports)firstDown=value["index"].toInt()==0 && value["decoded"].toArray()[0].toObject()["down"].toArray()==QJsonArray{34};
                 ++reports;
             }
             if(event.endsWith(".sample"))++samples;
-            if(event.endsWith(".finished"))completed=value["raw_samples"].toInt()==2 && value["samples"].toInt()==1 && value["raw_button_drops"].toInt()==0;
+            if(event.endsWith(".operation-sample") && value["selector"].toInt()==307 && value["windowComplete"].toBool())++operations;
+            if(event.endsWith(".finished")) {
+                const auto native=value["native_operations"].toObject();
+                completed=value["raw_samples"].toInt()==2 && value["samples"].toInt()==1 && value["raw_button_drops"].toInt()==0 &&
+                    native["records"].toInt()==1 && native["drained"].toInt()==1 && native["drops"].toInt()==0;
+            }
         }
-        check(reports==2 && samples==1 && completed && firstDown,"each artifact has fresh counters, decoder history and complete independent capture");
+        check(reports==2 && samples==1 && operations==1 && completed && firstDown,
+            "each artifact retains input and operation evidence with fresh counters and decoder history");
+        check(startTicks && startTicks<=stopTicks && stopTicks<=finishTicks,
+            "capture records ordered clock anchors and distinguishes stop from final drain");
     }
     std::printf("capture rearm: %d checks, %d failures\n",checks,failures);return failures?1:0;
 }

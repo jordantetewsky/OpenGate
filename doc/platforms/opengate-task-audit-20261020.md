@@ -1,3 +1,18 @@
+## November 23 internal operation observation
+
+The existing explicitly armed capture coordinator now includes native detector
+and consumer-window state. This is the internal replacement for the external
+attachment route that was unavailable. Exact pointer seams, responsibility
+review, tests and remaining live gates are recorded in
+`speed-editor-native-operation-observer-20261123.md`. Clock anchors let the offline
+analysis distinguish input coverage from later file draining. No native operation
+executor, mixed-gesture support or installed ABI acceptance is claimed.
+
+Numbered Native-entry contract items 1–11 retain their existing entry points;
+item 12's live workspace/GPU/Windows gaps remain unchanged. Ordinary-launch
+hotkeys and command submenu have no changed code. Installation remains 2628793;
+the new build, installation and live results must be recorded separately.
+
 ## November 23 wheel assignment lifetime
 
 The numbered Native-entry contract was reread before preparing this build.

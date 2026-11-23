@@ -225,6 +225,10 @@ private:
                 owner.sequence==other.owner.sequence && modifiers==other.modifiers;
         }
     };
+    static_assert([] {
+        for(const auto &key:SpeedEditorPhysicalKeys::inventory)if(key.rawKey>=64)return false;
+        return true;
+    }(),"Wheel modifier identity requires physical IDs below 64");
     WheelIdentity wheelIdentity(const Device &device) const {
         WheelIdentity result{wheel(device),0};
         for(const auto &held:device.held)

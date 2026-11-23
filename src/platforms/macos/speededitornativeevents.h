@@ -21,7 +21,7 @@ struct Event {
     std::uint64_t ticks=0,thread=0;
     std::uintptr_t device=0;
     Origin origin=Origin::Other;
-    int selector=0,value=0,key=0,coalesce=0,mode=-1,held=-1;
+    int selector=0,value=0,key=0,coalesce=0,mode=-1,held=-1,heldOwner=-1;
     std::uint64_t pressed=0;
     double movement=0;
     bool stateReadable=false;
@@ -80,6 +80,7 @@ inline void record(Event event,SpeedEditorCaptureEpoch::Token token) {
             if(event.device && event.origin!=Origin::DialBegin)event.stateReadable=
                 MacNativeImageVerification::copyMemory(event.device+0x90,&event.mode,sizeof(event.mode)) &&
                 MacNativeImageVerification::copyMemory(event.device+0xa0,&event.held,sizeof(event.held)) &&
+                MacNativeImageVerification::copyMemory(event.device+0xa4,&event.heldOwner,sizeof(event.heldOwner)) &&
                 MacNativeImageVerification::copyMemory(event.device+0x88,&event.pressed,sizeof(event.pressed));
             s.entries[index].event=event;s.entries[index].ready.store(true,std::memory_order_release);
         }

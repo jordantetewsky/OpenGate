@@ -53,16 +53,18 @@ int main(int argc,char **argv) {
     check(s.next.load()==0,"disarmed recorder does not allocate slots");
     s.capture.arm();
     std::array<unsigned char,192> device{};
-    const int mode=3,held=9;const std::uint64_t pressed=2;
+    const int mode=3,held=9,heldOwner=4;const std::uint64_t pressed=2;
     std::memcpy(device.data()+0x90,&mode,sizeof(mode));
     std::memcpy(device.data()+0xa0,&held,sizeof(held));
+    std::memcpy(device.data()+0xa4,&heldOwner,sizeof(heldOwner));
     std::memcpy(device.data()+0x88,&pressed,sizeof(pressed));
     Frame frame{};frame.link=0x1009b399cULL;
     frame.arguments[1]=308;frame.arguments[2]=1;frame.preserved[0]=reinterpret_cast<std::uintptr_t>(device.data());frame.preserved[2]=1;
     check(observe(frame)==s.originalEnqueue.load(),"observer returns forwarding address");
     const auto &down=s.entries[0].event;
     check(s.entries[0].ready.load() && down.key==1 && down.selector==308 && down.value==1 && down.origin==Origin::Press,"provenance captures logical down");
-    check(down.stateReadable && down.mode==3 && down.held==9 && down.pressed==2,"bounded device state captured at owned call site");
+    check(down.stateReadable && down.mode==3 && down.held==9 && down.heldOwner==4 && down.pressed==2,
+        "bounded device state includes held operation and logical owner separately");
     frame.link=0x1009b0e48ULL;frame.arguments[2]=0;frame.preserved[0]=0;frame.preserved[1]=reinterpret_cast<std::uintptr_t>(device.data());
     observe(frame);
     check(s.entries[1].event.origin==Origin::Release && s.entries[1].event.device==reinterpret_cast<std::uintptr_t>(device.data()),"release uses x20 instead of press x19");

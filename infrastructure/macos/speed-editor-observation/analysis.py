@@ -6,6 +6,7 @@ does not fit or invent a universal frames/dB/trackpad conversion.
 import json
 import sys
 from operations import summarize_operations
+from native_trace import is_native_trace, summarize_native_trace
 
 
 def records(value):
@@ -58,6 +59,11 @@ def analyze(outcomes, input_data):
     result["pages"] = list(dict.fromkeys(s["page"] for s in samples))
     result["maxSnapshotSpanMs"] = max(s["epochEndMs"] - s["epochStartMs"] for s in samples)
     result["maxSampleGapMs"] = max(b["epochStartMs"] - a["epochEndMs"] for a, b in zip(samples, samples[1:]))
+    if is_native_trace(input_data):
+        internal = summarize_native_trace(input_data, *result["windowEpochMs"])
+        result["limitations"].extend(internal.pop("limitations"))
+        result.update(internal)
+        return finish_analysis(result)
     event_list = list(records(input_data))
     result["inputStops"] = [e for e in event_list if e.get("kind") == "stopped"]
     lo, hi = result["windowEpochMs"]
@@ -99,6 +105,10 @@ def analyze(outcomes, input_data):
     result["wheelByFlags"] = wheels
     if not result["inputObserved"]:
         result["limitations"].append("no matching timestamped input; outcome deltas alone do not establish wheel response")
+    return finish_analysis(result)
+
+
+def finish_analysis(result):
     if result["selectionChanged"] or len(result["pages"]) > 1:
         result["limitations"].append("selection/page changed; do not use this trial as a fixed-context calibration")
     result["limitations"].append("endpoint correlation only; inspect original samples for reversals, snapping, clipping, or delayed commit")
@@ -109,5 +119,9 @@ if __name__ == "__main__":
     with open(sys.argv[1]) as stream:
         outcomes = json.load(stream)
     with open(sys.argv[2]) as stream:
-        inputs = json.load(stream)
+        text = stream.read()
+        try:
+            inputs = json.loads(text)
+        except json.JSONDecodeError:
+            inputs = [json.loads(line) for line in text.splitlines() if line.strip()]
     print(json.dumps(analyze(outcomes, inputs), indent=2))
