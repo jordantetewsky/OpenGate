@@ -3,7 +3,7 @@
 Current implementation update: [ambient saved-profile activation and native
 operations](speed-editor-ambient-runtime-20261123.md). Automatic existing-device
 adoption/readiness and eight continuous native functions are implemented and
-compiled; assembled runtime has 662 passing optimized ASAN checks. Mixed
+compiled; assembled runtime has 663 passing optimized ASAN checks. Mixed
 Native/custom original gestures remain incomplete. This supersedes the older
 unresolved-operation/adoption implementation notes below, not their live gaps.
 No installation or complete-task acceptance is claimed by this update.

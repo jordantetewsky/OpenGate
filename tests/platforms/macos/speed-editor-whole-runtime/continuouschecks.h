@@ -47,6 +47,8 @@ template<class Check> void checkWholeContinuousCommands(Check check) {
         ContinuousFixture::assign(f,"ripl_owr","speed-editor.native.move",true);
         f.profiles->setBehavior("cut","modifier");ContinuousFixture::assign(f,"ripl_owr","speed-editor.native.audio-level",true,"cut");f.profiles->save();
         f.report(WholeFixture::buttons({3}));f.report(WholeFixture::buttons({}));f.drain();
+        f.report(WholeFixture::wheel(0));f.drain();
+        check(!operation.active && operation.begins.isEmpty(),"zero-motion mode reports do not create a native edit transaction or select targets");
         f.report(WholeFixture::wheel(4096));f.drain();
         check(operation.active && operation.begins.last()=="speed-editor.native.move","latched mode begins native function on directional input after button release");
         f.report(WholeFixture::buttons({15}));f.drain();

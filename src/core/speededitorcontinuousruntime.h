@@ -47,6 +47,7 @@ public:
     }
     Result update(const QString &id,const Input &input,const Context &context) {
         const auto s=state;
+        if(!input.wheelUnits)return {true,s->active,{}};
         auto result=begin(id,input,context);if(!result.ok || !result.active)return result;
         s->busy=true;result=s->port.update(input.wheelUnits,input.jogScale);s->active=result.active;s->busy=false;
         s->failure=result.ok?QString():result.reason;

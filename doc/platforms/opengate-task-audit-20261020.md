@@ -4,7 +4,7 @@ Implementation, assembled tests, ownership review and explicit remaining gaps:
 [Speed Editor ambient runtime](speed-editor-ambient-runtime-20261123.md).
 The selected committed profile now has automatic native device adoption and
 bounded catalog/action readiness. Eight native continuous functions have guarded
-transaction adapters and linked assignment rows. Assembled runtime: 662 optimized
+transaction adapters and linked assignment rows. Assembled runtime: 663 optimized
 ASAN checks, zero failures; profile UI and universal build pass. These are not
 installed/live results. Mixed Native/custom sibling execution remains incomplete;
 do not call the entire Speed Editor task list complete or silently clear Native.

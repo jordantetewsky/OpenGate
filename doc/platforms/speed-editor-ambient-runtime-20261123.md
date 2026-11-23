@@ -43,7 +43,7 @@ physical mapping remain outside verified support. The helper builds universally.
 ## Verification
 
 - Assembled committed profile → captured-style raw report → gesture/context/
-  modifier resolution → command/native-operation port: **662 checks, zero
+  modifier resolution → command/native-operation port: **663 checks, zero
   failures under optimized ASAN**. Covers all 43 physical keys and all eight
   continuous IDs; the native detector and operation calls are injected fixtures,
   so this is not a live ABI or timing claim.
