@@ -62,6 +62,9 @@ inline const QVector<Descriptor> &entries() {
         {"speed-editor.native.roll","roll","Roll",
          "Hold to begin native Roll trimming, turn the dial to adjust, and release to complete.",
          Lifecycle::BeginDialEnd,{"hold"},"Native begin 298(kind 3), update 307, end 306; Keyboard Roll transaction at 0x10469e800."},
+        {"speed-editor.native.move","split","Move",
+         "Hold and turn the dial to move selected clips with Resolve's native target selection and linked-clip behavior.",
+         Lifecycle::BeginDialEnd,{"hold"},"Raw 47 held kind 19; begin 366, update 307, end 306; native UI kind 15 and target collector 0x1046acfc8."},
         {"speed-editor.native.shuttle","shtl","Shuttle",
          "Selects native Shuttle mode; wheel behavior remains active after release and follows the native Shuttle response.",
          Lifecycle::SelectPersistentMode,{"press"},"Key 28 selects mode 2 through 0x1009b2240; native dial dispatch 598."},
@@ -87,7 +90,18 @@ inline const Descriptor *forKey(const QString &key) {
 
 inline bool accepts(const QString &id,const QString &gesture) {
     const auto entry=find(id);
-    return entry && entry->supportedGestures.contains(gesture);
+    if(!entry)return false;
+    if(entry->lifecycle==Lifecycle::BeginDialEnd &&
+       (gesture=="hold_left" || gesture=="hold_right" || gesture=="left" || gesture=="right"))return true;
+    return entry->supportedGestures.contains(gesture);
+}
+
+inline QStringList operationRows(const QString &id,const QString &gesture) {
+    const auto entry=find(id);
+    if(!entry || entry->lifecycle!=Lifecycle::BeginDialEnd)return {};
+    if(gesture=="left" || gesture=="right")return {"left","right"};
+    if(gesture=="hold" || gesture=="hold_left" || gesture=="hold_right")return {"hold","hold_left","hold_right"};
+    return {};
 }
 
 inline QString label(const QString &id) {
@@ -139,6 +153,7 @@ inline QString nativeCommandId(const QString &key,const QString &gesture) {
 // Only originalGesture/Descriptor above supplies an exact action/lifecycle. This
 // display-only fallback adds no command identity or assignment compatibility.
 inline QString operationFamily(const QString &key) {
+    if(key=="split")return "Split";
     if(const auto entry=forKey(key))return entry->name;
     struct Family {const char *key,*name;};
     // Literal addresses and handler paths: native-labels-20261112.md. The CAM
@@ -165,8 +180,9 @@ inline QString operationFamily(const QString &key) {
 
 // This describes inherited behavior at the original key, not compatibility for
 // assigning a whole lifecycle to some other row. A ROLL dial update can be named
-// here, while accepts(roll,"hold_left") remains false: that row is not the whole
-// begin/update/end operation. Unrecovered gesture semantics stay explicit.
+// here. Transferable operations link their held/directional assignment rows;
+// each row is not an independent begin/update/end operation. Unrecovered gesture
+// semantics stay explicit.
 inline QString nativeLabel(const QString &key,const QString &gesture) {
     if(!speedEditorControlIds().contains(key) ||
        (!SpeedEditorProfile::gestures("actions").contains(gesture) &&

@@ -1,3 +1,16 @@
+## November 23 ambient saved-profile activation and native operations
+
+Implementation, assembled tests, ownership review and explicit remaining gaps:
+[Speed Editor ambient runtime](speed-editor-ambient-runtime-20261123.md).
+The selected committed profile now has automatic native device adoption and
+bounded catalog/action readiness. Eight native continuous functions have guarded
+transaction adapters and linked assignment rows. Assembled runtime: 662 optimized
+ASAN checks, zero failures; profile UI and universal build pass. These are not
+installed/live results. Mixed Native/custom sibling execution remains incomplete;
+do not call the entire Speed Editor task list complete or silently clear Native.
+The Native-entry numbered contract was reread; its existing workspace entry
+points and live GPU/pointer/Windows gaps remain unchanged. No merge or push.
+
 ## November 23 internal operation observation
 
 Installation update: clean universal build ab41bd5 installed atomically under

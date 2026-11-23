@@ -95,6 +95,22 @@ public:
                             nativeGestures || wholeReportRouting?"gesture-command-unavailable":"single-press-command-unavailable";
                         reject(code,"This gesture's native command is unavailable: "+binding.reason,gesture);continue;
                     }
+                    if(binding.continuous) {
+                        const auto operationGestures=entry.role==Bindings::Role::Mode?QStringList{"left","right"}:
+                            QStringList{"hold","hold_left","hold_right"};
+                        if(!wholeReportRouting || !operationGestures.contains(gesture)) {
+                            reject("native-operation-gesture-invalid","This native function needs Hold and both dial directions, or a dial mode.",gesture);continue;
+                        }
+                        for(const auto &part:operationGestures) {
+                            const auto companion=bindings.resolve(key,part,scope.isEmpty()?QStringList():QStringList{scope},
+                                modifier.isEmpty()?QStringList():QStringList{modifier});
+                            if(companion.kind!=Bindings::Kind::Command || companion.commandId!=binding.commandId ||
+                               !companion.commandSupported || !companion.continuous)
+                                reject("native-operation-incomplete","Assign this native function to the complete held operation or both mode directions.",part);
+                        }
+                        if(binding.assignment.value("repeat_per_second").toInt()>0)
+                            reject("native-operation-repeat-invalid","A continuous native function follows the dial and cannot repeat as a button command.",gesture);
+                    }
                     assigned=true;
                     if(entry.role==Bindings::Role::Actions && gesture!="press")entry.pairedEdges=true;
                     if(gesture=="double_press")entry.doublePress=true;

@@ -189,6 +189,8 @@ private:
         // keyboard editor. General application commands can be scoped explicitly.
         const auto scope=browser->commandContext(command);
         if(!scope.id.isEmpty())rows->selectContext(scope.id);
+        const auto operationRows=SpeedEditorNativeCommands::operationRows(command,gesture);
+        if(!operationRows.isEmpty())assignment.remove("repeat_per_second");
         profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,assignment,modifier,previewContext()));
     }
     void refreshDiagram() {

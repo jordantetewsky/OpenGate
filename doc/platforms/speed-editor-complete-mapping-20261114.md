@@ -1,5 +1,13 @@
 # Complete Speed Editor mapping pass
 
+Current implementation update: [ambient saved-profile activation and native
+operations](speed-editor-ambient-runtime-20261123.md). Automatic existing-device
+adoption/readiness and eight continuous native functions are implemented and
+compiled; assembled runtime has 662 passing optimized ASAN checks. Mixed
+Native/custom original gestures remain incomplete. This supersedes the older
+unresolved-operation/adoption implementation notes below, not their live gaps.
+No installation or complete-task acceptance is claimed by this update.
+
 Latest November 23 installation: clean universal ab41bd5 includes the wheel
 lifetime repair below plus the internal native operation observer. Eighteen
 managed files and strict signature verified; profiles/settings unchanged; prior

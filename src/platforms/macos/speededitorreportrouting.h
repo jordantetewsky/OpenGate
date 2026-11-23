@@ -55,6 +55,7 @@ public:
         clearPending(s);return s.filter.publish(mappings,defaultWheelToken);
     }
     std::vector<Ready> takeReady() {
+        if(owned && !SpeedEditorReportLease::connections())SpeedEditorReportLease::requestExistingDevices();
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
         std::vector<Ready> result;result.reserve(512);
         while(result.size()<512) {
@@ -70,6 +71,10 @@ public:
     bool current(const Ready &ready) const {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
         return s.filter.current(ready.input) && SpeedEditorReportLease::activeGeneration(ready.input.deviceGeneration);
+    }
+    bool currentWheel(const Event &input) const {
+        auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
+        return s.filter.currentWheel(input) && SpeedEditorReportLease::activeGeneration(input.deviceGeneration);
     }
     bool release() {
         auto &s=state();bool drained=false;
@@ -96,7 +101,7 @@ public:
             for(std::uint64_t generation=1;generation<=256;++generation)
                 if(s.filter.waitingForNeutral(generation))return "waiting-for-neutral-speed-editor-input";
         }
-        return SpeedEditorReportLease::connections()?"native-report-callback-ready":"reconnect-speed-editor-to-register-input";
+        return SpeedEditorReportLease::connections()?"native-report-callback-ready":"waiting-for-native-speed-editor-registration";
     }
 private:
     friend class SpeedEditorReportRoutingTests;

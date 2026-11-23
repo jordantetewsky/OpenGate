@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorgesturerouter.h"
+#include "speededitorjogmotion.h"
 #include <QHash>
 #include <cmath>
 
@@ -10,7 +11,7 @@ namespace Unbound {
 class SpeedEditorWheelSteps {
 public:
     using Input=SpeedEditorGestureRouter::Input;
-    struct Result {int steps=0;QString reason;};
+    using Result=SpeedEditorJogMotion::Result;
     void clear() {devices.clear();}
     Result advance(const Input &input,const QString &context) {
         if(!std::isfinite(input.jogScale) || input.jogScale<=0)
@@ -23,15 +24,7 @@ public:
             previous.modifiers!=input.modifiers) {
             previous={input.token,input.epoch,input.pressSequence,input.wheelRevision,context,input.modifiers,0};
         }
-        const auto total=std::fma(double(input.wheelUnits)/4096.,input.jogScale,previous.fraction);
-        // A native aggregated delta cannot become an unbounded burst of menu
-        // commands. Reject the entire oversized update; never queue a backlog.
-        if(!std::isfinite(total) || std::abs(total)>=257.) {
-            previous.fraction=0;return {0,"wheel-command-capacity-exceeded"};
-        }
-        const auto whole=std::trunc(total);
-        previous.fraction=total-whole;
-        return {int(whole),{}};
+        return SpeedEditorJogMotion::advance(input.wheelUnits,input.jogScale,previous.fraction);
     }
 private:
     struct Accumulator {

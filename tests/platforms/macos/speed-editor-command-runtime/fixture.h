@@ -17,6 +17,7 @@ struct Fixture {
     bool workspace=true;
     int contextCalls=0,contextReads=0;
     QSet<QString> capturedIds;
+    QSet<QString> pendingIds;
     QStringList contextualInvocations;
     Unbound::SpeedEditorRuntimeCommands::Context context{{"EditTimeline"},"timeline-owner",{}};
     std::function<void()> onCapture,onContext,onInspect;
@@ -42,6 +43,7 @@ struct Fixture {
             ++captured;capturedIds=ids;if(const auto callback=onCapture)callback();Unbound::NativeCommandDescriptors::Snapshot out;
             out.status=Unbound::NativeCommandDescriptors::Status::Ready;
             for(const auto &id:ids) {
+                if(pendingIds.contains(id)){out.missing.insert(id);continue;}
                 if(id=="savedMarkerAlias")out.commands.insert(id,{id,"markAddMarker",{}});
                 else if(id=="someOtherAction")out.commands.insert(id,{id,id,{}});
                 else if(id=="EditTimeline.sharedAction")out.commands.insert(id,{id,"sharedAction",{"EditTimeline","Edit Timeline"},7,-1});

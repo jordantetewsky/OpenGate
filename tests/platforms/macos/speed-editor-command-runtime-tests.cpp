@@ -5,11 +5,13 @@
 
 #include "speed-editor-command-runtime/fixture.h"
 #include "speed-editor-command-runtime/contextchecks.h"
+#include "speed-editor-command-runtime/readinesschecks.h"
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
     const auto check=[&](bool pass,const char *message){if(!pass){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     using namespace Unbound;
     checkContextRuntime(check);
+    checkRuntimeReadiness(check);
     {
         Fixture f(true);
         check(f.profiles->create("Double-only Close Up").isEmpty() && f.configure("close_up").isEmpty(),"prepare Close Up profile");

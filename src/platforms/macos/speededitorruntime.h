@@ -5,7 +5,10 @@
 #include "nativecontextdispatch.h"
 #include "../../core/speededitorcommandruntime.h"
 #include "../../core/pagecontext.h"
+#include "../../core/speededitorreadiness.h"
+#include "../../core/speededitornativecommands.h"
 #include "speededitormonitoradapter.h"
+#include "speededitornativeoperation.h"
 
 namespace Unbound {
 // Supplies macOS native input/identity ports to the shared runtime coordinator.
@@ -13,7 +16,8 @@ namespace Unbound {
 class SpeedEditorRuntime : public QObject {
 public:
     explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr)
-        :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}),profiles(std::move(profiles)) {
+        :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}),profiles(std::move(profiles)),
+         readiness([this]{return runtime && runtime->needsRefresh();},[this]{runtime->refresh();},this) {
         SpeedEditorCommandRuntime::Port port;
         port.wholeReportRouting=true;
         port.gestures=SpeedEditorNativeGestures::create;
@@ -60,24 +64,36 @@ public:
         };
         port.requestCurrent=[this](const SpeedEditorCommandRuntime::Request &request) {
             SpeedEditorReportRouting::Ready ready;
-            ready.input.token=request.token;ready.input.rawKey=std::uint16_t(request.logicalKey);
-            ready.input.deviceGeneration=request.device;ready.input.epoch=request.epoch;
-            ready.input.kind=request.wheel?SpeedEditorReportFilter::Kind::Wheel:SpeedEditorReportFilter::Kind::Button;
-            ready.input.wheelRevision=request.wheelRevision;
+            ready.input=physicalInput(request);
             return routing.current(ready);
         };
+        port.continuous.supports=MacSpeedEditorNativeOperation::supports;
+        port.continuous.begin=[this](const QString &id){return operationResult(operation.begin(id));};
+        port.continuous.update=[this](qint32 units,double scale){return operationResult(operation.update(units,scale));};
+        port.continuous.finish=[this]{return operationResult(operation.finish());};
+        port.continuous.current=[this](const auto &request){return routing.currentWheel(physicalInput(request));};
         port.release=[this] {return routing.release();};
         port.inputFailure=[this] {return QString::fromLatin1(routing.failure());};
         port.inputStatus=[this] {
             const QByteArray status(routing.status());
-            if(status=="reconnect-speed-editor-to-register-input")
-                return QString("Reconnect the Speed Editor once to activate its saved mappings in this Resolve session.");
+            if(status=="waiting-for-native-speed-editor-registration")
+                return QString("Connecting the Speed Editor to its saved mappings.");
             if(status=="waiting-for-neutral-speed-editor-input")
                 return QString("Release the Speed Editor buttons to activate its saved mappings.");
             return QString();
         };
-        port.capture=[](const QSet<QString> &ids) {return NativeCommandDescriptors{}.capture(ids);};
+        port.capture=[](const QSet<QString> &ids) {
+            auto ordinary=ids;
+            for(const auto &id:ids)if(MacSpeedEditorNativeOperation::supports(id))ordinary.remove(id);
+            auto result=NativeCommandDescriptors{}.capture(ordinary);
+            for(const auto &id:ids)if(!ordinary.contains(id)) {
+                result.commands.insert(id,{id,id,{}});
+                result.labels.insert(id,SpeedEditorNativeCommands::label(id));
+            }
+            return result;
+        };
         port.supports=[](const NativeCommandIdentity::Command &command) {
+            if(MacSpeedEditorNativeOperation::supports(command.id))return true;
             return command.context.id.isEmpty()?NativeCommandDispatch::supports(command):MacNativeContextDispatch::supports(command);
         };
         port.contexts=[this] {
@@ -85,15 +101,18 @@ public:
             return SpeedEditorRuntimeCommands::Context{native.priority,native.fingerprint,native.reason};
         };
         port.inspect=[this](const NativeCommandIdentity::Command &command) {
+            if(MacSpeedEditorNativeOperation::supports(command.id)) {
+                NativeCommandDispatch::Result result;result.status=NativeCommandDispatch::Status::Supported;return result;
+            }
             return command.context.id.isEmpty()?dispatch.inspect(command):contextDispatch.inspect(command);
         };
         port.execute=[this](const NativeCommandIdentity::Command &command) {
             return command.context.id.isEmpty()?dispatch.execute(command):contextDispatch.execute(command);
         };
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
+        port.readinessChanged=[this]{readiness.request();};
         runtime=new SpeedEditorCommandRuntime(this->profiles,std::move(port),this);
-        readiness.setSingleShot(true);readiness.setInterval(250);
-        connect(&readiness,&QTimer::timeout,this,[this] {if(runtime->needsRefresh())runtime->refresh();});
+        readiness.request();
         if(qApp) {
             qApp->installEventFilter(this);
             connect(qApp,&QCoreApplication::aboutToQuit,this,[this] {readiness.stop();runtime->stop();});
@@ -101,6 +120,7 @@ public:
     }
     ~SpeedEditorRuntime() override {
         if(qApp)qApp->removeEventFilter(this);
+        readiness.stop();
         // Delete the coordinator before its port's captured adapter members.
         delete runtime;runtime=nullptr;
     }
@@ -125,16 +145,30 @@ protected:
         if(event->type()==QEvent::ApplicationActivate ||
            (event->type()==QEvent::Show && (object->objectName()=="UiMainWindow" ||
              object->objectName().startsWith("WStackPage_")))) {
-            if(!readiness.isActive())readiness.start();
+            readiness.request();
         }
         return false;
     }
 private:
+    static SpeedEditorContinuousRuntime::Result operationResult(const MacSpeedEditorNativeOperation::Result &result) {
+        return {result.ok,result.active,result.reason};
+    }
+    static SpeedEditorReportFilter::Event physicalInput(const SpeedEditorCommandRuntime::Request &request) {
+        SpeedEditorReportFilter::Event input;
+        input.token=request.token;input.rawKey=std::uint16_t(request.logicalKey);
+        input.deviceGeneration=request.device;input.epoch=request.epoch;input.pressSequence=request.pressSequence;
+        input.kind=request.wheel?SpeedEditorReportFilter::Kind::Wheel:SpeedEditorReportFilter::Kind::Button;
+        input.wheelRevision=request.wheelRevision;
+        for(const auto &modifier:request.modifiers)for(const auto &key:SpeedEditorPhysicalKeys::inventory)
+            if(modifier==QLatin1String(key.key) && input.modifierCount<input.heldModifiers.size())input.heldModifiers[input.modifierCount++]=key.rawKey;
+        return input;
+    }
     SpeedEditorReportRouting routing;
+    MacSpeedEditorNativeOperation::Session operation;
     NativeCommandDispatch dispatch;
     MacNativeContextDispatch contextDispatch;
     std::shared_ptr<SpeedEditorProfiles> profiles;
     SpeedEditorCommandRuntime *runtime=nullptr;
-    QTimer readiness;
+    SpeedEditorReadiness readiness;
 };
 }

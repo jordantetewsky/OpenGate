@@ -21,8 +21,10 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
     }
     const auto roll=find("speed-editor.native.roll");
     check(roll && roll->lifecycle==Lifecycle::BeginDialEnd && accepts(roll->id,"hold") &&
-          !accepts(roll->id,"press") && !accepts(roll->id,"left") && !accepts(roll->id,"hold_left"),
-          "native ROLL cannot be assigned as a one-shot or incomplete directional update");
+          !accepts(roll->id,"press") && accepts(roll->id,"left") && accepts(roll->id,"hold_left") &&
+          operationRows(roll->id,"hold_left")==QStringList{"hold","hold_left","hold_right"} &&
+          operationRows(roll->id,"left")==QStringList{"left","right"},
+          "native ROLL assigns as a linked continuous hold or mode, never a one-shot");
     check(accepts("speed-editor.native.smart-insert","press") &&
           !accepts("speed-editor.native.smart-insert","double_press") &&
           !accepts("speed-editor.native.jog","left"),
@@ -39,18 +41,18 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
           nativeLabel("esc","double_press")=="Undo" && nativeCommandId("esc","double_press")=="editUndo" &&
           nativeCommandId("audio_level","double_press")=="markAddMarkerCurrentSelected",
           "verified secondary gestures reveal their actual native action identities");
-    check(nativeLabel("split","hold")=="Move" && nativeCommandId("split","hold").isEmpty() &&
+    check(nativeLabel("split","hold")=="Move" && nativeCommandId("split","hold")=="speed-editor.native.move" &&
           nativeCommandId("smart_insrt","double_press").isEmpty() && nativeCommandId("roll","double_press").isEmpty() &&
           nativeCommandId("trans","hold").isEmpty(),
-          "display-only held operations and unknown secondary gestures never reveal unrelated primary actions");
+          "MOVE has its recovered native operation identity while unknown gestures remain unaliased");
     for(const auto &key:QStringList{"trim_in","trim_out","slip_src","slip_dest","trans_dur","audio_level"}) {
         const auto descriptor=forKey(key);
         check(descriptor && descriptor->lifecycle==Lifecycle::BeginDialEnd &&
               nativeCommandId(key,"hold")==descriptor->id && nativeCommandId(key,"hold_left")==descriptor->id &&
               accepts(descriptor->id,"hold") && !accepts(descriptor->id,"press") &&
-              !accepts(descriptor->id,"double_press") && !accepts(descriptor->id,"hold_left") &&
-              !accepts(descriptor->id,"hold_right") && !accepts(descriptor->id,"left"),
-              "named native hold reveals a complete transaction while incomplete gesture assignments remain rejected");
+              !accepts(descriptor->id,"double_press") && accepts(descriptor->id,"hold_left") &&
+              accepts(descriptor->id,"hold_right") && accepts(descriptor->id,"left"),
+              "continuous operation descriptors share linked row semantics independently of platform execution eligibility");
     }
     check(nativeCommandId("in","press")=="markIn" && nativeCommandId("out","press")=="markOut" &&
           nativeCommandId("in","double_press")!="markResetInOut" &&

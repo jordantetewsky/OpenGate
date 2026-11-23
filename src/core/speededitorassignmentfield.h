@@ -2,6 +2,7 @@
 #pragma once
 #include "speededitorprofile.h"
 #include "speededitorholdrepeatcontrol.h"
+#include "speededitornativecommands.h"
 #include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -62,11 +63,14 @@ public:
         command->setPlaceholderText("Click to assign…");
         command->setProperty("nativeAssignment",kind=="native");
         command->setStyleSheet(kind=="native"?"QLineEdit { color: #9eafc0; }":QString());
-        command->setToolTip(description+"\n"+text+"\nClick to reveal the command; choose another command to replace it.");
+        const bool linked=!SpeedEditorNativeCommands::operationRows(id,"hold").isEmpty();
+        command->setToolTip(description+"\n"+text+"\nClick to reveal the command; choose another command to replace it."+
+            (linked?QString("\nThis is one continuous function. Its Hold and dial rows (or both mode directions) change together."):QString()));
+        clear->setToolTip(linked?"Remove function from its linked rows":"Remove assignment");
         command->setAccessibleName(description+" assignment");
         mode->setToolTip("Native restores Resolve's action. Disabled prevents this gesture. Custom chooses a command.");
         command->setEnabled(true);mode->setEnabled(writable);clear->setEnabled(writable && !text.isEmpty());updating=false;
-        repeat->present(binding,writable);repeat->setVisible(hold);
+        repeat->present(binding,writable);repeat->setVisible(hold && SpeedEditorNativeCommands::operationRows(id,"hold").isEmpty());
     }
     void cancelChoosing() {
         if(!picking)return;

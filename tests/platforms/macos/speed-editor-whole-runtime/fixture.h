@@ -31,7 +31,7 @@ struct WholeFixture {
     int captures=0;
     bool failCapture=false;
     bool published=true;
-    explicit WholeFixture(bool contextAvailable=true):dispatch([]{return true;},[this] {
+    explicit WholeFixture(bool contextAvailable=true,Unbound::SpeedEditorContinuousRuntime::Port continuous={}):dispatch([]{return true;},[this] {
         QList<WholeDispatch::Candidate> result;
         for(auto action:actions)result.append({action,&menu});return result;
     },[this](QAction *,QMenu *owner){return owner==&menu;}) {
@@ -41,6 +41,9 @@ struct WholeFixture {
         }
         filter.connect(1);report(buttons({}));
         WholeRuntime::Port port;port.wholeReportRouting=true;
+        const auto supportsContinuous=continuous.supports;
+        continuous.current=[this](const auto &request){return filter.currentWheel(physicalInput(request));};
+        port.continuous=std::move(continuous);
         port.repeatClock=[this]{return repeatNow;};
         for(const auto &key:Unbound::SpeedEditorPhysicalKeys::inventory)port.controls.append({QString::fromLatin1(key.key),key.rawKey,key.rawKey});
         port.gestures=[this](bool doubles,Unbound::SpeedEditorGestureSession::Emit emitGesture) {
@@ -61,20 +64,21 @@ struct WholeFixture {
         port.release=[] {return true;};
         port.inputFailure=[this] {return QString::fromLatin1(filter.failure());};
         port.requestCurrent=[this](const WholeRuntime::Request &request) {
-            ReportFilter::Event event;event.deviceGeneration=request.device;event.epoch=request.epoch;
-            event.kind=request.wheel?ReportFilter::Kind::Wheel:ReportFilter::Kind::Button;
-            event.wheelRevision=request.wheelRevision;return filter.current(event);
+            return filter.current(physicalInput(request));
         };
-        port.capture=[this](const QSet<QString> &ids) {
+        port.capture=[this,supportsContinuous](const QSet<QString> &ids) {
             ++captures;captured=ids;
             if(failCapture) {
                 Unbound::NativeCommandDescriptors::Snapshot result;result.reason="fixture catalog unavailable";result.retryable=true;return result;
             }
             Unbound::NativeCommandDescriptors::Snapshot result;result.status=Unbound::NativeCommandDescriptors::Status::Ready;
-            for(const auto &id:ids)if(actions.contains(id))result.commands.insert(id,{id,id,{}});else result.missing.insert(id);
+            for(const auto &id:ids)if(actions.contains(id) || (supportsContinuous && supportsContinuous(id)))result.commands.insert(id,{id,id,{}});else result.missing.insert(id);
             return result;
         };
-        port.inspect=[this](const auto &command){return dispatch.inspect(command);};
+        port.inspect=[this,supportsContinuous](const auto &command){
+            if(supportsContinuous && supportsContinuous(command.id)) {WholeDispatch::Result result;result.status=WholeDispatch::Status::Supported;return result;}
+            return dispatch.inspect(command);
+        };
         port.execute=[this](const auto &command){return dispatch.execute(command);};
         port.blocked=[this]{return block;};if(contextAvailable)port.contexts=[this]{return context;};
         runtime=std::make_unique<WholeRuntime>(profiles,std::move(port));runtime->refresh();
@@ -82,6 +86,14 @@ struct WholeFixture {
     static QByteArray buttons(std::initializer_list<quint16> keys) {
         QByteArray result(13,0);result[0]=4;int offset=1;
         for(auto key:keys){result[offset++]=char(key&255);result[offset++]=char(key>>8);}return result;
+    }
+    static ReportFilter::Event physicalInput(const WholeRuntime::Request &request) {
+        ReportFilter::Event event;event.deviceGeneration=request.device;event.epoch=request.epoch;
+        event.token=request.token;event.rawKey=quint16(request.logicalKey);event.pressSequence=request.pressSequence;
+        event.kind=request.wheel?ReportFilter::Kind::Wheel:ReportFilter::Kind::Button;event.wheelRevision=request.wheelRevision;
+        for(const auto &modifier:request.modifiers)for(const auto &key:Unbound::SpeedEditorPhysicalKeys::inventory)
+            if(modifier==QLatin1String(key.key))event.heldModifiers[event.modifierCount++]=key.rawKey;
+        return event;
     }
     static QByteArray wheel(qint32 units) {
         QByteArray result(7,0);result[0]=3;result[1]=1;const auto bits=quint32(units);

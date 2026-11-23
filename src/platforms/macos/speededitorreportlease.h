@@ -2,6 +2,8 @@
 #pragma once
 #include "nativepointerlease.h"
 #include "speededitornativereports.h"
+#include "speededitornativeadoption.h"
+#include <chrono>
 #include <dlfcn.h>
 #include <cstring>
 #include <mutex>
@@ -38,12 +40,17 @@ public:
     ~SpeedEditorReportLease() {if(pending())release();}
     Admission acquire();
     NativePointerLease::Result release() {
-        auto &s=broker();std::lock_guard<std::mutex> lock(s.mutex);
+        auto &s=broker();std::unique_lock<std::mutex> lock(s.mutex);
         if(owned){owned=false;--s.owners;}
         if(s.owners)return {NativePointerLease::Status::NoLease};
+        auto adoption=std::move(s.adoption);
         const auto registration=s.lease.release();
         const auto closing=releaseCloseWhenDrained(s);
         repairPending=s.lease.hasLease() || s.lease.needsProtectionRepair() || s.closeLease.needsProtectionRepair();
+        // A running source may consult enabled/registered through this mutex.
+        // Retire our task outside it, including the source context destruction.
+        lock.unlock();
+        if(adoption)adoption->cancel();
         return registration.ok()?closing:registration;
     }
     bool pending() const {return owned || repairPending;}
@@ -74,6 +81,29 @@ public:
     }
     static std::size_t connections() {
         auto &s=broker();std::size_t count=0;for(auto &session:s.sessions)if(session.active.load())++count;return count;
+    }
+    static bool requestExistingDevices(bool immediate=false) {
+        auto &s=broker();std::shared_ptr<SpeedEditorNativeAdoption> adoption;
+        {
+            std::lock_guard<std::mutex> lock(s.mutex);
+            if(!s.owners)return false;
+            const auto now=std::chrono::steady_clock::now();
+            if(!immediate && now<s.nextAdoption)return true;
+            s.nextAdoption=now+std::chrono::milliseconds(250);
+            if(!s.adoption) {
+                const auto &image=MacNativeImageVerification::supportedImage();if(!image.valid)return false;
+                s.adoption=std::make_shared<SpeedEditorNativeAdoption>(image.slide,SpeedEditorNativeAdoption::nativePort(image.slide,
+                    [] {auto &b=broker();std::lock_guard<std::mutex> guard(b.mutex);return b.owners!=0;},
+                    [](std::uintptr_t device,std::uintptr_t hid) {
+                        auto &b=broker();std::lock_guard<std::mutex> guard(b.mutex);
+                        for(const auto &session:b.sessions)if(session.active.load() &&
+                            reinterpret_cast<std::uintptr_t>(session.context)==device && reinterpret_cast<std::uintptr_t>(session.device)==hid)return true;
+                        return false;
+                    }));
+            }
+            adoption=s.adoption;
+        }
+        return adoption->request();
     }
     static bool matches(IOHIDDeviceRef device,unsigned char *buffer,CFIndex size,IOHIDReportCallback callback,void *context,std::uintptr_t caller) {
         const auto slide=MacSpeedEditorReports::state().slide.load(std::memory_order_relaxed),object=reinterpret_cast<std::uintptr_t>(context);
@@ -169,6 +199,8 @@ private:
         std::atomic<Processor> process{nullptr};std::atomic<Lifecycle> lifecycle{nullptr};
         std::atomic<std::uintptr_t> originalClose{0};
         std::atomic<const char *> failure{""};
+        std::shared_ptr<SpeedEditorNativeAdoption> adoption;
+        std::chrono::steady_clock::time_point nextAdoption{};
     };
     static Broker &broker() {static auto *value=new Broker;return *value;}
     static NativePointerLease::Result releaseCloseWhenDrained(Broker &s) {
@@ -211,9 +243,9 @@ extern "C" __attribute__((used,noinline)) inline IOReturn OpenGateSpeedEditorClo
 namespace Unbound {
 inline SpeedEditorReportLease::Admission SpeedEditorReportLease::acquire() {
 #if defined(__aarch64__)
-    auto &s=broker();std::lock_guard<std::mutex> lock(s.mutex);
-    if(owned)return {true,"shared-report-registration-owned"};
-    if(s.owners){++s.owners;owned=true;return {true,"shared-report-registration-owned"};}
+    auto &s=broker();std::unique_lock<std::mutex> lock(s.mutex);
+    if(owned){lock.unlock();requestExistingDevices(true);return {true,"shared-report-registration-owned"};}
+    if(s.owners){++s.owners;owned=true;lock.unlock();requestExistingDevices(true);return {true,"shared-report-registration-owned"};}
     if(s.lease.hasLease() || s.lease.needsProtectionRepair() || s.closeLease.needsProtectionRepair())return {false,"report-registration-restoration-pending"};
     const auto &image=MacNativeImageVerification::supportedImage();
     if(!image.valid)return {false,image.status};
@@ -242,7 +274,8 @@ inline SpeedEditorReportLease::Admission SpeedEditorReportLease::acquire() {
     repairPending=s.lease.hasLease() || s.lease.needsProtectionRepair() || s.closeLease.hasLease() || s.closeLease.needsProtectionRepair();
     if(!result.ok())return {false,"report-registration-lease-failed",result.status,result.error};
     ++s.owners;owned=true;repairPending=false;
-    return {true,"awaiting-new-native-speed-editor-registration",result.status,result.error};
+    lock.unlock();requestExistingDevices(true);
+    return {true,"native-speed-editor-registration-observation-active",result.status,result.error};
 #else
     return {};
 #endif

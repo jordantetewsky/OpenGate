@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "speed-editor-report-fixture.h"
+#include "speed-editor-adoption-checks.h"
 
 namespace {
 using namespace Unbound;
@@ -86,5 +87,13 @@ int main(int argc,char **argv) {
     racing.join();check(stats().recorded==stopped.recorded,"no admitted writer commits after stopped writer snapshot");
     std::size_t consumed=0;for(auto chunk=drain();!chunk.empty();chunk=drain())consumed+=chunk.size();
     check(consumed==stopped.recorded-before,"disarm races retain every admitted raw report for final drain");
+    speedEditorAdoptionChecks(s.slide.load(),object,check,[&] {
+        const auto beforeRegistration=registrations,beforeForward=forwarded;
+        SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,native,device.data(),caller);
+        check(registrations==beforeRegistration+1 && registered==&OpenGateSpeedEditorRawReport,"adoption uses existing broker and forwards native registration once");
+        SpeedEditorNativeReportTests::callback(registeredContext,&nativeReport);
+        OpenGateSpeedEditorRawReport(registeredContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+        check(forwarded==beforeForward+1 && exact,"adopted connection forwards original native callback exactly once");
+    });
     std::printf("speed editor native report failures=%d\n",failures);return failures?1:0;
 }

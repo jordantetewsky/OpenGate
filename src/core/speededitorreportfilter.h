@@ -76,6 +76,23 @@ public:
         return !*problem && event.epoch==generation && found &&
             (event.kind!=Kind::Wheel || event.wheelRevision==found->wheelRevision);
     }
+    // Continuous native edits keep the same physical wheel lease even between
+    // reports. A release, native mode selection, or modifier change ends it.
+    bool currentWheel(const Event &event) const {
+        const auto *found=device(event.deviceGeneration);
+        if(*problem || event.epoch!=generation || !found || event.wheelRevision!=found->wheelRevision)return false;
+        const auto owner=wheel(*found);
+        if(!owner.mapping.token || owner.mapping.token!=event.token || owner.epoch!=event.epoch ||
+           owner.mapping.rawKey!=event.rawKey || owner.sequence!=event.pressSequence)return false;
+        const auto now=eventFor(*found,owner);
+        if(now.modifierCount!=event.modifierCount)return false;
+        for(std::size_t i=0;i<now.modifierCount;++i) {
+            bool match=false;for(std::size_t j=0;j<event.modifierCount;++j)
+                if(now.heldModifiers[i]==event.heldModifiers[j])match=true;
+            if(!match)return false;
+        }
+        return true;
+    }
     std::uint64_t epoch() const {return generation;}
     const char *failure() const {return problem;}
     // A delivery failure must not expose the remainder of an owned press to
@@ -127,8 +144,13 @@ public:
             bool keep=true;
             if(bytes[offset]==4) {
                 const auto before=wheelIdentity(*found);
+                const auto firstEvent=result.eventCount;
                 buttons(*found,bytes+offset,result);
                 if(!(before==wheelIdentity(*found)))++found->wheelRevision;
+                // Presses lease the resulting wheel state, not the state before
+                // this report. This also invalidates a continuous edit across a
+                // modifier/native-operation round trip between GUI polls.
+                for(auto i=firstEvent;i<result.eventCount;++i)result.events[i].wheelRevision=found->wheelRevision;
                 for(std::size_t i=0;i<6;++i) {
                     const auto key=readKey(bytes+offset+1+2*i);
                     const auto *held=findHeld(*found,key);

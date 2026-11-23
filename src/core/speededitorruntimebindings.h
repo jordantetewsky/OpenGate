@@ -15,6 +15,7 @@ public:
         bool supported=false;
         QString nativeContext;
         QString reason;
+        bool continuous=false;
     };
     // The caller supplies copied descriptor eligibility, including parameter
     // support. This must not inspect GUI objects from an input callback thread.
@@ -25,7 +26,7 @@ public:
         Role role=Role::Actions;
         QString key,gesture,profileId,assignmentContext,modifier,commandId,commandContext,reason;
         QJsonObject assignment;
-        bool explicitAssignment=false,commandSupported=false;
+        bool explicitAssignment=false,commandSupported=false,continuous=false;
     };
 
     // Publish saved(activeId()), never the profile owner's recoverable draft.
@@ -129,6 +130,7 @@ private:
             else {
                 const auto checked=capability(assignment);
                 result.commandSupported=checked.supported;result.commandContext=checked.nativeContext;result.reason=checked.reason;
+                result.continuous=checked.continuous;
                 if(!checked.supported && result.reason.isEmpty())result.reason="command-not-supported";
             }
         }
