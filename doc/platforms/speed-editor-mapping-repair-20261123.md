@@ -113,9 +113,30 @@ is written directly. See retained `go-to-mouse-pointer-dispatch-20261123.json` a
 - Windows has no Speed Editor physical runtime adapter. Shared UI/coordinate
   interfaces retain both callers; Windows compilation/live verification is open.
 
-No new installation, main merge, push or live acceptance is recorded for this
-repair. Installed 3e9f096 and its exact rollback remain preserved. Native/custom
-original gesture execution remains incomplete beyond individually verified paths.
+## November 28 installation
+
+Clean universal build `1549b74` was installed through the existing atomic
+installer under transaction `BCFFE20C-210B-4602-9EFB-C773AF6D1676`. All 18 managed
+files and the strict signature verified. The actual old 3e9f096 directories/inodes
+are retained and checked byte-for-byte; the earlier rollback remains available.
+SpeedEditorProfiles.json, Workspace.json and Unbound.json are unchanged.
+The staged installer/rollback test also restores its baseline byte-for-byte.
+Build and install receipts are in `build/speed-editor-mapping-install-20261128/`.
+
+Installed helper SHA256:
+`05aa8dd5b629225ce181bfa0923925120c0d42326b6b0abb9ee746f822a54f21`.
+The manifest enables input customization and records a clean source tree.
+All 11 native function guards in the new pointer/enqueue adapters independently
+match the installed supported Resolve arm64 image.
+
+Resolve was not quit or relaunched. Loaded-build verification and actual command
+effects require the next restart; no live acceptance, main merge or push is
+claimed. The current saved profile provides direct checks: CLOSE UP should run
+Zoom Out without insertion; PLACE ON TOP should move to the mouse pointer in a
+valid timeline; ESC should Undo once. Its Edit Inspector override remains intact.
+Native/custom original gesture execution remains incomplete beyond individually
+verified paths. This installation repairs the reported custom mappings, not that
+entire outstanding capability.
 
 ## Native-entry review
 

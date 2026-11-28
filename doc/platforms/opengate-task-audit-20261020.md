@@ -1,5 +1,12 @@
 ## November 23 assignment fidelity failures
 
+November 28 update: clean universal repair `1549b74` installed atomically under
+transaction `BCFFE20C-210B-4602-9EFB-C773AF6D1676`. Eighteen file hashes and strict
+signature verified; exact 3e9f096 rollback retained; all three settings files
+unchanged. Both baseline and repaired full timeline suites pass. Resolve restart,
+loaded-build verification and real mapped effects remain pending. No main merge
+or push; mixed original Native/custom gesture support is still incomplete.
+
 Loaded 3e9f096 does not satisfy Jordan's mapping contract. CLOSE UP native/custom
 double firing, rejected ESC/Undo, nonfunctional Mouse Pointer, and lost Application
 destinations are tracked in [the repair ledger](speed-editor-mapping-repair-20261123.md).

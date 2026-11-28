@@ -1,5 +1,11 @@
 # Complete Speed Editor mapping pass
 
+November 28: repair `1549b74` is installed with exact 3e9f096 rollback; all 18
+managed files/signature verified and settings unchanged. The full timeline suite
+passes both baseline and repaired builds. Restart and live mapped-action checks
+remain pending. This supersedes the installation state below, not the outstanding
+mixed Native/custom gesture requirement. See the repair ledger for receipts.
+
 Live assignment failures on loaded 3e9f096 are being repaired in
 [assignment fidelity repair](speed-editor-mapping-repair-20261123.md): duplicate
 native report subscription, lost assignment destination, canceled selection,
