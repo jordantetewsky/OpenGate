@@ -104,6 +104,7 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
+    bool preparePointerCommand() {return input->preparePointerCommand();}
     bool dispatchPointerShortcut(QObject *receiver,QEvent *event) {
         return input->dispatchPointerShortcut(receiver,event);
     }

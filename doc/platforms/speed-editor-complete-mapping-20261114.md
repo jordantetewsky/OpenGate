@@ -1,5 +1,11 @@
 # Complete Speed Editor mapping pass
 
+Live assignment failures on loaded 3e9f096 are being repaired in
+[assignment fidelity repair](speed-editor-mapping-repair-20261123.md): duplicate
+native report subscription, lost assignment destination, canceled selection,
+ESC Native wheel admission, and Mouse Pointer's nonfunctional menu-only route.
+Earlier passing fixtures do not establish that these reported behaviors work.
+
 Current implementation update: [ambient saved-profile activation and native
 operations](speed-editor-ambient-runtime-20261123.md). Automatic existing-device
 adoption/readiness and eight continuous native functions are implemented and

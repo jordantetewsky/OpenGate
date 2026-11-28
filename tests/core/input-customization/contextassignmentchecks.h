@@ -47,6 +47,10 @@ template<class Check> void contextAssignmentChecks(const QString &directory,Chec
         "native context overview contains all five gesture rows under each context");
     chooseAssignment(&view,"press");command(ids[0]);
     check(binding("smart_insrt",{},"press")["command"]==ids[0],"Application assignment uses qualified identity without changing native model");
+    chooseAssignment(&view,"hold");command(ids[2]);
+    check(rows->selectedContext().isEmpty() && context->currentData().toString().isEmpty() &&
+        binding("smart_insrt",{},"hold")["command"]==ids[2] && binding("smart_insrt","EditTimeline","hold").isEmpty(),
+        "panel command retains native identity but cannot silently move an Application destination");
     context->setCurrentIndex(context->findData("EditTimeline"));QApplication::processEvents();
     check(rows->selectedContext()=="EditTimeline" && diagram->button("smart_insrt")->assignmentLabel()=="Zoom Out" &&
         assignmentChoice(&view,"press")->currentData()=="inherit" && assignmentCommand(&view,"press")->toolTip().contains("Inherited: Zoom Out"),
@@ -59,6 +63,9 @@ template<class Check> void contextAssignmentChecks(const QString &directory,Chec
         "context row drives the same dropdown and preview selection");
     chooseAssignment(&view,"double_press");command(ids[3]);
     check(diagram->button("smart_insrt")->secondaryAssignmentLabel()==labels[3],"contextual double press updates front edge");
+    chooseAssignment(&view,"hold");command(ids[2]);
+    check(rows->selectedContext()=="ColorNodegraph" && binding("smart_insrt","ColorNodegraph","hold")["command"]==ids[2],
+        "choosing a command from another panel preserves the explicitly selected mapping context");
     context->setCurrentIndex(context->findData("EditTimeline"));chooseAssignment(&view,"press");
     check(browser->selectedCommand()==ids[2] && browser->choosingCommand(),"click populated field reveals exact contextual command and permits replacement");
     command(ids[1]);

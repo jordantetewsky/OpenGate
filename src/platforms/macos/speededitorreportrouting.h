@@ -2,6 +2,8 @@
 #pragma once
 #include "speededitorreportlease.h"
 #include "speededitorwheeloverride.h"
+#include "speededitorenqueuelease.h"
+#include "speededitornativewheelinhibition.h"
 #include "../../core/speededitorreportfilter.h"
 #include "../../core/speededitorinputactivity.h"
 #include <vector>
@@ -41,12 +43,16 @@ public:
             std::lock_guard<std::mutex> lock(s.mutex);
             if(s.owner)return {false,"report-routing-already-owned"};
             if(s.filter.pending())return {false,"previous-report-ownership-draining"};
+            const auto enqueue=wheelGateLease().acquire();
+            if(!enqueue.ok)return {false,enqueue.reason,enqueue.status,enqueue.error};
+            if(!SpeedEditorEnqueueLease::installGate(&inhibitWheel)){wheelGateLease().release();return {false,"native-wheel-gate-already-owned"};}
+            s.acquiring=true;
         }
-        auto result=registration.acquire();if(!result.ok)return result;
+        auto result=registration.acquire();if(!result.ok){finishAcquire(false);return result;}
         if(!SpeedEditorReportLease::installProcessor(&prepare,&lifecycle)) {
-            registration.release();return {false,"report-processor-already-owned"};
+            registration.release();finishAcquire(false);return {false,"report-processor-already-owned"};
         }
-        std::lock_guard<std::mutex> lock(s.mutex);s.owner=true;owned=true;
+        std::lock_guard<std::mutex> lock(s.mutex);s.acquiring=false;s.owner=true;owned=true;
         return result;
     }
     bool publish(const std::vector<Mapping> &mappings,std::uint64_t defaultWheelToken=0) {
@@ -77,18 +83,22 @@ public:
         return s.filter.currentWheel(input) && SpeedEditorReportLease::activeGeneration(input.deviceGeneration);
     }
     bool release() {
-        auto &s=state();bool drained=false;
+        auto &s=state();bool drained=false,enqueueRestored=true;
         {
             std::lock_guard<std::mutex> lock(s.mutex);
             if(owned) {s.filter.publish({});clearPending(s);s.owner=false;owned=false;}
             drained=!s.filter.pending();
+            if(drained && !s.owner && !s.acquiring)enqueueRestored=wheelGateLease().release().ok();
         }
         // Existing registered callbacks retain the static filter and continue
         // hiding old owned edges even if this coordinator has already gone away.
-        const auto restored=registration.release();return drained && restored.ok();
+        const auto restored=registration.release();
+        // Physical episodes outlive profile/coordinator release. Keep the shared
+        // enqueue client until their real releases or device retirement drain them.
+        return drained && restored.ok() && enqueueRestored;
     }
     bool pending() const {
-        auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);return registration.pending() || s.filter.pending();
+        auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);return registration.pending() || s.filter.pending() || wheelGateLease().pending();
     }
     const char *failure() const {
         const auto *brokerFailure=SpeedEditorReportLease::failure();if(*brokerFailure)return brokerFailure;
@@ -113,18 +123,26 @@ private:
         void clear() noexcept {ticket=0;completed=false;count=0;jogScale=0;}
     };
     struct State {
-        std::mutex mutex;SpeedEditorReportFilter filter;SpeedEditorWheelOverride wheel;bool owner=false;
+        std::mutex mutex;SpeedEditorReportFilter filter;SpeedEditorWheelOverride wheel;bool owner=false,acquiring=false;
         SpeedEditorInputActivity activity;std::size_t observers=0;std::uint64_t observationEpoch=0;
         std::uint64_t sequence=0;std::array<Pending,64> pending;
     };
     static State &state() {static auto *value=new State;return *value;}
+    static SpeedEditorEnqueueLease &wheelGateLease(){static auto *value=new SpeedEditorEnqueueLease;return *value;}
+    static SpeedEditorNativeWheelInhibition &wheelInhibition(){static auto *value=new SpeedEditorNativeWheelInhibition;return *value;}
+    static bool inhibitWheel(std::uintptr_t device){return wheelInhibition().inhibits(device);}
+    static void finishAcquire(bool ok) {
+        auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);s.acquiring=false;
+        if(!ok && !s.filter.pending())wheelGateLease().release();
+    }
     static void clearPending(State &s) noexcept {for(auto &slot:s.pending)slot.clear();}
     SpeedEditorReportLease registration;
     bool owned=false;
     static void lifecycle(std::uint64_t generation,bool connected) noexcept {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
-        if(connected)s.filter.connect(generation);else {s.filter.retire(generation);s.wheel.retire(generation);}
+        if(connected)s.filter.connect(generation);else {s.filter.retire(generation);s.wheel.retire(generation);wheelInhibition().retire(generation);}
         if(s.observers){if(connected)s.activity.connect(generation);else s.activity.retire(generation);}
+        if(!s.owner && !s.acquiring && !s.filter.pending())wheelGateLease().release();
     }
     static SpeedEditorReportLease::Prepared prepare(const SpeedEditorReportLease::Call &call) noexcept {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);
@@ -136,6 +154,8 @@ private:
         // Resolve's verified callback ignores result/type/id and always parses
         // bytes/length. Preserve those arguments but do not bypass ownership on errors.
         auto batch=s.filter.process(call.generation,readable,std::size_t(call.length));
+        if(!wheelInhibition().publish(call.generation,reinterpret_cast<std::uintptr_t>(call.context),s.filter.nativeEscHeld(call.generation)))
+            s.filter.pause("native-wheel-inhibition-projection-failed");
         SpeedEditorReportLease::Prepared result;result.after=&after;
         reconcile(s,call,batch.nativeModeSelected!=0);
         if(*s.filter.failure())batch.eventCount=0;
@@ -170,6 +190,7 @@ private:
     }
     static void after(const SpeedEditorReportLease::Call &call) noexcept {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);reconcile(s,call);
+        if(!s.owner && !s.acquiring && !s.filter.pending())wheelGateLease().release();
     }
     static void complete(std::uint64_t ticket,bool delivered) noexcept {
         auto &s=state();std::lock_guard<std::mutex> lock(s.mutex);

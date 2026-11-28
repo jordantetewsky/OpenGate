@@ -16,12 +16,12 @@ public:
         Bindings::Role role=Bindings::Role::Actions;
         Bindings::Binding press;
         QHash<QString,Bindings::Binding> gestures;
-        bool pairedEdges=false,doublePress=false,heldWheel=false;
+        bool pairedEdges=false,doublePress=false,heldWheel=false,nativeEscWheel=false;
         QList<Issue> issues;
     };
     static SpeedEditorRuntimeAdmission prepare(const QJsonObject &committedProfile,
             Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds,bool nativeGestures=false,bool contextDispatch=false,
-            bool wholeReportRouting=false) {
+            bool wholeReportRouting=false,bool nativeEscWheel=false) {
         SpeedEditorRuntimeAdmission plan;
         Bindings bindings(committedProfile,std::move(eligibility));
         plan.id=bindings.profileId();plan.problem=bindings.error();
@@ -59,6 +59,14 @@ public:
             QStringList modifierCases{QString()};
             if(wholeReportRouting)for(const auto &modifier:activeModifiers)if(modifier!=key)modifierCases.append(modifier);
             const auto gestureNames=SpeedEditorProfile::gestures(entry.role==Bindings::Role::Mode?"mode":"actions");
+            // This capability preserves ESC's native pressed-key wheel gate only
+            // when every reachable direction is Native; it is not mixed-direction replay.
+            entry.nativeEscWheel=nativeEscWheel && wholeReportRouting && key=="esc" && entry.role==Bindings::Role::Actions;
+            if(entry.nativeEscWheel)for(const auto &scope:scopes)for(const auto &modifier:modifierCases)
+                for(const auto &direction:{"hold_left","hold_right"})
+                    if(bindings.resolve(key,direction,scope.isEmpty()?QStringList():QStringList{scope},
+                        modifier.isEmpty()?QStringList():QStringList{modifier}).kind!=Bindings::Kind::Native)
+                        entry.nativeEscWheel=false;
             for(const auto &scope:scopes) {
                 const auto local=scope.isEmpty()?control:contexts.value(scope).toObject();
                 const auto modifiers=local.value("modifiers").toObject();
@@ -81,6 +89,7 @@ public:
                         reject("other-gesture-must-be-cleared",SpeedEditorProfile::gestureLabel(gesture)+
                             " must be explicitly cleared or disabled for this runtime.",gesture);continue;
                     }
+                    if(entry.nativeEscWheel && heldDirection && binding.kind==Bindings::Kind::Native)continue;
                     if(binding.kind!=Bindings::Kind::Command) {
                         reject(nativeGestures || wholeReportRouting?"owned-gesture-native-unavailable":"custom-single-press-required",
                             nativeGestures || wholeReportRouting?SpeedEditorProfile::gestureLabel(gesture)+

@@ -61,6 +61,12 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     selectAssignmentRow(&view,"press");
     single->setCurrentIndex(single->findData("custom"));
     check(browser->choosingCommand(),"Custom selector also starts command picking");
+    group->child(0)->setText("Nudge Left (updated)");
+    for(int i=0;i<5;++i)QApplication::processEvents();
+    check(browser->choosingCommand() && assignmentRows(&view)->selectedGesture()=="press",
+        "catalog refresh while choosing preserves the pending gesture destination");
+    group->child(0)->setText(labels[0]);
+    for(int i=0;i<5;++i)QApplication::processEvents();
     check(single->parentWidget()->layout()->contentsMargins().top()>0 && single->parentWidget()->layout()->contentsMargins().bottom()>0,
         "assignment controls have visible vertical separation");
     selectCommand(0);

@@ -8,6 +8,7 @@
 
 #include "speed-editor-report-fixture.h"
 #include "speed-editor-adoption-checks.h"
+#include "speed-editor-callback-set-fixture.h"
 
 namespace {
 using namespace Unbound;
@@ -16,14 +17,16 @@ std::array<unsigned char,0x3a0> device{};
 unsigned forwarded=0,registrations=0;IOHIDReportCallback registered=nullptr;void *registeredContext=nullptr;
 void *expectedContext=nullptr,*expectedSender=nullptr;unsigned char *expectedBytes=nullptr;
 IOHIDDeviceRef expectedDevice=nullptr;bool exact=true;
+SpeedEditorCallbackSetFixture callbackSet;
 void nativeReport(void *context,IOReturn result,void *sender,IOHIDReportType type,std::uint32_t id,unsigned char *bytes,CFIndex length) {
     ++forwarded;exact=exact && context==expectedContext && sender==expectedSender && bytes==expectedBytes &&
         result==kIOReturnError && type==kIOHIDReportTypeInput && id==4 && length==13;
 }
 void nativeRegistration(IOHIDDeviceRef actualDevice,unsigned char *buffer,CFIndex length,IOHIDReportCallback callback,void *context) {
-    ++registrations;registered=callback;registeredContext=context;
+    callbackSet.registration(callback,context);
+    if(callback){++registrations;registered=callback;registeredContext=context;}
     exact=exact && actualDevice==expectedDevice && buffer==device.data()+0x320 && length==128 &&
-        (callback==&OpenGateSpeedEditorRawReport?context!=device.data():context==device.data());
+        (!callback || (callback==&OpenGateSpeedEditorRawReport?context!=device.data():context==device.data()));
 }
 template<class T> void put(std::size_t offset,T value) {std::memcpy(device.data()+offset,&value,sizeof(value));}
 }
@@ -95,5 +98,12 @@ int main(int argc,char **argv) {
         OpenGateSpeedEditorRawReport(registeredContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
         check(forwarded==beforeForward+1 && exact,"adopted connection forwards original native callback exactly once");
     });
+    const auto retiredContext=registeredContext;
+    const auto beforeUnregister=forwarded;
+    SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,nullptr,device.data(),caller);
+    check(callbackSet.callbacks.empty() && SpeedEditorReportLease::connections()==0,
+        "native unregister removes the wrapped context as well as the original context");
+    OpenGateSpeedEditorRawReport(retiredContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+    check(forwarded==beforeUnregister,"delivery snapshot retained before unregister cannot call retired native state");
     std::printf("speed editor native report failures=%d\n",failures);return failures?1:0;
 }

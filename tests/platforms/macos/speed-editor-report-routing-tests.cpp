@@ -6,6 +6,7 @@
 #include <functional>
 #include <pthread.h>
 #include "speed-editor-wheel-mode-fixture.h"
+#include "speed-editor-callback-set-fixture.h"
 
 namespace Unbound {
 class SpeedEditorReportRoutingTests {
@@ -15,16 +16,19 @@ class SpeedEditorReportRoutingTests {
     alignas(16384) inline static std::array<std::uintptr_t,2048> importPage{};
     inline static IOHIDReportCallback registered=nullptr;
     inline static void *registeredContext=nullptr;
+    inline static SpeedEditorCallbackSetFixture callbackSet;
     inline static std::vector<std::vector<unsigned char>> nativeReports;
     inline static std::function<void()> duringNative;
     inline static bool argumentsExact=true;
     inline static int registrations=0,closed=0,failures=0;
+    inline static int unrelatedReports=0;
     inline static void *sender=reinterpret_cast<void *>(0xabc);
     inline static IOHIDDeviceRef hid=reinterpret_cast<IOHIDDeviceRef>(0x1234);
     static void check(bool value,const char *text) {if(!value){++failures;std::fprintf(stderr,"FAIL: %s\n",text);}}
     template<class T> static void put(std::size_t offset,T value) {std::memcpy(device.data()+offset,&value,sizeof(value));}
     static void originalRegistration(IOHIDDeviceRef actual,unsigned char *buffer,CFIndex size,IOHIDReportCallback callback,void *context) {
-        ++registrations;registered=callback;registeredContext=context;
+        callbackSet.registration(callback,context);
+        if(callback){++registrations;registered=callback;registeredContext=context;}
         argumentsExact &= actual==hid && buffer==device.data()+0x320 && size==128;
     }
     static void originalReport(void *context,IOReturn result,void *actual,IOHIDReportType type,std::uint32_t id,unsigned char *bytes,CFIndex length) {
@@ -32,6 +36,7 @@ class SpeedEditorReportRoutingTests {
         nativeReports.emplace_back(bytes,bytes+length);
         if(duringNative)duringNative();
     }
+    static void unrelatedReport(void *,IOReturn,void *,IOHIDReportType,std::uint32_t,unsigned char *,CFIndex) {++unrelatedReports;}
     static IOReturn originalClose(IOHIDDeviceRef actual,IOOptionBits options) {
         ++closed;argumentsExact &= actual==hid && options==0;
         check(Broker::connections()==0,"generation is retired before native close starts");return kIOReturnSuccess;
@@ -46,11 +51,18 @@ class SpeedEditorReportRoutingTests {
     }
     static void report(std::uint16_t key) {
         std::array<unsigned char,13> bytes{{4}};bytes[1]=key&0xff;bytes[2]=key>>8;
-        registered(registeredContext,kIOReturnError,sender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
+        callbackSet.deliver(kIOReturnError,sender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
     }
     static void wheel(unsigned char flags=0) {
         unsigned char bytes[]{3,flags,0,16,0,0,0};
-        registered(registeredContext,kIOReturnError,sender,kIOHIDReportTypeInput,4,bytes,sizeof(bytes));
+        callbackSet.deliver(kIOReturnError,sender,kIOHIDReportTypeInput,4,bytes,sizeof(bytes));
+    }
+    static void primeEnqueue() {
+        // Substitute native image admission only; the shared pointer broker is real.
+        importPage[2]=111;
+        check(SpeedEditorEnqueueLease::shared().acquire(reinterpret_cast<std::uintptr_t>(importPage.data()+2),111,222).ok(),
+            "fixture owns shared enqueue data slot");
+        Routing::wheelGateLease().owned=true;
     }
 public:
     static int run() {
@@ -66,14 +78,31 @@ public:
         check(broker.lease.acquire(reinterpret_cast<std::uintptr_t>(importPage.data()),importPage[0],
             reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRegisterReport)).ok(),"fixture acquires real shared pointer lease");
         broker.owners=1;capture.owned=true;
+        primeEnqueue();
         Routing routing;
         check(routing.acquire().ok && broker.owners==2,"mapping joins capture's existing registration lease");
+        {Routing unrelated;unrelated.release();}
+        check(Routing::wheelGateLease().hasLease() && importPage[2]==222,
+            "unowned coordinator destruction cannot release active native wheel gate");
         check(routing.publish({{4,41,SpeedEditorReportFilter::Role::Actions,false}}),"publish arbitrary key mapping");
+        // Resolve already registered before OpenGate starts: adoption must
+        // remove that context rather than add a second path for the same press.
+        callbackSet.registration(&originalReport,device.data());
         connect();auto firstContext=registeredContext;
+        check(callbackSet.callbacks.size()==1 && !callbackSet.callbacks.count(device.data()),
+            "late adoption removes native callback context before adding the mapping callback");
         check(registrations==1 && registered==&OpenGateSpeedEditorRawReport && firstContext!=device.data(),"registration wraps callback with immutable generation context");
         report(4);check(std::strcmp(routing.status(),"waiting-for-neutral-speed-editor-input")==0,
             "registration with custom key already held explicitly asks for neutral input");
         report(0);check(routing.takeReady().empty(),"initial held quarantine does not synthesize commands");
+        void *unrelatedContext=&unrelatedReports;
+        Broker::registration(hid,device.data()+0x320,128,&unrelatedReport,unrelatedContext,0);
+        check(Broker::connections()==1 && callbackSet.callbacks.size()==2,
+            "another subscriber on the same device does not retire the mapping registration");
+        report(0);check(unrelatedReports==1,"unrelated callback continues to receive its report");
+        Broker::registration(hid,device.data()+0x320,128,nullptr,unrelatedContext,0);
+        check(Broker::connections()==1 && callbackSet.callbacks.size()==1,
+            "unregister removes only the matching callback context");
         routing.publish({});report(29);
         check(nativeReports.back()[1]==29 && routing.takeReady().empty(),
             "native-profile JOG press forwards unchanged on the bounded HID worker stack");
@@ -85,10 +114,10 @@ public:
         const auto observationEpoch=routing.activity().observationEpoch;
         MacSpeedEditorReports::arm();report(0);
         duringNative=[&]{check(routing.takeReady().empty(),"owned event is invisible during native callback");};
-        report(4);duringNative={};
+        const auto nativeBefore=nativeReports.size();report(4);duringNative={};
         auto ready=routing.takeReady();
         check(ready.size()==1 && ready.front().input.pressed && ready.front().input.token==41,"owned down becomes ready after native returns");
-        check(nativeReports.back().size()==13 && nativeReports.back()[1]==0 && argumentsExact,"native callback sees only filtered copy and restored original arguments");
+        check(nativeReports.size()==nativeBefore+1 && nativeReports.back().size()==13 && nativeReports.back()[1]==0 && argumentsExact,"native callback sees exactly one filtered copy and no parallel original press");
         check(routing.activity().devices[0].pressed[0]==4 && routing.activity().devices[0].pulseCount==1,
             "monitor sees original physical key even while native input copy hides it");
         auto trace=MacSpeedEditorReports::drain();
@@ -103,7 +132,22 @@ public:
         check(capture.release().ok() && !capture.pending() && broker.owners==1 && reports.capture.token(),"releasing capture lease neither disarms capture nor removes mapping registration");
         MacSpeedEditorReports::disarm();
 
+        routing.publish({{49,50,SpeedEditorReportFilter::Role::Actions,false,true}});
+        duringNative=[&]{check(Routing::inhibitWheel(reinterpret_cast<std::uintptr_t>(device.data())),
+            "native callback sees ESC physical inhibition before forwarding returns");};
+        report(49);duringNative={};
+        check(nativeReports.back()[1]==0 && routing.takeReady().size()==1,
+            "ESC custom press emitted while native ESC edge remains hidden");
+        wheel();check(nativeReports.back().size()==7 && routing.takeReady().empty(),
+            "Native ESC wheel report forwards exactly once without custom wheel command");
+        routing.publish({});check(Routing::inhibitWheel(reinterpret_cast<std::uintptr_t>(device.data())),
+            "profile publication does not prematurely remove physical ESC wheel gate");
+        report(0);check(!Routing::inhibitWheel(reinterpret_cast<std::uintptr_t>(device.data())),
+            "actual physical ESC release clears gate");
+        routing.publish({{4,41,SpeedEditorReportFilter::Role::Actions,false}});
         report(4);connect();
+        check(callbackSet.callbacks.size()==1 && !callbackSet.callbacks.count(firstContext),
+            "replacement unregisters the retired callback context instead of accumulating callbacks");
         check(registeredContext!=firstContext && Broker::connections()==1,"reconnect replaces active generation without reusing callback context");
         check(routing.activity().deviceCount==2 && !routing.activity().devices[0].connected && routing.activity().devices[1].connected,
             "monitor retires old registration and distinguishes reconnect generation");
@@ -133,6 +177,7 @@ public:
         check(broker.lease.acquire(reinterpret_cast<std::uintptr_t>(importPage.data()),importPage[0],
             reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRegisterReport)).ok(),"fixture reestablishes guarded shared import");
         broker.owners=1;capture.owned=true;
+        primeEnqueue();
         check(routing.acquire().ok,"mapping can reacquire the retained shared broker");
         SpeedEditorWheelModeFixtureSupport::Fixture modeFixture(reinterpret_cast<std::uintptr_t>(device.data()),
             reinterpret_cast<std::uintptr_t>(hid),check);

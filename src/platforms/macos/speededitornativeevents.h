@@ -110,25 +110,6 @@ inline bool prepareCapture() {
 }
 
 #if defined(__aarch64__)
-extern "C" __attribute__((used,noinline)) inline std::uintptr_t OpenGateSpeedEditorObserveEnqueue(const Unbound::MacSpeedEditorEvents::Frame *frame) {
-    return Unbound::MacSpeedEditorEvents::observe(*frame);
-}
-// Tail-forwarding leaves the native caller's return address and stack intact,
-// including native exception unwinding. The recorder never calls user commands.
-extern "C" __attribute__((naked,used,noinline)) inline void OpenGateSpeedEditorEnqueueEntry(void *,int,int,int) {
-    __asm__ volatile(
-        "sub sp, sp, #128\n"
-        "stp x0, x1, [sp, #0]\n" "stp x2, x3, [sp, #16]\n"
-        "stp x19, x20, [sp, #32]\n" "stp x21, x22, [sp, #48]\n"
-        "stp x23, x24, [sp, #64]\n" "stp x25, x26, [sp, #80]\n"
-        "stp x27, x28, [sp, #96]\n" "stp x29, x30, [sp, #112]\n"
-        "mov x0, sp\n" "bl _OpenGateSpeedEditorObserveEnqueue\n" "mov x16, x0\n"
-        "ldp x0, x1, [sp, #0]\n" "ldp x2, x3, [sp, #16]\n"
-        "ldp x19, x20, [sp, #32]\n" "ldp x21, x22, [sp, #48]\n"
-        "ldp x23, x24, [sp, #64]\n" "ldp x25, x26, [sp, #80]\n"
-        "ldp x27, x28, [sp, #96]\n" "ldp x29, x30, [sp, #112]\n"
-        "add sp, sp, #128\n" "br x16\n");
-}
 extern "C" inline void OpenGateSpeedEditorDialEntry(void *payload) {
     using namespace Unbound::MacSpeedEditorEvents;
     const auto token=state().capture.token();

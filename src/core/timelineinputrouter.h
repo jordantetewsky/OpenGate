@@ -36,10 +36,10 @@ public:
     }
     void geometryChanged(){coordinates.geometryChanged();}
     std::function<void(QEvent::Type)> edited;
+    bool preparePointerCommand() {return native && display && coordinates.alignCursor();}
     // Align through native queued handlers; no command replay or OS pointer warp.
     bool dispatchPointerShortcut(QObject *receiver,QEvent *event) {
-        if(!native || !display || !receiver)return false;
-        if(!coordinates.alignCursor())return false;
+        if(!receiver || !preparePointerCommand())return false;
         QPointer<TimelineInputRouter> alive=this;
         QApplication::sendEvent(receiver,event);
         if(alive && edited)edited(event->type());

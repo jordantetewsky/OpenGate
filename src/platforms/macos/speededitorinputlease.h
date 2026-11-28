@@ -2,6 +2,7 @@
 #pragma once
 #include "nativepointerlease.h"
 #include "speededitornativeevents.h"
+#include "speededitorenqueuelease.h"
 #include <dlfcn.h>
 
 namespace Unbound {
@@ -40,9 +41,8 @@ public:
         s.slide.store(image.slide,std::memory_order_relaxed);
         s.originalEnqueue.store(image.slide+0x1014869f4ULL,std::memory_order_release);
         s.originalDial.store(image.slide+0x1009b956cULL,std::memory_order_release);
-        const auto enqueue=enqueueLease.acquire(image.slide+0x11d328220ULL,image.slide+0x1014869f4ULL,
-            reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorEnqueueEntry));
-        if(!enqueue.ok())return {false,"enqueue-lease-failed",enqueue.status,enqueue.error};
+        const auto enqueue=enqueueLease.acquire();
+        if(!enqueue.ok)return {false,"enqueue-lease-failed",enqueue.status,enqueue.error};
         const auto dial=dialLease.acquire(image.slide+0x11d2e9738ULL,image.slide+0x1009b956cULL,
             reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorDialEntry));
         if(!dial.ok())return {false,"dial-lease-failed",dial.status,dial.error};
@@ -62,8 +62,9 @@ public:
             dialLease.needsProtectionRepair() || enqueueLease.needsProtectionRepair();
     }
 private:
-    NativePointerLease enqueueLease,dialLease;
-    static Restoration restore(NativePointerLease &lease,const char *slot) {
+    SpeedEditorEnqueueLease enqueueLease;
+    NativePointerLease dialLease;
+    template<class Lease> static Restoration restore(Lease &lease,const char *slot) {
         if(!lease.hasLease() && !lease.needsProtectionRepair())return {slot};
         const auto result=lease.release();
         return {slot,true,result.exchanged,lease.hasLease(),lease.needsProtectionRepair(),result.status,result.error};

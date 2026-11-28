@@ -28,6 +28,11 @@ int main(int argc, char **argv) {
         if (!value) { ++failures; std::fprintf(stderr, "FAIL: %s\n", message); }
     };
     using namespace OpenGateTest;
+    if(app.arguments().contains("--pointer-commands-only")) {
+        timelinePointerChecks(check);
+        std::printf("timeline pointer command failures=%d\n",failures);
+        return failures?1:0;
+    }
     TimelineViewportFixture fixture;
     QApplication::setActiveWindow(&fixture.timeline);
     fixture.view->setFocus(Qt::OtherFocusReason);

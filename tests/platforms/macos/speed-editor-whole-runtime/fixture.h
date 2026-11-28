@@ -9,6 +9,7 @@ using WholeRuntime=Unbound::SpeedEditorCommandRuntime;
 using WholeDispatch=Unbound::NativeCommandDispatch;
 using ReportFilter=Unbound::SpeedEditorReportFilter;
 struct WholeFixture {
+    using CommandDispatch=std::function<WholeDispatch::Result(const Unbound::NativeCommandIdentity::Command &)>;
     QTemporaryDir directory;
     std::shared_ptr<Unbound::SpeedEditorProfiles> profiles=std::make_shared<Unbound::SpeedEditorProfiles>(directory.path()+"/profiles.json");
     QMenu menu;
@@ -31,16 +32,17 @@ struct WholeFixture {
     int captures=0;
     bool failCapture=false;
     bool published=true;
-    explicit WholeFixture(bool contextAvailable=true,Unbound::SpeedEditorContinuousRuntime::Port continuous={}):dispatch([]{return true;},[this] {
+    explicit WholeFixture(bool contextAvailable=true,Unbound::SpeedEditorContinuousRuntime::Port continuous={},bool nativeEscWheel=false,
+                          CommandDispatch execute={},CommandDispatch inspect={}):dispatch([]{return true;},[this] {
         QList<WholeDispatch::Candidate> result;
         for(auto action:actions)result.append({action,&menu});return result;
     },[this](QAction *,QMenu *owner){return owner==&menu;}) {
-        for(const auto &id:QStringList{"zoomIn","zoomOut","nextMarker","previousMarker","singleAction","doubleAction","holdAction"}) {
+        for(const auto &id:QStringList{"zoomIn","zoomOut","nextMarker","previousMarker","singleAction","doubleAction","holdAction","editUndo","controlGoToMousePointer"}) {
             auto action=menu.addAction("Translated "+id);action->setObjectName(id);actions.insert(id,action);
             QObject::connect(action,&QAction::triggered,[this,id]{++calls[id];});
         }
         filter.connect(1);report(buttons({}));
-        WholeRuntime::Port port;port.wholeReportRouting=true;
+        WholeRuntime::Port port;port.wholeReportRouting=true;port.nativeEscWheel=nativeEscWheel;
         const auto supportsContinuous=continuous.supports;
         continuous.current=[this](const auto &request){return filter.currentWheel(physicalInput(request));};
         port.continuous=std::move(continuous);
@@ -56,7 +58,7 @@ struct WholeFixture {
                 auto role=ReportFilter::Role::Actions;
                 if(mapping.role==Unbound::SpeedEditorRuntimeBindings::Role::Modifier)role=ReportFilter::Role::Modifier;
                 else if(mapping.role==Unbound::SpeedEditorRuntimeBindings::Role::Mode)role=ReportFilter::Role::Mode;
-                converted.push_back({std::uint16_t(mapping.logicalKey),mapping.token,role,mapping.heldWheel});
+                converted.push_back({std::uint16_t(mapping.logicalKey),mapping.token,role,mapping.heldWheel,mapping.nativeEscWheel});
             }
             published=filter.publish(converted);
         };
@@ -75,11 +77,12 @@ struct WholeFixture {
             for(const auto &id:ids)if(actions.contains(id) || (supportsContinuous && supportsContinuous(id)))result.commands.insert(id,{id,id,{}});else result.missing.insert(id);
             return result;
         };
-        port.inspect=[this,supportsContinuous](const auto &command){
+        port.inspect=[this,supportsContinuous,inspect](const auto &command){
+            if(inspect)return inspect(command);
             if(supportsContinuous && supportsContinuous(command.id)) {WholeDispatch::Result result;result.status=WholeDispatch::Status::Supported;return result;}
             return dispatch.inspect(command);
         };
-        port.execute=[this](const auto &command){return dispatch.execute(command);};
+        port.execute=[this,execute](const auto &command){return execute?execute(command):dispatch.execute(command);};
         port.blocked=[this]{return block;};if(contextAvailable)port.contexts=[this]{return context;};
         runtime=std::make_unique<WholeRuntime>(profiles,std::move(port));runtime->refresh();
     }

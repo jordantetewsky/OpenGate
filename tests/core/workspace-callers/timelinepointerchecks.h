@@ -6,6 +6,7 @@
 #include "nativepresetfixture.h"
 #include "timelineviewportfixtures.h"
 #include "../../../src/core/panelcommandcatalog.h"
+#include "../../../src/core/nativecommanddispatch.h"
 
 namespace OpenGateTest {
 template<class Check> void timelinePointerChecks(Check check) {
@@ -29,6 +30,12 @@ template<class Check> void timelinePointerChecks(Check check) {
     QShortcut native(QKeySequence(Qt::Key_Tab),&main);native.setContext(Qt::ApplicationShortcut);
     int calls=0;QPoint received;
     QObject::connect(&native,&QShortcut::activated,[&] {++calls;received=fixture.view->viewport()->mapFromGlobal(QCursor::pos());});
+    QMenu menu(&main);auto action=menu.addAction("Mouse Pointer");action->setObjectName("controlGoToMousePointer");
+    int deviceCalls=0;QPoint deviceReceived,queuedReceived;
+    QObject::connect(action,&QAction::triggered,[&]{++deviceCalls;deviceReceived=fixture.view->viewport()->mapFromGlobal(QCursor::pos());
+        QTimer::singleShot(0,&main,[&]{queuedReceived=fixture.view->viewport()->mapFromGlobal(QCursor::pos());});});
+    Unbound::NativeCommandDispatch deviceDispatch([]{return true;},[&]{return QList<Unbound::NativeCommandDispatch::Candidate>{{action,&menu}};},
+        [](QAction *,QMenu *){return true;});
     for(double factor:{.7,.73,.85,1.,1.25,1.47,2.,2.13,2.63,3.}) {
         scale.setValue(factor);scale.apply(&fixture.timeline);TimelineViewportFixture::settle();
         auto layer=viewport->presentation();const auto physical=QCursor::pos();
@@ -48,6 +55,16 @@ template<class Check> void timelinePointerChecks(Check check) {
         TimelineViewportFixture::settle();
         check((fixture.view->viewport()->mapFromGlobal(physical)-QPoint(300,65)).manhattanLength()<3 && QCursor::pos()==physical,
               "native pointer coordinates remain valid through queued command work without moving the OS pointer");
+        // Leave restores the native origin; a device action must prepare it
+        // independently, without relying on an earlier keyboard/mouse event.
+        QEvent leave(QEvent::Leave);QApplication::sendEvent(layer,&leave);
+        const auto beforeDevice=deviceCalls;
+        check(Unbound::TimelineShortcutCoordinates::prepare(),"device command prepares displayed pointer coordinates");
+        const auto result=deviceDispatch.execute({"controlGoToMousePointer","controlGoToMousePointer",{}});
+        QApplication::processEvents();
+        check(result.status==Unbound::NativeCommandDispatch::Status::Invoked && deviceCalls==beforeDevice+1 &&
+            (deviceReceived-QPoint(300,65)).manhattanLength()<3 && (queuedReceived-QPoint(300,65)).manhattanLength()<3 && QCursor::pos()==physical,
+            "mapped native action receives displayed pointer once, including queued reads, without OS pointer movement");
     }
     QWidget pool(&edit);pool.setObjectName("frameEditPageMediaPool");pool.setFocusPolicy(Qt::StrongFocus);pool.show();pool.setFocus();
     QShortcut timelineKey(QKeySequence(Qt::Key_W),fixture.view),poolKey(QKeySequence(Qt::Key_W),&pool);

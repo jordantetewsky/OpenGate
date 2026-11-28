@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
-#include "../../../src/platforms/macos/speededitornativeevents.h"
+#include "../../../src/platforms/macos/speededitorenqueuelease.h"
 
 namespace {
 int calls=0;
@@ -40,11 +40,11 @@ int main(int argc,char **argv) {
     s.originalDial.store(reinterpret_cast<std::uintptr_t>(&dialTarget));
 #if defined(__aarch64__)
     int token=0;
-    OpenGateSpeedEditorEnqueueEntry(&token,-7,42,1);
+    OpenGateSpeedEditorSharedEnqueueEntry(&token,-7,42,1);
     check(calls==1 && received==&token && a==-7 && b==42 && c==1,"ABI tail forwards exact arguments once while disarmed");
     s.originalEnqueue.store(reinterpret_cast<std::uintptr_t>(&throwingTarget));
     bool caught=false;
-    void (*volatile nativeSlot)(void *,int,int,int)=&OpenGateSpeedEditorEnqueueEntry;
+    void (*volatile nativeSlot)(void *,int,int,int)=&OpenGateSpeedEditorSharedEnqueueEntry;
     try {nativeSlot(nullptr,0,0,0);}catch(const std::runtime_error &){caught=true;}
     check(caught,"native exception unwinds through original caller after tail forwarding");
     s.originalEnqueue.store(reinterpret_cast<std::uintptr_t>(&target));
@@ -97,7 +97,7 @@ int main(int argc,char **argv) {
     const auto before=s.next.load();record({});
     check(before==s.next.load(),"stop prevents new samples without resetting live storage");
 #if defined(__aarch64__)
-    OpenGateSpeedEditorEnqueueEntry(nullptr,7,8,9);
+    OpenGateSpeedEditorSharedEnqueueEntry(nullptr,7,8,9);
     check(a==7 && b==8 && c==9,"late native caller still forwards after disarm");
 #endif
     std::printf("native event forwarding: %d checks, %d failures\n",checks,failures);

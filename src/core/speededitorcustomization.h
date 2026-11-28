@@ -54,7 +54,12 @@ public:
         connect(reset,&QPushButton::clicked,this,[this]{
             if(behaviorControls->confirmReset())profileControls->report(profileOwner->resetKey(diagram->selectedKey()));
         });
-        browser->catalogChanged=[this]{refreshRows();refreshDiagram();};
+        browser->catalogChanged=[this]{
+            // A label/catalog refresh must not cancel the user's pending target.
+            // An unavailable catalog already cancels choosing in the browser.
+            if(!browser->choosingCommand())refreshRows();
+            refreshDiagram();
+        };
         rows->selectionUpdated=[this]{
             if(synchronizingContext)return;
             if(rows->selectedContext()!=contextPreview->selected().id)
@@ -185,10 +190,8 @@ private:
             const auto previous=values[gesture].toObject();
             if(previous.contains("repeat_per_second"))assignment["repeat_per_second"]=previous["repeat_per_second"];
         }
-        // A panel-native command retains its native scope, just as in the
-        // keyboard editor. General application commands can be scoped explicitly.
-        const auto scope=browser->commandContext(command);
-        if(!scope.id.isEmpty())rows->selectContext(scope.id);
+        // Command identity includes its native execution context. The mapping's
+        // destination remains the Application/panel row chosen by the user.
         const auto operationRows=SpeedEditorNativeCommands::operationRows(command,gesture);
         if(!operationRows.isEmpty())assignment.remove("repeat_per_second");
         profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,assignment,modifier,previewContext()));

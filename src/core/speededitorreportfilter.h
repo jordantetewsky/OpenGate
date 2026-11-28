@@ -19,7 +19,7 @@ public:
         std::uint16_t rawKey=0;
         std::uint64_t token=0;
         Role role=Role::Actions;
-        bool heldWheel=false;
+        bool heldWheel=false,nativeEscWheel=false;
     };
     enum class Kind {Button,Wheel};
     struct Event {
@@ -55,6 +55,7 @@ public:
         for(std::size_t index=0;index<next.size();++index) {
             const auto &mapping=next[index];
             if(!mapping.token || !SpeedEditorPhysicalKeys::find(mapping.rawKey) ||
+               (mapping.nativeEscWheel && (mapping.rawKey!=49 || mapping.role!=Role::Actions || mapping.heldWheel)) ||
                (mapping.role!=Role::Actions && mapping.role!=Role::Modifier && mapping.role!=Role::Mode))
                 return fail("invalid-physical-mapping");
             for(std::size_t i=0;i<index;++i)
@@ -102,6 +103,14 @@ public:
         const auto *found=device(id);if(!found)return false;
         for(const auto &held:found->held)
             if(held.owner.mapping.token && !held.owner.epoch)return true;
+        return false;
+    }
+    // Derived from the latched physical episode, including stale profile epochs.
+    // Native wheel inhibition survives publication until the actual release.
+    bool nativeEscHeld(std::uint64_t id) const {
+        const auto *found=device(id);if(!found)return false;
+        for(const auto &held:found->held)if(held.key==49 && held.owner.mapping.token &&
+            held.owner.mapping.nativeEscWheel)return true;
         return false;
     }
     bool nativeHeld(std::uint64_t id) const {
@@ -306,7 +315,7 @@ private:
         // An unowned native key may be running a native held-wheel operation.
         // Yield current custom modes/holds without forgetting their latch. A
         // previously owned hold still cannot become native mid-press, however.
-        if(nativeHeld(device.id)) {
+        if(nativeHeld(device.id) || nativeEscHeld(device.id)) {
             for(const auto &held:device.held)
                 if(held.owner.mapping.token && held.owner.mapping.heldWheel && held.owner.epoch!=generation &&
                     (!owner.mapping.token || held.owner.sequence>owner.sequence))owner=held.owner;

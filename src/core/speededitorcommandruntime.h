@@ -25,7 +25,7 @@ public:
     struct Mapping {
         int logicalKey=0,selector=0;quint64 token=0;bool pairedEdges=false;
         SpeedEditorRuntimeBindings::Role role=SpeedEditorRuntimeBindings::Role::Actions;
-        bool heldWheel=false;
+        bool heldWheel=false,nativeEscWheel=false;
     };
     using Request=SpeedEditorGestureRouter::Input;
     struct Port {
@@ -39,7 +39,7 @@ public:
         std::function<QString()> inputFailure;
         std::function<QString()> inputStatus;
         std::function<bool(const Request &)> requestCurrent=[](const Request &){return true;};
-        bool wholeReportRouting=false;
+        bool wholeReportRouting=false,nativeEscWheel=false;
         std::function<NativeCommandDescriptors::Snapshot(const QSet<QString> &)> capture;
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
         std::function<bool(const Command &)> supports=NativeCommandDispatch::supports;
@@ -283,7 +283,7 @@ private:
             }
             return result;
         };
-        plan=SpeedEditorRuntimeAdmission::prepare(profile,eligibility,verified,bool(adapter.gestures),bool(adapter.contexts),adapter.wholeReportRouting);
+        plan=SpeedEditorRuntimeAdmission::prepare(profile,eligibility,verified,bool(adapter.gestures),bool(adapter.contexts),adapter.wholeReportRouting,adapter.nativeEscWheel);
         commands=std::make_shared<SpeedEditorRuntimeCommands>(profile,catalog,eligibility);
         const auto initialContext=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};
         if(!guard)return;
@@ -314,7 +314,7 @@ private:
                     if(!guard)return;
                     if(stopped || refreshAgain || profile!=profiles->committedProfile()){refreshAgain=!stopped;return;}
                     bindings.insert(token,std::move(binding));
-                    mappings.append({control.logicalKey,control.selector,token,entry.pairedEdges,entry.role,entry.heldWheel});break;
+                    mappings.append({control.logicalKey,control.selector,token,entry.pairedEdges,entry.role,entry.heldWheel,entry.nativeEscWheel});break;
                 }
                 adapter.publish(mappings);
                 if(!guard || stopped)return;

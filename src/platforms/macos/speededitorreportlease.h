@@ -116,12 +116,14 @@ public:
     }
     static void registration(IOHIDDeviceRef device,unsigned char *buffer,CFIndex size,IOHIDReportCallback callback,void *context,std::uintptr_t caller) {
         auto &s=broker();Session *session=nullptr;
+        std::array<Session *,256> retired{};std::size_t retiredCount=0;
         {
             std::lock_guard<std::mutex> lock(s.mutex);
             // Unregister, replacement and address reuse retire old generations;
             // their immutable contexts remain valid for already queued callbacks.
-            for(auto &previous:s.sessions)if(previous.active.load() && previous.device==device) {
+            for(auto &previous:s.sessions)if(previous.active.load() && previous.device==device && previous.context==context) {
                 previous.active=false;if(const auto lifecycle=s.lifecycle.load())lifecycle(previous.generation,false);
+                retired[retiredCount++]=&previous;
             }
             if(s.owners && matches(device,buffer,size,callback,context,caller)) {
                 if(s.used==s.sessions.size())s.failure="report-registration-capacity-exceeded";
@@ -136,7 +138,15 @@ public:
         }
         const auto original=MacSpeedEditorReports::state().originalRegister.load(std::memory_order_acquire);
         using Register=void (*)(IOHIDDeviceRef,unsigned char *,CFIndex,IOHIDReportCallback,void *);
-        reinterpret_cast<Register>(original)(device,buffer,size,session?&OpenGateSpeedEditorRawReport:callback,session?session:context);
+        const auto registerReport=reinterpret_cast<Register>(original);
+        // IOKit stores a SET of callbacks keyed by context, not one replaceable
+        // callback. Late adoption must remove Resolve's original-context entry;
+        // otherwise both paths receive the physical press before filtering.
+        // Removing a callback does not cancel an already copied delivery snapshot:
+        // retired immutable contexts remain pinned and reject those late calls.
+        for(std::size_t i=0;i<retiredCount;++i)registerReport(device,buffer,size,nullptr,retired[i]);
+        if(session)registerReport(device,buffer,size,nullptr,context);
+        registerReport(device,buffer,size,session?&OpenGateSpeedEditorRawReport:callback,session?session:context);
         if(session)MacSpeedEditorReports::state().registrations.fetch_add(1,std::memory_order_release);
     }
     static IOReturn close(IOHIDDeviceRef device,IOOptionBits options) {

@@ -3,10 +3,12 @@
 #include "speededitorreportrouting.h"
 #include "speededitornativegestures.h"
 #include "nativecontextdispatch.h"
+#include "nativepointercommand.h"
 #include "../../core/speededitorcommandruntime.h"
 #include "../../core/pagecontext.h"
 #include "../../core/speededitorreadiness.h"
 #include "../../core/speededitornativecommands.h"
+#include "../../core/timelineshortcutcoordinates.h"
 #include "speededitormonitoradapter.h"
 #include "speededitornativeoperation.h"
 
@@ -20,6 +22,7 @@ public:
          readiness([this]{return runtime && runtime->needsRefresh();},[this]{runtime->refresh();},this) {
         SpeedEditorCommandRuntime::Port port;
         port.wholeReportRouting=true;
+        port.nativeEscWheel=true;
         port.gestures=SpeedEditorNativeGestures::create;
         for(const auto &control:SpeedEditorPhysicalKeys::inventory)
             port.controls.append({QString::fromLatin1(control.key),control.rawKey,0});
@@ -42,7 +45,7 @@ public:
                 using RawRole=SpeedEditorReportFilter::Role;
                 const auto role=mapping.role==Role::Modifier?RawRole::Modifier:
                     mapping.role==Role::Mode?RawRole::Mode:RawRole::Actions;
-                native.push_back({std::uint16_t(mapping.logicalKey),mapping.token,role,mapping.heldWheel});
+                native.push_back({std::uint16_t(mapping.logicalKey),mapping.token,role,mapping.heldWheel,mapping.nativeEscWheel});
             }
             routing.publish(native,wheel);
         };
@@ -94,6 +97,7 @@ public:
         };
         port.supports=[](const NativeCommandIdentity::Command &command) {
             if(MacSpeedEditorNativeOperation::supports(command.id))return true;
+            if(MacNativePointerCommand::handles(command))return true;
             return command.context.id.isEmpty()?NativeCommandDispatch::supports(command):MacNativeContextDispatch::supports(command);
         };
         port.contexts=[this] {
@@ -104,9 +108,12 @@ public:
             if(MacSpeedEditorNativeOperation::supports(command.id)) {
                 NativeCommandDispatch::Result result;result.status=NativeCommandDispatch::Status::Supported;return result;
             }
+            if(MacNativePointerCommand::handles(command))return pointerCommand.inspect(command);
             return command.context.id.isEmpty()?dispatch.inspect(command):contextDispatch.inspect(command);
         };
         port.execute=[this](const NativeCommandIdentity::Command &command) {
+            TimelineShortcutCoordinates::prepare();
+            if(MacNativePointerCommand::handles(command))return pointerCommand.execute(command);
             return command.context.id.isEmpty()?dispatch.execute(command):contextDispatch.execute(command);
         };
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
@@ -166,6 +173,7 @@ private:
     SpeedEditorReportRouting routing;
     MacSpeedEditorNativeOperation::Session operation;
     NativeCommandDispatch dispatch;
+    MacNativePointerCommand pointerCommand;
     MacNativeContextDispatch contextDispatch;
     std::shared_ptr<SpeedEditorProfiles> profiles;
     SpeedEditorCommandRuntime *runtime=nullptr;

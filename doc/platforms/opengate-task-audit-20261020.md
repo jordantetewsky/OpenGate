@@ -1,3 +1,14 @@
+## November 23 assignment fidelity failures
+
+Loaded 3e9f096 does not satisfy Jordan's mapping contract. CLOSE UP native/custom
+double firing, rejected ESC/Undo, nonfunctional Mouse Pointer, and lost Application
+destinations are tracked in [the repair ledger](speed-editor-mapping-repair-20261123.md).
+The duplicate native callback subscription, UI destination defects, ESC Native
+wheel coexistence and native Mouse Pointer dispatch have source repairs and
+regression evidence (679 assembled runtime checks; universal compilation).
+Other mixed original gestures remain incomplete. No new installation or
+live acceptance is claimed; existing installation and rollback are preserved.
+
 ## November 23 ambient saved-profile activation and native operations
 
 Implementation, assembled tests, ownership review and explicit remaining gaps:
