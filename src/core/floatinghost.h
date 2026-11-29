@@ -206,7 +206,9 @@ protected:
         }
         if (dragging && !nativeDragging && event->type() == QEvent::MouseMove) {
             auto mouse = static_cast<QMouseEvent *>(event);
-            if (!mouse->buttons().testFlag(Qt::LeftButton)) { finishPointerDrag(mouse->modifiers().testFlag(Qt::AltModifier), false, "button-no-longer-down"); return false; }
+            // A move without button state is capture recovery, not a release.
+            // Never commit the previous preview from an ambiguous/stale move.
+            if (!mouse->buttons().testFlag(Qt::LeftButton)) { finishPointerDrag(true, true, "button-state-lost"); return false; }
             movePointerDrag(mouse->globalPos(), mouse->modifiers().testFlag(Qt::AltModifier));
             return true;
         }

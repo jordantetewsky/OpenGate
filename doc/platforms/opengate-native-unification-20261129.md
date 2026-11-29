@@ -1,12 +1,12 @@
 # Native workspace unification — first implementation slice
 
-**Live status: repair `aa7cc15` is installed; project UI acceptance failed.**
-Rejected `37d2187` was rolled back to `1549b74` before repair. The exact working
-`1549b74` payload remains available for rollback. Startup is observed on the new
-build. Jordan's November 29 screenshots and recordings show squeezed toolbar
-placement, unreclaimed space, inconsistent panel controls and hard-to-find drop
-targets. Physical-input acceptance is still pending.
-See the startup failure and repair records at the end of this document.
+**Live status: `9ff87ac` is installed; smoothness and UI acceptance failed.**
+The atomic transaction `971EC6CA-5EFC-4485-8C12-9F17615883B8` retains exact
+`aa7cc15` recovery. All 18 installed hashes and 144 protected settings were
+verified at installation. Resolve launched and loaded the editing project;
+Jordan reports continuing choppiness and misleading hidden-panel buttons.
+The newer source repairs below are not installed. Header paint, native scaler
+parity, vacancy reclamation and real-pointer drop acceptance remain open.
 
 Jordan's direction is one native Resolve workspace enhanced by OpenGate. The
 native workspace must have the OpenGate header, floating windows, hide/recall,
@@ -353,3 +353,65 @@ shared placement/scale lifecycle, not another decorative control. The Timeline
 adapter remains active even at 100 percent and draws rendered scene slices into
 an overlay. That is a concrete difference from the original presentation path,
 but its contribution to live latency has not been measured.
+
+### Smoothness-first follow-up and release boundary
+
+Jordan prioritizes continuous motion and immediate UI response and reports an
+unexpected drop target being acquired around release. Current installed session
+`e1718e64-3594-4d07-b371-f07bec7492c4` still spends up to 109.6695 ms updating
+menus during layout saves; destination lookup reaches 41.723958 ms. Thirteen
+recorded drags ended through actual native mouse-up callbacks, not the lost-button
+fallback. We have not identified the exact unexpected drag from that report.
+Evidence: `build/ui-comparison-20261129/responsiveness-followup-live.json`.
+The three-second CPU sample mostly observed an idle main thread and does not
+establish a rendering bottleneck.
+
+Source changes preserve existing ownership and persistence:
+
+- WorkspaceArrangements refreshes retained closed menus on their existing
+  aboutToShow path. PanelControls delegates save-time presentation refresh only
+  to open menus; the previous unconditional inventory refresh is removed.
+  One hundred closed-menu refresh requests perform zero page/inventory discovery;
+  menu opening and already-open state changes remain current.
+- DockDestination avoids the synchronous native window-order query when one
+  candidate covers the pointer. Overlapping windows still use fresh system order,
+  including non-dockable occluders. No stack cache or second target registry exists.
+- WorkspaceFloatingHost treats a mouse move with a lost button flag as capture
+  cancellation, removing the previous stale-preview commit path. A focused
+  regression fails before repair and passes afterward: hover only previews,
+  release outside floats, Option bypasses, and actual release docks exactly once.
+  This is a reproduced defect, not a proven explanation of Jordan's recorded drag.
+- ToolbarDoors uses the existing checked state for muted hidden-panel text and
+  icons, retaining enabled/clickable controls and existing overflow state.
+- TimelineContentViewport delegates bounded CPU scene/composition measurements to
+  TimelinePaintTiming, reusing LatencyStats and the existing diagnostic sink.
+  No per-frame logging or additional repaint/polling timer is added. The Mac
+  ResponsivenessProbe also observes UiMainWindow, previously excluded. Neither
+  measurement is GPU scanout or a refresh-rate claim.
+
+Organization review: menu presentation policy stays in WorkspaceArrangements;
+PanelControls changes one delegation and gains no implementation. Dock resolution
+and gesture completion stay with their existing owners; no new layout writer,
+parallel controller or cached visibility state is introduced. Paint diagnostics
+are a separate focused helper; the viewport has four integration lines. Tests
+reuse the existing native fixture runner and add focused drag/probe fixtures
+instead of extending the large panel-session fixture. Windows consumes the shared
+menu, drag and toolbar code; its window-order adapter remains unchanged. Windows
+compilation/runtime and Windows dispatch telemetry are unverified.
+
+Menu, header, drag-release, assembled unified-native flow, bounded diagnostics,
+and docked/floating responsiveness-probe fixtures pass. The unchanged Timeline
+benchmark at 100% reports synthetic p95 pan 22.064 ms and drag 18.036 ms;
+that does not satisfy a 16.7 ms frame budget and is not live media/GPU evidence.
+The broader Timeline fixture reports 22 pointer-coordinate failures in the
+candidate and three stationary-pointer failures on unchanged `9ff87ac` in a
+separate checkout while the computer is in use. A stationary-pointer comparison
+is pending; no complete Timeline regression pass is claimed.
+
+Acceptance mapping remains the numbered contract above: normal startup/mode
+entry points are unchanged; persistence is still synchronous before presentation
+refresh (clauses 1/2/11); existing title-drag/placement routes and native-return
+owners remain in place (3/5/8); the existing header and flat inventory are retained
+(6/7/9); assembled flow passes but actual native painting and pointer acceptance
+remain open (10/12). No completion, installation, merge, push or publication is
+claimed for this follow-up.

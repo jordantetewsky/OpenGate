@@ -135,10 +135,23 @@ int main(int argc, char **argv)
         Unbound::PanelCallerMenu callers; int panelShows=0; bool visible=false;
         callers.currentPage=[&] { return activePage; };
         callers.add({"source","Source Monitor","edit",[] { return true; },[&] { return visible; },[&] { visible=true; ++panelShows; },[&](bool value){visible=value;++panelShows;}});
-        menus.panelMenu=[&](QMenu *menu) { return callers.wire(menu); }; menus.wire(); menus.wire();
+        int inventoryRefreshes=0;
+        menus.panelMenu=[&](QMenu *menu) { ++inventoryRefreshes; return callers.wire(menu); }; menus.wire(); menus.wire();
         auto show=root->findChild<QMenu *>("openGateShowPanel");
         auto source=show ? show->findChild<QAction *>("openGateShowPanel_source",Qt::FindDirectChildrenOnly) : nullptr;
         check(show && show->title()=="Panels" && show->findChildren<QMenu *>().isEmpty() && source && source->isEnabled(),"Panels directly exposes current-page controls without category submenus");
+        workspacePageQueries=0;inventoryRefreshes=0;visible=true;
+        for(int i=0;i<100;++i)menus.refreshOpenMenus();
+        check(workspacePageQueries==0 && inventoryRefreshes==0,
+            "layout updates never discover native panels or page state for closed menus");
+        QMetaObject::invokeMethod(root,"aboutToShow",Qt::DirectConnection);
+        check(inventoryRefreshes==1 && source && source->isChecked(),
+            "opening the retained menu refreshes panel visibility after deferred updates");
+        root->setAttribute(Qt::WA_DontShowOnScreen);root->show();
+        inventoryRefreshes=0;visible=false;menus.refreshOpenMenus();
+        check(inventoryRefreshes==1 && source && !source->isChecked(),
+            "an already open menu still reflects layout state changes");
+        root->hide();
         if (source) { source->trigger(); QApplication::processEvents(); menus.wire(); source->trigger(); QApplication::processEvents(); menus.wire(); }
         check(panelShows==2 && !visible && source && !source->isChecked(),"both entry points use the same Show/Hide state without placement changes");
         activePage="color"; menus.wire();

@@ -11,6 +11,7 @@
 #include "timelineinputrouter.h"
 #include "timelinesceneupdates.h"
 #include "timelinecommandpaintevidence.h"
+#include "timelinepainttiming.h"
 
 namespace Unbound {
 // Present one live native Timeline view. The original scene/model/input handlers
@@ -177,7 +178,9 @@ private:
         QScopedValueRollback<bool> guard(rendering, true);
         const auto source = view->mapToScene(view->viewport()->rect()).boundingRect();
         const double backing = factor * surface->devicePixelRatioF();
+        TimelinePaintTiming::Sample timing(paintTiming);
         if(!renderer.render(view->scene(),source,backing,geometry.sectionTops))return;
+        timing.sceneRendered();
         if(evidence.waiting() && !renderer.pendingDamage())evidence.presented(renderer.revision(),renderer.sampledFingerprint(),factor,headerScale(),view);
         for(const auto &slice:geometry.slices()) {
             const QRectF destination(slice.target.topLeft()*factor,slice.target.size()*factor);
@@ -206,6 +209,7 @@ private:
     TimelineSceneRenderer renderer;
     TimelineClipColorPaint clipPaint;
     TimelineCommandPaintEvidence evidence;
+    TimelinePaintTiming paintTiming;
     TimelineSceneUpdates *updates = nullptr;
     Layer *layer;
     TimelineInputRouter *input = nullptr;

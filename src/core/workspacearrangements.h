@@ -41,6 +41,16 @@ public:
     std::function<bool()> nativeActive = [] { return false; };
     std::function<bool()> hiddenArrangements=[] {return false;};
     std::function<bool(QString)> supportedPage = [](const QString &page) { return page == "edit"; };
+    // Layout saves must not rediscover every native panel for an unopened menu.
+    // aboutToShow already refreshes the retained actions before presentation.
+    void refreshOpenMenus()
+    {
+        for (auto root : roots) if (root) {
+            bool open = root->isVisible();
+            for (auto menu : root->findChildren<QMenu *>()) open |= menu->isVisible();
+            if (open) refresh(root,currentPage());
+        }
+    }
     void wire()
     {
         if (!entries || !selected || !invoke || !nativeWorkspace) return;

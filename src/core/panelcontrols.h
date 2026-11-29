@@ -839,7 +839,7 @@ private:
     void updatePresetState()
     {
         if (presetsUi) presetsUi->updateState(arrangement());
-        if (workspaceMenu) workspaceMenu->wire();
+        if (workspaceMenu) workspaceMenu->refreshOpenMenus();
     }
     void restoreArrangement()
     {

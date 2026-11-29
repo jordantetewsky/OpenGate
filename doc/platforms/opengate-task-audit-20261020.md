@@ -1,25 +1,27 @@
-## November 29 recorded UI failures — bounded repairs awaiting live validation
+## November 29 smoothness priority — live repair rejected, follow-up in source
 
-The currently installed startup repair is `aa7cc15`, transaction
-`ED52CAFA-FA54-47A2-866D-57AC08164A75`. It launched successfully, but Jordan's
-project screenshots/recordings reject full workspace acceptance: header squeezing,
-blank native viewer space, missing scaler parity and hard-to-find drop regions.
-This supersedes the earlier startup rollback entry below.
+`9ff87ac` is installed and opened the editing project. Transaction
+`971EC6CA-5EFC-4485-8C12-9F17615883B8` retains exact `aa7cc15` recovery;
+18 payload hashes and 144 protected settings verified. Jordan rejects its
+smoothness and hidden-panel indication. This supersedes the earlier pending
+installation status. The user's current priority is smooth motion/UI response.
 
-The isolated unification branch now reduces repeated refresh discovery, keeps
-the original toolbar above the entire retained-native arrangement, and expands
-the panel interior's tab destination. Regression, lifecycle, startup-readiness,
-geometry and assembled native docking fixtures pass. Live latency, actual header
-painting/resize, native vacancy reclamation, scaler parity and pointer/GPU
-acceptance remain open. Windows has not been compiled. Ordinary-launch hotkeys
-and Commands submenu code are unchanged; their existing evidence is retained,
-not reclassified as fresh live acceptance. The numbered contract was reread;
-current action mapping and evidence are in
+Follow-up source removes closed-menu refreshes from layout saves, avoids native
+window-order queries for single-target drags, cancels stale-target docking on
+lost mouse-button state, and dims hidden custom toolbar callers. Bounded Timeline
+CPU paint and main-window dispatch evidence are added without a new render loop.
+Menu/header, drag-release, assembled unified-native, diagnostic and probe fixtures
+pass. The Timeline fixture has pointer-sensitive failures in both candidate and
+unchanged installed source; a stationary-pointer comparison remains pending.
+
+No new installation or live improvement is claimed. Native scaler parity, header
+paint, vacancy reclamation, drop discoverability and live smoothness remain open.
+The exact reported unexpected drag is not yet causally identified. Ordinary-launch
+hotkeys, keyboard/Speed Editor snapshot and Commands submenu are retained; existing
+mixed Native/custom input gaps are not closed. Windows is uncompiled. Contract
+mapping, module/diff review and measured evidence are in
 [the unification ledger](opengate-native-unification-20261129.md).
-
-No replacement installation, project mutation, main merge, push or publication
-has occurred for these repairs. The open editing project and current installation
-remain untouched. Build/staging evidence will be recorded separately.
+No main merge, push or publication occurred.
 
 ## November 29 startup crash — candidate rejected, prior installation restored
 
