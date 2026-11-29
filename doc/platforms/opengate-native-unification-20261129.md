@@ -305,3 +305,25 @@ ordinary native rendering path; rendering overhead must be isolated separately.
 Deleting the Original UI menu option alone cannot remove that rendering or
 refresh work. Neither “all features are expensive” nor “tracking two interfaces
 is the cause” is established by these recordings.
+
+### Full-width header repair after the recorded failure
+
+The regression now reproduces Resolve's actual ownership shape: the original
+header is nested inside a native page that becomes a retained remainder beside
+an adopted panel. Before the repair, five checks fail (full width, placement above
+the arrangement, control ownership, hidden-band reclamation and resized width).
+They pass after the repair; original native action delivery and exact parent/layout
+slot restoration also pass. Existing workspace-header lifecycle and assembled
+unified-native docking fixtures pass. This is not live visual acceptance.
+
+NativeRootLayout exposes whether a widget belongs to its original layout in
+either a parked stash or visible remainder. Its existing parked-only query keeps
+its previous visibility meaning. PinnedWorkspaceHeader uses the broader ownership
+query to attach the existing toolbar lease above the entire page. No new header,
+state writer, polling loop or native control copy was added. The ancestor lookup
+is shared, and the two header call sites replace the parked-only path. Both
+platforms consume this shared core; Windows compilation remains unverified.
+
+Dark header paint, per-panel scaler/title parity, hidden-native-viewer vacancy
+reclamation and drop-target discoverability remain open. The candidate has not
+been installed or used to claim improved live latency.
