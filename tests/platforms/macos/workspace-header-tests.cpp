@@ -13,6 +13,7 @@
 #include "workspaceheaders.h"
 #include "panelcallermenu.h"
 #include "../../core/workspace-callers/projectselectorinspectionchecks.h"
+#include "../../core/workspace-callers/headerclearancechecks.h"
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir logs;qputenv("UNBOUND_DIAGNOSTICS_DIR",logs.path().toUtf8());
@@ -32,6 +33,9 @@ int main(int argc,char **argv) {
         [&] { return scale; },[&](double value) { scale=value; },[&] { ++floated; }});
     auto settle=[] { QElapsedTimer t;t.start();while (t.elapsed()<90) { QApplication::processEvents();QThread::msleep(1); } };
     headers.schedule();settle();bool ok=first.windowTitle()=="Timeline" && second.windowTitle()=="Source Monitor";
+    OpenGateTest::headerClearanceChecks([&](bool passed,const char *why){
+        if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
+    });
     OpenGateTest::projectSelectorInspectionChecks(project,[&](bool passed,const char *why){
         if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
     });

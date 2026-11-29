@@ -524,6 +524,7 @@ public:
         // Pinning is structural, not another ordinary navigation submenu.
         headers->surfaceControls=[](QMenu *,QWidget *){};
         headers->projectSurface=[] { return Unbound::resolveMainWindow(); };
+        headers->contentSurface=[this] { return page(); };
         headers->primary=footer->primarySurface;
         headers->primaryHeader=[this]{return Unbound::panelSurface(page(),"unboundWorkspaceToolbar");};
         headers->panelEntries=[panelCallers](QMenu *menu) {panelCallers->populateFlat(menu);};

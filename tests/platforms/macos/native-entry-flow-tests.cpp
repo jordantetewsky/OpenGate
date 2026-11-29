@@ -19,6 +19,7 @@ class HiddenDialogs : public QObject {
  }
 };
 template<class T>T *component(QObject *owner){for(auto child:owner->children())if(auto value=dynamic_cast<T *>(child))return value;return nullptr;}
+#include "../../core/workspace-callers/unifiednativechecks.h"
 int main(int argc,char **argv) {
  QApplication app(argc,argv);HiddenDialogs hiddenDialogs;app.installEventFilter(&hiddenDialogs);app.setQuitOnLastWindowClosed(false);qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
  const bool restart=app.arguments().contains("--restart-check");QTemporaryDir files(OpenGateTest::evidenceTemplate("native-entry-flow-tests"));OpenGateTest::retainEvidence(files);
@@ -51,6 +52,10 @@ int main(int argc,char **argv) {
  auto ui=bar->findChild<QMenu *>("unboundWorkspaceUI");check(ui&&registry&&headers&&headerOwner&&footerOwner,"assembled native entry exposes menu and band owners");
  if(!ui||!registry||!headers||!headerOwner||!footerOwner)return 1;
  if(restart){check(source->isHidden(),"fresh process restores unsaved native visibility");check(!headerOwner->shown(),"fresh process restores hidden header choice");check(!navigation->isChecked(),"fresh process restores hidden footer choice through native command");std::printf("restart flow failures=%d\n",errors);return errors?1:0;}
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_UNIFIED_NATIVE")) {
+  checkUnifiedNativeWorkspace(controls,main,page,source,timeline,ui,check);
+  std::printf("unified native flow failures=%d\n",errors);return errors?1:0;
+ }
  check(!controls.isVisible(),"native entry does not open Panel Manager");
  auto initialPresets=controls.findChild<QComboBox *>("arrangements");check(initialPresets&&initialPresets->count()==2,"clean start hides old arrangements with only the immutable Resolve Layout available");
  auto saveNew=ui->findChild<QAction *>("unboundSaveWorkspaceAs");check(saveNew&&ui->actions().contains(saveNew),"Save Arrangement As is directly available on clean start");

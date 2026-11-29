@@ -26,6 +26,12 @@ assignment/history/portability remain open; this is not installed.
 
 ## One native UI enhanced by OpenGate
 
+November 29: implementation has started on the isolated
+`feature/unified-native-workspace-20261129` branch, preserving the current
+keyboard/Speed Editor working source. The [first native-header/content-edge
+slice](opengate-native-unification-20261129.md) records assembled test evidence
+and remaining gaps. This does not close the full unification checklist below.
+
 Jordan's intended experience is one native Resolve workspace with OpenGate's
 capabilities. The user should not manage Native versus OpenGate modes, perform
 activation steps, or enter a reduced feature set after selecting Native. The

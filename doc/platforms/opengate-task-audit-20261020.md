@@ -1,3 +1,17 @@
+## November 29 native unification — isolated implementation
+
+Native header clearance and content-edge docking are implemented on
+`feature/unified-native-workspace-20261129`, with the current uncommitted keyboard
+and Speed Editor work preserved in snapshot `513ffc5`. The original worktree
+and live installation are unchanged. See [scope, responsibility review and
+contract mapping](opengate-native-unification-20261129.md).
+
+The new assembled native flow, existing native entry/restart, header and keyboard
+preset fixtures pass. Speed Editor whole-runtime checks: 1,321 / zero failures.
+Its separately tracked mixed Native/custom gate remains at 1,756 failures out of
+7,203 checks. No live UI/GPU, hardware, latency or Windows acceptance is claimed.
+The visible mode split and remaining native parity work are not complete.
+
 ## November 28 full mapping continuation — implementation in progress
 
 The all-key Native/default → change one gesture acceptance gate is now explicit:

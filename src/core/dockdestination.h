@@ -16,7 +16,7 @@ inline DockDestination resolveDockDestination(QWidget *source, QPoint pointer, c
     for (auto candidate : QApplication::topLevelWidgets()) {
         if (candidate == source || overlays.contains(candidate) || !candidate->isVisible() || candidate->isMinimized()) continue;
         if (!candidate->frameGeometry().contains(pointer)) continue;
-        underPointer.append(candidate); possible |= candidate->objectName().startsWith("unboundFloating_") || !nativeDockSurfaces(candidate).isEmpty();
+        underPointer.append(candidate); possible |= candidate->objectName().startsWith("unboundFloating_") || hasNativeDockTargets(candidate);
     }
     // Free dragging needs no WindowServer query. When a target is possible we
     // still use the current native stack, including non-dockable occluders.
@@ -25,12 +25,16 @@ inline DockDestination resolveDockDestination(QWidget *source, QPoint pointer, c
     for (auto number : nativeOrderedWindowNumbers()) {
         auto hit = windows.value(number);
         if (!hit || !hit->frameGeometry().contains(pointer)) continue;
-        if (hit->objectName().startsWith("unboundFloating_") || !nativeDockSurfaces(hit).isEmpty()) destination = hit;
+        if (hit->objectName().startsWith("unboundFloating_") || hasNativeDockTargets(hit)) destination = hit;
         break;
     }
     if (!destination) return {};
-    const auto surfaces=destination->objectName().startsWith("unboundFloating_")?dockSurfaces(destination):nativeDockSurfaces(destination);
-    if(surfaces.isEmpty())return destination->objectName().startsWith("unboundFloating_")?DockDestination{destination,destination->frameGeometry(),{}}:DockDestination{};
+    if(!destination->objectName().startsWith("unboundFloating_")) {
+        const auto hit=selectNativeDockScope(destination,pointer);
+        return {hit.surface,hit.frame,hit.drop};
+    }
+    const auto surfaces=dockSurfaces(destination);
+    if(surfaces.isEmpty())return {destination,destination->frameGeometry(),{}};
     const auto hit=selectDockScope(surfaces,destination,pointer);
     return {hit.surface,hit.frame,hit.drop};
 }

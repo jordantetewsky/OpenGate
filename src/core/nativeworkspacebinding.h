@@ -3,6 +3,7 @@
 #include "nativearrangement.h"
 #include "panelgroup.h"
 #include "toolbars.h"
+#include "workspaceviewport.h"
 namespace Unbound {
 // Bind session commands and saved workspace state to the page coordinator. UI
 // controls and native menus call this same route; it owns no window chrome.
@@ -98,9 +99,13 @@ public:
             auto surface=panelSurface(page,it.key());
             if (NativePanelPosition::supported(surface,page)) { nativeTargets[it.key()]=surface; surfaces.append(surface); }
         }
-        if (!surfaces.isEmpty()) registerNativeDockSurfaces(page->window(),page,surfaces);
+        QPointer<QWidget> retained=page;
+        registerNativeDockSurfaces(page->window(),page,surfaces,[retained] {
+            return nativeWorkspaceDockBounds(retained);
+        });
     }
     QString targetName(QWidget *target) const {
+        if(target && target==nativeTargetPage && !active())return nativeRemainderId();
         for (auto it=nativeTargets.begin();it!=nativeTargets.end();++it) if (it.value()==target) return it.key();
         return dockTargetKey(target);
     }
@@ -108,6 +113,8 @@ public:
     bool selected(const QString &id) const { return arrangement.selected(id); }
     bool active() const { return arrangement.active(); }
     bool ownsTarget(QWidget *target) const {
+        if(target && target==nativeTargetPage && !active() && !arrangement.positionPrepared() &&
+           !nativeWorkspaceDockBounds(target).isEmpty())return true;
         for (auto it=nativeTargets.begin();it!=nativeTargets.end();++it) if (it.value()==target && it.value() && it.value()->isVisible()) return true;
         auto surface=arrangement.surface();
         return surface && target && surface->isAncestorOf(target) && !dockTargetKey(target).isEmpty();

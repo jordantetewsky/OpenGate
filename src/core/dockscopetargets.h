@@ -15,11 +15,11 @@ inline QString dockTargetKey(QWidget *surface) {
 struct DockScopeHit { QWidget *surface=nullptr; QRect frame; DropSelection drop; };
 // Leaf edges keep their own bounds. Edge-center handles select a whole retained
 // split/tab section; nested handles are inset to remain independently reachable.
-inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *window,QPoint pointer) {
+inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *window,QPoint pointer,bool nativeLeaves=false) {
     QList<QWidget *> sections;QSet<QWidget *> seen;DockScopeHit leaf;
     for(auto surface:leaves) {
         if(!surface || !surface->isVisible())continue;
-        auto cell=surface->property("groupPanel").isValid()?surface:surface->parentWidget();
+        auto cell=nativeLeaves || surface->property("groupPanel").isValid()?surface:surface->parentWidget();
         if(!cell)continue;
         const QRect frame(cell->mapToGlobal(QPoint()),cell->size());
         if(frame.contains(pointer) && (!leaf.surface || qint64(frame.width())*frame.height()<qint64(leaf.frame.width())*leaf.frame.height()))leaf={surface,frame,{}};

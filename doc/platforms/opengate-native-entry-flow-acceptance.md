@@ -4,6 +4,15 @@ This supersedes the earlier native-slot-first interpretation. Implementation and
 fixture results are not live Resolve acceptance. Detailed evidence and gaps live
 in opengate-workspace-flow-v2.md and opengate-task-audit-20261020.md.
 
+November 29 direction: one native Resolve workspace enhanced by OpenGate,
+including the OpenGate header, floating windows and automatic space reclamation.
+The native header requirement below supersedes the earlier instruction to hide
+Panels in Native. Internal ownership/recovery may remain; the visible two-mode
+workflow is not the target. The first implementation slice and remaining gaps are
+recorded in `opengate-native-unification-20261129.md`; it is not full unification
+or live acceptance. Clauses describing the existing mode transitions remain
+regression requirements until their replacement is implemented and verified.
+
 1. First launch enters OpenGate in Resolve Layout, reusing the existing emulator
    panel tree and real native controls. No emulator selection, background switch
    or Panel Manager setup. Later launches restore the last working state for each
@@ -18,11 +27,12 @@ in opengate-workspace-flow-v2.md and opengate-task-audit-20261020.md.
 5. A persistent title drag, detach or grouping action in Native enters OpenGate
    and completes the gesture without loading Resolve Layout or resetting unrelated
    panel positions. Native-origin changes form an unnamed working arrangement.
-6. In OpenGate mode, the permanent main-window top strip holds window controls,
-   project title and Panels even when Workspace Toolbar is hidden. In Original
-   Resolve UI, hide the OpenGate Panels title accessory, including during temporary
-   Native maximize; restore it on OpenGate re-entry. This is Jordan's explicit
-   2026-10-23 clarification following its overlap with a native Inspector button.
+6. The permanent main-window top strip holds window controls, project title and
+   Panels in native-origin as well as saved/default arrangements, even when
+   Workspace Toolbar is hidden. Reserve the real native title/project-header
+   region so Panels and native controls cannot overlap. Jordan's November 29
+   unification direction supersedes the October 23 mode-dependent hide policy;
+   the original no-overlap requirement remains.
    Floating panel titles stay panel
    titles; neither Panels nor the project label migrates to Inspector. One primary
    workspace owns the existing native-style Workspace Toolbar above its panel
