@@ -1,3 +1,21 @@
+## November 29 responsiveness continuation
+
+Jordan accepts a substantial improvement in installed `1a18cda`, but reports
+remaining tab-grab asymmetry, slow preset loads, panel hotkeys and tilde changes.
+The new shared-core changes remove redundant header reparenting/identical tree
+rebuilds and fixed restore waits, defer native-door save work, add immediate
+ready-surface expansion and a 120 ms interruptible geometry transition, and
+rate-limit deep resize diagnostics. No smoothing delay is added to dividers or
+pointer following. See the unification ledger for responsibilities, removed paths,
+contract mapping and `response-*` test evidence. The intermittent tab issue is
+not reproduced by bidirectional actual-owner fixtures and remains live-open.
+
+Source/fixtures/build/staging/install remain separate. The current installed
+runtime remains `1a18cda`; no live performance improvement is claimed for this
+follow-up until real-media validation. Ordinary-launch hotkeys, Commands submenu,
+keyboard/Speed Editor baseline and prior rollback are preserved. Native styling,
+GPU refresh, mixed input and Windows acceptance gaps remain. No merge/publication.
+
 ### November 29 tab candidate installed
 
 Jordan explicitly requested installation after the candidate was staged. Resolve

@@ -814,7 +814,7 @@ private:
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar"){workspaceHeader->setShown(!workspaceHeader->shown());return;}
         auto session = panels[i].session;
         if(!page() || !page()->isVisible())return;
-        if(!session->active()){showPanel(i,!panelShown(i));save();return;}
+        if(!session->active()){showPanel(i,!panelShown(i));saveTimer.start();return;}
         if (expansionController->index() >= 0 && !expansionController->retainsExpansionOnHide(i)) restoreExpanded();
         auto group = groupFor(i);
         const bool reveal = session->hiddenByUser() || (group && (group->windowHidden() || !group->selected(session))) ||
@@ -921,7 +921,7 @@ private:
     {
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar"){status->setText("Workspace Toolbar is pinned; use Show or Hide.");return;}
         action(QStringLiteral("expand-toggle"),panels[i].label);
-        if (expansionController->index()==i) { restoreExpanded(); return; }
+        if (expansionController->index()==i) { expansionController->toggleReturn(); return; }
         restoreExpanded();
         const auto root=panelRoot(i);
         if (!root || !root->isVisible() || QApplication::activeModalWidget()) {

@@ -2,24 +2,8 @@
 #pragma once
 #include <QMouseEvent>
 #include <QSplitter>
-#include <QSet>
+#include "headerparentchanges.h"
 namespace OpenGateTest {
-class HeaderParentChanges : public QObject {
-public:
-    explicit HeaderParentChanges(QWidget *root) {
-        for(auto widget:root->findChildren<QWidget *>())if(widget->property("openGateChrome").toBool()) {
-            watched.insert(widget);widget->installEventFilter(this);
-        }
-    }
-    int changes=0;
-protected:
-    bool eventFilter(QObject *object,QEvent *event) override {
-        if(watched.contains(object) && event->type()==QEvent::ParentChange)++changes;
-        return false;
-    }
-private:
-    QSet<QObject *> watched;
-};
 template<class Check>
 void continuousDividerChecks(Unbound::NativeWorkspaceBinding &binding,Unbound::NativeArrangement &arrangement,Check check) {
     auto surface=arrangement.surface();

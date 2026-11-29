@@ -16,6 +16,7 @@
 #include "panelwidth.h"
 #include "panelmenus.h"
 #include "viewermodecommand.h"
+#include "../../core/workspace-callers/geometrytransitionchecks.h"
 int main(int argc, char **argv)
 {
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
@@ -180,6 +181,7 @@ int main(int argc, char **argv)
         for (auto action : nativeMenu.actions()) if (action->objectName() == "testLifecycleCaller") action->trigger();
         check(restoredCalls == 1, "caller actions rebind exactly once after controls are destroyed and recreated");
     }
+    OpenGateTest::geometryTransitionChecks(check);
     QTabWidget tabs; tabs.setAttribute(Qt::WA_DontShowOnScreen); tabs.resize(400,200);
     auto firstTab = new QWidget; auto secondTab = new QWidget;
     tabs.addTab(firstTab, "Inspector"); tabs.addTab(secondTab, "Media Pool"); tabs.setMovable(true);tabs.show(); QApplication::processEvents();

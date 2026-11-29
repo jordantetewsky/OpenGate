@@ -2,6 +2,7 @@
 #pragma once
 #include "panelexpansion.h"
 #include "panelexpansionconstraints.h"
+#include "panelgeometrytransition.h"
 #include "panelsession.h"
 #include "panelgroup.h"
 #include "surfacereadiness.h"
@@ -13,7 +14,7 @@ namespace Unbound {
 // and original presentation. Manager supplies transitions, not internal state.
 class PanelExpansionController : public QObject {
 public:
-    explicit PanelExpansionController(QObject *owner) : QObject(owner) {}
+    explicit PanelExpansionController(QObject *owner) : QObject(owner),motion(this) {}
     struct Target {
         int index=-1;
         QString name;
@@ -33,7 +34,8 @@ public:
     std::function<void(QString)> report;
     std::function<QRect(QWidget *)> contentBounds;
     QWidget *workspace() const {return current>=0?target.workspace.data():nullptr;}
-    bool refreshGeometry() {
+    bool refreshGeometry(bool animated=false) {
+        if(returning)return true;
         auto window=current>=0?host():nullptr;if(!window)return true;
         // A standalone primary surface already fills its own workspace. Its
         // layout expands/reclaims content when bands are hidden or shown; never
@@ -54,7 +56,7 @@ public:
         if(!bounds.isEmpty())bounds=bounds.adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
         if(bounds.isEmpty()){report(QStringLiteral("The workspace content area is unavailable for this panel."));return false;}
         if(window->geometry()!=bounds) {
-            window->setGeometry(bounds);
+            if(!motion.active() || motion.destination()!=bounds)motion.start(window,bounds,{},animated);
             logEvent("panel.expand.bounds",{{"panel",target.name},{"x",bounds.x()},{"y",bounds.y()},{"width",bounds.width()},{"height",bounds.height()},{"scope",standalone?"floating-screen":contentBounds?"workspace-viewport":"legacy-screen"}});
         }
         return true;
@@ -73,10 +75,11 @@ public:
         } else restore();
     }
     void abandonForQuit() {
+        motion.cancel();returning=false;
         ++version; current=-1; target={}; originalGroup=nullptr; originalGroupState={};
         constraints.abandonForQuit(); priority.abandonForQuit();
     }
-    void sessionInactive(int index) { if (current==index) {constraints.restore();priority.restore();current=-1;} }
+    void sessionInactive(int index) { if (current==index) {motion.cancel();returning=false;constraints.restore();priority.restore();current=-1;} }
     QJsonObject panelSnapshot(int index,const QJsonObject &value) const {
         if(current!=index)return value;
         auto original=target.saved;
@@ -96,6 +99,8 @@ public:
     { return current>=0 && !target.native.isEmpty() ? target.native : value; }
     void begin(Target value,QWidget *page)
     {
+        motion.cancel();returning=false;originalBounds={};
+        UiWorkTiming timing("panel.expand.begin",value.workspace);
         target=std::move(value);
         if(target.floatingScreen)target.saved["expanded"]=false;
         originalOffset=target.session->overflowOffset();
@@ -103,32 +108,48 @@ public:
         originalGroup=target.group;
         originalGroupState=originalGroup ? originalGroup->snapshot() : QJsonObject();
         if (wasGrouped && !target.session->beginGroupedExpansion()) return;
+        if(auto window=host())originalBounds=window->geometry();
         current=target.index; const unsigned request=++version;
         if (!wasFloating) target.undock();
-        new SurfaceReadiness(this,page,
-            [this,request] { return current==target.index && request==version && running(); },
-            [this] { return target.session->active() && !target.pending() && host(); },
-            [this,request](bool ready) {
+        const auto complete=[this,request](bool ready) {
                 if (current!=target.index || request!=version) return;
                 auto window=host();
+                UiWorkTiming timing("panel.expand.present",window);
                 if (!ready || !window) {
                     logEvent("panel.expand.failed",{{"panel",target.name},{"reason","surface-not-ready"}});
                     restore(); report(QStringLiteral("Could not expand the panel; its previous arrangement was restored."));
                     return;
                 }
+                if(originalBounds.isEmpty())originalBounds=window->geometry();
                 constraints.acquire(target.name,window);
-                if(!refreshGeometry()){restore();return;}
+                if(!refreshGeometry(target.reveal)){restore();return;}
                 const bool hidden=!target.reveal && target.session->hiddenByUser();
                 priority.foreground(window,!hidden);
                 target.session->setHiddenByUser(hidden,!hidden);update(target.index);
                 if(presentationChanged)presentationChanged();
                 logEvent("panel.expand",{{"panel",target.name},{"originally_floating",wasFloating}});
-            });
+            };
+        const auto ready=[this] {return target.session->active() && !target.pending() && host();};
+        if(ready())complete(true);
+        else new SurfaceReadiness(this,page,
+            [this,request] {return current==target.index && request==version && running();},ready,complete);
         update(target.index);
+    }
+    // Only the user's repeated maximize command animates the return. Ownership
+    // recovery, page changes, close and preset loading still restore immediately.
+    void toggleReturn() {
+        if(current<0)return;
+        if(returning){motion.cancel();returning=false;refreshGeometry(true);return;}
+        auto window=host();
+        if(!window || originalBounds.isEmpty()){restore();return;}
+        returning=true;
+        motion.start(window,originalBounds,[this]{restore();});
     }
     void restore(bool retainIndependentExpansion=false)
     {
+        motion.cancel();returning=false;
         if (current<0) return;
+        UiWorkTiming timing("panel.expand.restore",host());
         if(retainsExpansionOnHide(current)) {
             target.saved["hidden"]=target.session->hiddenByUser();
             target.saved["expanded"]=retainIndependentExpansion;
@@ -171,6 +192,9 @@ private:
     QPoint originalOffset;
     QPointer<PanelGroup> originalGroup;
     QJsonObject originalGroupState;
+    QRect originalBounds;
+    bool returning=false;
+    PanelGeometryTransition motion;
     PanelExpansion priority;
     PanelExpansionConstraints constraints;
 };

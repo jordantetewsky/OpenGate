@@ -41,11 +41,17 @@ public:
     }
     void borrowNativeHeader(QWidget *surface,const QString &id){nativeHeader.acquire(surface,id);}
     void releaseNativeHeader(){nativeHeader.restore();}
+    // Release only controls that no longer belong in this selected tab corner.
+    // Owners run this pass before presentation so a new selection cannot be
+    // overwritten by a late release from the old selection.
+    void prepareFor(QWidget *cell,bool toolbar=false) {
+        auto owner=tabOwner(cell);
+        if(tabs && (toolbar || tabs!=owner || !owner || owner->currentWidget()!=cell))park();
+    }
     void presentFor(QWidget *cell,bool toolbar=false) {
         // Only a direct tab page trades its header for the tab's title. A
         // split section inside a tab still contains independently named panels.
-        auto stack=cell?qobject_cast<QStackedWidget *>(cell->parentWidget()):nullptr;
-        auto owner=stack?qobject_cast<QTabWidget *>(stack->parentWidget()):nullptr;
+        auto owner=tabOwner(cell);
         present(owner,owner&&owner->currentWidget()==cell,toolbar);
     }
     void park() {
@@ -56,10 +62,19 @@ public:
     void present(QTabWidget *owner,bool selected,bool toolbar=false) {
         if (!bar || !controls) return;
         bar->setVisible(!toolbar && !owner);
-        if (owner && selected && !toolbar) { tabs=owner;owner->setCornerWidget(controls,Qt::TopRightCorner);controls->show(); }
+        if (owner && selected && !toolbar) {
+            tabs=owner;
+            if(owner->cornerWidget(Qt::TopRightCorner)!=controls)owner->setCornerWidget(controls,Qt::TopRightCorner);
+            controls->show();
+        }
     }
     std::function<void()> detachAction,hideAction;std::function<void(QMenu *)> extrasAction;
     QPointer<QWidget> bar,controls;QPointer<QLabel> label;QPointer<NativeUndockButton> button;QPointer<QMenu> menu;
-private:QPointer<QTabWidget> tabs;NativePanelHeaderLease nativeHeader;
+private:
+    static QTabWidget *tabOwner(QWidget *cell) {
+        auto stack=cell?qobject_cast<QStackedWidget *>(cell->parentWidget()):nullptr;
+        return stack?qobject_cast<QTabWidget *>(stack->parentWidget()):nullptr;
+    }
+    QPointer<QTabWidget> tabs;NativePanelHeaderLease nativeHeader;
 };
 }

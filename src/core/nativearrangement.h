@@ -77,7 +77,9 @@ public:
         NativeArrangementPlan plan; const auto error=NativeArrangementPlan::parse(saved,"edit",available,plan);
         if (!error.isEmpty() || plan.anchor!=anchorId || saved["panels"].toObject().size()!=sessions.size()) return error.isEmpty() ? QStringLiteral("The native panel set changed.") : error;
         QScopedValueRollback<bool> guard(changing,true); UiWorkTiming timing("workspace.native-arrangement.presentation",host->window());
-        for (auto it=sessions.begin();it!=sessions.end();++it) if (it.value()) it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
+        for (auto it=sessions.begin();it!=sessions.end();++it) if (it.value() && it.value()->hiddenByUser()!=plan.hidden.contains(it.key()))
+            it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
+        if(snapshot()==plan.tree){syncCellVisibility();return {};}
         return rebuild(plan.tree) ? QString() : QStringLiteral("Could not restore native tab selection and proportions.");
     }
     QString initializeSaved(QWidget *page,const QHash<QString,ManagedPanelSession *> &panels,const QJsonObject &saved,const QString &pageKey) {
@@ -330,7 +332,7 @@ private:
     }
     void presentHeaders() {
         // Corner controls must leave the old tab before another header takes it.
-        for(auto header:headers)if(header)header->park();
+        for(auto it=headers.begin();it!=headers.end();++it)if(it.value())it.value()->prepareFor(cells.value(it.key()));
         for(auto it=headers.begin();it!=headers.end();++it)if(it.value()) {
             it.value()->presentFor(cells.value(it.key()));
         }

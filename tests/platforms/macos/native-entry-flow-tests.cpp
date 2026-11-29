@@ -102,6 +102,8 @@ int main(int argc,char **argv) {
  trigger("Page Navigation");check(expanded->geometry()==expandedGeometry&&matchesViewport(expanded,&main,page),"showing both restores exact workspace bounds");
  const auto originalMainSize=main.size();main.resize(main.width()+120,main.height()+80);settle(450);
  check(matchesViewport(expanded,&main,page),"current maximize follows workspace resizing");main.resize(originalMainSize);settle(450);
+ if(expand){expand->click();settle(25);expand->click();settle(200);}
+ check(source->window()!=&main && matchesViewport(source->window(),&main,page),"repeated maximize reverses an in-progress return and retains the expanded owner");
  if(expand)expand->click();settle(400);check(source->window()==&main,"maximize restore returns scoped group");
  auto save=ui->findChild<QAction *>("unboundSaveWorkspaceAs");check(save,"save arrangement accessible outside manager");
  QTimer answer;answer.setInterval(10);QObject::connect(&answer,&QTimer::timeout,[&]{for(auto widget:QApplication::topLevelWidgets())if(auto dialog=qobject_cast<QInputDialog *>(widget)){dialog->setTextValue("Native entry fixture");dialog->accept();}});answer.start();if(save)save->trigger();settle(500);answer.stop();

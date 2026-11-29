@@ -25,6 +25,7 @@ public:
 
     void preset(const QJsonObject &entry,bool pageReady)
     {
+        UiWorkTiming timing("workspace.preset.dispatch",nullptr);
         logEvent("button.click",{{"action","arrangement-restore"},{"panel",""}});
         if (entry.isEmpty()) { report("Select a saved arrangement first."); return; }
         if (!pageReady) { report("Open the Edit page to restore an arrangement."); return; }
@@ -73,11 +74,14 @@ public:
     void settled(bool groups,bool background,std::function<void()> restoreGroups,std::function<void()> hideBackground)
     {
         const auto token=++generation;
-        if (groups) QTimer::singleShot(120,this,[this,token,restoreGroups] {
-            if (token==generation && running()) restoreGroups();
-        });
-        if (background) QTimer::singleShot(200,this,[this,token,hideBackground] {
-            if (token==generation && running()) hideBackground();
+        // Group restoration already checks that every required session exists.
+        // Wait only for the current dispatch to unwind, not an arbitrary delay.
+        QTimer::singleShot(0,this,[this,token,groups,background,restoreGroups,hideBackground] {
+            if(token!=generation || !running())return;
+            if(groups)restoreGroups();
+            // Restoring a group can complete/cancel the preset. Never run a
+            // stale background operation after that ownership transition.
+            if(token==generation && running() && background)hideBackground();
         });
     }
     bool failPreset(const QString &error) {

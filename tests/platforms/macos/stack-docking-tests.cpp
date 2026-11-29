@@ -2,12 +2,14 @@
 #include <QApplication>
 #include <QVBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <cstdio>
 #include "dockscopetargets.h"
 #include "panellayoutsurface.h"
 #include "panellayoutsnapshot.h"
 #include "nativearrangement.h"
 #include "panelgroup.h"
+#include "../../core/workspace-callers/headerparentchanges.h"
 int main(int argc,char **argv) {
  QApplication app(argc,argv);qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");int failures=0;
  auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
@@ -69,6 +71,23 @@ int main(int argc,char **argv) {
  check(group.add(&c,Qt::Horizontal,true,key).isEmpty(),"floating stack accepts the same whole-section target");
  check(group.snapshot()["tree"].toObject()["children"].toArray()[1].toObject()["orientation"]=="vertical","floating section insertion preserves the vertical pair");
  group.dissolve(true);check(panes[0]->parentWidget()==page&&panes[1]->parentWidget()==page&&panes[2]->parentWidget()==page,"floating stack Native return restores original owners");
+ const auto exerciseTabDirections=[&](QTabWidget *tabs){
+  auto bar=tabs->tabBar();
+  const auto send=[&](QEvent::Type type,QPoint global,Qt::MouseButton button,Qt::MouseButtons buttons){
+   QMouseEvent event(type,QPointF(bar->mapFromGlobal(global)),QPointF(global),button,buttons,Qt::NoModifier);QApplication::sendEvent(bar,&event);
+  };
+  for(int from:{0,1,1,0}){
+   tabs->setCurrentIndex(1-from);app.processEvents();
+   auto moved=tabs->widget(from);const auto frame=tabs->geometry();
+   const QPoint start=bar->mapToGlobal(bar->tabRect(from).center());
+   const QPoint end=bar->mapToGlobal(bar->tabRect(1-from).center());
+   send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);
+   for(int step=1;step<=20;++step)send(QEvent::MouseMove,start+(end-start)*step/20,Qt::NoButton,Qt::LeftButton);
+   send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);app.processEvents();
+   check(tabs->widget(1-from)==moved && tabs->currentWidget()==moved,"either inactive tab can be grabbed and reordered in both directions");
+   check(tabs->geometry()==frame,"grabbing the other tab preserves strip geometry");
+  }
+ };
  // Reordering uses the assembled owners and their existing persistence formats.
  const auto pair=splitGroupTree({{"panel","source"}},{{"panel","program"}},Qt::Orientation(0));
  check(a.undock(panes[0],page,"Source Monitor").isEmpty()&&b.undock(panes[1],page,"Program Monitor").isEmpty(),"tab persistence reacquires native panels");
@@ -76,8 +95,17 @@ int main(int argc,char **argv) {
  int reorderedNotifications=0;arrangement.resized=[&]{++reorderedNotifications;};
  auto nativeTabs=page->findChild<QTabWidget *>();
  if(nativeTabs){
+  exerciseTabDirections(nativeTabs);nativeTabs->setCurrentIndex(0);reorderedNotifications=0;
+  {
+   OpenGateTest::HeaderParentChanges headers(page);
+   for(int i=0;i<3;++i)arrangement.setPanelVisible("source",true);
+   check(headers.changes==0,"repeated native visibility requests retain unchanged header controls in place");
+  }
   nativeTabs->tabBar()->moveTab(0,1);
   const auto saved=arrangement.savedPlan("edit");const auto ordered=arrangement.snapshot();
+  QPointer<QTabWidget> retainedNative=nativeTabs;
+  check(arrangement.restorePresentation(saved).isEmpty() && retainedNative && page->findChild<QTabWidget *>()==retainedNative,
+        "restoring an unchanged native presentation retains its existing tab widgets");
   check(reorderedNotifications==1 && arrangement.selected("source"),"native reorder schedules existing persistence and retains selected content");
   nativeTabs->tabBar()->moveTab(1,0);
   check(arrangement.restorePresentation(saved).isEmpty() && arrangement.snapshot()==ordered && arrangement.selected("source"),"native saved presentation restores reordered tabs and selection");
@@ -87,8 +115,12 @@ int main(int argc,char **argv) {
  check(group.join(&a,&b,Qt::Orientation(0)).isEmpty(),"floating tab owner initializes");
  auto floatingTabs=group.window()->findChild<QTabWidget *>();
  if(floatingTabs){
+  exerciseTabDirections(floatingTabs);
   const auto selected=floatingTabs->currentWidget();floatingTabs->tabBar()->moveTab(0,1);
   const auto saved=group.snapshot();const auto ordered=saved["tree"].toObject();
+  QPointer<QTabWidget> retainedFloating=floatingTabs;
+  check(group.restore(saved) && retainedFloating && group.window()->findChild<QTabWidget *>()==retainedFloating,
+        "restoring an unchanged floating presentation retains its existing tab widgets");
   check(floatingTabs->currentWidget()==selected,"floating reorder retains selected content without rebuilding");
   floatingTabs->tabBar()->moveTab(1,0);
   check(group.restore(saved) && group.snapshot()["tree"].toObject()==ordered,"floating saved presentation restores reordered tabs and selection");

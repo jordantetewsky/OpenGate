@@ -59,7 +59,9 @@ int main(int argc,char **argv)
     };
     int old=0,groups=0,background=0;
     restore.settled(true,true,[&] { ++old; },[&] { ++old; });
-    restore.settled(true,true,[&] { ++groups; },[&] { ++background; }); settle();
+    restore.settled(true,true,[&] { ++groups; },[&] { ++background; });
+    QCoreApplication::processEvents();
+    check(groups==1 && background==1,"ready workspace stages execute on the next turn without fixed settling delays"); settle();
     check(old==0 && groups==1 && background==1,"superseded settle callbacks cannot mutate the current workspace");
     restore.settled(true,true,[&] { ++old; },[&] { ++old; }); restore.cancel(); settle();
     check(old==0,"explicit cancellation invalidates both delayed restore stages");

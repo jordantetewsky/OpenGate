@@ -721,3 +721,74 @@ repairs. Resolve has not been launched by this installation step. Physical drag
 feel, cursor latency, native GPU/divider refresh and the broader Native styling/
 input/unification gaps remain live acceptance work. No main merge, push or
 publication. Receipt: `build/drag-hover-repair-install-20261129-tabs/installation-receipt.json`.
+
+### Responsiveness continuation: panel doors, presets and reversible motion
+
+Jordan reports the installed tab/drag candidate is substantially better but
+requests further responsiveness, faster preset loading, quicker panel hotkeys,
+and short grow/shrink transitions on tilde. Intermittent one-direction tab grabs
+remain reported. The extended actual-owner fixture drags either inactive tab in
+both directions and preserves selection and strip geometry; it passes on the
+installed implementation, so that intermittent live issue is NOT closed.
+
+Existing `1a18cda` runtime evidence includes native visibility operations around
+105.6 ms and group drops up to 206.1 ms. This is UI-thread work, not measured GPU
+presentation or proof that the hotkey dispatcher itself is slow. Baseline data
+is in `build/drag-hover-repair-20261129/response-live-baseline.json`.
+
+Implementation boundaries and removed work:
+- GroupPanelHeader now prepares only controls whose selected owner changes and
+  leaves an unchanged corner widget in place. NativeArrangement and PanelGroup
+  call the shared two-pass mechanism instead of unconditionally parking every
+  header. Explicit parking remains for actual destruction/ownership transfers.
+- NativeArrangement and PanelGroup skip rebuilding an exactly matching saved
+  tree; actual tree changes still use their existing restore path. No second
+  layout tree or persistence owner was introduced.
+- WorkspaceRestoration schedules ready group/background work on the next event
+  turn, replacing fixed 120/200 ms waits. Existing readiness checks and generation
+  cancellation remain. Its preset-dispatch timing uses the existing telemetry.
+- The panel coordinator routes native door persistence through the existing save
+  timer instead of synchronous save/menu work; show/hide remains immediate.
+- PanelExpansionController uses its existing readiness predicate immediately
+  when satisfied. It still waits for asynchronously acquired native surfaces.
+  Its reversible ownership transaction remains the sole expansion state owner.
+- New PanelGeometryTransition owns only interpolation of an existing window's
+  geometry using Qt's animation mechanism: 120 ms ease-out, restart from the
+  current frame, cancellation, exact final bounds, and a short-circuit when a
+  geometry update exceeds 12 ms. It never owns/reparents native panel content.
+  User tilde restore animates; pressing again reverses. Page changes, preset
+  changes, recovery and quit remain immediate and cancel pending motion.
+- TimelinePresentationProbe remains read-only diagnostic evidence. Geometry
+  snapshots are limited to ten per second, with the existing lifetime cap;
+  show/hide/reparent evidence remains uncapped by geometry traffic. No easing
+  or queued pointer tracking was added to dividers or window drags.
+
+Verification: hidden geometry tests cover intermediate movement, reversing from
+an intermediate frame, stale-callback suppression, exact nonanimated recovery,
+host deletion and costly-resize fallback. Header-parent tracking is extracted
+from the existing divider fixture for reuse rather than duplicated. Actual native
+and floating owners verify bidirectional inactive-tab dragging, zero header
+reparents on unchanged visibility, save/restore and retained widget identity on
+unchanged restoration. Preset tests verify next-turn readiness and cancellation.
+The diagnostic fixture reduces a 300-resize burst from 512 geometry records to
+two, retaining structural records. Assembled Native-entry tests cover rapid
+restore/re-expand and exact eventual ownership; unified workspace and panel-caller
+routing tests pass. Receipts use `response-*` in the repair evidence directory.
+
+Organization review: existing header-placement behavior stays in the header
+component, ownership stays with the two layout owners, sequencing stays with
+WorkspaceRestoration. Geometry interpolation is a focused new component rather
+than added to the oversized panel coordinator. Its two coordinator edits only
+wire existing commands/save scheduling. No duplicate controller, state writer or
+new package dependency. The shared core serves both platforms; macOS fixtures
+run, Windows compilation/live validation remains open.
+
+Numbered contract: 1/2/11 retain preset/per-page persistence and use existing
+restore readiness; 3/5/8 retain exact Native return/drag ownership and their
+assembled regressions; 4/10 exercise temporary maximize, interruption, band
+bounds and restore. 6/7/9 preserve header/band/flat Panels and command routes,
+including ordinary-launch hotkeys and Commands submenu. Clause 12 still needs
+live GPU, physical hotkeys, hover feel and real project refresh validation.
+Native paint/scaler/vacancy and mixed Native/custom input gaps are not closed.
+This continuation is not yet installed; accepted `1a18cda` and exact rollback
+remain untouched. No main merge, push or publication.

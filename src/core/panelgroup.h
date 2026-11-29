@@ -197,7 +197,8 @@ public:
         placementRecord=value;const auto position = WorkspaceSettings::rectangle(value); if (position.isValid()) host->setGeometry(position);
         host->setPinned(value["pinned"].toBool());
         host->setProperty("unboundGroupDoorHidden",value["hidden"].toBool());
-        rebuild(tree); refresh(); keepOnDisplay(host);if(value["maximized"].toBool())host->showMaximized();
+        if(treeSnapshot(root)!=tree)rebuild(tree);
+        refresh(); keepOnDisplay(host);if(value["maximized"].toBool())host->showMaximized();
         if(placementRecord.contains("display")&&DisplayPlacement::match(placementRecord,workspaceDisplays())<0)
             placementRecord["display_fallback"]=DisplayPlacement::rect(host->isMaximized()?host->normalGeometry():host->geometry());
         return true;
@@ -363,7 +364,8 @@ private:
     }
     void parkHeaders() { for (auto header:headers) if (header) header->park(); }
     void syncHeaders() {
-        parkHeaders();
+        for(auto member:members)if(member && headers.value(member))
+            headers.value(member)->prepareFor(leaves.value(member),panelName(member)=="unboundWorkspaceToolbar");
         for (auto member:members) if (member && headers.value(member)) {
             headers.value(member)->presentFor(leaves.value(member),panelName(member)=="unboundWorkspaceToolbar");
         }

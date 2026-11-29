@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QEvent>
+#include <QElapsedTimer>
 #include <QLayout>
 #include <QPointer>
 #include <QTimer>
@@ -12,15 +13,15 @@ class TimelinePresentationProbe : public QObject {
 public:
     explicit TimelinePresentationProbe(QObject *owner):QObject(owner) {}
     void observe(QWidget *widget,QEvent::Type type) {
-        if(!widget || !relevant(widget->objectName()))return;
         if(type!=QEvent::Show && type!=QEvent::Hide && type!=QEvent::ParentChange &&
            type!=QEvent::Resize && type!=QEvent::LayoutRequest)return;
+        if(!widget || !relevant(widget->objectName()))return;
         // Resize traffic must not exhaust evidence for a Hide/Show/reparent
         // hours later. Geometry detail is capped; structural events remain
         // event-driven and use the existing rotating diagnostic log.
         if(type==QEvent::Resize || type==QEvent::LayoutRequest) {
-            if(geometryCaptures>=256)return;
-            ++geometryCaptures;
+            if(geometryCaptures>=256 || (geometryClock.isValid() && geometryClock.elapsed()<100))return;
+            geometryClock.restart();++geometryCaptures;
         }
         const bool inspect=widget->objectName()=="frameConformTimelines" &&
             widget->isVisible() && type!=QEvent::Resize && type!=QEvent::LayoutRequest && contentCaptures<8;
@@ -37,6 +38,7 @@ public:
     }
 private:
     int captures=0,geometryCaptures=0,contentCaptures=0;
+    QElapsedTimer geometryClock;
     static bool relevant(const QString &name) {
         return name=="frameEditToolbarTop" || name=="frameConformTimelines" ||
             name=="timelineTabsHolder" || name=="frameEditTimelineAndAudioView" ||
