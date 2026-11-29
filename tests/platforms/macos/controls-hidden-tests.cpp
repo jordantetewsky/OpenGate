@@ -183,8 +183,8 @@ int main(int argc, char **argv)
     QTabWidget tabs; tabs.setAttribute(Qt::WA_DontShowOnScreen); tabs.resize(400,200);
     auto firstTab = new QWidget; auto secondTab = new QWidget;
     tabs.addTab(firstTab, "Inspector"); tabs.addTab(secondTab, "Media Pool"); tabs.show(); QApplication::processEvents();
-    int tears = 0; QWidget *torn = nullptr;
-    Unbound::TabTearOff tearOff(&tabs, &tabs, [&](QWidget *panel, QPoint) { ++tears; torn = panel; });
+    int tears = 0; QWidget *torn = nullptr;QRect tornFrame;QPoint tornPointer;
+    Unbound::TabTearOff tearOff(&tabs, &tabs, [&](QWidget *panel, QRect frame,QPoint pointer) { ++tears; torn = panel;tornFrame=frame;tornPointer=pointer; });
     auto bar = tabs.tabBar(); const auto tabPoint = bar->tabRect(0).center();
     const auto send = [&](QEvent::Type type, QPoint point, Qt::MouseButton button, Qt::MouseButtons buttons) {
         QMouseEvent event(type, QPointF(point), QPointF(bar->mapToGlobal(point)), button, buttons, Qt::NoModifier);
@@ -197,6 +197,9 @@ int main(int argc, char **argv)
     send(QEvent::MouseMove, QPoint(tabPoint.x(),bar->height()+40), Qt::NoButton, Qt::LeftButton);
     QApplication::processEvents();
     check(tears == 1 && torn == firstTab, "dragging a tab outside the strip requests that exact panel");
+    check(tornPointer-tornFrame.topLeft()==bar->mapToGlobal(tabPoint)-
+        QRect(firstTab->mapToGlobal(QPoint()),firstTab->size()).united(QRect(bar->mapToGlobal(QPoint()),bar->size())).topLeft(),
+        "tab detachment preserves the grab point including the visible tab strip");
     send(QEvent::MouseButtonRelease, tabPoint, Qt::LeftButton, Qt::NoButton);
     tabs.hide();
     QWidget nativeRoot; nativeRoot.setAttribute(Qt::WA_DontShowOnScreen);

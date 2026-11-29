@@ -9,9 +9,9 @@ namespace Unbound {
 // or timeline body, selectable label, text field or native options control.
 class NativePanelTitleDrags : public QObject {
 public:
-    struct Title {QString id,text;std::function<void(QPoint)> move;};
+    struct Title {QString id,text;std::function<void(QPoint,QPoint)> move;};
     explicit NativePanelTitleDrags(QObject *owner):QObject(owner){}
-    void wire(QWidget *surface,const QString &id,const QString &title,std::function<void(QPoint)> move) {
+    void wire(QWidget *surface,const QString &id,const QString &title,std::function<void(QPoint,QPoint)> move) {
         wire(surface,{{id,title,std::move(move)}});
     }
     // Discover a shared toolbar once for all registered panel titles. Matching,
@@ -38,8 +38,8 @@ public:
                 // Match only the shallow native title row, not arbitrary body text.
                 if(widget->mapTo(surface,QPoint()).y()>80)continue;
                 wired.insert(widget);connect(widget,&QObject::destroyed,this,[this,widget]{wired.remove(widget);});
-                new PanelTitleGesture(widget,this,[id,move](QPoint point,QPoint){
-                    logEvent("panel.title.drag",{{"panel",id},{"x",point.x()},{"y",point.y()}});if(move)move(point);
+                new PanelTitleGesture(widget,this,[id,move](QPoint point,QPoint press){
+                    logEvent("panel.title.drag",{{"panel",id},{"x",point.x()},{"y",point.y()}});if(move)move(point,press);
                 },mixerTitle?title:QString());
                 if(mixerTitle)widget->setToolTip(title+"; drag to move or detach");
                 logEvent("panel.title.wired",{{"panel",id},{"title",widget->objectName()},{"surface",surface->objectName()}});

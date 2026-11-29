@@ -1,13 +1,16 @@
 # Native workspace unification — first implementation slice
 
-**Live status: `e635f63` is installed; smoothness acceptance remains open.**
-Transaction `C7BDFA04-6899-4145-BD2D-FF20B845A901` retains exact `9ff87ac`
+**Live status: `c94cd0f` is installed; smoothness and hover accuracy are not accepted.**
+Transaction `93E33584-3927-4C4A-9F38-2F88232E2503` retains exact `e635f63`
 recovery. All 18 installed hashes and 144 protected settings verified at install.
-Session `3ac436b2-96ce-473c-92b9-c2a10ea37fac` loaded the editing project.
-Jordan reports some improvement but continued accidental docking and uneven
-refresh during divider movement. The next drag/divider repair below is source
-only until its separate build/install receipt records otherwise. Header paint,
-native scaler parity, vacancy reclamation and live pointer acceptance remain open.
+Runtime session `969c53c7-4e98-48e4-8ccf-e5fe7bf26e3a` (PID 30841) confirms
+continued drag delay: destination lookup medians 5.31/5.40 ms across two drags,
+p95 8.99/8.68 ms; native input age reached 258.47 ms and a main-loop gap 327 ms.
+These samples identify remaining work, not one proven cause for all latency.
+Jordan likes the existing blue previews but reports awkward target acquisition
+and disagreement between pointer position and hover activation. Preserve that
+visual treatment. Physical-display snapping versus outer-workspace docking
+remains an unanswered clarification; no new screen snapping is implemented.
 
 Jordan's direction is one native Resolve workspace enhanced by OpenGate. The
 native workspace must have the OpenGate header, floating windows, hide/recall,
@@ -500,3 +503,63 @@ entry points. Assembled native/caller/header fixtures cover the affected routes;
 real media/GPU refresh, restart with the new candidate and physical drags still
 require live acceptance. Native scaler/header-paint/vacancy and mixed Native/custom
 Speed Editor gaps remain open. No merge, push or publication occurred.
+
+## November 29 follow-up: grab anchor, neutral movement and visible hit bounds
+
+Source candidate after `c94cd0f`; not installed or live accepted. Resolve remains
+under the user's control and is never quit by these checks.
+
+- Destination selection resolves actual title/edge hits before querying the native
+  window stack. Neutral overlapping content skips that query. Real targets still
+  query fresh stacking order and are blocked by a non-dockable foreground window.
+  The prior edge's four-pixel retention band remains; the host no longer has a
+  second fallback hit-selection path.
+- Native title callbacks retain the original press coordinate. NativePanelDrag
+  owns the pending origin frame/press and places the host before first show.
+  The session exposes one preparation callback; the coordinator only wires it.
+  Gesture detachment skips saved-position/maximize restoration and uses the
+  existing deferred persistence timer. Fixed `(80,12)` placement is removed.
+- TabTearOff computes the translated frame including its actual tab strip and
+  passes it through PanelLayoutSurface to both NativeArrangement and PanelGroup.
+  Section detachment uses that frame instead of a separate fixed-offset path.
+  The existing deferred callback still protects the tab bar during event dispatch.
+- Header and panel hit bounds are intersected with ancestor clipping bounds.
+  A title moved into another window cannot remain a target in its old window.
+  The blue overlay styling and existing docking actions are unchanged.
+
+Reference audit: [Qt ADS overlay hit testing](https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System/blob/master/src/DockOverlay.cpp)
+uses the global pointer mapped into actual title-bar geometry; its floating
+container resolves the frontmost container first. [KDDockWidgets DropArea](https://docs.kdab.com/kddockwidgets/1.6.0/DropArea_8cpp_source.html)
+resolves the hovered frame before the indicator action. These are behavioral
+references only: no third-party implementation was copied or dependency added.
+Premiere's supplied recordings and live comparative feel remain unverified.
+
+Responsibility review: dockdestination owns hit/occlusion resolution, with a
+single per-window helper replacing the post-window-selection implementation.
+docktitlebounds owns visible chrome bounds; dockscopetargets reuses those bounds
+for panel/section hit geometry. NativePanelDrag remains the sole pending-native-
+drag owner; ManagedPanelSession only invokes its preparation hook at presentation.
+WorkspaceFloatingHost's existing tear-off placement is factored into placeTearOff
+and reused by both paths. TabTearOff owns the press-to-frame calculation, removing
+duplicated frame construction in both layout callers. No second layout model,
+persistence owner, background polling controller or platform API was introduced.
+Windows callers use the shared interfaces but Windows compilation/live checks
+remain unavailable here.
+
+Verification receipts are in `build/drag-hover-repair-20261129/`. Targeted drag,
+first-presentation (standard/hidden chrome), title gesture, hidden tab tear-off,
+shared layout, caller flow, unified native flow and assembled entry flow are
+exercised separately. The first-presentation fixture initially changed its hidden
+attribute too late, producing a 24-pixel synthetic frame discrepancy; setting the
+flag before native creation corrected that fixture. It is not evidence of a live
+24-pixel defect. Visible native-window fixtures require Resolve closed and are
+not silently substituted with hidden checks.
+
+Numbered entry contract mapping: native persistent entry/title transfer (5,8)
+uses beginPanelDrag -> NativePanelDrag -> session preparation -> host capture;
+tab section transfers reuse both existing layout callers. Reversible ownership
+and Native return (3,8), default/restart/unsaved state (1,12), bands/maximize (6,7,10)
+and workspace operations (2,9) remain covered by the assembled entry regression.
+This does not close live GPU/divider refresh (10,12), header/scaler/vacancy parity,
+ordinary-launch physical hotkeys, Commands interaction, mixed Native/custom
+Speed Editor gestures, or the user's hover-accuracy acceptance.

@@ -1,3 +1,23 @@
+## November 29 hover accuracy and cursor-follow continuation
+
+`c94cd0f` is installed via transaction `93E33584-3927-4C4A-9F38-2F88232E2503`;
+exact `e635f63` is preserved. The user still reports lag and inaccurate hover
+activation, while approving the clarity of the existing blue preview. Live
+measurements show 5–9 ms destination lookup work on many moves and larger input/
+main-loop delays; overall smoothness is not accepted.
+
+The next source candidate preserves drag anchors across native and tab/section
+tear-off, places native hosts before first show, skips native stack queries over
+neutral content, and restricts hits to visible clipped bounds. It retains the
+existing preview styling and deliberate release policy. Build, installation and
+live acceptance remain separate. The unanswered screen-edge clarification does
+not authorize adding physical-display snapping.
+
+See the [unification ledger](opengate-native-unification-20261129.md) for module
+boundaries, removed paths, contract mapping, reference implementations, tests
+and remaining gaps. No merge, push or publication. Existing hardware/input work
+and the best known installation are preserved.
+
 ## November 29 smoothness priority — deliberate docking and divider repair
 
 `e635f63` is installed and loaded the editing project. Transaction

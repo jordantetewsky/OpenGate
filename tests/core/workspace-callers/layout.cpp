@@ -15,6 +15,18 @@ int main(int argc,char **argv) {
     auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
     using namespace Unbound;
     {
+        QWidget host;host.setAttribute(Qt::WA_DontShowOnScreen);host.resize(500,300);
+        QWidget viewport(&host);viewport.setGeometry(40,40,200,120);
+        QWidget panel(&viewport);panel.setGeometry(0,0,400,220);panel.setProperty("groupPanel","clipped");
+        QWidget title(&panel);title.setGeometry(0,0,400,28);registerDockTitle(&panel,&title);
+        host.show();QApplication::processEvents();
+        const auto inside=title.mapToGlobal(QPoint(80,14));
+        const auto clipped=title.mapToGlobal(QPoint(220,14));
+        check(selectDockScope({&panel},&host,inside).drop.placement==DropPlacement::Tab,"visible clipped-header portion remains a tab target");
+        check(!selectDockScope({&panel},&host,clipped).surface,"invisible header extension cannot claim a tab drop over its neighbor");
+        check(!selectDockScope({&panel},&host,panel.mapToGlobal(QPoint(80,150))).surface,"clipped panel content cannot claim an invisible edge target");
+    }
+    {
         QWidget area;area.setAttribute(Qt::WA_DontShowOnScreen);area.resize(600,800);
         auto layout=new QVBoxLayout(&area);layout->setContentsMargins(0,0,0,0);
         auto split=new QSplitter(Qt::Vertical,&area);split->setHandleWidth(6);split->setChildrenCollapsible(false);layout->addWidget(split);

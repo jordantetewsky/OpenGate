@@ -128,12 +128,16 @@ public:
     }
     void setSnapping(bool enabled) { snapping = enabled; if (!enabled) { attachmentTarget = nullptr; snapPosition = {}; hidePreviews(); } }
     std::function<void(QWidget *, Qt::Edge)> attachRequested;
-    void beginTearOff(const QRect &frame,const QPoint &pointer)
+    void placeTearOff(const QRect &frame)
     {
         // Place a retained host before it becomes visible. QWidget frame bounds
         // also work for hidden test hosts and do not assume native title height.
         setGeometry(QRect(frame.topLeft()+geometry().topLeft()-frameGeometry().topLeft(),
             frame.size()-(frameGeometry().size()-size())));
+    }
+    void beginTearOff(const QRect &frame,const QPoint &pointer)
+    {
+        placeTearOff(frame);
         show();raise();activateWindow();
         beginPointerDrag(pointer,true);
     }
@@ -327,12 +331,12 @@ private:
         {
             DragTiming::Sample lookup(dragTiming,"destination_lookup");
             destination = resolveDockDestination(this, dragPointer,
-                {preview, dropMarker, compass, guideWidgets[0], guideWidgets[1]});
+                {preview, dropMarker, compass, guideWidgets[0], guideWidgets[1]},
+                nativeOrderedWindowNumbers,hoverDestination,previousPlacement);
         }
         auto surface = destination.surface;
         const auto surfaceFrame = destination.frame;
-        const auto previous = surface == hoverDestination ? previousPlacement : DropPlacement::None;
-        auto drop = surface && attachRequested ? (destination.drop.placement!=DropPlacement::None?destination.drop:selectPanelDrop(surfaceFrame, dragPointer, previous)) : DropSelection{};
+        auto drop = surface && attachRequested ? destination.drop : DropSelection{};
         // A freshly detached tab must leave its initial hit region before that
         // region can recapture it. This is spatial intent, with no hold delay.
         if (departurePending) {

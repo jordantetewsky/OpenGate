@@ -25,7 +25,7 @@ int main(int argc,char **argv){
  QLabel elided(QString(),&row);elided.setObjectName("lblMixerMeter");elided.setGeometry(0,0,200,32);
  nested.show();mixer.show();row.show();elided.show();app.processEvents();
  int nativeDrags=0;Unbound::NativePanelTitleDrags nativeTitles(&nested);
- nativeTitles.wire(&mixer,"frameEditAudioMeter","Mixer",[&](QPoint){++nativeDrags;});
+ nativeTitles.wire(&mixer,"frameEditAudioMeter","Mixer",[&](QPoint point,QPoint press){if(point-press==QPoint(65,0))++nativeDrags;});
  auto nativeEvent=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,pos,elided.mapToGlobal(pos),button,buttons,Qt::NoModifier);QApplication::sendEvent(&elided,&e);};
  nativeEvent(QEvent::MouseButtonPress,{25,15},Qt::LeftButton,Qt::LeftButton);nativeEvent(QEvent::MouseMove,{90,15},Qt::NoButton,Qt::LeftButton);nativeEvent(QEvent::MouseButtonRelease,{90,15},Qt::LeftButton,Qt::NoButton);
  if(nativeDrags!=1)return 5;
@@ -44,7 +44,7 @@ int main(int argc,char **argv){
  int poolMoves=0,inspectorMoves=0,poolClicks=0;
  QObject::connect(&pool,&QPushButton::clicked,[&]{++poolClicks;});
  Unbound::NativePanelTitleDrags batch(nullptr);
- QList<Unbound::NativePanelTitleDrags::Title> entries{{"pool","Media Pool",[&](QPoint){++poolMoves;}},{"inspector","Inspector",[&](QPoint){++inspectorMoves;}}};
+ QList<Unbound::NativePanelTitleDrags::Title> entries{{"pool","Media Pool",[&](QPoint,QPoint){++poolMoves;}},{"inspector","Inspector",[&](QPoint,QPoint){++inspectorMoves;}}};
  batch.wire(&toolbar,entries);batch.wire(&toolbar,entries);
  if(batch.children().size()!=2)return 9;
  auto input=[&](QWidget *widget,bool drag) {

@@ -126,13 +126,13 @@ public:
         rebuild(tree); refresh(); if (other->changed) other->changed(); report("group.merge"); return {};
     }
     // Transfer a tab containing a split subtree without flattening its panels.
-    PanelGroup *detachSection(QWidget *section)
+    PanelGroup *detachSection(QWidget *section,const QRect &dragFrame={})
     {
         if (!host || !section || !root || section == root || !root->isAncestorOf(section)) return nullptr;
         const auto tree = treeSnapshot(section); QStringList selectedNames;
         if (!groupTreeNames(tree, selectedNames) || selectedNames.size() < 2) return nullptr;
         const auto originalTree = treeSnapshot(root); const auto originalFrame = host->geometry();
-        const QRect frame(section->mapToGlobal(QPoint()), section->size());
+        const QRect frame=dragFrame.isValid()?dragFrame:QRect(section->mapToGlobal(QPoint()), section->size());
         QList<ManagedPanelSession *> selected, all;
         for (auto candidate : members) if (candidate) {
             all.append(candidate);
@@ -385,17 +385,15 @@ private:
         };
         callbacks.changed = [this] { if (!rebuilding) { syncHeaders();timer.start(); } };
         callbacks.resized = [this] { if (!rebuilding) timer.start(); };
-        callbacks.tearOff = [this](QWidget *leaf,QPoint pointer) {
+        callbacks.tearOff = [this](QWidget *leaf,QRect frame,QPoint pointer) {
             QPointer<ManagedPanelSession> member;
             for (auto candidate : members) if (leaves.value(candidate)==leaf) member=candidate;
             QWidget *window=nullptr;
-            const QRect frame(leaf->mapToGlobal(QPoint()),leaf->size());
             if (member) { tearOffMember(member,frame,pointer);return; }
-            else if (auto section=detachSection(leaf)) window=section->window();
+            else if (auto section=detachSection(leaf,frame)) window=section->window();
             if (!window) return;
             auto floating=static_cast<WorkspaceFloatingHost *>(window);
-            floating->move(pointer-QPoint(80,12)); floating->raise(); floating->activateWindow();
-            floating->beginPointerDrag(pointer,true);
+            floating->beginTearOff(frame,pointer);
         };
         return buildPanelLayoutSurface(node,host,this,callbacks);
     }

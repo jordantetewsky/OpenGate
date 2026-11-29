@@ -310,6 +310,9 @@ public:
                 [this,i] { return panels[i].session->interfaceScale(); },
                 [this,i](double factor) { panels[i].session->setInterfaceScale(factor); },
                 [this,i] { return panels[i].session->active(); }));
+            panel.session->prepareFloating = [this,i](Unbound::WorkspaceFloatingHost *host) {
+                if(nativeDrag)nativeDrag->prepare(panels[i].name,host);
+            };
             panel.session->changed = [this, i] {
                 if (restoringNative) { updateRow(i); return; }
                 if (!panels[i].session->active()) expansionController->sessionInactive(i);
@@ -508,7 +511,7 @@ public:
             toolbarDoors->add({panels[i].name,panels[i].label,
                 [this,i] { return panelShown(i); },
                 [this,i] { if (!quitting && !QApplication::activeModalWidget())togglePanelDoor(i); },
-                [this,i](QPoint) {beginPanelDrag(i);}});
+                [this,i](QPoint point) {beginPanelDrag(i,point);}});
         if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name==Unbound::InputCustomizationPanel::id())
             toolbarDoors->add({panels[i].name,"Keyboard & Speed Editor",
                 [this,i]{return panelShown(i);},
@@ -613,7 +616,7 @@ public:
         qDeleteAll(groups); groups.clear();
         delete nativeMenus;
         qApp->removeEventFilter(this);
-        for (auto &panel : panels) { panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
+        for (auto &panel : panels) { panel.session->prepareFloating = {}; panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
     }
 protected:
     void closeEvent(QCloseEvent *event) override
@@ -793,11 +796,14 @@ private:
         }
         auto target=Unbound::panelSurface(panelRoot(i),panels[i].name);return target && target->isVisible();
     }
-    void beginPanelDrag(int i) {
+    void beginPanelDrag(int i,QPoint press) {
         const auto root=panelRoot(i);
         if(quitting || QApplication::activeModalWidget() || !root || !root->isVisible())return;
         if(!panels[i].layoutIndependent)enterManagedFromGesture(panels[i].name);
-        restoreExpanded();nativeDrag->begin(panels[i].name);
+        restoreExpanded();
+        auto surface=panels[i].session->active()?panels[i].session->window():Unbound::panelSurface(root,panels[i].name);
+        const QRect frame=surface?QRect(surface->mapToGlobal(QPoint()),surface->size()):QRect();
+        nativeDrag->begin(panels[i].name,frame,press);
         if(nativeWorkspace->contains(panels[i].name))nativeWorkspace->detach(panels[i].name);
         else if(auto group=groupFor(i))group->detachMember(panels[i].session);
         if(!panels[i].session->active())requestUndock(i);
@@ -1043,13 +1049,14 @@ private:
             groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
             p.desired = true;
-            if (p.label.endsWith("Toolbar")) {
+            const bool gesture=nativeDrag && nativeDrag->waitingFor(p.name);
+            if (!gesture && p.label.endsWith("Toolbar")) {
                 auto frame = p.session->floatingGeometry(); frame.setSize(QSize(qMax(320, nativeSize.width()), qMax(64, nativeSize.height()+28)));
                 p.session->setFloatingGeometry(frame);
             }
             const QRect position = Unbound::WorkspaceSettings::rectangle(p.saved);
-            if (position.isValid()) p.session->setFloatingGeometry(position);
-            p.session->restoreWindowMaximized(p.saved["maximized"].toBool());
+            if (!gesture && position.isValid()) p.session->setFloatingGeometry(position);
+            if (!gesture) p.session->restoreWindowMaximized(p.saved["maximized"].toBool());
             if(p.saved.contains("display")&&Unbound::DisplayPlacement::match(p.saved,Unbound::workspaceDisplays())<0)
                 p.saved["display_fallback"]=Unbound::DisplayPlacement::rect(p.session->floatingGeometry());
             p.session->restoreInterfaceState(p.saved);
@@ -1076,7 +1083,7 @@ private:
         }
         // A first maximize from Native UI may need to create the floating
         // session. It uses the same deferred checkpoint as an existing session.
-        if(expansionController->index()==i)saveTimer.start();else save();
+        if(expansionController->index()==i || (nativeDrag && nativeDrag->waitingFor(p.name)))saveTimer.start();else save();
     }
     void dockOne(int i)
     {
@@ -1255,7 +1262,7 @@ private:
         if (!titleDrags) return;
         QList<Unbound::NativePanelTitleDrags::Title> titles;
         for (int i=0;i<panels.size();++i) if(panels[i].name!="unboundWorkspaceToolbar")
-            titles.append({panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);}});
+            titles.append({panels[i].name,panels[i].label,[this,i](QPoint,QPoint press){beginPanelDrag(i,press);}});
         titleDrags->wire(toolbar,titles);
     }
     void restore()
@@ -1267,14 +1274,14 @@ private:
         if (nativeDecoration && page()) for (int i=0; i<panels.size(); ++i) {
             if(panels[i].name=="unboundWorkspaceToolbar" || panels[i].name=="frameEditToolbarTop")continue;
             auto surface = panels[i].session->active() ? panels[i].session->window() : Unbound::panelSurface(page(),panels[i].name);
-            if(titleDrags)titleDrags->wire(surface,panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);});
+            if(titleDrags)titleDrags->wire(surface,panels[i].name,panels[i].label,[this,i](QPoint,QPoint press){beginPanelDrag(i,press);});
             if (panels[i].name=="frameConformTimelines") {
-                timelineControl->wire(surface,[this,i] { togglePanelPlacement(i); },[this,i](QPoint) {beginPanelDrag(i);});
+                timelineControl->wire(surface,[this,i] { togglePanelPlacement(i); },[this,i](QPoint point) {beginPanelDrag(i,point);});
                 continue;
             }
             nativeDecoration->wire(surface,panels[i].name,panels[i].label,panels[i].session->floating(),
                 [this,i] { togglePanelPlacement(i); },
-                [this,i](QPoint) {beginPanelDrag(i);});
+                [this,i](QPoint point) {beginPanelDrag(i,point);});
         }
         if (workspaceMenu) workspaceMenu->wire();
         if(colorTextures)colorTextures->wire(Unbound::panelSurface(page(),"frameEditToolbarTop"));

@@ -22,7 +22,7 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
         if(!surface || !surface->isVisible())continue;
         auto cell=nativeLeaves || surface->property("groupPanel").isValid()?surface:surface->parentWidget();
         if(!cell)continue;
-        const QRect frame(cell->mapToGlobal(QPoint()),cell->size());
+        const QRect frame=dockVisibleBounds(cell);
         const QRect title=dockTitleBounds(cell);
         if (title.contains(pointer)) return {surface,frame.united(title),
             {DropPlacement::Tab,title,frame.united(title)}};
@@ -34,7 +34,7 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
     std::sort(sections.begin(),sections.end(),[&](QWidget *a,QWidget *b){return depth(a)<depth(b);});
     bool neutral=false;
     for(auto section:sections) {
-        const QRect frame(section->mapToGlobal(QPoint()),section->size());if(!frame.contains(pointer))continue;
+        const QRect frame=dockVisibleBounds(section);if(!frame.contains(pointer))continue;
         const auto title=dockTitleBounds(section);
         if (title.contains(pointer)) return {section,frame,{DropPlacement::Tab,title,frame}};
         const int inset=depth(section)*30;

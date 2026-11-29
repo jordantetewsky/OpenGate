@@ -14,7 +14,7 @@ namespace Unbound {
 struct PanelLayoutCallbacks {
     std::function<QWidget *(const QString &)> leaf;
     std::function<QString(const QString &)> title;
-    std::function<void(QWidget *,QPoint)> tearOff;
+    std::function<void(QWidget *,QRect,QPoint)> tearOff;
     std::function<void()> changed;
     std::function<void()> resized;
 };

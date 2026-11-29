@@ -54,12 +54,12 @@ public:
             if (arrangementChanged) arrangementChanged();
         });
     }
-    ~ManagedPanelSession() override { changed = {}; arrangementChanged = {}; dock(); }
+    ~ManagedPanelSession() override { changed = {}; arrangementChanged = {}; prepareFloating = {}; dock(); }
     void abandonForQuit() {
         if(quitAbandoned)return;
         quitAbandoned=true; ++generation; arrangeTimer.stop(); recoveryQueued=false;
         changed={}; arrangementChanged={}; expandedClosed={}; attachRequested={};
-        releaseGroup={}; releaseOriginalPosition={}; beforeLayoutTransfer={};
+        releaseGroup={}; releaseOriginalPosition={}; beforeLayoutTransfer={}; prepareFloating={};
         disconnect(parentDestroyed); parentDestroyed={};
         for(auto widget:{host.data(),content.data(),originalPage.data(),groupContainer.data(),expandedHost.data()})
             if(widget)widget->removeEventFilter(this);
@@ -87,6 +87,7 @@ public:
     std::function<void()> changed;
     std::function<void()> expandedClosed;
     std::function<void()> arrangementChanged;
+    std::function<void(WorkspaceFloatingHost *)> prepareFloating;
     std::function<void()> releaseGroup;
     // Workspace bands belong to the outer host, never to a donated panel layout.
     std::function<QString()> beforeLayoutTransfer;
@@ -169,7 +170,10 @@ public:
         refreshMetricScale();
         static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(chrome);
         setFloatingGeometry(detachedGeometry);
-        if (!deferHostShow) host->setVisible(!userHidden && originalPage && originalPage->isVisible());
+        if (!deferHostShow) {
+            if (prepareFloating) prepareFloating(static_cast<WorkspaceFloatingHost *>(host.data()));
+            host->setVisible(!userHidden && originalPage && originalPage->isVisible());
+        }
         reconcileOwnedSourcePresentation("leave-group");
     }
     QWidget *expandedWindow() const { return expandedHost; }
@@ -333,10 +337,11 @@ public:
             if (host) host->deleteLater();
             clear();
         });
-        host->show();
         static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(chrome);
         if (constrain) keepOnDisplay(host);
         refreshMetricScale();
+        if (prepareFloating) prepareFloating(static_cast<WorkspaceFloatingHost *>(host.data()));
+        host->show();
         logEvent(QStringLiteral("panel.contents.undock"), {{"panel", title}, {"slot", widgetState(slot)}});
         if (changed) changed();
         return {};
@@ -441,11 +446,14 @@ public:
             clear();
         });
         if (widget->findChild<QWidget *>("pageSingleScreenModeTools")) host->setProperty("unboundToolbarStrip",true);
-        if (!deferHostShow) host->show();
         static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(chrome);
         if (widget->findChild<QWidget *>("pageSingleScreenModeTools")) new CompactToolbar(host,widget);
         if (constrain) keepOnDisplay(host);
         refreshMetricScale();
+        if (!deferHostShow) {
+            if (prepareFloating) prepareFloating(static_cast<WorkspaceFloatingHost *>(host.data()));
+            host->show();
+        }
         timelinePresentation.attach(widget,originalPage);
         timelinePresentation.pageReturned();
         reconcileSourcePlayerPresentation(content,"undock");

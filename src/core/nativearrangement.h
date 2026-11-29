@@ -257,16 +257,16 @@ private:
         PanelLayoutCallbacks callbacks;
         callbacks.changed=[this]{if(!changing){presentHeaders();if(restored)restored();}};
         callbacks.resized=[this]{if(!changing && resized)resized();};
-        callbacks.tearOff=[this](QWidget *leaf,QPoint pointer) {
+        callbacks.tearOff=[this](QWidget *leaf,QRect frame,QPoint pointer) {
             for (auto it=cells.begin();it!=cells.end();++it) if (it.value()==leaf && sessions.value(it.key())) {
                 const auto id=it.key();
                 logEvent("workspace.native-tab.tear-off",{{"panel",id},{"x",pointer.x()},{"y",pointer.y()}});
-                if (tearOff) tearOff(id,QRect(leaf->mapToGlobal(QPoint()),leaf->size()),pointer);
+                if (tearOff) tearOff(id,frame,pointer);
                 return;
             }
             const auto tree=panelLayoutSnapshot(leaf); QStringList names;
             if (groupTreeNames(tree,names) && names.size()>1 && !names.contains(nativeLeaf()) && tearOffSection) {
-                tearOffSection(tree,QRect(leaf->mapToGlobal(QPoint()),leaf->size()),pointer); return;
+                tearOffSection(tree,frame,pointer); return;
             }
             logEvent("workspace.native-tab.tear-off-rejected",{{"reason","native-remainder-or-invalid-section"}});
         };

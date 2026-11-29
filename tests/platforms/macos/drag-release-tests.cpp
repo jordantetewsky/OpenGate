@@ -37,11 +37,21 @@ int main(int argc,char **argv) {
     QWidget blocker;blocker.setGeometry(target.geometry());blocker.show();
     const auto blockerId=Unbound::nativeWindowNumber(&blocker),targetId=Unbound::nativeWindowNumber(&target);
     order={blockerId,targetId};
+    for (int i=0;i<120;++i)
+        check(!Unbound::resolveDockDestination(&moving,body+QPoint(i%20,0),{},ordered).surface,
+            "overlapping neutral panel content remains free movement");
+    check(queries==0,"neutral movement does not query the system window stack even with overlapping windows");
     check(!Unbound::resolveDockDestination(&moving,inside,{},ordered).surface && queries==1,
         "an overlapping non-dockable window blocks a destination behind it");
     order={targetId,blockerId};
     check(Unbound::resolveDockDestination(&moving,inside,{},ordered).surface==&target && queries==2,
         "changed overlap order is resolved freshly without a cache");
+    const auto edgePoint=target.frameGeometry().topLeft()+QPoint(14,150);
+    check(!Unbound::resolveDockDestination(&moving,edgePoint,{},ordered).surface && queries==2,
+        "a new drag does not acquire the edge retention band");
+    const auto retained=Unbound::resolveDockDestination(&moving,edgePoint,{},ordered,&target,Unbound::DropPlacement::Left);
+    check(retained.surface==&target && retained.drop.placement==Unbound::DropPlacement::Left && queries==3,
+        "an existing edge preview retains its small hysteresis band and live occlusion check");
     blocker.hide();
     int attachments=0;QWidget *attached=nullptr;
     moving.attachRequested=[&](QWidget *surface,Qt::Edge){++attachments;attached=surface;};

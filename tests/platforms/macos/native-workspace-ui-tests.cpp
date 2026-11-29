@@ -63,7 +63,7 @@ int main(int argc,char **argv) {
             "visible supported native panels are drop targets before any custom arrangement exists");
         controls.move(1400,800); if (floating) floating->move(1300,400); main.raise(); settle();
         QElapsedTimer destinationReady; destinationReady.start(); Unbound::DockDestination destination;
-        do { destination=Unbound::resolveDockDestination(floating,media->mapToGlobal(media->rect().center()),{});
+        do { destination=Unbound::resolveDockDestination(floating,media->mapToGlobal(QPoint(2,40)),{});
             if (destination.surface!=media) settle(10);
         } while (destination.surface!=media && destinationReady.elapsed()<500);
         check(destination.surface==media,"native WindowServer destination lookup finds the initial panel target");
