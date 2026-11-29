@@ -18,7 +18,8 @@ inline DropSelection selectPanelDrop(const QRect &surface, QPoint pointer,
     const int x = qMin(40, qMax(1, surface.width() / 5));
     const int y = qMin(40, qMax(1, surface.height() / 5));
     const QRect center = surface.adjusted(x, y, -x, -y);
-    QRect tab(QPoint(),QSize(qMin(160,center.width()),qMin(96,center.height())));tab.moveCenter(center.center());
+    // The interior is one continuous tab target; only leaving the destination
+    // (or the caller's explicit bypass modifier) requests free placement.
     const std::array<DropSelection, 5> regions{{
         {DropPlacement::Left, QRect(surface.left(), surface.top(), x, surface.height()),
             QRect(surface.left(), surface.top(), surface.width()/2, surface.height())},
@@ -28,7 +29,7 @@ inline DropSelection selectPanelDrop(const QRect &surface, QPoint pointer,
             QRect(surface.left(), surface.top(), surface.width(), surface.height()/2)},
         {DropPlacement::Below, QRect(center.left(), surface.bottom()-y+1, center.width(), y),
             QRect(surface.left(), surface.top()+surface.height()/2, surface.width(), surface.height()-surface.height()/2)},
-        {DropPlacement::Tab, tab, surface}
+        {DropPlacement::Tab, center, surface}
     }};
     // Retention is clipped to the destination: leaving it always means free floating.
     for (const auto &region : regions)

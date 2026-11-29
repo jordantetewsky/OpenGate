@@ -21,15 +21,18 @@ int main(int argc, char **argv)
     using Placement = Unbound::DropPlacement;
     for (const QSize size : {QSize(80,60), QSize(800,600), QSize(3000,1600)}) {
         const QRect surface(QPoint(-300,90), size);
+        bool covered = true;
         for (int x = surface.left()-1; x <= surface.right()+1; ++x)
             for (int y = surface.top()-1; y <= surface.bottom()+1; y += 7) {
                 const QPoint point(x,y);
                 const auto selection = Unbound::selectPanelDrop(surface, point);
                 check(selection.placement==Placement::None || surface.contains(point),
                     "explicit targets never extend onto the desktop");
+                if (surface.contains(point)) covered &= selection.placement != Placement::None;
                 if (selection.placement != Placement::None)
                     check(surface.contains(selection.preview), "preview stays inside its destination");
             }
+        check(covered, "every point inside a visible panel offers a docking preview");
         check(Unbound::selectPanelDrop(surface, surface.center()).placement == Placement::Tab,
             "tab region remains reachable at all tested window sizes");
         const QPoint left(surface.left()+1, surface.center().y());
@@ -40,10 +43,10 @@ int main(int argc, char **argv)
     }
     const QPoint boundary(frame.left()+40, frame.center().y());
     check(Unbound::selectPanelDrop(frame, boundary, Placement::Left).placement == Placement::Left &&
-        Unbound::selectPanelDrop(frame, boundary+QPoint(5,0), Placement::Left).placement == Placement::None,
+        Unbound::selectPanelDrop(frame, boundary+QPoint(5,0), Placement::Left).placement == Placement::Tab,
         "boundary jitter is retained briefly without trapping the pointer in a split");
-    check(Unbound::selectPanelDrop(frame,QPoint(frame.left()+100,frame.top()+100)).placement==Placement::None,
-        "ordinary window interior is a neutral free-floating region");
+    check(Unbound::selectPanelDrop(frame,QPoint(frame.left()+100,frame.top()+100)).placement==Placement::Tab,
+        "panel interior offers tab docking without hunting for a small center target");
 
     int offered = 0;
     for (int x = -100; x < 1200; x += 10) for (int y = -100; y < 1000; y += 10)

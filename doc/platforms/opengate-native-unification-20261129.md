@@ -327,3 +327,29 @@ platforms consume this shared core; Windows compilation remains unverified.
 Dark header paint, per-panel scaler/title parity, hidden-native-viewer vacancy
 reclamation and drop-target discoverability remain open. The candidate has not
 been installed or used to claim improved live latency.
+
+### Continuous panel tab destination
+
+The shared DropPolicy now treats the interior remaining between its existing
+edge strips as a continuous tab destination. Previously only a centered 160 x 96
+rectangle accepted tabs, leaving large silent regions. This deliberately replaces
+interior free placement with tab placement; leaving a destination or holding the
+existing Option bypass retains free placement. Edge sizes, workspace/section
+priority, destination discovery and the existing labeled preview are unchanged.
+No compass, extra controller, state owner or new render loop was introduced.
+
+The geometry regression samples the entire destination at 80 x 60, 800 x 600 and
+3000 x 1600, plus outside bounds and edge hysteresis. It fails against the previous
+policy and passes after repair. The assembled unified-native fixture still passes
+workspace-edge docking and header/footer exclusion. Full real-pointer acceptance
+and distinguishability of nested section versus workspace splits remain open.
+Both macOS and Windows floating hosts consume this same policy; Windows runtime
+verification is unavailable here.
+
+Scaling investigation confirms that ManagedPanelSession suspends its scale
+adapter while inactive. A native-header percentage control alone would therefore
+store a value without scaling the original panel. Native parity requires a real
+shared placement/scale lifecycle, not another decorative control. The Timeline
+adapter remains active even at 100 percent and draws rendered scene slices into
+an overlay. That is a concrete difference from the original presentation path,
+but its contribution to live latency has not been measured.

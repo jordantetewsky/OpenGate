@@ -1,3 +1,26 @@
+## November 29 recorded UI failures — bounded repairs awaiting live validation
+
+The currently installed startup repair is `aa7cc15`, transaction
+`ED52CAFA-FA54-47A2-866D-57AC08164A75`. It launched successfully, but Jordan's
+project screenshots/recordings reject full workspace acceptance: header squeezing,
+blank native viewer space, missing scaler parity and hard-to-find drop regions.
+This supersedes the earlier startup rollback entry below.
+
+The isolated unification branch now reduces repeated refresh discovery, keeps
+the original toolbar above the entire retained-native arrangement, and expands
+the panel interior's tab destination. Regression, lifecycle, startup-readiness,
+geometry and assembled native docking fixtures pass. Live latency, actual header
+painting/resize, native vacancy reclamation, scaler parity and pointer/GPU
+acceptance remain open. Windows has not been compiled. Ordinary-launch hotkeys
+and Commands submenu code are unchanged; their existing evidence is retained,
+not reclassified as fresh live acceptance. The numbered contract was reread;
+current action mapping and evidence are in
+[the unification ledger](opengate-native-unification-20261129.md).
+
+No replacement installation, project mutation, main merge, push or publication
+has occurred for these repairs. The open editing project and current installation
+remain untouched. Build/staging evidence will be recorded separately.
+
 ## November 29 startup crash — candidate rejected, prior installation restored
 
 Jordan reports Resolve cannot open after installing `37d2187`. The failed session
