@@ -1,3 +1,18 @@
+### November 29 responsiveness candidate installed
+
+Jordan explicitly requested installation with Resolve closed. Runtime `a60a162`
+is installed under transaction `D0559AD8-C709-45D8-8AEC-90D4CCA6A856`.
+All 18 installed hashes and the strict bundle signature verify. All 144 protected
+settings match the refreshed preinstall snapshot. Exact prior `1a18cda` files
+are retained and hash-verified for rollback. Seven focused/assembled fixture
+receipts, the universal build and installation/rollback rehearsal passed before
+installation. No main merge, push or publication.
+
+Resolve was not launched by this installation step. Real-media hotkey latency,
+GPU/divider refresh, animation feel and intermittent one-direction tab grabbing
+remain live acceptance work; installation alone does not close them. Receipt:
+`build/responsiveness-install-20261129/installation-receipt.json`.
+
 ## November 29 responsiveness continuation
 
 Jordan accepts a substantial improvement in installed `1a18cda`, but reports
