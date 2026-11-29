@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include "../../../src/platforms/macos/speededitoroperationlease.h"
 #include "speed-editor-close-up-observation-checks.h"
+#include "speed-editor-consumer-bridge-checks.h"
 namespace {
 struct NativeEvent {std::uintptr_t vptr=0x11d305ae0ULL;unsigned char padding[0x4c]{};int selector=0,value=0;};
 static_assert(offsetof(NativeEvent,selector)==0x54);
@@ -48,8 +49,10 @@ int main(int argc,char **argv) {
     QCoreApplication app(argc,argv);
     CloseUpObservationChecks::run();
     using namespace Unbound::MacSpeedEditorOperationObservation;
-    auto &s=state();s.originalReader.store(reinterpret_cast<std::uintptr_t>(&reader));
-    s.originalPop.store(reinterpret_cast<std::uintptr_t>(&pop));s.originalUnlock.store(reinterpret_cast<std::uintptr_t>(&unlock));
+    assert(OpenGateSpeedEditorInstallOperationObserver());
+    ConsumerBridgeChecks::install();
+    auto &s=state();Unbound::MacSpeedEditorNativeConsumer::state().reader.store(reinterpret_cast<std::uintptr_t>(&reader));
+    Unbound::MacSpeedEditorNativeConsumer::state().pop.store(reinterpret_cast<std::uintptr_t>(&pop));Unbound::MacSpeedEditorNativeConsumer::state().unlock.store(reinterpret_cast<std::uintptr_t>(&unlock));
     s.originalActivate.store(reinterpret_cast<std::uintptr_t>(&activate));
     NativeEvent event;nextSelector=307;nextValue=8;
     assert(OpenGateSpeedEditorOperationReadAt(&event,0x102d061b4ULL)==1);
@@ -133,5 +136,12 @@ int main(int argc,char **argv) {
     for(unsigned i=0;i<s.records.size()+3;++i)record(synthetic,s.capture.token());
     assert(s.drops.load()==3 && drain().size()==256 && unread());
     disarm();
+    ConsumerBridgeChecks::forwarded(reads,pops,unlocks);
+    // Capture disarm/reset must leave the independent delivery subscriber active.
+    assert(prepareCapture());
+    const auto previousReads=reads,previousPops=pops;
+    OpenGateSpeedEditorOperationReadAt(&event,0x102d061b4ULL);
+    assert(reads==previousReads+1 && pops==previousPops+1 && drain().isEmpty());
+    ConsumerBridgeChecks::forwarded(reads,pops,unlocks);
     std::puts("PASS: native operation observer forwards once, observes admitted signal lifetimes/exceptions, rejects stale epochs, and bounds capture");
 }

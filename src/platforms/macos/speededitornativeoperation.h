@@ -47,6 +47,8 @@ static_assert(sizeof(Delta)==16 && offsetof(Delta,fraction)==8,"Native selector3
 struct Snapshot : MacSpeedEditorOperationReader::Snapshot {
     int currentPage=-1;
     std::uintptr_t player=0,auxiliary=0,trimEditor=0,nested=0,compound=0;
+    bool cutRestoreRequired=false;
+    std::uintptr_t cutRestoreTarget=0;
 };
 // The injected port exercises the production lifecycle with real QObject
 // lifetime in fixtures. Production uses only the guarded native entries below.
@@ -74,6 +76,17 @@ inline Api nativeApi() {
         if(!read(out.owner+0xb8,out.player) || !read(out.owner+0x20,out.auxiliary) ||
            !read(out.owner+0x28,out.trimEditor) || !read(out.owner+0x30,out.nested))return Snapshot{};
         if(out.transaction && !read(out.transaction+8,out.compound))return Snapshot{};
+        unsigned char restore[3]{};
+        if(!read(out.owner+0x5a,restore))return Snapshot{};
+        out.cutRestoreRequired=out.page==17 && (restore[0]==1 || restore[2]==1);
+        if(out.cutRestoreRequired) {
+            // Read the guarded102efacb8 ->102fa2640 getter chain without
+            // dereferencing a missing intermediate page container.
+            std::uintptr_t root=0,pages=0;
+            if(read(image.slide+0x11df81660ULL,root) && root &&
+               read(root+0x150,pages) && pages)
+                read(pages+0x60,out.cutRestoreTarget);
+        }
         out.currentPage=reinterpret_cast<int (*)()>(image.slide+0x102f003c0ULL)();
         return out;
     };
@@ -312,6 +325,11 @@ private:
         const auto before=s->api.snapshot();
         if(!before.valid || before.owner!=s->address || !s->transaction ||
            before.transaction!=s->transaction || (s->identity && before.compound!=s->compound))return lost(s);
+        // Native END invokes Cut restoration with no null check when the saved
+        // page is Cut and flags5a/5c are set. Keep the same compound pending
+        // while that required singleton is absent; do not fake cleanup success.
+        if(before.cutRestoreRequired && !before.cutRestoreTarget)
+            return result(s,false,"native-operation-cut-restore-target-unavailable");
         s->busy=true;bool threw=false;
         try {s->api.finish(s->owner.data());} catch(...) {threw=true;}
         s->busy=false;

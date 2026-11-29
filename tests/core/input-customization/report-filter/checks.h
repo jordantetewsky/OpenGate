@@ -23,8 +23,9 @@ inline Bytes wheel(std::int32_t units=4096,unsigned char flags=2) {
         static_cast<unsigned char>(u>>16),static_cast<unsigned char>(u>>24),255};
 }
 inline Bytes join(Bytes first,const Bytes &second) {first.insert(first.end(),second.begin(),second.end());return first;}
-inline Filter::Batch send(Filter &filter,const Bytes &bytes,std::uint64_t device=1) {
-    return filter.process(device,bytes.data(),bytes.size());
+inline Filter::Batch send(Filter &filter,const Bytes &bytes,std::uint64_t device=1,
+                         const Unbound::SpeedEditorNativeSource::Reader &readNative={}) {
+    return filter.process(device,bytes.data(),bytes.size(),readNative);
 }
 inline bool same(const Filter::Batch &batch,const Bytes &bytes) {
     return batch.length==bytes.size() && bytes.size()<=batch.bytes.size() &&

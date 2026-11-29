@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativepointerlease.h"
+#include "nativesharedpointerlease.h"
 #include "speededitornativeevents.h"
 #include <dlfcn.h>
 
@@ -14,36 +14,9 @@ public:
     SpeedEditorEnqueueLease(const SpeedEditorEnqueueLease &)=delete;
     SpeedEditorEnqueueLease &operator=(const SpeedEditorEnqueueLease &)=delete;
     using Gate=bool (*)(std::uintptr_t);
+    using Listener=void (*)(const MacSpeedEditorEvents::Frame &) noexcept;
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";
         NativePointerLease::Status status=NativePointerLease::Status::NoLease;kern_return_t error=KERN_SUCCESS;};
-    class SharedSlot {
-    public:
-        NativePointerLease::Result acquire(std::uintptr_t slot,std::uintptr_t original,std::uintptr_t entry) {
-            std::lock_guard<std::mutex> lock(mutex);
-            if(users) {
-                std::uintptr_t current=0;
-                if(slot!=address || original!=target || entry!=replacement ||
-                   !MacNativeImageVerification::copyMemory(slot,&current,sizeof(current)) || current!=entry)
-                    return {NativePointerLease::Status::UnexpectedValue};
-                ++users;return {NativePointerLease::Status::Acquired};
-            }
-            if(lease.hasLease() || lease.needsProtectionRepair())return {NativePointerLease::Status::Busy};
-            const auto result=lease.acquire(slot,original,entry);
-            if(result.ok()){address=slot;target=original;replacement=entry;users=1;}
-            return result;
-        }
-        NativePointerLease::Result release(bool client) {
-            std::lock_guard<std::mutex> lock(mutex);
-            if(client && users)--users;
-            if(users)return {NativePointerLease::Status::NoLease};
-            return lease.release();
-        }
-        bool repairPending() const {std::lock_guard<std::mutex> lock(mutex);
-            return !users && (lease.hasLease() || lease.needsProtectionRepair());}
-    private:
-        mutable std::mutex mutex;NativePointerLease lease;unsigned users=0;
-        std::uintptr_t address=0,target=0,replacement=0;
-    };
     Admission acquire() {
 #if defined(__aarch64__)
         if(owned)return {true,"enqueue-shared-lease-owned"};
@@ -80,12 +53,16 @@ public:
     static bool installGate(Gate next) {
         auto expected=Gate{};return gate().compare_exchange_strong(expected,next) || expected==next;
     }
+    static bool installListener(Listener next) {
+        auto expected=Listener{};return next && (listener().compare_exchange_strong(expected,next) || expected==next);
+    }
     static bool suppress(const MacSpeedEditorEvents::Frame &frame,std::uintptr_t slide,Gate predicate) {
         return frame.link-slide==0x1009b0bd4ULL && frame.arguments[1]==557 && frame.arguments[3]==1 &&
             predicate && predicate(frame.preserved[2]);
     }
     static std::uintptr_t route(const MacSpeedEditorEvents::Frame &frame) {
         const auto original=MacSpeedEditorEvents::observe(frame);
+        if(const auto observer=listener().load(std::memory_order_acquire))observer(frame);
         if(suppress(frame,MacSpeedEditorEvents::state().slide.load(),gate().load(std::memory_order_acquire)))
             return reinterpret_cast<std::uintptr_t>(&ignore);
         return original;
@@ -95,7 +72,8 @@ private:
     struct Range {std::uintptr_t address;int size;const char *hash;};
     bool owned=false,repair=false;
     static void ignore(void *,int,int,int) {}
-    static SharedSlot &shared(){static auto *value=new SharedSlot;return *value;}
+    static NativeSharedPointerLease &shared(){static auto *value=new NativeSharedPointerLease;return *value;}
+    static std::atomic<Listener> &listener(){static auto *value=new std::atomic<Listener>{nullptr};return *value;}
     static std::atomic<Gate> &gate(){static auto *value=new std::atomic<Gate>{nullptr};return *value;}
 };
 }
@@ -104,17 +82,6 @@ extern "C" __attribute__((used,noinline)) inline std::uintptr_t OpenGateSpeedEdi
     return Unbound::SpeedEditorEnqueueLease::route(*frame);
 }
 extern "C" __attribute__((naked,used,noinline)) inline void OpenGateSpeedEditorSharedEnqueueEntry(void *,int,int,int) {
-    __asm__ volatile(
-        "sub sp, sp, #128\n"
-        "stp x0, x1, [sp, #0]\n" "stp x2, x3, [sp, #16]\n"
-        "stp x19, x20, [sp, #32]\n" "stp x21, x22, [sp, #48]\n"
-        "stp x23, x24, [sp, #64]\n" "stp x25, x26, [sp, #80]\n"
-        "stp x27, x28, [sp, #96]\n" "stp x29, x30, [sp, #112]\n"
-        "mov x0, sp\n" "bl _OpenGateSpeedEditorRouteEnqueue\n" "mov x16, x0\n"
-        "ldp x0, x1, [sp, #0]\n" "ldp x2, x3, [sp, #16]\n"
-        "ldp x19, x20, [sp, #32]\n" "ldp x21, x22, [sp, #48]\n"
-        "ldp x23, x24, [sp, #64]\n" "ldp x25, x26, [sp, #80]\n"
-        "ldp x27, x28, [sp, #96]\n" "ldp x29, x30, [sp, #112]\n"
-        "add sp, sp, #128\n" "br x16\n");
+    OPENGATE_SPEED_EDITOR_NATIVE_FRAME(OpenGateSpeedEditorRouteEnqueue)
 }
 #endif

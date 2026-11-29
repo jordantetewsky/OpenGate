@@ -22,9 +22,8 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
     const auto roll=find("speed-editor.native.roll");
     check(roll && roll->lifecycle==Lifecycle::BeginDialEnd && accepts(roll->id,"hold") &&
           !accepts(roll->id,"press") && accepts(roll->id,"left") && accepts(roll->id,"hold_left") &&
-          operationRows(roll->id,"hold_left")==QStringList{"hold","hold_left","hold_right"} &&
-          operationRows(roll->id,"left")==QStringList{"left","right"},
-          "native ROLL assigns as a linked continuous hold or mode, never a one-shot");
+          isContinuous(roll->id) && accepts(roll->id,"right") && accepts(roll->id,"hold_right"),
+          "native ROLL independently accepts continuous Hold and dial gestures, never a one-shot");
     check(accepts("speed-editor.native.smart-insert","press") &&
           !accepts("speed-editor.native.smart-insert","double_press") &&
           !accepts("speed-editor.native.jog","left"),
@@ -52,7 +51,7 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
               accepts(descriptor->id,"hold") && !accepts(descriptor->id,"press") &&
               !accepts(descriptor->id,"double_press") && accepts(descriptor->id,"hold_left") &&
               accepts(descriptor->id,"hold_right") && accepts(descriptor->id,"left"),
-              "continuous operation descriptors share linked row semantics independently of platform execution eligibility");
+              "continuous operation descriptors identify eligible independent gestures without implying platform execution eligibility");
     }
     check(nativeCommandId("in","press")=="markIn" && nativeCommandId("out","press")=="markOut" &&
           nativeCommandId("in","double_press")!="markResetInOut" &&

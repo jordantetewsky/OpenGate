@@ -33,15 +33,19 @@ public:
         if(s->busy)return {false,s->active,"native-operation-reentrant"};
         if(!supports(id) || !s->port.begin || !s->port.update || !s->port.finish ||
            !s->port.current || !s->port.current(source))return {false,s->active,"native-operation-input-unavailable"};
-        if(s->active && s->id==id && s->source.token==source.token && s->source.epoch==source.epoch &&
+        if(s->active && !s->cancelRequested && s->failure.isEmpty() && s->id==id && s->source.token==source.token && s->source.epoch==source.epoch &&
            s->source.device==source.device && s->source.pressSequence==source.pressSequence &&
            s->source.wheelRevision==source.wheelRevision && s->source.modifiers==source.modifiers && s->context==context)return {true,true,{}};
         if(s->active) {const auto ended=finish(s);if(ended.active)return ended;}
         s->id=id;s->source=source;s->context=context;s->busy=true;s->cancelRequested=false;
         auto result=s->port.begin(id);s->active=result.active;s->busy=false;
         s->failure=result.ok?QString():result.reason;
-        if(s->cancelRequested || !s->port.current(source)) {
-            const auto ended=finish(s);return {false,ended.active,"native-operation-source-retired"};
+        if(!result.ok || s->cancelRequested || !s->port.current(source)) {
+            // A failed begin may still own native cleanup. It cannot become an
+            // executable operation merely because the next report has the same
+            // source identity. Retain pending release and retry before any begin.
+            const auto reason=!result.ok?result.reason:QStringLiteral("native-operation-source-retired");
+            const auto ended=finish(s);return {false,ended.active,reason};
         }
         return result;
     }

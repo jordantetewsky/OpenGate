@@ -13,6 +13,7 @@ public:
     using Input=SpeedEditorGestureRouter::Input;
     using Result=SpeedEditorJogMotion::Result;
     void clear() {devices.clear();}
+    void discard(quintptr device) {devices.remove(device);}
     Result advance(const Input &input,const QString &context) {
         if(!std::isfinite(input.jogScale) || input.jogScale<=0)
             return {0,"native-jog-sensitivity-unavailable"};

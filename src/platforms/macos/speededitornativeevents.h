@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeimageverification.h"
+#include "speededitornativeframe.h"
 #include "../../core/speededitorcaptureepoch.h"
 #include <array>
 #include <atomic>
@@ -10,12 +11,7 @@
 namespace Unbound::MacSpeedEditorEvents {
 // Captures bounded native call provenance and forwards unchanged. No suppression,
 // command execution, profile state or installation policy belongs here.
-struct Frame {
-    std::uintptr_t arguments[4];
-    std::uintptr_t preserved[10]; // x19 ... x28, before the observer's prologue
-    std::uintptr_t frame,link;
-};
-static_assert(sizeof(Frame)==128,"ARM64 observer frame ABI");
+using Frame=MacSpeedEditorNativeFrame::Frame;
 enum class Origin { Other, Press, Release, Dial, HeldDial, Shuttle, Mode, DialBegin, DialEnd };
 struct Event {
     std::uint64_t ticks=0,thread=0;

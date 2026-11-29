@@ -16,6 +16,7 @@ struct Mapping {
 struct Input {
     quint64 observationEpoch=0;
     QStringList held;
+    QStringList activeCustomModes;
     QHash<QString,quint64> presses;
     quint64 wheelSequence=0;
     int wheelDirection=0;

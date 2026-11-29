@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativeimageverification.h"
+#include "speededitornativedeviceaccess.h"
+#include "speededitornativemodeintent.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <cmath>
 #include <functional>
 #include <utility>
+#include <optional>
 
 namespace Unbound {
 // Guarded wheel calibration/mode access only. The broker supplies a live callback
@@ -17,16 +19,14 @@ public:
     struct Snapshot {
         Address hid=0;std::uint64_t pressedCount=0;int mode=0,heldKind=0;
         double jogScale=0;const char *reason="";
+        bool scrollAlternate=false;
+        MacSpeedEditorNativeModeIntent::Snapshot intent;
         bool ok() const {return !*reason;}
     };
     struct Result {bool ok=false,changed=false;Snapshot snapshot;const char *reason="";};
-    struct Port {
-        std::function<bool(Address,void *,std::size_t)> read;
-        std::function<bool()> verifiedCode;
-        std::function<Address()> currentRunLoop;
-        std::function<bool(Address)> lock;
-        std::function<void(Address)> unlock;
+    struct Port:SpeedEditorNativeDeviceAccess::Port {
         std::function<void(Address,int)> setMode;
+        std::function<void(Address)> notifyJog;
     };
     SpeedEditorNativeWheelMode(Address slide,Port port):slide(slide),port(std::move(port)) {}
     Snapshot snapshot(Address device,Address expectedHid) const {
@@ -36,7 +36,8 @@ public:
         if(!lock.held)return failed("native-wheel-lock-unavailable");
         return capture(device,expectedHid);
     }
-    Result requestMode(Address device,Address expectedHid,int target) const {
+    Result requestMode(Address device,Address expectedHid,int target,
+            std::optional<bool> exactAlternate={},const Snapshot *expected=nullptr) const {
         // Native modes 0..4 are observable; restoration to unknown/initial0 is
         // deliberately not inferred. Equal mode3 must not invoke its toggle.
         if(target<1 || target>4)return {false,false,{},"native-wheel-mode-invalid"};
@@ -46,18 +47,53 @@ public:
         if(!lock.held)return {false,false,{},"native-wheel-lock-unavailable"};
         auto before=capture(device,expectedHid);
         if(!before.ok())return {false,false,before,before.reason};
+        if(expected && (before.mode!=expected->mode || before.scrollAlternate!=expected->scrollAlternate ||
+           before.intent.generation!=expected->intent.generation || before.intent.revision!=expected->intent.revision))
+            return {false,false,before,"native-wheel-state-changed"};
         if(before.pressedCount || before.heldKind)return {false,false,before,"native-wheel-operation-active"};
-        if(before.mode==target)return {true,false,before,""};
+        if(exactAlternate.value_or(false) && target!=3)return {false,false,before,"native-wheel-alternate-mode-invalid"};
+        if(before.mode==target && (!exactAlternate || before.scrollAlternate==*exactAlternate))return {true,false,before,""};
         unsigned char slow=0;
         if(!read(slide+0x11df74450ULL,slow))return {false,false,before,"native-wheel-delay-unreadable"};
         if(slow)return {false,false,before,"native-wheel-slow-delay-active"};
         // The injected/live port fixes the third argument to zero: selector605
         // and all timeline command dispatch in the setter are skipped.
-        port.setMode(device,target);
+        if(before.mode!=target)port.setMode(device,target);
         auto after=capture(device,expectedHid);
         if(!after.ok())return {false,false,after,after.reason};
         if(after.mode!=target)return {false,false,after,"native-wheel-mode-write-failed"};
+        // Repeating native Scroll is its real alternate-mode toggle. Restore
+        // only when readback differs; never synthesize its private flag.
+        if(exactAlternate && after.scrollAlternate!=*exactAlternate) {
+            port.setMode(device,target);after=capture(device,expectedHid);
+            if(!after.ok())return {false,false,after,after.reason};
+            if(after.mode!=target || after.scrollAlternate!=*exactAlternate)
+                return {false,false,after,"native-wheel-alternate-write-failed"};
+        }
         return {true,true,after,""};
+    }
+    // Original Native outcomes request the real notify=true JOG semantics,
+    // including selector605 even when relative mode was already established by
+    // a temporary override. The caller brackets this call for queue correlation.
+    Result requestNativeJog(Address device,Address expectedHid,const MacSpeedEditorNativeModeIntent::Snapshot *expected=nullptr) const {
+        const auto reason=preflight(device,expectedHid);
+        if(*reason)return {false,false,{},reason};
+        if(!port.notifyJog)return {false,false,{},"native-jog-notification-unavailable"};
+        Lock lock(port,device+0x30);
+        if(!lock.held)return {false,false,{},"native-wheel-lock-unavailable"};
+        const auto before=capture(device,expectedHid);
+        if(!before.ok())return {false,false,before,before.reason};
+        if(expected && (before.intent.generation!=expected->generation || before.intent.revision!=expected->revision ||
+           before.mode!=1 || before.scrollAlternate))return {false,false,before,"native-source-mode-retired"};
+        if(before.pressedCount || before.heldKind)return {false,false,before,"native-wheel-operation-active"};
+        unsigned char slow=0;
+        if(!read(slide+0x11df74450ULL,slow))return {false,false,before,"native-wheel-delay-unreadable"};
+        if(slow)return {false,false,before,"native-wheel-slow-delay-active"};
+        port.notifyJog(device);
+        const auto after=capture(device,expectedHid);
+        if(!after.ok())return {false,false,after,after.reason};
+        if(after.mode!=1)return {false,false,after,"native-wheel-mode-write-failed"};
+        return {true,before.mode!=1,after,""};
     }
     static const SpeedEditorNativeWheelMode &native() {
         static const auto access=[] {
@@ -66,12 +102,10 @@ public:
 #if defined(__aarch64__)
             if(image.valid) {
                 const auto base=image.slide;
-                nativePort.read=MacNativeImageVerification::copyMemory;
+                SpeedEditorNativeDeviceAccess::nativePort(nativePort,base);
                 nativePort.verifiedCode=[base] {static const bool valid=codeMatches(base);return valid;};
-                nativePort.currentRunLoop=[] {return reinterpret_cast<Address>(CFRunLoopGetCurrent());};
-                nativePort.lock=[base](Address lock) {return reinterpret_cast<bool (*)(void *,bool)>(base+0x1001081b8ULL)(reinterpret_cast<void *>(lock),true);};
-                nativePort.unlock=[base](Address lock) {reinterpret_cast<void (*)(void *)>(base+0x1001081ecULL)(reinterpret_cast<void *>(lock));};
                 nativePort.setMode=[base](Address device,int mode) {reinterpret_cast<void (*)(void *,int,bool)>(base+0x1009b2240ULL)(reinterpret_cast<void *>(device),mode,false);};
+                nativePort.notifyJog=[base](Address device) {reinterpret_cast<void (*)(void *,int,bool)>(base+0x1009b2240ULL)(reinterpret_cast<void *>(device),1,true);};
             }
 #endif
             return SpeedEditorNativeWheelMode(image.slide,std::move(nativePort));
@@ -79,48 +113,26 @@ public:
         return access;
     }
 private:
-    struct Lock {
-        const Port &port;Address address;bool held;
-        Lock(const Port &port,Address address):port(port),address(address),held(port.lock(address)) {}
-        ~Lock() {if(held)port.unlock(address);}
-        Lock(const Lock &)=delete;Lock &operator=(const Lock &)=delete;
-    };
+    using DeviceAccess=SpeedEditorNativeDeviceAccess;
+    using Lock=DeviceAccess::Lock;
     Address slide;Port port;
-    template<class T> bool read(Address address,T &value) const {return port.read && port.read(address,&value,sizeof(value));}
-    static Snapshot failed(const char *reason) {Snapshot result;result.reason=reason;return result;}
-    const char *preflight(Address device,Address expectedHid) const {
-        if(!device || !expectedHid || !port.read || !port.verifiedCode || !port.currentRunLoop ||
-           !port.lock || !port.unlock || !port.setMode || !port.verifiedCode())return "native-wheel-code-unverified";
-        // Read the existing singleton. Never construct a native manager as a
-        // side effect of inspecting input. Its HID loop owns this callback.
-        Address holder=0,manager=0,loop=0;unsigned char initialized=0;
-        if(!read(slide+0x11d2b2db0ULL,holder) || !holder || !read(holder,initialized) || !(initialized&1) ||
-           !read(holder+8,manager) || !manager || !read(manager+0xa8,loop) || !loop || loop!=port.currentRunLoop())
-            return "native-wheel-callback-runloop-unverified";
-        Address vptr=0,lockVptr=0,lockEntry=0,unlockEntry=0;
-        if(!read(device,vptr) || vptr!=slide+0x11d2e94e8ULL ||
-           !read(device+0x30,lockVptr) || lockVptr!=slide+0x11d2b9b40ULL ||
-           !read(lockVptr+0x18,lockEntry) || lockEntry!=slide+0x1001081b8ULL ||
-           !read(lockVptr+0x20,unlockEntry) || unlockEntry!=slide+0x1001081ecULL)
-            return "native-wheel-device-lock-unverified";
-        return identity(device,expectedHid);
+    template<class T>bool read(Address address,T &value)const{return port.read && port.read(address,&value,sizeof(value));}
+    static Snapshot failed(const char *reason){Snapshot result;result.reason=reason;return result;}
+    const char *preflight(Address device,Address expectedHid)const {
+        if(!port.setMode)return "native-wheel-code-unverified";
+        return DeviceAccess(slide,port).preflight(device,expectedHid);
     }
-    const char *identity(Address device,Address expectedHid) const {
-        Address vptr=0,hid=0,modeEntry=0,ledEntry=0;unsigned char closing=0;std::uint32_t vendor=0,product=0;
-        if(!read(device,vptr) || vptr!=slide+0x11d2e94e8ULL || !read(device+0x318,hid) || hid!=expectedHid ||
-           !read(device+0x288,closing) || closing || !read(device+0x2dc,vendor) || vendor!=0x1edb ||
-           !read(device+0x2e0,product) || product!=0xda0e ||
-           !read(vptr+0x50,modeEntry) || modeEntry!=slide+0x1009afba0ULL ||
-           !read(vptr+0x58,ledEntry) || ledEntry!=slide+0x1009afc50ULL)return "native-wheel-device-unavailable";
-        return "";
-    }
+    const char *identity(Address device,Address expectedHid)const{return DeviceAccess(slide,port).identity(device,expectedHid);}
     Snapshot capture(Address device,Address expectedHid) const {
         const auto reason=identity(device,expectedHid);if(*reason)return failed(reason);
         Snapshot result;result.hid=expectedHid;
+        unsigned char alternate=0;
         if(!read(device+0x90,result.mode) || !read(device+0xa8,result.jogScale) ||
-           !read(device+0x88,result.pressedCount) || !read(device+0xa0,result.heldKind))return failed("native-wheel-state-unreadable");
+           !read(device+0x88,result.pressedCount) || !read(device+0xa0,result.heldKind) ||
+           !read(device+0xc0,alternate))return failed("native-wheel-state-unreadable");
         if(result.mode<0 || result.mode>4 || !std::isfinite(result.jogScale) || result.jogScale<=0 ||
-           result.pressedCount>43 || result.heldKind<0 || result.heldKind>25)return failed("native-wheel-state-invalid");
+           result.pressedCount>43 || result.heldKind<0 || result.heldKind>25 || alternate>1)return failed("native-wheel-state-invalid");
+        result.scrollAlternate=alternate!=0;result.intent=MacSpeedEditorNativeModeIntent::capture(device);
         return result;
     }
     static bool codeMatches(Address base) {

@@ -79,8 +79,8 @@ public:
             return index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole)?QVariant("Speed Editor"):QVariant();
         const auto &entry=SpeedEditorNativeCommands::entries().at(index.row());
         if(role==Qt::ToolTipRole)return entry.semantics+
-            (SpeedEditorNativeCommands::operationRows(entry.id,"hold").isEmpty()?QString():
-             QString(" Assigning this function links Hold and both dial directions, or both directions of a dial mode. Removing it clears the linked rows together."));
+            (!SpeedEditorNativeCommands::isContinuous(entry.id)?QString():
+             QString(" Assign this function independently to Hold or a dial direction. Other gestures keep their assignments."));
         if(index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole))return entry.name;
         return {};
     }

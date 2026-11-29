@@ -1,3 +1,25 @@
+## November 28 full mapping continuation — implementation in progress
+
+The all-key Native/default → change one gesture acceptance gate is now explicit:
+878 saved configurations across Application/page/panel/modifier and native mode
+directions, using the production capability table. It currently fails 1,756 of
+7,203 checks; general mixed Native/custom coexistence is **not complete**.
+The matrix, native-family boundaries and successive fixture results are in
+[the continuation ledger](speed-editor-mixed-native-continuation-20261128.md).
+
+Implemented independent continuous assignment edits (removed the linked-row
+writer), ordered continuous/directional handoffs, truthful live mode appearance,
+per-context double policy, synchronous focus/page/modal input retirement, and
+native cleanup guards. The shared original-source completion interface is being
+connected to exact native queue/event lifetimes. Provisional SPLIT action-body
+fixtures explicitly inject source capability; production effectful admission
+remains gated until the actual source protocol is implemented and verified.
+
+The actual branch/image/installation state was checked at continuation start.
+Installed `1549b74`, its retained rollback and user settings are preserved.
+No new installation, Resolve launch/restart, capture, main merge, push or live
+acceptance is claimed. A fixture pass is not the full requested implementation.
+
 ## November 23 assignment fidelity failures
 
 November 28 update: clean universal repair `1549b74` installed atomically under

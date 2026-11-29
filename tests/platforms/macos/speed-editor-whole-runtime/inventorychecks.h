@@ -41,7 +41,7 @@ template<class Check> void checkWholePhysicalInventory(Check check) {
         f.report(WholeFixture::buttons({}));f.drain();detector->deliver("press");f.drain();
         verify(f.calls["nextMarker"]==1,"modifier selects alternate command on this physical key");
         f.assign(key,"press","previousMarker",{},"ColorNodes");f.profiles->save();
-        f.context={{"ColorNodes"},"color-owner",{}};
+        f.changeContext({{"ColorNodes"},"color-owner",{}});
         f.report(WholeFixture::buttons({physical.rawKey}));f.drain();detector=f.detectors.last();
         f.report(WholeFixture::buttons({}));f.drain();detector->deliver("press");f.drain();
         verify(f.calls["previousMarker"]==1,"selected native panel context resolves this key's own assignment");
@@ -62,5 +62,38 @@ template<class Check> void checkWholePhysicalInventory(Check check) {
         f.report(WholeFixture::buttons({exit}));f.report(WholeFixture::buttons({}));f.drain();
         verify(f.report(WholeFixture::wheel(4096))==WholeFixture::wheel(4096),
             "native wheel mode exits this custom latch without profile or device restart");
+    }
+    // Isolate physical modifier eligibility from original-gesture execution:
+    // the target is fully assigned, while every physical source starts Native.
+    // The separate mixed-native contract covers untouched target siblings.
+    for(const auto &physical:SpeedEditorPhysicalKeys::inventory) {
+        const QString modifier=QString::fromLatin1(physical.key);
+        const QString target=modifier=="cam_9"?"cam_8":"cam_9";
+        const quint16 targetRaw=modifier=="cam_9"?58:59;
+        const auto verify=[&](bool pass,const char *behavior) {
+            const auto message=(modifier+" as modifier: "+QString::fromLatin1(behavior)).toUtf8();check(pass,message.constData());
+        };
+        WholeFixture f;f.profiles->create("Any physical modifier");f.clear(target);
+        f.assign(target,"press","singleAction");f.profiles->setBehavior(modifier,"modifier");
+        f.assign(target,"press","nextMarker",modifier);
+        verify(f.profiles->save().isEmpty() && f.mappings.size()==2,"committed profile admits chosen physical modifier and target");
+        f.report(WholeFixture::buttons({targetRaw,physical.rawKey}));f.drain();
+        verify(f.calls["nextMarker"]==1 && !f.calls["singleAction"] && f.nativePresses.isEmpty(),
+            "same-report target uses arbitrary modifier and neither original physical action leaks");
+        f.report(WholeFixture::buttons({targetRaw}));f.drain();
+        verify(f.calls["nextMarker"]==1 && !f.calls["singleAction"],"modifier release cannot replay a still-held target");
+        f.report(WholeFixture::buttons({}));f.report(WholeFixture::buttons({targetRaw}));f.drain();
+        verify(f.calls["singleAction"]==1,"fresh target press after modifier release restores ordinary mapping");
+        f.report(WholeFixture::buttons({}));f.drain();
+        const auto stored=f.profiles->committedProfile()["controls"].toObject()[target].toObject()["modifiers"];
+        f.profiles->setBehavior(modifier,SpeedEditorProfile::defaultBehavior(modifier));f.profiles->save();
+        f.report(WholeFixture::buttons({targetRaw}));f.drain();
+        verify(f.calls["singleAction"]==2 && f.profiles->committedProfile()["controls"].toObject()[target].toObject()["modifiers"]==stored,
+            "removing modifier preserves dormant bindings and restores ordinary target dispatch");
+        f.report(WholeFixture::buttons({}));f.profiles->setBehavior(modifier,"modifier");f.profiles->save();
+        f.report(WholeFixture::buttons({physical.rawKey,targetRaw}));f.drain();
+        verify(f.calls["nextMarker"]==2 && f.calls["singleAction"]==2 && f.nativePresses.isEmpty(),
+            "reenabling arbitrary modifier restores its retained assignment without device restart");
+        f.report(WholeFixture::buttons({}));f.drain();
     }
 }

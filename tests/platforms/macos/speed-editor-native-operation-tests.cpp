@@ -174,6 +174,29 @@ void lifetimeAndOwnership() {
         assert(!session.update(4096,1).ok && !session.pending() && f.ends==0);
     }
 }
+void missingCutRestoreTarget() {
+    for(const bool required:{false,true}) {
+        Fixture f;f.value.currentPage=17;Session session(f.api());
+        assert(session.begin(Operation::TransitionDuration).ok);
+        f.value.cutRestoreRequired=required;f.value.cutRestoreTarget=0;
+        const auto ended=session.finish();
+        if(!required) {assert(ended.ok && !ended.active && f.ends==1);continue;}
+        assert(!ended.ok && ended.active && f.ends==0 &&
+            ended.reason=="native-operation-cut-restore-target-unavailable");
+        assert(f.compound.use_count()==2 && !session.begin(Operation::Roll).ok);
+        f.value.currentPage=2;
+        assert(!session.update(4096,1).ok && f.updates==0 && f.ends==0 && session.pending());
+        f.value.cutRestoreTarget=0x3450;
+        assert(session.finish().ok && !session.pending() && f.ends==1 && f.compound.use_count()==1);
+    }
+    Fixture f;f.value.currentPage=17;Session session(f.api());
+    assert(session.begin(Operation::TransitionDuration).ok);
+    f.value.cutRestoreRequired=true;
+    assert(!session.finish().ok && session.pending() && f.ends==0);
+    f.compound=std::make_shared<int>(2);f.value.compound=reinterpret_cast<std::uintptr_t>(f.compound.get());
+    f.value.cutRestoreTarget=0x3450;
+    assert(!session.finish().ok && !session.pending() && f.ends==0);
+}
 void exceptionsAndDeferredRelease() {
     {
         Fixture f;Session session(f.api());f.throwBegin=true;
@@ -234,6 +257,6 @@ int main(int argc,char **argv) {
     // and preserve failure; they cannot reach any native entry or lazy resolver.
     assert(!supports("speed-editor.native.move") && !supports("speed-editor.native.move"));
     normalOperations();admissionAndMovement();trimAndSlipContexts();retainedPreparation();
-    lifetimeAndOwnership();exceptionsAndDeferredRelease();
+    lifetimeAndOwnership();missingCutRestoreTarget();exceptionsAndDeferredRelease();
     std::puts("PASS native operation lifecycle: guarded begin, raw JOG, native release, ownership, exceptions and destruction");
 }

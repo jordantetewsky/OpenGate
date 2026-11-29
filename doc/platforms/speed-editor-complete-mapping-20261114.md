@@ -1,5 +1,13 @@
 # Complete Speed Editor mapping pass
 
+Latest November 28 scope: complete the full mixed Native/custom implementation
+before another candidate installation or Jordan acceptance request. The current
+[continuation ledger](speed-editor-mixed-native-continuation-20261128.md) records
+the 43-key/gesture/context matrix and the still-failing production capability
+gate. New fixture results, source-protocol work and installation/live evidence
+are separate. The historical three-button checks below are not the completion
+contract and are not a request for another partial user test.
+
 November 28: repair `1549b74` is installed with exact 3e9f096 rollback; all 18
 managed files/signature verified and settings unchanged. The full timeline suite
 passes both baseline and repaired builds. Restart and live mapped-action checks

@@ -9,6 +9,7 @@
 #include "speed-editor-report-fixture.h"
 #include "speed-editor-adoption-checks.h"
 #include "speed-editor-callback-set-fixture.h"
+#include "speed-editor-runloop-task-checks.h"
 
 namespace {
 using namespace Unbound;
@@ -33,6 +34,7 @@ template<class T> void put(std::size_t offset,T value) {std::memcpy(device.data(
 int main(int argc,char **argv) {
     QCoreApplication app(argc,argv);int failures=0;
     const auto check=[&](bool value,const char *name){if(!value){++failures;std::fprintf(stderr,"FAIL: %s\n",name);}};
+    speedEditorRunLoopTaskChecks(check);
     Ring<4> ring;Event input,output;
     for(unsigned i=0;i<4;++i){input.reportID=i;check(ring.push(input),"bounded ring accepts capacity");}
     check(!ring.push(input),"full ring refuses overwrite");
@@ -99,10 +101,28 @@ int main(int argc,char **argv) {
         check(forwarded==beforeForward+1 && exact,"adopted connection forwards original native callback exactly once");
     });
     const auto retiredContext=registeredContext;
+    const auto generations=SpeedEditorReportLease::activeGenerations();
+    const auto generation=generations.values[generations.count-1];
+    auto eligible=std::make_shared<std::atomic_bool>(true);unsigned sourceCalls=0,sourceCompletions=0;std::function<bool()> borrowedCurrent;
+    const auto sourceWork=[&](const SpeedEditorReportLease::Source &source) {
+        ++sourceCalls;check(source.current() && source.generation==generation && source.context==device.data() && source.device==expectedDevice,
+            "scheduled source work retains actual report generation, context, HID and runloop");
+        borrowedCurrent=source.current;
+        return SpeedEditorReportLease::SourceResult{true,""};
+    };
+    check(SpeedEditorReportLease::performOnGeneration(generation,eligible,sourceWork,[&](auto result){++sourceCompletions;check(result.ok,"live source completes successfully");}).ok && sourceCalls==0,
+        "immutable source scheduling defers work to registration runloop");
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.02,true);
+    check(sourceCalls==1 && sourceCompletions==1,"one source task executes and completes once");
+    check(borrowedCurrent && !borrowedCurrent(),"borrowed source current check retires before callback scope unlocks");
+    check(SpeedEditorReportLease::performOnGeneration(generation,eligible,sourceWork,[&](auto result){++sourceCompletions;check(!result.ok,"retired source completion reports unavailable");}).ok,
+        "pending source retirement fixture schedules work before unregister");
     const auto beforeUnregister=forwarded;
     SpeedEditorReportLease::registration(expectedDevice,device.data()+0x320,128,nullptr,device.data(),caller);
     check(callbackSet.callbacks.empty() && SpeedEditorReportLease::connections()==0,
         "native unregister removes the wrapped context as well as the original context");
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.02,true);
+    check(sourceCalls==1 && sourceCompletions==2,"retired queued source never dereferences old native context or invokes work");
     OpenGateSpeedEditorRawReport(retiredContext,kIOReturnError,expectedSender,kIOHIDReportTypeInput,4,bytes.data(),bytes.size());
     check(forwarded==beforeUnregister,"delivery snapshot retained before unregister cannot call retired native state");
     std::printf("speed editor native report failures=%d\n",failures);return failures?1:0;

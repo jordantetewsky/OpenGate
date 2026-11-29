@@ -15,6 +15,9 @@ public:
         std::array<std::uint16_t,6> pressed{};std::size_t pressedCount=0;
         std::array<PressPulse,pulseCapacity> pulses{};std::size_t pulseCount=0;
         int wheelDirection=0;std::uint64_t wheelSequence=0;unsigned wheelFlags=0;
+        // Supplied by the existing routing owners when a snapshot is copied;
+        // raw input observation never guesses mode activation or hardware LEDs.
+        std::uint16_t activeCustomMode=0;
     };
     struct Snapshot {
         bool observing=false,capacityExceeded=false;std::uint64_t observationEpoch=0,revision=0,invalidReports=0;

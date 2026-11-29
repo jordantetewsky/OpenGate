@@ -18,9 +18,12 @@ struct MonitorCallerScenario {
         record(profiles.assign("cam_9","press",{{"command","timelineZoom"}},{},"EditTimeline"));
         record(profiles.assign("cam_9","press",{{"command","nodeZoom"}},{},"ColorNodegraph"));
         record(profiles.setBehavior("cut","modifier"));
+        record(profiles.setBehavior("ripl_owr","mode"));
+        record(profiles.assign("ripl_owr","left",{{"command","zoomOut"}}));
+        record(profiles.assign("ripl_owr","right",{{"command","zoomIn"}}));
         record(profiles.assign("cam_9","press",{{"command","nextMarker"}},"cut","EditTimeline"));
         record(profiles.save());mapping.profile=profiles.current();
-        mapping.labels={{"zoomOut","Zoom Out"},{"timelineZoom","Timeline Zoom"},{"nodeZoom","Node Zoom"},{"nextMarker","Next Marker"}};
+        mapping.labels={{"zoomOut","Zoom Out"},{"zoomIn","Zoom In"},{"timelineZoom","Timeline Zoom"},{"nodeZoom","Node Zoom"},{"nextMarker","Next Marker"}};
         mapping.context={"EditTimeline","Edit Timeline"};mapping.priority=QStringList{"EditTimeline"};
         input.observationEpoch=1;input.connected=true;input.known=true;
     }
@@ -89,6 +92,17 @@ void monitorCallerChecks(PanelControls &controls,Unbound::PanelCallerMenu *calle
     auto content=dynamic_cast<SpeedEditorMonitorWidget *>(inputHost->findChild<QWidget *>(SpeedEditorMonitorPanels::id(1)));
     check(diagram && content && main->geometry()==mainFrame,"activity panel contains actual physical diagram and leaves main workspace geometry alone");
     if(!diagram || !content)return;
+    check(diagram->button("ripl_owr")->hasModeIndicator() && !diagram->button("ripl_owr")->isModeActive(),
+        "saved mode assignment is a neutral marker until routing supplies verified live state");
+    scenario.input.presses["ripl_owr"]=1;content->refresh();
+    check(!diagram->button("ripl_owr")->isModeActive(),"physical mode-key pulse alone cannot imply mode activation");
+    scenario.input.activeCustomModes=QStringList{"ripl_owr"};content->refresh();
+    check(diagram->button("ripl_owr")->isModeActive(),"live confirmed custom mode lights independently of key hold");
+    scenario.input.activeCustomModes.clear();content->refresh();
+    check(!diagram->button("ripl_owr")->isModeActive(),"native exit or held-operation suspension clears the live custom mode light");
+    scenario.input.activeCustomModes=QStringList{"ripl_owr"};scenario.input.connected=false;content->refresh();
+    check(!diagram->button("ripl_owr")->isModeActive(),"disconnection clears mode illumination even with a stale source snapshot");
+    scenario.input.activeCustomModes.clear();scenario.input.connected=true;
     if(pages && editPage)pages->setCurrentWidget(editPage);
     scenario.mapping.context={"EditTimeline","Edit Timeline"};scenario.mapping.priority=QStringList{"EditTimeline"};settle(350);
     scenario.input.held=QStringList{"cut"};settle(300);

@@ -37,6 +37,8 @@ struct Fixture {
         port.acquire=[this]{++acquired;return acquireError;};
         port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
         port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
+        port.invalidateInput=[this]{++epoch;ready.clear();};
+        port.requestCurrent=[this](const auto &request){return request.epoch==epoch;};
         port.release=[this]{++released;return true;};
         port.inputFailure=[this]{return inputFailure;};
         port.capture=[this](const QSet<QString> &ids){
@@ -73,9 +75,12 @@ struct Fixture {
     QString configure(const QString &key,const QString &command="savedMarkerAlias") {
         auto error=profiles->assign(key,"press",{{"command",command}});if(!error.isEmpty())return error;
         for(const auto &gesture:Unbound::SpeedEditorProfile::gestures("actions"))if(gesture!="press") {
-            error=profiles->assign(key,gesture,{{"disabled",true}});if(!error.isEmpty())return error;
+            error=profiles->assign(key,gesture,{{"unassigned",true}});if(!error.isEmpty())return error;
         }
         return {};
+    }
+    void changeContext(Unbound::SpeedEditorRuntimeCommands::Context next) {
+        context=std::move(next);runtime->invalidateInputContext();
     }
     void press(int logicalKey,bool down=true) {
         for(const auto &mapping:mappings)if(mapping.logicalKey==logicalKey) {

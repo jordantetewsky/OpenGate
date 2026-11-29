@@ -89,6 +89,7 @@ public:
             for(const auto &key:diagram->keyIds())if(auto button=diagram->button(key)) {
                 const bool down=input.held.contains(key) || (input.connected && pulseUntil.value(key)>now);
                 if(button->isDown()!=down || button->isChecked()!=down){button->setDown(down);button->setChecked(down);button->update();}
+                button->setModeActive(input.connected && projectionReason.isEmpty() && input.activeCustomModes.contains(key));
             }
             if(input.wheelSequence!=wheelSequence){wheelSequence=input.wheelSequence;wheelUntil=now+200;wheelDirection=input.wheelDirection;}
             if(auto dial=diagram->button("dial"))dial->setChecked(input.connected && now<wheelUntil);
@@ -96,7 +97,7 @@ public:
         const auto activity=!input.connected?QString("Speed Editor input is not connected to this monitor."):
             !input.known?QString("Waiting for physical input."):
             kind==Kind::Activity && now<wheelUntil?(wheelDirection<0?QString("Dial left"):wheelDirection>0?QString("Dial right"):QString("Dial movement")):
-            kind==Kind::Activity?QString("Shows physical input. Red symbols indicate mode assignments, not hardware LED state."):QString("Saved assignments for the active native context. Hold a modifier to see its alternate functions.");
+            kind==Kind::Activity?QString("Red: active custom dial mode. Outline: assigned dial mode."):QString("Saved assignments for the active native context. Hold a modifier to see its alternate functions.");
         notice->setText(!reason.isEmpty()?reason:!projectionReason.isEmpty()?projectionReason:!input.reason.isEmpty()?input.reason:activity);
     }
 protected:

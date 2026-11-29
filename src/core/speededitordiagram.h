@@ -32,12 +32,15 @@ public:
     }
     Tone keyTone() const { return tone; }
     void setAssignmentPreview(const QString &label,const QString &front,const QString &details,bool mode) {
-        mappedLabel=label;frontLabel=front;modeIndicator=mode;setToolTip(details);setAccessibleDescription(details);update();
+        mappedLabel=label;frontLabel=front;modeIndicator=mode;if(!mode)modeActive=false;
+        setToolTip(details);setAccessibleDescription(details);update();
     }
     QString assignmentLabel() const {return mappedLabel;}
     QString secondaryLegend() const {return alternate;}
     QString secondaryAssignmentLabel() const {return frontLabel;}
     bool hasModeIndicator() const {return modeIndicator;}
+    bool isModeActive() const {return modeActive;}
+    void setModeActive(bool active) {active=active && modeIndicator;if(modeActive==active)return;modeActive=active;update();}
     void setDiagramScale(qreal value) {diagramScale=value;update();}
 
 protected:
@@ -111,7 +114,7 @@ protected:
             painter.drawText(front,
                              Qt::AlignHCenter | Qt::AlignVCenter, fittedLegend(caption,front.width(),small));
         }
-        if(modeIndicator||physicalIndicator)paintModeIndicator(painter,top,em,modeIndicator);
+        if(modeIndicator||physicalIndicator)paintModeIndicator(painter,top,em,modeIndicator,modeActive);
         paintSelection(painter, outer, radius, line);
     }
     bool hitButton(const QPoint &point) const override {
@@ -125,7 +128,7 @@ private:
     bool keyboardFocus=false;
     QString alternate;
     QString mappedLabel,frontLabel;
-    bool modeIndicator=false;
+    bool modeIndicator=false,modeActive=false;
     bool physicalIndicator=false;
     qreal diagramScale=1.;
     Tone tone;
@@ -145,17 +148,18 @@ private:
         if(first.isEmpty())return metrics.elidedText(text,Qt::ElideRight,qRound(width));
         return first+'\n'+metrics.elidedText(words.mid(i).join(' '),Qt::ElideRight,qRound(width));
     }
-    static void paintModeIndicator(QPainter &painter,const QRectF &face,qreal em,bool mode) {
-        // A mode-assignment symbol, deliberately not a simulated live LED state.
+    static void paintModeIndicator(QPainter &painter,const QRectF &face,qreal em,bool assigned,bool active) {
+        // Assignment alone is a neutral outline. Only a live routing snapshot
+        // may light it; neither editor selection nor physical down supplies state.
         const QRectF led(face.center().x()-em*.18,face.top()+em*.10,em*.36,em*.12);
-        if(mode) {
+        if(active) {
             const auto glow=led.adjusted(-em*.12,-em*.09,em*.12,em*.09);
             QRadialGradient halo(glow.center(),glow.width()*.5);
             halo.setColorAt(0,QColor(255,44,52,145));halo.setColorAt(1,QColor(255,44,52,0));
             painter.setPen(Qt::NoPen);painter.setBrush(halo);painter.drawEllipse(glow);
         }
-        painter.setPen(QPen(QColor(mode?"#ffadb1":"#4b4b4b"),qMax(.6,em*.035)));
-        painter.setBrush(QColor(mode?"#ff3946":"#252525"));
+        painter.setPen(QPen(QColor(active?"#ffadb1":assigned?"#b1b5b8":"#4b4b4b"),qMax(.6,em*.035)));
+        painter.setBrush(QColor(active?"#ff3946":"#252525"));
         painter.drawRoundedRect(led,em*.04,em*.04);
     }
     void paintSelection(QPainter &painter, const QRectF &rect, qreal radius, qreal line) {

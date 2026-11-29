@@ -17,21 +17,21 @@ template<class Check> void checkContextRuntime(Check check) {
         check(f.contextReads==reads,"idle poll does not scan native context registry");
         f.press(7);f.runtime->drain();
         check(f.contextualInvocations==QStringList{"EditTimeline.sharedAction"} && f.markerCalls==0,"current timeline overrides Application with full scoped identity");
-        f.context={{"ColorNodes"},"color-owner",{}};f.press(7);f.runtime->drain();
+        f.changeContext({{"ColorNodes"},"color-owner",{}});f.press(7);f.runtime->drain();
         check(f.contextualInvocations.last()=="ColorNodes.sharedAction" && f.contextCalls==2,"same native basename dispatches selected context identity");
-        f.context={{},"","native-focus-unavailable"};f.press(7);f.runtime->drain();
+        f.changeContext({{},"","native-focus-unavailable"});f.press(7);f.runtime->drain();
         check(f.contextCalls==2 && f.markerCalls==0,"unavailable native context never falls back to Application mapping");
-        f.context={{"ColorNodes","ColorNodes"},"invalid",{}};f.press(7);f.runtime->drain();
+        f.changeContext({{"ColorNodes","ColorNodes"},"invalid",{}});f.press(7);f.runtime->drain();
         check(f.contextCalls==2 && f.markerCalls==0,"invalid native context chain does not dispatch Application fallback");
-        f.context={{"ColorNodes"},"color-owner",{}};
+        f.changeContext({{"ColorNodes"},"color-owner",{}});
         check(f.profiles->assign("cam_7","press",{{"unassigned",true}},{},"ColorNodes").isEmpty() && f.profiles->save().isEmpty(),"clear scoped assignment without reopening");
         f.press(7);f.runtime->drain();check(f.contextCalls==2 && f.markerCalls==0,"explicit scoped clear blocks inherited Application command");
         check(f.profiles->assign("cam_7","press",{{"command","ColorNodes.sharedAction"}},{},"ColorNodes").isEmpty() && f.profiles->save().isEmpty(),"reassign scoped command immediately");
         f.press(7);f.runtime->drain();check(f.contextCalls==3,"new scoped command executes immediately after clear and save");
-        f.context={{"MediaPool"},"pool-owner",{}};f.press(7);f.runtime->drain();
+        f.changeContext({{"MediaPool"},"pool-owner",{}});f.press(7);f.runtime->drain();
         check(f.markerCalls==1,"verified unrelated context inherits Application mapping");
         check(f.profiles->assign("cam_7","press",{{"command","EditTimeline.sharedAction"}},{},"ColorNodes").isEmpty() && f.profiles->save().isEmpty(),"save deliberately distinct mapping scope and command identity");
-        f.context={{"ColorNodes"},"color-owner",{}};f.press(7);f.runtime->drain();
+        f.changeContext({{"ColorNodes"},"color-owner",{}});f.press(7);f.runtime->drain();
         check(f.contextCalls==3 && f.markerCalls==1,"wrong native command context cannot steal same-named action or fall back");
     }
     {

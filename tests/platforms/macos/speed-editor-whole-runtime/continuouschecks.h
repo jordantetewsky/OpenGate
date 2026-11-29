@@ -4,7 +4,7 @@
 namespace {
 struct ContinuousFixture {
     using Result=Unbound::SpeedEditorContinuousRuntime::Result;
-    QStringList begins;QList<qint32> updates;int ends=0;bool active=false,incompleteEnd=false;
+    QStringList begins;QList<qint32> updates;int ends=0;bool active=false,incompleteEnd=false,failBegin=false;
     std::function<void()> onBegin;
     static QStringList operations() {return {"speed-editor.native.move","speed-editor.native.roll","speed-editor.native.audio-level",
         "speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.slip-source",
@@ -12,7 +12,7 @@ struct ContinuousFixture {
     Unbound::SpeedEditorContinuousRuntime::Port port() {
         return {
             [](const QString &id){return operations().contains(id);},
-            [this](const QString &id){begins.append(id);active=true;if(onBegin)onBegin();return Result{true,true,{}};},
+            [this](const QString &id){begins.append(id);active=true;if(onBegin)onBegin();return Result{!failBegin,true,failBegin?QString("native begin failed"):QString()};},
             [this](qint32 units,double){updates.append(units);return Result{true,active,{}};},
             [this]{++ends;if(!incompleteEnd)active=false;return Result{!active,active,active?QString("native end pending"):QString()};},{}
         };
@@ -84,11 +84,42 @@ template<class Check> void checkWholeContinuousCommands(Check check) {
         check(!operation.active && operation.ends==2,"native held operation round trip between polls retires continuous custom edit");
     }
     {
-        ContinuousFixture operation;WholeFixture f(true,operation.port());f.profiles->create("Incomplete function");f.clear("cam_1");
+        ContinuousFixture operation;WholeFixture f(true,operation.port());f.profiles->create("Independent Hold function");f.clear("cam_1");
         f.profiles->edit(SpeedEditorProfileEdits::assign(f.profiles->current().value("controls").toObject(),
             "cam_1","hold",{{"command","speed-editor.native.roll"}},{},{}));f.profiles->save();
-        check(f.mappings.isEmpty() && f.runtime->describe("cam_1").contains("complete held operation"),
-            "partial imported function cannot advertise an executable native transaction");
+        check(f.mappings.size()==1,"continuous Hold assignment does not require matching dial assignments");
+        f.report(WholeFixture::buttons({51}));f.drain();f.detectors.last()->deliver("hold");f.drain();
+        check(operation.active && operation.begins.size()==1,"independently assigned Hold begins its native transaction");
+        f.report(WholeFixture::wheel(512));f.drain();
+        check(!operation.active && operation.ends==1 && operation.updates.isEmpty(),
+            "unassigned direction ends Hold transaction without inheriting its motion effect");
+    }
+    {
+        ContinuousFixture operation;WholeFixture f(true,operation.port());f.profiles->create("Failed native begin");f.clear("cam_1");
+        ContinuousFixture::assign(f,"cam_1","speed-editor.native.roll");f.profiles->save();
+        operation.failBegin=true;operation.incompleteEnd=true;
+        f.report(WholeFixture::buttons({51}));f.drain();f.detectors.last()->deliver("hold");f.drain();
+        check(operation.active && operation.ends==1,"failed native begin immediately attempts release and retains unfinished cleanup");
+        f.report(WholeFixture::wheel(4096));f.drain();
+        check(operation.updates.isEmpty() && operation.begins.size()==1 && operation.ends>1,
+            "same-source wheel input cannot reuse a failed begin while release is pending");
+        operation.failBegin=false;operation.incompleteEnd=false;f.drain();
+        check(!operation.active,"failed-begin cleanup retries without further input");
+        f.report(WholeFixture::wheel(4096));f.drain();
+        check(operation.begins.size()==2 && operation.updates==QList<qint32>{4096},
+            "fresh motion starts a new native transaction only after failed-begin cleanup finishes");
+    }
+    {
+        ContinuousFixture operation;WholeFixture f(true,operation.port());f.profiles->create("Interrupted native release");f.clear("cam_1");
+        ContinuousFixture::assign(f,"cam_1","speed-editor.native.roll");f.profiles->save();
+        f.report(WholeFixture::buttons({51}));f.drain();f.detectors.last()->deliver("hold");f.drain();
+        operation.incompleteEnd=true;f.block="modal-dialog";f.drain();
+        check(operation.active && operation.ends==1,"modal interruption retains native cleanup that has not finished");
+        f.block.clear();f.report(WholeFixture::wheel(4096));f.drain();
+        check(operation.updates.isEmpty() && operation.begins.size()==1,
+            "unblocking does not resume an operation whose release is still pending");
+        operation.incompleteEnd=false;f.drain();
+        check(!operation.active,"pending interrupted release completes independently of new input");
     }
     {
         ContinuousFixture operation;WholeFixture f(true,operation.port());f.profiles->create("Reentrant native begin");f.clear("cam_1");

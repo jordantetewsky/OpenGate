@@ -116,5 +116,19 @@ template<class Check,class Forward> void speedEditorAdoptionChecks(std::uintptr_
         Fixture f(slide,device);Adoption adoption(slide,f.port());f.verified=false;
         check(!adoption.request()&&f.tasks.empty(),"unsupported native code cannot schedule adoption");
     }
+#if defined(__aarch64__)
+    {
+        Fixture f(slide,device);Adoption adoption(slide,f.port());
+        f.words[slide+0x11d2b9b60ULL]=7;adoption.request();f.run();
+        check(f.calls==0,"foreign device unlock replacement prevents adoption");
+        auto &node=Unbound::MacSpeedEditorNativeMutexLease::state();
+        const auto oldSlide=node.slide.load();const auto oldClients=node.clients.load();
+        node.slide=slide;node.clients=1;
+        f.words[slide+0x11d2b9b60ULL]=reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorQueueUnlock);
+        adoption.request();f.run();
+        check(f.calls==1,"existing-device adoption accepts exact owned queue unlock without changing manager lock guards");
+        node.slide=oldSlide;node.clients=oldClients;
+    }
+#endif
 }
 }

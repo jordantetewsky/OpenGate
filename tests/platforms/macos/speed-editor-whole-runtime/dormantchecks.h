@@ -9,10 +9,10 @@ template<class Check> void checkWholeDormantBindings(Check check) {
         check(f.profiles->assign("cam_9","press",{{"command","zoomIn"}},"cut","EditTimeline").isEmpty() && f.profiles->save().isEmpty(),
             "save Application command plus retained scoped assignment for inactive modifier");
         check(f.captured==QSet<QString>{"singleAction"},"catalog capture excludes inactive modifier commands in retained contexts");
-        f.context={{},{},"native-context-unavailable"};f.report(WholeFixture::buttons({59}));f.drain();
+        f.changeContext({{},{},"native-context-unavailable"});f.report(WholeFixture::buttons({59}));f.drain();
         check(f.calls["singleAction"]==1,"retained inactive modifier context cannot suppress Application command when focus is unavailable");
         f.report(WholeFixture::buttons({}));f.drain();
-        f.context={{"EditTimeline"},"timeline-owner",{}};
+        f.changeContext({{"EditTimeline"},"timeline-owner",{}});
         check(f.profiles->setBehavior("cut","modifier").isEmpty() && f.profiles->save().isEmpty() &&
             f.captured==QSet<QString>{"singleAction","zoomIn"},"reactivating modifier discovers its retained scoped command");
         f.report(WholeFixture::buttons({59,15}));f.drain();
@@ -20,7 +20,7 @@ template<class Check> void checkWholeDormantBindings(Check check) {
         f.report(WholeFixture::buttons({}));f.drain();
         check(f.profiles->setBehavior("cut","actions").isEmpty() && f.profiles->save().isEmpty() &&
             f.captured==QSet<QString>{"singleAction"},"removing modifier again removes dormant command from runtime discovery");
-        f.context={{},{},"native-context-unavailable"};f.report(WholeFixture::buttons({59}));f.drain();
+        f.changeContext({{},{},"native-context-unavailable"});f.report(WholeFixture::buttons({59}));f.drain();
         check(f.calls["singleAction"]==2,"Application command resumes without native context after modifier removal");
         check(!f.profiles->current()["controls"].toObject()["cam_9"].toObject()["contexts"].toObject().isEmpty(),
             "runtime ignores dormant mapping without erasing recoverable profile assignments");

@@ -53,7 +53,7 @@ struct SpeedEditorAssignmentPreview {
                     details.append(SpeedEditorProfile::gestureLabel(gesture)+": "+title);
                 }
             }
-            if(behavior=="mode" && id!="dial")details.append("Red indicator marks a mode assignment; live state is not shown.");
+            if(behavior=="mode" && id!="dial")details.append("Outlined indicator marks a mode assignment. Speed Editor Input shows the active custom mode.");
             button->setAssignmentPreview(behavior=="mode"?summary.join('\n'):primary,secondary,details.join('\n'),behavior=="mode" && id!="dial");
         }
     }

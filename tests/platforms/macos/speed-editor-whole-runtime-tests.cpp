@@ -10,6 +10,15 @@
 #include "speed-editor-whole-runtime/continuouschecks.h"
 #include "speed-editor-whole-runtime/escnativewheelchecks.h"
 #include "speed-editor-whole-runtime/pointerchecks.h"
+#include "speed-editor-whole-runtime/originalsplitchecks.h"
+#include "speed-editor-whole-runtime/contextchecks.h"
+#include "speed-editor-whole-runtime/gesturepolicychecks.h"
+#include "speed-editor-whole-runtime/nativevariantchecks.h"
+#include "speed-editor-whole-runtime/nativesourcechecks.h"
+#include "speed-editor-whole-runtime/originalfullviewchecks.h"
+#include "speed-editor-whole-runtime/originaldirectchecks.h"
+#include "speed-editor-whole-runtime/sourcegatechecks.h"
+#include "speed-editor-whole-runtime/directionoperationchecks.h"
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0,checks=0;
@@ -22,6 +31,17 @@ int main(int argc,char **argv) {
     checkWholeContinuousCommands(check);
     checkWholeEscNativeWheel(check);
     checkWholePointerCommand(check);
+    checkWholeOriginalSplit(check);
+    checkWholeContextBarrier(check);
+    checkWholeGesturePolicy(check);
+    checkWholeNativeVariants(check);
+    checkWholeNativeSource(check);
+    checkWholeRecognizerReconnect(check);
+    checkWholeModifierRecognizerLayers(check);
+    checkWholeOriginalFullView(check);
+    checkWholeOriginalDirectArbitration(check);
+    checkWholeSourcePreparation(check);
+    checkIndependentContinuousDirections(check);
     {
         WholeFixture f;f.profiles->create("Any physical key");
         check(f.clear("cam_9").isEmpty(),"clear all gestures on user-selected CAM 9");f.assign("cam_9","press","singleAction");

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeimageverification.h"
+#include "speededitorrunlooptasks.h"
+#include "speededitornativenodeownership.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <array>
 #include <atomic>
@@ -68,29 +70,7 @@ public:
         p.unlock=[slide](Address lock) {reinterpret_cast<void (*)(void *)>(slide+0x1001081ecULL)(reinterpret_cast<void *>(lock));};
         p.currentLoop=[] {return Address(CFRunLoopGetCurrent());};
         p.registerDevice=[slide](Address device) {reinterpret_cast<bool (*)(void *)>(slide+0x1009afb5cULL)(reinterpret_cast<void *>(device));};
-        p.schedule=[](Address address,std::function<void()> task)->std::function<void()> {
-            struct Handle {
-                CFRunLoopRef loop;CFRunLoopSourceRef source=nullptr;
-                ~Handle(){if(source){CFRunLoopSourceInvalidate(source);CFRelease(source);}CFRelease(loop);}
-            };
-            struct Work {CFRunLoopSourceRef source=nullptr;std::function<void()> task;};
-            const auto loop=reinterpret_cast<CFRunLoopRef>(address);
-            CFRetain(loop);
-            auto handle=std::make_shared<Handle>();handle->loop=loop;
-            auto work=new Work{nullptr,std::move(task)};
-            CFRunLoopSourceContext context{};context.info=work;
-            context.release=[](const void *info){delete static_cast<const Work *>(info);};
-            context.perform=[](void *info) {
-                auto work=static_cast<Work *>(info);const auto source=work->source;
-                CFRetain(source);CFRunLoopSourceInvalidate(source);
-                work->task();CFRelease(source);
-            };
-            const auto source=CFRunLoopSourceCreate(kCFAllocatorDefault,0,&context);
-            if(!source){delete work;return {};}
-            work->source=source;handle->source=source;CFRunLoopAddSource(loop,source,kCFRunLoopDefaultMode);
-            CFRunLoopSourceSignal(source);CFRunLoopWakeUp(loop);
-            return [handle]{CFRunLoopSourceInvalidate(handle->source);};
-        };
+        p.schedule=SpeedEditorRunLoopTasks::defer;
         return p;
     }
 private:
@@ -158,7 +138,7 @@ private:
                    !read(device+0x2dc,vendor) || vendor!=0x1edb || !read(device+0x2e0,product) || product!=0xda0e ||
                    !read(device+0x30,deviceLock) || deviceLock!=slide+0x11d2b9b40ULL ||
                    !read(deviceLock+0x18,enter) || enter!=slide+0x1001081b8ULL ||
-                   !read(deviceLock+0x20,leave) || leave!=slide+0x1001081ecULL)continue;
+                   !read(deviceLock+0x20,leave) || !MacSpeedEditorNativeMutexLease::acceptedUnlock(slide,leave))continue;
                 // Start only at native neutral. The same loop cannot deliver a
                 // new HID edge between this check and the registration call.
                 {

@@ -20,6 +20,8 @@ inline SpeedEditorMonitor::Input input(const SpeedEditorInputActivity::Snapshot 
     for(std::size_t i=0;i<snapshot.deviceCount;++i) {
         const auto &device=snapshot.devices[i];if(!device.connected)continue;
         result.connected=true;result.known=result.known || device.knownInput;
+        if(const auto key=SpeedEditorPhysicalKeys::find(device.activeCustomMode))
+            result.activeCustomModes.append(QString::fromLatin1(key->key));
         for(std::size_t j=0;j<device.pressedCount;++j)
             if(const auto key=SpeedEditorPhysicalKeys::find(device.pressed[j]))result.held.append(QString::fromLatin1(key->key));
         for(std::size_t j=0;j<device.pulseCount;++j)if(const auto key=SpeedEditorPhysicalKeys::find(device.pulses[j].rawKey)) {
@@ -28,6 +30,7 @@ inline SpeedEditorMonitor::Input input(const SpeedEditorInputActivity::Snapshot 
         }
         if(device.wheelSequence>result.wheelSequence){result.wheelSequence=device.wheelSequence;result.wheelDirection=device.wheelDirection;}
     }
-    result.held.removeDuplicates();result.held.sort();return result;
+    result.held.removeDuplicates();result.held.sort();
+    result.activeCustomModes.removeDuplicates();result.activeCustomModes.sort();return result;
 }
 }

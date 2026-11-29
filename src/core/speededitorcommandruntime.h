@@ -4,10 +4,11 @@
 #include "speededitorruntimeadmission.h"
 #include "speededitorruntimecommands.h"
 #include "speededitorgesturerouter.h"
-#include "speededitorwheelsteps.h"
+#include "speededitorwheeldelivery.h"
 #include "speededitorcommandqueue.h"
 #include "speededitorholdrepeat.h"
 #include "speededitorcontinuousruntime.h"
+#include "speededitororiginaldelivery.h"
 #include "nativecommanddescriptors.h"
 #include "nativecommanddispatch.h"
 #include "panelcommandcontext.h"
@@ -39,6 +40,7 @@ public:
         std::function<QString()> inputFailure;
         std::function<QString()> inputStatus;
         std::function<bool(const Request &)> requestCurrent=[](const Request &){return true;};
+        std::function<void()> invalidateInput;
         bool wholeReportRouting=false,nativeEscWheel=false;
         std::function<NativeCommandDescriptors::Snapshot(const QSet<QString> &)> capture;
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
@@ -48,9 +50,11 @@ public:
         std::function<bool()> workspaceReady=[] {return true;};
         std::function<void()> readinessChanged;
         SpeedEditorContinuousRuntime::Port continuous;
+        SpeedEditorOriginalCommands::Resolver originals;
+        SpeedEditorOriginalDelivery::Port sourcePrepare;
     };
     explicit SpeedEditorCommandRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,Port port,QObject *parent=nullptr)
-        :QObject(parent),profiles(std::move(profiles)),port(std::move(port)),gestures(this->port.gestures),repeats(this->port.repeatClock),continuous(this->port.continuous) {
+        :QObject(parent),profiles(std::move(profiles)),port(std::move(port)),gestures(this->port.gestures),repeats(this->port.repeatClock),continuous(this->port.continuous),originalDelivery(this->port.sourcePrepare) {
         poll.setInterval(8);poll.setTimerType(Qt::PreciseTimer);
         connect(&poll,&QTimer::timeout,this,[this]{drain();});
         this->profiles->committedProfileChanged=[guard=QPointer<SpeedEditorCommandRuntime>(this)](const QJsonObject &) {
@@ -79,9 +83,10 @@ public:
         if(!keyActive)return "Saved mapping is not active. "+failure;
         if(!gestures.failure().isEmpty())return "Gesture recognition is paused. "+gestures.failure();
         if(!deliveryFailure.isEmpty())return "Custom command delivery is paused. "+deliveryFailure;
+        if(!originalDelivery.failure().isEmpty())return "Original native action: "+originalDelivery.failure();
         if(!continuous.failure().isEmpty())return "Native function: "+continuous.failure();
-        if(entry && entry->role==SpeedEditorRuntimeBindings::Role::Modifier)return "Saved modifier is active.";
-        if(entry && entry->role==SpeedEditorRuntimeBindings::Role::Mode)return "Saved wheel mode is active.";
+        if(entry && entry->role==SpeedEditorRuntimeBindings::Role::Modifier)return "Saved modifier assignment is ready.";
+        if(entry && entry->role==SpeedEditorRuntimeBindings::Role::Mode)return "Saved dial-mode assignment is ready.";
         return entry && entry->pairedEdges?"Saved button gestures are active.":"Saved Single press command is active. The other gestures on this button are cleared.";
     }
     void refresh() {
@@ -106,6 +111,13 @@ public:
         const bool restored=!adapter.release || adapter.release();
         logEvent("speed-editor.runtime.stopped",{{"native_slots_restored",restored}});
     }
+    void invalidateInputContext() {
+        if(stopped)return;
+        const QPointer<SpeedEditorCommandRuntime> guard(this);
+        ++generation;contextInvalidated=true;
+        if(port.invalidateInput)port.invalidateInput();
+        if(guard)cancelGestures();
+    }
     void drain() {
         if(!active && !continuous.pending()){poll.stop();return;}
         if(stopped || !port.takeReady || draining)return;
@@ -116,11 +128,22 @@ public:
         const auto currentGeneration=generation;
         const auto current=[&]{return guard && !stopped && generation==currentGeneration;};
         const auto ready=adapter.takeReady();if(!current())return;
+        gestures.reconcile(adapter.requestCurrent);if(!current())return;
+        originalDelivery.reconcile([&](const SpeedEditorOriginalDelivery::SourceRequest &source) {
+            return (!adapter.requestCurrent || adapter.requestCurrent(source.input)) &&
+                (!source.requiresHeld || (adapter.continuous.current && adapter.continuous.current(source.input)));
+        });if(!current())return;
         if(ready.isEmpty() && !gestures.hasPending() && !delivery.hasPending() && !repeats.hasPending() && !continuous.pending())return;
         auto context=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};if(!current())return;
-        if(context!=lastContext) {
-            // Drop old timers and releases before interpreting input in new focus.
-            cancelGestures();if(!current())return;lastContext=context;
+        if(contextInvalidated) {
+            // The synchronous boundary already retired old raw input. This
+            // batch belongs to the new epoch and may establish its context.
+            contextInvalidated=false;lastContext=context;
+        } else if(context!=lastContext) {
+            // A native context change without a Qt boundary still must not
+            // reinterpret the already-taken batch in the new destination.
+            invalidateInputContext();if(!guard)return;
+            lastContext=context;contextInvalidated=false;return;
         }
         const auto inputFailure=adapter.inputFailure?adapter.inputFailure():QString();if(!current())return;
         if(inputFailure!=lastInputFailure) {
@@ -128,10 +151,11 @@ public:
             logEvent("speed-editor.runtime.input-status",{{"reason",inputFailure}});
         }
         const auto blockedInput=!inputFailure.isEmpty()?inputFailure:(adapter.blocked?adapter.blocked():QString());if(!current())return;
-        continuous.reconcile(context,!blockedInput.isEmpty());if(!current())return;
-        gestures.suspend(!blockedInput.isEmpty());
-        if(!blockedInput.isEmpty()){delivery.clear();wheelSteps.clear();repeats.clear();return;}
+        if(!blockedInput.isEmpty()){invalidateInputContext();return;}
+        continuous.reconcile(context);if(!current())return;
+        gestures.suspend(false);
         if(!deliveryFailure.isEmpty())return;
+        for(const auto &gesture:gestures.take())delivery.append(gesture);
         for(const auto &request:ready) {
             const bool admitted=!adapter.requestCurrent || adapter.requestCurrent(request);if(!current())return;
             const auto found=bindings.constFind(request.token);
@@ -142,27 +166,24 @@ public:
                 repeats.cancelDevice(request.device);delivery.cancelRepeats(request.device);
             }
             if(request.wheel) {
+                const auto planned=wheelDelivery.prepare(request,found->key,found->role==SpeedEditorRuntimeBindings::Role::Mode,
+                    context,*commands,gestures.recognizedHold(request),[this](const QString &id){return continuous.supports(id);},gestures.heldGesture(request)=="double_hold");
+                if(!planned.reason.isEmpty()){deliveryFailure=planned.reason;cancelGestures();return;}
+                if(!planned.repetitions)continue;
                 if(found->role==SpeedEditorRuntimeBindings::Role::Actions)gestures.useWheel(request);
-                const auto operation=commands->resolve(found->key,found->role==SpeedEditorRuntimeBindings::Role::Mode?
-                    (request.wheelUnits<0?"left":"right"):(request.wheelUnits<0?"hold_left":"hold_right"),context,request.modifiers);
-                if(continuous.supports(operation.id)) {
-                    auto binding=found.value();binding.command=operation;
-                    const auto result=continuous.update(operation.id,request,context);if(!current())return;
-                    reportDispatch(binding,request,result.ok?"invoked":"unavailable",result.reason);continue;
-                }
-                const auto steps=wheelSteps.advance(request,context.fingerprint);
-                if(!steps.reason.isEmpty()){deliveryFailure=steps.reason;cancelGestures();return;}
-                const bool mode=found->role==SpeedEditorRuntimeBindings::Role::Mode;
-                const auto gesture=mode?(steps.steps<0?"left":"right"):(steps.steps<0?"hold_left":"hold_right");
-                delivery.append({request,gesture},std::abs(steps.steps));
-            } else if(found->role==SpeedEditorRuntimeBindings::Role::Actions)gestures.edge(request);
+                delivery.append({request,planned.gesture},planned.repetitions,planned.execute);
+            } else if(found->role==SpeedEditorRuntimeBindings::Role::Actions)
+                gestures.edge(request,commands->gesturePolicy(found->key,context,request.modifiers,&request.nativeSource));
             for(const auto &gesture:gestures.take())delivery.append(gesture);
             if(!current())return;
         }
         for(const auto &gesture:gestures.take())delivery.append(gesture);
         for(const auto &gesture:repeats.take())delivery.append(gesture);
         if(!delivery.failure().isEmpty()){deliveryFailure=delivery.failure();cancelGestures();return;}
-        for(const auto &gesture:delivery.take()) {
+        const auto batch=delivery.take();
+        for(int deliveryIndex=0;deliveryIndex<batch.size();++deliveryIndex) {
+            const auto &item=batch[deliveryIndex];
+            const auto &gesture=item.gesture;
             const auto request=gesture.input;
             const bool admitted=!adapter.requestCurrent || adapter.requestCurrent(request);if(!current())return;
             const auto found=bindings.constFind(request.token);
@@ -171,20 +192,58 @@ public:
             auto binding=found.value();
             // Earlier dispatches can change native focus without changing profile.
             const auto latest=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};if(!current())return;
-            if(latest!=context) {cancelGestures();if(current())lastContext=latest;return;}
-            binding.command=commands->resolve(binding.key,gesture.gesture,context,request.modifiers);
-            if(binding.command.id.isEmpty())continue;
-            if(continuous.supports(binding.command.id)) {
-                if(gesture.gesture=="hold" && !gesture.repeated && gestures.isHeld(request)) {
+            if(latest!=context) {
+                invalidateInputContext();
+                if(guard){lastContext=latest;contextInvalidated=false;}
+                return;
+            }
+            binding.command=commands->resolve(binding.key,gesture.gesture,context,request.modifiers,&request.nativeSource);
+            const auto blocked=!inputFailure.isEmpty()?inputFailure:(adapter.blocked?adapter.blocked():QString());if(!current())return;
+            if(!blocked.isEmpty()) {
+                invalidateInputContext();if(guard)reportDispatch(binding,request,"blocked",blocked);return;
+            }
+            const auto original=commands->original(binding.key,gesture.gesture,context,request.modifiers,&request.nativeSource);
+            const bool continuousCommand=continuous.supports(binding.command.id);
+            if(continuousCommand && !request.wheel &&
+               ((gesture.gesture!="hold" && gesture.gesture!="double_hold") || gesture.repeated || !gestures.recognizedHold(request)))continue;
+            if(item.execute && original.sourceProtocol && !originalDelivery.ready(request,context,binding.command)) {
+                // Source preparation can stop transport. Finish any prior edit
+                // before entering that native source protocol.
+                if(continuous.pending()) {
+                    const auto ended=continuous.cancel();if(!current())return;
+                    if(ended.active) {
+                        if(!delivery.defer(batch,deliveryIndex)){deliveryFailure=delivery.failure();cancelGestures();}
+                        return;
+                    }
+                }
+                const auto preparation=originalDelivery.prepare(request,context,binding.command,continuousCommand);if(!current())return;
+                if(preparation.status!=SpeedEditorOriginalDelivery::Status::Unavailable) {
+                    // Re-enter through the ordinary input/context/block gates
+                    // even when a platform completes preparation synchronously.
+                    if(!delivery.defer(batch,deliveryIndex)){deliveryFailure=delivery.failure();cancelGestures();}
+                    return;
+                }
+                if(preparation.status==SpeedEditorOriginalDelivery::Status::Unavailable) {
+                    reportDispatch(binding,request,"unavailable",preparation.reason);continue;
+                }
+            }
+            if(continuousCommand) {
+                if(request.wheel) {
+                    const auto result=continuous.update(binding.command.id,request,context);if(!current())return;
+                    reportDispatch(binding,request,result.ok?"invoked":"unavailable",result.reason);
+                } else {
                     const auto result=continuous.begin(binding.command.id,request,context);if(!current())return;
                     reportDispatch(binding,request,result.ok?"invoked":"unavailable",result.reason);
                 }
                 continue;
             }
+            if(request.wheel && continuous.pending()) {
+                const auto ended=continuous.cancel();if(!current())return;
+                if(ended.active)continue;
+            }
+            if(binding.command.id.isEmpty() || !item.execute)continue;
             if(gesture.gesture=="hold" && !gesture.repeated && gestures.isHeld(request))
                 repeats.start(request,commands->holdRepeatRate(binding.key,context,request.modifiers));
-            const auto blocked=!inputFailure.isEmpty()?inputFailure:(adapter.blocked?adapter.blocked():QString());if(!current())return;
-            if(!blocked.isEmpty()) {reportDispatch(binding,request,"blocked",blocked);continue;}
             const auto execute=adapter.execute;
             const auto result=execute(binding.command);
             if(!current())return;
@@ -202,7 +261,8 @@ private:
     SpeedEditorGestureRouter gestures;
     SpeedEditorHoldRepeat repeats;
     SpeedEditorContinuousRuntime continuous;
-    SpeedEditorWheelSteps wheelSteps;
+    SpeedEditorOriginalDelivery originalDelivery;
+    SpeedEditorWheelDelivery wheelDelivery;
     SpeedEditorCommandQueue delivery;
     QString deliveryFailure;
     QTimer poll;
@@ -214,16 +274,19 @@ private:
     quint64 nextToken=0;
     QString failure="Waiting for the native command catalog.",lastInputFailure;
     bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false,draining=false;
+    bool contextInvalidated=false;
     void cancelGestures() {
+        originalDelivery.cancel();
         gestures.suspend(true);gestures.suspend(false);
-        delivery.clear();wheelSteps.clear();repeats.clear();
+        delivery.clear();wheelDelivery.clear();repeats.clear();
         continuous.cancel();
     }
     void apply() {
         const QPointer<SpeedEditorCommandRuntime> guard(this);
         const auto adapter=port;
         ++generation;active=false;retryable=false;poll.stop();bindings.clear();commands.reset();gestures.clear();
-        delivery.clear();wheelSteps.clear();repeats.clear();deliveryFailure.clear();
+        originalDelivery.cancel();
+        delivery.clear();wheelDelivery.clear();repeats.clear();deliveryFailure.clear();
         continuous.cancel();
         if(!guard || stopped)return;
         if(continuous.pending())poll.start();
@@ -283,11 +346,12 @@ private:
             }
             return result;
         };
-        plan=SpeedEditorRuntimeAdmission::prepare(profile,eligibility,verified,bool(adapter.gestures),bool(adapter.contexts),adapter.wholeReportRouting,adapter.nativeEscWheel);
-        commands=std::make_shared<SpeedEditorRuntimeCommands>(profile,catalog,eligibility);
+        plan=SpeedEditorRuntimeAdmission::prepare(profile,eligibility,verified,bool(adapter.gestures),bool(adapter.contexts),adapter.wholeReportRouting,adapter.nativeEscWheel,adapter.originals,bool(adapter.sourcePrepare));
+        commands=std::make_shared<SpeedEditorRuntimeCommands>(profile,catalog,eligibility,adapter.originals);
         const auto initialContext=adapter.contexts?adapter.contexts():SpeedEditorRuntimeCommands::Context{};
         if(!guard)return;
         lastContext=initialContext;
+        contextInvalidated=false;
         if(stopped || refreshAgain || profile!=profiles->committedProfile()){refreshAgain=!stopped;return;}
         QJsonArray rejected;
         for(const auto &entry:plan.controls())if(entry.status==SpeedEditorRuntimeAdmission::Status::Unsupported) {

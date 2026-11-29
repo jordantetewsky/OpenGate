@@ -63,14 +63,14 @@ public:
         command->setPlaceholderText("Click to assign…");
         command->setProperty("nativeAssignment",kind=="native");
         command->setStyleSheet(kind=="native"?"QLineEdit { color: #9eafc0; }":QString());
-        const bool linked=!SpeedEditorNativeCommands::operationRows(id,"hold").isEmpty();
+        const bool continuous=SpeedEditorNativeCommands::isContinuous(id);
         command->setToolTip(description+"\n"+text+"\nClick to reveal the command; choose another command to replace it."+
-            (linked?QString("\nThis is one continuous function. Its Hold and dial rows (or both mode directions) change together."):QString()));
-        clear->setToolTip(linked?"Remove function from its linked rows":"Remove assignment");
+            (continuous?QString("\nOther gestures keep their own assignments. Assign dial directions separately to control this function with the dial."):QString()));
+        clear->setToolTip("Remove assignment");
         command->setAccessibleName(description+" assignment");
         mode->setToolTip("Native restores Resolve's action. Disabled prevents this gesture. Custom chooses a command.");
         command->setEnabled(true);mode->setEnabled(writable);clear->setEnabled(writable && !text.isEmpty());updating=false;
-        repeat->present(binding,writable);repeat->setVisible(hold && SpeedEditorNativeCommands::operationRows(id,"hold").isEmpty());
+        repeat->present(binding,writable);repeat->setVisible(hold && !continuous);
     }
     void cancelChoosing() {
         if(!picking)return;

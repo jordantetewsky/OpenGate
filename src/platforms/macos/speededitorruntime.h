@@ -11,6 +11,11 @@
 #include "../../core/timelineshortcutcoordinates.h"
 #include "speededitormonitoradapter.h"
 #include "speededitornativeoperation.h"
+#include "speededitororiginalsplit.h"
+#include "speededitororiginaldirect.h"
+#include "speededitororiginalsource.h"
+#include "../../core/speededitorinputboundary.h"
+#include "../../core/speededitorinputtranslation.h"
 
 namespace Unbound {
 // Supplies macOS native input/identity ports to the shared runtime coordinator.
@@ -51,31 +56,43 @@ public:
         };
         port.takeReady=[this] {
             QList<SpeedEditorCommandRuntime::Request> requests;
-            for(const auto &ready:routing.takeReady()) {
-                const auto &input=ready.input;
-                SpeedEditorCommandRuntime::Request request;
-                request.token=input.token;request.logicalKey=input.rawKey;
-                request.device=quintptr(input.deviceGeneration);request.epoch=input.epoch;request.pressed=input.pressed;
-                request.pressSequence=input.pressSequence;request.wheel=input.kind==SpeedEditorReportFilter::Kind::Wheel;
-                request.wheelRevision=input.wheelRevision;
-                request.wheelUnits=input.wheelUnits;request.jogScale=ready.jogScale;
-                for(std::size_t i=0;i<input.modifierCount;++i)
-                    if(const auto key=SpeedEditorPhysicalKeys::find(input.heldModifiers[i]))request.modifiers.append(QString::fromLatin1(key->key));
-                requests.append(request);
-            }
+            for(const auto &ready:routing.takeReady())requests.append(SpeedEditorInputTranslation::request(ready.input,ready.jogScale));
             return requests;
         };
         port.requestCurrent=[this](const SpeedEditorCommandRuntime::Request &request) {
             SpeedEditorReportRouting::Ready ready;
-            ready.input=physicalInput(request);
+            ready.input=SpeedEditorInputTranslation::event(request);
             return routing.current(ready);
         };
+        port.invalidateInput=[this]{routing.invalidateInput();};
         port.continuous.supports=MacSpeedEditorNativeOperation::supports;
         port.continuous.begin=[this](const QString &id){return operationResult(operation.begin(id));};
         port.continuous.update=[this](qint32 units,double scale){return operationResult(operation.update(units,scale));};
         port.continuous.finish=[this]{return operationResult(operation.finish());};
-        port.continuous.current=[this](const auto &request){return routing.currentWheel(physicalInput(request));};
-        port.release=[this] {return routing.release();};
+        port.continuous.current=[this](const auto &request){return routing.currentWheel(SpeedEditorInputTranslation::event(request));};
+        port.originals=[](const QString &key,const QString &gesture,const SpeedEditorNativeSource *source) {
+            if(source && !source->valid)return SpeedEditorOriginalCommands::Outcome{};
+            if(source && !source->entered) {
+                SpeedEditorOriginalCommands::Outcome suppressed;
+                suppressed.kind=SpeedEditorOriginalCommands::Kind::NoAction;
+                suppressed.policy=SpeedEditorGesturePolicy{false,1,false};return suppressed;
+            }
+            // Logical identities include nonphysical native families. Only the
+            // exact known SPLIT identity can select that adapter here.
+            const auto split=(!source || source->logicalKey==47)?
+                MacSpeedEditorOriginalSplit::resolve(source?QString("split"):key,gesture):SpeedEditorOriginalCommands::Outcome{};
+            return split.supported()?split:MacSpeedEditorOriginalDirect::resolve(key,gesture,
+                MacSpeedEditorOriginalDirect::capability,[](const QString &){return false;},source);
+        };
+        port.sourcePrepare=[this](const SpeedEditorOriginalDelivery::SourceRequest &request,SpeedEditorOriginalDelivery::Completion complete) {
+            return originalSource.prepare(request,std::move(complete));
+        };
+        port.release=[this] {
+            // Retire source work while its actual registration can still run
+            // the existing wheel owner's cleanup on the source runloop.
+            originalSource.cancelPending();
+            return routing.release();
+        };
         port.inputFailure=[this] {return QString::fromLatin1(routing.failure());};
         port.inputStatus=[this] {
             const QByteArray status(routing.status());
@@ -112,6 +129,18 @@ public:
             return command.context.id.isEmpty()?dispatch.inspect(command):contextDispatch.inspect(command);
         };
         port.execute=[this](const NativeCommandIdentity::Command &command) {
+            if(MacSpeedEditorOriginalDirect::bodyForCommand(command)) {
+                const auto native=originalDirect.execute(command);
+                NativeCommandDispatch::Result result;result.reason=native.reason;
+                result.status=native.ok?NativeCommandDispatch::Status::Invoked:NativeCommandDispatch::Status::Unavailable;
+                return result;
+            }
+            if(command.id=="speed-editor.original.split.press") {
+                const auto native=originalSplit.execute();
+                NativeCommandDispatch::Result result;result.reason=native.reason;
+                result.status=native.ok?NativeCommandDispatch::Status::Invoked:NativeCommandDispatch::Status::Unavailable;
+                return result;
+            }
             TimelineShortcutCoordinates::prepare();
             if(MacNativePointerCommand::handles(command))return pointerCommand.execute(command);
             return command.context.id.isEmpty()?dispatch.execute(command):contextDispatch.execute(command);
@@ -119,6 +148,8 @@ public:
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
         port.readinessChanged=[this]{readiness.request();};
         runtime=new SpeedEditorCommandRuntime(this->profiles,std::move(port),this);
+        new SpeedEditorInputBoundary(this,[this]{if(runtime)runtime->invalidateInputContext();},
+            [](QObject *object){return object && object->objectName().startsWith("WStackPage_");});
         readiness.request();
         if(qApp) {
             qApp->installEventFilter(this);
@@ -160,18 +191,11 @@ private:
     static SpeedEditorContinuousRuntime::Result operationResult(const MacSpeedEditorNativeOperation::Result &result) {
         return {result.ok,result.active,result.reason};
     }
-    static SpeedEditorReportFilter::Event physicalInput(const SpeedEditorCommandRuntime::Request &request) {
-        SpeedEditorReportFilter::Event input;
-        input.token=request.token;input.rawKey=std::uint16_t(request.logicalKey);
-        input.deviceGeneration=request.device;input.epoch=request.epoch;input.pressSequence=request.pressSequence;
-        input.kind=request.wheel?SpeedEditorReportFilter::Kind::Wheel:SpeedEditorReportFilter::Kind::Button;
-        input.wheelRevision=request.wheelRevision;
-        for(const auto &modifier:request.modifiers)for(const auto &key:SpeedEditorPhysicalKeys::inventory)
-            if(modifier==QLatin1String(key.key) && input.modifierCount<input.heldModifiers.size())input.heldModifiers[input.modifierCount++]=key.rawKey;
-        return input;
-    }
     SpeedEditorReportRouting routing;
     MacSpeedEditorNativeOperation::Session operation;
+    MacSpeedEditorOriginalSplit::Command originalSplit;
+    MacSpeedEditorOriginalDirect::Command originalDirect;
+    SpeedEditorOriginalSource originalSource;
     NativeCommandDispatch dispatch;
     MacNativePointerCommand pointerCommand;
     MacNativeContextDispatch contextDispatch;

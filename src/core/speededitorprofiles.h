@@ -2,7 +2,6 @@
 #pragma once
 #include "speededitorprofile.h"
 #include "speededitorprofileedits.h"
-#include "speededitoroperationassignments.h"
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
 #include <QJsonParseError>
@@ -99,7 +98,7 @@ public:
         if(!modifier.isEmpty() && (modifier==key || modifier=="dial" || !speedEditorControlIds().contains(modifier)))
             return "Invalid modifier key.";
         if(!context.isEmpty() && !SpeedEditorProfile::validContext(context))return "Invalid native assignment context.";
-        return edit(SpeedEditorOperationAssignments::assign(controls,key,gesture,assignment,modifier,context));
+        return edit(SpeedEditorProfileEdits::assign(controls,key,gesture,assignment,modifier,context));
     }
     QString save() {
         if(!writable())return protectedError();

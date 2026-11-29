@@ -96,12 +96,10 @@ inline bool accepts(const QString &id,const QString &gesture) {
     return entry->supportedGestures.contains(gesture);
 }
 
-inline QStringList operationRows(const QString &id,const QString &gesture) {
+// Lifecycle classification only; each eligible gesture is assigned independently.
+inline bool isContinuous(const QString &id) {
     const auto entry=find(id);
-    if(!entry || entry->lifecycle!=Lifecycle::BeginDialEnd)return {};
-    if(gesture=="left" || gesture=="right")return {"left","right"};
-    if(gesture=="hold" || gesture=="hold_left" || gesture=="hold_right")return {"hold","hold_left","hold_right"};
-    return {};
+    return entry && entry->lifecycle==Lifecycle::BeginDialEnd;
 }
 
 inline QString label(const QString &id) {
@@ -180,9 +178,9 @@ inline QString operationFamily(const QString &key) {
 
 // This describes inherited behavior at the original key, not compatibility for
 // assigning a whole lifecycle to some other row. A ROLL dial update can be named
-// here. Transferable operations link their held/directional assignment rows;
-// each row is not an independent begin/update/end operation. Unrecovered gesture
-// semantics stay explicit.
+// here. Independently assigned continuous gestures use the existing owned
+// begin/update/end session; a label alone does not supply that lifecycle.
+// Unrecovered gesture semantics stay explicit.
 inline QString nativeLabel(const QString &key,const QString &gesture) {
     if(!speedEditorControlIds().contains(key) ||
        (!SpeedEditorProfile::gestures("actions").contains(gesture) &&

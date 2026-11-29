@@ -146,3 +146,15 @@ points. This repair touches input coordinate preparation under clauses9–12 but
 not layout ownership. Pointer fixture success does not close live GPU/native
 handler acceptance. Ordinary-launch hotkeys and the command submenu remain in
 scope of the existing acceptance ledger; no new acceptance is inferred.
+
+## November 28 continuation
+
+The installed repair above is preserved. New implementation and the concrete
+all-key/gesture/context acceptance gap are tracked in
+[the continuation ledger](speed-editor-mixed-native-continuation-20261128.md),
+with exact-image family/source evidence in
+[native family boundaries](speed-editor-native-family-boundaries-20261128.md)
+and [preview cancellation boundaries](speed-editor-close-up-boundary-20261128.md).
+The required production-capability mixed-default gate remains failing. The
+provisional original-SPLIT fixtures do not establish its physical source policy
+or lift the general Native/custom restriction. No new candidate is installed.

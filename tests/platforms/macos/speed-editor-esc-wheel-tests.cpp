@@ -84,7 +84,7 @@ int main(int argc,char **argv) {
     mach_vm_address_t page=0;check(mach_vm_allocate(mach_task_self(),&page,vm_page_size,VM_FLAGS_ANYWHERE)==KERN_SUCCESS,"own data page allocated");
     auto *slot=reinterpret_cast<std::uintptr_t *>(page);*slot=111;
     check(mach_vm_protect(mach_task_self(),page,vm_page_size,FALSE,VM_PROT_READ)==KERN_SUCCESS,"data page read only");
-    SpeedEditorEnqueueLease::SharedSlot shared;
+    NativeSharedPointerLease shared;
     check(shared.acquire(page,111,222).ok() && *slot==222,"first observer acquires slot");
     check(shared.acquire(page,111,222).ok(),"runtime joins same slot");
     check(!shared.acquire(page,111,333).ok(),"different replacement cannot join");

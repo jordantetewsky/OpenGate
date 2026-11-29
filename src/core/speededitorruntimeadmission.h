@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorruntimebindings.h"
+#include "speededitororiginalcommands.h"
 
 namespace Unbound {
-// Compiles a saved profile into eligibility for the verified whole-button input
-// boundary. No settings writes, input handling, native discovery or dispatch.
+// Compiles a saved profile into eligibility for owned physical episodes using
+// each reachable gesture's verified effect. No settings writes or dispatch.
 class SpeedEditorRuntimeAdmission {
 public:
     using Bindings=SpeedEditorRuntimeBindings;
@@ -21,7 +22,7 @@ public:
     };
     static SpeedEditorRuntimeAdmission prepare(const QJsonObject &committedProfile,
             Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds,bool nativeGestures=false,bool contextDispatch=false,
-            bool wholeReportRouting=false,bool nativeEscWheel=false) {
+            bool wholeReportRouting=false,bool nativeEscWheel=false,SpeedEditorOriginalCommands::Resolver originals={},bool originalSource=false) {
         SpeedEditorRuntimeAdmission plan;
         Bindings bindings(committedProfile,std::move(eligibility));
         plan.id=bindings.profileId();plan.problem=bindings.error();
@@ -80,6 +81,9 @@ public:
                     if(scope.isEmpty() && modifier.isEmpty()) {entry.gestures.insert(gesture,binding);if(gesture=="press")entry.press=binding;}
                     const bool heldDirection=gesture=="hold_left" || gesture=="hold_right";
                     if(binding.kind==Bindings::Kind::Disabled || binding.kind==Bindings::Kind::Unassigned) {
+                        if(nativeGestures && binding.kind==Bindings::Kind::Disabled && (gesture=="double_press" || gesture=="hold")) {
+                            entry.pairedEdges=true;if(gesture=="double_press")entry.doublePress=true;
+                        }
                         if(wholeReportRouting && heldDirection)entry.heldWheel=true;
                         if(!wholeReportRouting && !nativeGestures && gesture=="press")reject("custom-single-press-required",
                             "Assign a custom command to Single press before activating this button.",gesture);
@@ -90,6 +94,36 @@ public:
                             " must be explicitly cleared or disabled for this runtime.",gesture);continue;
                     }
                     if(entry.nativeEscWheel && heldDirection && binding.kind==Bindings::Kind::Native)continue;
+                    if(wholeReportRouting && nativeGestures && contextDispatch &&
+                       binding.kind==Bindings::Kind::Native && originals) {
+                        const auto original=originals(key,gesture,nullptr);
+                        if(original.supported()) {
+                            if(original.policy && !original.policy->valid()) {
+                                reject("native-gesture-policy-unavailable","The Native gesture policy is unavailable.",gesture);continue;
+                            }
+                            if(gesture=="double_press" && original.policy && original.policy->flags==7) {
+                                for(const auto &variant:{"double_hold","double_hold_left","double_hold_right"}) {
+                                    const QString row=QString(variant)=="double_hold"?"double_press":QString(variant).mid(7);
+                                    if(bindings.resolve(key,row,scope.isEmpty()?QStringList():QStringList{scope},
+                                        modifier.isEmpty()?QStringList():QStringList{modifier}).kind!=Bindings::Kind::Native)continue;
+                                    const auto alternate=originals(key,variant,nullptr);
+                                    if(!alternate.supported() || (alternate.sourceProtocol && !originalSource))
+                                        reject("native-double-hold-unavailable","This Native double press needs its separate held variant and lifecycle.",variant);
+                                }
+                            }
+                            if(original.sourceProtocol && !originalSource) {
+                                reject("native-source-protocol-unavailable",
+                                    "This Native gesture needs source synchronization that is not available.",gesture);continue;
+                            }
+                            // Original holds must arbitrate with the custom tap;
+                            // absence of a distinct native double is not a request
+                            // to recognize a double instead of two single taps.
+                            entry.pairedEdges=true;
+                            entry.doublePress=entry.doublePress || original.doublePress;
+                            if(heldDirection)entry.heldWheel=true;
+                            continue;
+                        }
+                    }
                     if(binding.kind!=Bindings::Kind::Command) {
                         reject(nativeGestures || wholeReportRouting?"owned-gesture-native-unavailable":"custom-single-press-required",
                             nativeGestures || wholeReportRouting?SpeedEditorProfile::gestureLabel(gesture)+
@@ -108,14 +142,7 @@ public:
                         const auto operationGestures=entry.role==Bindings::Role::Mode?QStringList{"left","right"}:
                             QStringList{"hold","hold_left","hold_right"};
                         if(!wholeReportRouting || !operationGestures.contains(gesture)) {
-                            reject("native-operation-gesture-invalid","This native function needs Hold and both dial directions, or a dial mode.",gesture);continue;
-                        }
-                        for(const auto &part:operationGestures) {
-                            const auto companion=bindings.resolve(key,part,scope.isEmpty()?QStringList():QStringList{scope},
-                                modifier.isEmpty()?QStringList():QStringList{modifier});
-                            if(companion.kind!=Bindings::Kind::Command || companion.commandId!=binding.commandId ||
-                               !companion.commandSupported || !companion.continuous)
-                                reject("native-operation-incomplete","Assign this native function to the complete held operation or both mode directions.",part);
+                            reject("native-operation-gesture-invalid","This native function needs a Hold or dial direction assignment.",gesture);continue;
                         }
                         if(binding.assignment.value("repeat_per_second").toInt()>0)
                             reject("native-operation-repeat-invalid","A continuous native function follows the dial and cannot repeat as a button command.",gesture);

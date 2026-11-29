@@ -192,8 +192,7 @@ private:
         }
         // Command identity includes its native execution context. The mapping's
         // destination remains the Application/panel row chosen by the user.
-        const auto operationRows=SpeedEditorNativeCommands::operationRows(command,gesture);
-        if(!operationRows.isEmpty())assignment.remove("repeat_per_second");
+        if(SpeedEditorNativeCommands::isContinuous(command))assignment.remove("repeat_per_second");
         profileControls->report(profileOwner->assign(diagram->selectedKey(),gesture,assignment,modifier,previewContext()));
     }
     void refreshDiagram() {

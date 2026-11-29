@@ -2,6 +2,7 @@
 #pragma once
 #include "../../../../src/core/speededitorcommandruntime.h"
 #include "../../../../src/core/speededitorreportfilter.h"
+#include "../../../../src/core/speededitorinputtranslation.h"
 #include <QTemporaryDir>
 #include "../speed-editor-command-runtime/detector.h"
 namespace {
@@ -16,12 +17,14 @@ struct WholeFixture {
     QHash<QString,QAction *> actions;
     QHash<QString,int> calls;
     ReportFilter filter;
+    Unbound::SpeedEditorNativeSource::Reader nativeSource;
     QList<WholeRuntime::Mapping> mappings;
     QList<WholeRuntime::Request> ready;
     QList<QByteArray> forwarded;
     QList<quint16> nativePresses;
     QSet<quint16> nativeDown;
     QList<std::shared_ptr<Detector>> detectors;
+    std::shared_ptr<Detector> activeDetector;
     Unbound::SpeedEditorRuntimeCommands::Context context{{"EditTimeline"},"timeline-owner",{}};
     WholeDispatch dispatch;
     std::unique_ptr<WholeRuntime> runtime;
@@ -33,7 +36,9 @@ struct WholeFixture {
     bool failCapture=false;
     bool published=true;
     explicit WholeFixture(bool contextAvailable=true,Unbound::SpeedEditorContinuousRuntime::Port continuous={},bool nativeEscWheel=false,
-                          CommandDispatch execute={},CommandDispatch inspect={}):dispatch([]{return true;},[this] {
+                          CommandDispatch execute={},CommandDispatch inspect={},
+                          Unbound::SpeedEditorOriginalCommands::Resolver originals={},
+                          Unbound::SpeedEditorOriginalDelivery::Port sourcePrepare={}):dispatch([]{return true;},[this] {
         QList<WholeDispatch::Candidate> result;
         for(auto action:actions)result.append({action,&menu});return result;
     },[this](QAction *,QMenu *owner){return owner==&menu;}) {
@@ -42,14 +47,17 @@ struct WholeFixture {
             QObject::connect(action,&QAction::triggered,[this,id]{++calls[id];});
         }
         filter.connect(1);report(buttons({}));
-        WholeRuntime::Port port;port.wholeReportRouting=true;port.nativeEscWheel=nativeEscWheel;
+        WholeRuntime::Port port;port.wholeReportRouting=true;port.nativeEscWheel=nativeEscWheel;port.originals=std::move(originals);
+        port.sourcePrepare=std::move(sourcePrepare);
         const auto supportsContinuous=continuous.supports;
         continuous.current=[this](const auto &request){return filter.currentWheel(physicalInput(request));};
         port.continuous=std::move(continuous);
         port.repeatClock=[this]{return repeatNow;};
         for(const auto &key:Unbound::SpeedEditorPhysicalKeys::inventory)port.controls.append({QString::fromLatin1(key.key),key.rawKey,key.rawKey});
-        port.gestures=[this](bool doubles,Unbound::SpeedEditorGestureSession::Emit emitGesture) {
-            auto detector=std::make_shared<Detector>(doubles,std::move(emitGesture));detectors.append(detector);return detector;
+        port.gestures=[this](Unbound::SpeedEditorGesturePolicy policy,Unbound::SpeedEditorGestureSession::Emit emitGesture) {
+            auto detector=std::make_shared<Detector>(policy,std::move(emitGesture));
+            detector->onDown=[this,weak=std::weak_ptr<Detector>(detector)]{activeDetector=weak.lock();};
+            detectors.append(detector);return detector;
         };
         port.acquire=[] {return QString();};
         port.publish=[this](const QList<WholeRuntime::Mapping> &next) {
@@ -63,6 +71,7 @@ struct WholeFixture {
             published=filter.publish(converted);
         };
         port.takeReady=[this] {auto result=std::move(ready);ready.clear();return result;};
+        port.invalidateInput=[this]{filter.invalidateInput();ready.clear();};
         port.release=[] {return true;};
         port.inputFailure=[this] {return QString::fromLatin1(filter.failure());};
         port.requestCurrent=[this](const WholeRuntime::Request &request) {
@@ -91,19 +100,14 @@ struct WholeFixture {
         for(auto key:keys){result[offset++]=char(key&255);result[offset++]=char(key>>8);}return result;
     }
     static ReportFilter::Event physicalInput(const WholeRuntime::Request &request) {
-        ReportFilter::Event event;event.deviceGeneration=request.device;event.epoch=request.epoch;
-        event.token=request.token;event.rawKey=quint16(request.logicalKey);event.pressSequence=request.pressSequence;
-        event.kind=request.wheel?ReportFilter::Kind::Wheel:ReportFilter::Kind::Button;event.wheelRevision=request.wheelRevision;
-        for(const auto &modifier:request.modifiers)for(const auto &key:Unbound::SpeedEditorPhysicalKeys::inventory)
-            if(modifier==QLatin1String(key.key))event.heldModifiers[event.modifierCount++]=key.rawKey;
-        return event;
+        return Unbound::SpeedEditorInputTranslation::event(request);
     }
     static QByteArray wheel(qint32 units) {
         QByteArray result(7,0);result[0]=3;result[1]=1;const auto bits=quint32(units);
         for(int i=0;i<4;++i)result[2+i]=char((bits>>(8*i))&255);return result;
     }
-    QByteArray report(const QByteArray &input) {
-        const auto batch=filter.process(1,reinterpret_cast<const unsigned char *>(input.constData()),std::size_t(input.size()));
+    QByteArray report(const QByteArray &input,quint64 device=1) {
+        const auto batch=filter.process(device,reinterpret_cast<const unsigned char *>(input.constData()),std::size_t(input.size()),nativeSource);
         const auto output=batch.unchanged?input:QByteArray(reinterpret_cast<const char *>(batch.bytes.data()),int(batch.length));
         forwarded.append(output);
         for(int offset=0;offset<output.size();) {
@@ -120,16 +124,7 @@ struct WholeFixture {
             }
             offset+=size;
         }
-        for(std::size_t i=0;i<batch.eventCount;++i) {
-            const auto &event=batch.events[i];WholeRuntime::Request request;
-            request.token=event.token;request.logicalKey=event.rawKey;request.device=event.deviceGeneration;
-            request.epoch=event.epoch;request.pressed=event.pressed;request.pressSequence=event.pressSequence;
-            request.wheelRevision=event.wheelRevision;
-            request.wheel=event.kind==ReportFilter::Kind::Wheel;request.wheelUnits=event.wheelUnits;request.jogScale=jogScale;
-            for(std::size_t j=0;j<event.modifierCount;++j)if(const auto key=Unbound::SpeedEditorPhysicalKeys::find(event.heldModifiers[j]))
-                request.modifiers.append(QString::fromLatin1(key->key));
-            ready.append(request);
-        }
+        for(std::size_t i=0;i<batch.eventCount;++i)ready.append(Unbound::SpeedEditorInputTranslation::request(batch.events[i],jogScale));
         return output;
     }
     QString clear(const QString &key,const QString &behavior="actions") {
@@ -142,6 +137,10 @@ struct WholeFixture {
     void assign(const QString &key,const QString &gesture,const QString &command,const QString &modifier={},const QString &scope={}) {
         profiles->assign(key,gesture,{{"command",command}},modifier,scope);
     }
+    void changeContext(Unbound::SpeedEditorRuntimeCommands::Context next) {
+        context=std::move(next);runtime->invalidateInputContext();
+    }
+    std::shared_ptr<Detector> detector() const {return activeDetector?activeDetector:(detectors.isEmpty()?nullptr:detectors.last());}
     void drain(){runtime->drain();}
 };
 }

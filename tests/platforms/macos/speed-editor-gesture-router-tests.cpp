@@ -9,14 +9,15 @@ using Router=Unbound::SpeedEditorGestureRouter;
 using Session=Unbound::SpeedEditorGestureSession;
 struct Detector final : Session {
     Emit emitGesture;
-    QList<bool> edges;
-    explicit Detector(Emit callback):emitGesture(std::move(callback)) {}
+    QList<bool> edges;bool doubles=false,pending=false;Unbound::SpeedEditorGesturePolicy policy;
+    Detector(Unbound::SpeedEditorGesturePolicy policy,Emit callback):emitGesture(std::move(callback)),doubles(policy),policy(policy) {}
     void edge(bool pressed) override {edges.append(pressed);}
+    bool pendingRecognition() const override {return pending;}
 };
 struct Fixture {
     QList<std::shared_ptr<Detector>> detectors;
-    Router router{[this](bool,Session::Emit callback) {
-        auto detector=std::make_shared<Detector>(std::move(callback));
+    Router router{[this](Unbound::SpeedEditorGesturePolicy policy,Session::Emit callback) {
+        auto detector=std::make_shared<Detector>(policy,std::move(callback));
         detectors.append(detector);return detector;
     }};
     void edge(bool pressed,quintptr device=1,quint64 token=1) {
@@ -72,6 +73,27 @@ int main(int argc,char **argv) {
         check(f.detectors.size()==3,"a new modifier prevents cross-layer double recognition");
     }
     {
+        Fixture f;f.router.configure(1,true,true);
+        Router::Input input{1,4,1,7,true};input.pressSequence=1;
+        f.router.edge(input,false);const auto single=f.detectors.last();
+        check(!single->doubles,"episode Native single policy overrides broader profile double eligibility");
+        single->emitGesture("hold");
+        check(f.router.recognizedHold(input),"native Hold result marks only the active physical episode recognized");
+        f.router.useWheel(input);
+        check(f.router.recognizedHold(input) && !f.router.isHeld(input),"wheel use suppresses tap/repeat without erasing recognized native Hold");
+        input.pressed=false;f.router.edge(input,true);
+        check(f.detectors.last()==single && !f.router.recognizedHold(input),"release cannot change detector policy or retain active Hold recognition");
+        input.pressed=true;input.pressSequence=2;f.router.edge(input,true);
+        check(f.detectors.last()!=single && f.detectors.last()->doubles && !f.router.recognizedHold(input),
+            "fresh custom-double episode selects new policy and resets previous Hold recognition");
+        f.router.take();single->emitGesture("double_press");
+        check(f.router.take().isEmpty(),"retired episode policy rejects delayed old recognizer result");
+        f.detectors.last()->emitGesture("hold");f.router.suspend(true);
+        check(!f.router.recognizedHold(input) && f.router.take().isEmpty(),"focus suspension clears recognized native Hold and deferred results together");
+        f.router.suspend(false);input.pressed=false;f.router.edge(input,false);
+        check(!f.router.recognizedHold(input),"post-cancellation orphan release cannot revive native Hold state");
+    }
+    {
         Fixture f;f.router.configure(1,false,false);
         for(int i=0;i<1025;++i)f.edge(true);
         check(!f.router.failure().isEmpty() && f.router.take().isEmpty(),
@@ -92,6 +114,19 @@ int main(int argc,char **argv) {
         for(int device=1;device<=9;++device)f.edge(true,device);
         check(f.detectors.size()==8 && !f.router.failure().isEmpty(),
             "recognizer storage is bounded without evicting an in-flight gesture");
+    }
+    {
+        Fixture f;f.router.configure(1,true,true);
+        const Unbound::SpeedEditorGesturePolicy deferred{true,3,true,true},immediate{true,1,false,true};
+        Router::Input input{1,4,1,7,true};input.pressSequence=1;f.router.edge(input,deferred);
+        const auto first=f.detectors.last();first->pending=true;input.pressed=false;f.router.edge(input,deferred);
+        input.pressed=true;input.pressSequence=2;f.router.edge(input,immediate);
+        check(f.detectors.last()==first && first->policy.flags==3,"dynamic Native gate cannot replace a detector while its double timer is active");
+        input.pressed=false;f.router.edge(input,immediate);first->pending=false;
+        input.pressed=true;input.pressSequence=3;f.router.edge(input,immediate);
+        check(f.detectors.last()!=first && !f.detectors.last()->policy.deferSingle && f.detectors.last()->policy.flags==1,
+            "dynamic Native policy refreshes on fresh down after the native timer ends");
+        f.router.take();first->emitGesture("press");check(f.router.take().isEmpty(),"retired dynamic policy cannot deliver stale single");
     }
     // This standalone process is not Resolve. Compilation covers the platform
     // bridge; rejection here is not acceptance of native detector timing.

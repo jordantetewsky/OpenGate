@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitoroperationreader.h"
+#include "speededitornativeconsumer.h"
 #include "speededitorcloseupobservation.h"
 #include "../../core/speededitorcaptureepoch.h"
 #include "../../core/speededitoroperationwindows.h"
@@ -18,9 +19,6 @@ using Snapshot=MacSpeedEditorOperationReader::Snapshot;
 using Windows=SpeedEditorOperationWindows<Snapshot>;
 using Completion=Windows::Completion;
 using Activate=void (*)(QObject *,const QMetaObject *,int,void **);
-using Reader=int (*)(void *);
-using Unlock=int (*)(void *);
-using Pop=int (*)(void *,int *,int *);
 using CloseUpSnapshot=MacSpeedEditorCloseUpObservation::Snapshot;
 using CloseUpReader=CloseUpSnapshot (*)(const Snapshot &,std::uintptr_t);
 inline CloseUpSnapshot closeUpSnapshot(const Snapshot &owner,std::uintptr_t slide) {
@@ -42,7 +40,7 @@ struct Event {
 struct Slot {Event event;std::atomic<bool> ready{false};};
 struct State {
     SpeedEditorCaptureEpoch capture;
-    std::atomic<std::uintptr_t> slide{0},originalActivate{0},originalReader{0},originalUnlock{0},originalPop{0};
+    std::atomic<std::uintptr_t> slide{0},originalActivate{0};
     std::atomic<unsigned> next{0},drops{0},errors{0};
     std::array<Slot,32768> records;
     // Native observation is restricted to the application's GUI thread.
@@ -140,27 +138,27 @@ inline bool unread() {
 
 // These ordinary C++ wrappers retain native exception unwinding. Observation
 // failures never swallow a native exception or synthesize native success.
-inline int OpenGateSpeedEditorOperationReadAt(void *event,std::uintptr_t link) {
+inline int OpenGateSpeedEditorObserveRead(void *event,std::uintptr_t link,Unbound::MacSpeedEditorNativeConsumer::ReaderAt original) {
     using namespace Unbound::MacSpeedEditorOperationObservation;
-    auto &s=state();const auto original=reinterpret_cast<Reader>(s.originalReader.load(std::memory_order_acquire));
+    auto &s=state();
     const auto token=s.capture.token();
     const auto slide=s.slide.load(std::memory_order_relaxed);
-    if(!token || link-slide!=0x102d061b4ULL || !Unbound::MacSpeedEditorOperationReader::guiThread())return original(event);
-    Unbound::SpeedEditorCaptureEpoch::Writer scope(s.capture,token);if(!scope)return original(event);
+    if(!token || link-slide!=0x102d061b4ULL || !Unbound::MacSpeedEditorOperationReader::guiThread())return original(event,link);
+    Unbound::SpeedEditorCaptureEpoch::Writer scope(s.capture,token);if(!scope)return original(event,link);
     const auto address=reinterpret_cast<std::uintptr_t>(event);
     const auto stackTop=reinterpret_cast<std::uintptr_t>(pthread_get_stackaddr_np(pthread_self()));
     const auto stackSize=pthread_get_stacksize_np(pthread_self());
     std::uintptr_t vptr=0;
     if(address<stackTop-stackSize || address>stackTop-0x5c ||
        !Unbound::MacSpeedEditorOperationReader::read(address,vptr) || vptr!=slide+0x11d305ae0ULL) {
-        s.errors.fetch_add(1);finish(Completion::Superseded);return original(event);
+        s.errors.fetch_add(1);finish(Completion::Superseded);return original(event,link);
     }
     const bool nested=s.readerDepth++!=0;
     if(nested)s.errors.fetch_add(1);
     finish(nested || (s.windows.pending() && s.windows.event()!=address)?Completion::Superseded:Completion::NextRead);
     ReaderScope local{address};auto *previous=readerScope();readerScope()=&local;
     struct Exit {State &s;ReaderScope *previous;bool returned=false;~Exit() {readerScope()=previous;--s.readerDepth;if(!returned) {s.errors.fetch_add(1);finish(Completion::NativeException);}}} exit{s,previous};
-    const auto result=original(event);exit.returned=true;
+    const auto result=original(event,link);exit.returned=true;
     if(!local.popped)s.errors.fetch_add(1); // No current native receiver: event bytes may be stale.
     if(!nested && local.popped && s.capture.token()==token && Windows::relevant(local.selector)) {
         const auto before=Unbound::MacSpeedEditorOperationReader::snapshot(slide);
@@ -171,36 +169,32 @@ inline int OpenGateSpeedEditorOperationReadAt(void *event,std::uintptr_t link) {
     }
     return result;
 }
-extern "C" __attribute__((noinline)) inline int OpenGateSpeedEditorOperationRead(void *event) {
-    return OpenGateSpeedEditorOperationReadAt(event,reinterpret_cast<std::uintptr_t>(__builtin_return_address(0)));
-}
-inline int OpenGateSpeedEditorOperationPopAt(void *receiver,int *selector,int *value,std::uintptr_t link) {
+inline int OpenGateSpeedEditorObservePop(void *receiver,int *selector,int *value,std::uintptr_t link,Unbound::MacSpeedEditorNativeConsumer::PopAt original) {
     using namespace Unbound::MacSpeedEditorOperationObservation;
-    auto &s=state();const auto original=reinterpret_cast<Pop>(s.originalPop.load(std::memory_order_acquire));
+    auto &s=state();
     auto *scope=readerScope();const auto slide=s.slide.load(std::memory_order_relaxed);
     const bool observed=s.capture.token() && scope && link-slide==0x1010cbfbcULL &&
         reinterpret_cast<std::uintptr_t>(selector)==scope->event+0x54 && reinterpret_cast<std::uintptr_t>(value)==scope->event+0x58;
-    const auto result=original(receiver,selector,value);
+    const auto result=original(receiver,selector,value,link);
     if(observed) {
         scope->popped=Unbound::MacSpeedEditorOperationReader::read(reinterpret_cast<std::uintptr_t>(selector),scope->selector) &&
             Unbound::MacSpeedEditorOperationReader::read(reinterpret_cast<std::uintptr_t>(value),scope->value);
     }
     return result;
 }
-extern "C" __attribute__((noinline)) inline int OpenGateSpeedEditorOperationPop(void *receiver,int *selector,int *value) {
-    return OpenGateSpeedEditorOperationPopAt(receiver,selector,value,reinterpret_cast<std::uintptr_t>(__builtin_return_address(0)));
-}
-inline int OpenGateSpeedEditorOperationUnlockAt(void *lock,std::uintptr_t link) {
+inline int OpenGateSpeedEditorObserveUnlock(void *lock,std::uintptr_t link,Unbound::MacSpeedEditorNativeConsumer::UnlockAt original) {
     using namespace Unbound::MacSpeedEditorOperationObservation;
-    auto &s=state();const auto original=reinterpret_cast<Unlock>(s.originalUnlock.load(std::memory_order_acquire));
+    auto &s=state();
     const auto slide=s.slide.load(std::memory_order_relaxed);
     if(s.capture.token() && reinterpret_cast<std::uintptr_t>(lock)==slide+0x11dd35660ULL && Unbound::MacSpeedEditorOperationReader::guiThread()) {
         finish(link-slide==0x102d12470ULL?Completion::ConsumerUnlock:Completion::UnprovenUnlock);
     }
-    return original(lock);
+    return original(lock,link);
 }
-extern "C" __attribute__((noinline)) inline int OpenGateSpeedEditorOperationUnlock(void *lock) {
-    return OpenGateSpeedEditorOperationUnlockAt(lock,reinterpret_cast<std::uintptr_t>(__builtin_return_address(0)));
+inline bool OpenGateSpeedEditorInstallOperationObserver() {
+    static const Unbound::MacSpeedEditorNativeConsumer::Subscriber observer{
+        &OpenGateSpeedEditorObserveRead,&OpenGateSpeedEditorObservePop,&OpenGateSpeedEditorObserveUnlock};
+    return Unbound::MacSpeedEditorNativeConsumer::installObserver(&observer);
 }
 // The guarded native entry supplies the already validated owner/family/detector
 // snapshot. This single body owns signal lifetime and exception accounting.
