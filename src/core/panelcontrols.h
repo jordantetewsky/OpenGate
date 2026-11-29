@@ -1247,6 +1247,16 @@ private:
         status->setText(QStringLiteral("Quick Export is not available. Open a timeline first."));
         Unbound::logEvent(QStringLiteral("quick-export.unavailable"));
     }
+    void wireWorkspaceToolbar()
+    {
+        auto toolbar=Unbound::panelSurface(page(),"unboundWorkspaceToolbar");
+        if (toolbarDoors) toolbarDoors->wire(toolbar);
+        if (!titleDrags) return;
+        QList<Unbound::NativePanelTitleDrags::Title> titles;
+        for (int i=0;i<panels.size();++i) if(panels[i].name!="unboundWorkspaceToolbar")
+            titles.append({panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);}});
+        titleDrags->wire(toolbar,titles);
+    }
     void restore()
     {
         if (pageLifecycle) pageLifecycle->observe(page());
@@ -1267,9 +1277,7 @@ private:
         }
         if (workspaceMenu) workspaceMenu->wire();
         if(colorTextures)colorTextures->wire(Unbound::panelSurface(page(),"frameEditToolbarTop"));
-        if (toolbarDoors) toolbarDoors->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"));
-        if(titleDrags)for(int i=0;i<panels.size();++i)if(panels[i].name!="unboundWorkspaceToolbar")
-            titleDrags->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"),panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);});
+        wireWorkspaceToolbar();
         if (viewerMode && page()) viewerMode->refresh(page()->window());
         // Timeline toolbar stays with Timeline; no independent detach control.
         QWidget *root = page();
@@ -1335,9 +1343,7 @@ private:
         const auto menuMs=phases.nsecsElapsed()/1000000.;phases.restart();
         if (headers) headers->schedule();
         if(workspaceHeader)workspaceHeader->schedule();
-        if (toolbarDoors) toolbarDoors->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"));
-        if(titleDrags)for(int i=0;i<panels.size();++i)if(panels[i].name!="unboundWorkspaceToolbar")
-            titleDrags->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"),panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);});
+        wireWorkspaceToolbar();
         Unbound::logEvent("workspace.save.phases",{{"snapshot_ms",result.snapshotMs},{"persist_ms",result.persistMs},
             {"menu_ms",menuMs},{"header_ms",phases.nsecsElapsed()/1000000.}});
     }

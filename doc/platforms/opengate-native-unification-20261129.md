@@ -1,9 +1,11 @@
 # Native workspace unification — first implementation slice
 
-**Live status: repair `aa7cc15` is installed and has reached Project Manager.**
+**Live status: repair `aa7cc15` is installed; project UI acceptance failed.**
 Rejected `37d2187` was rolled back to `1549b74` before repair. The exact working
 `1549b74` payload remains available for rollback. Startup is observed on the new
-build; project/header visual and physical-input acceptance are still pending.
+build. Jordan's November 29 screenshots and recordings show squeezed toolbar
+placement, unreclaimed space, inconsistent panel controls and hard-to-find drop
+targets. Physical-input acceptance is still pending.
 See the startup failure and repair records at the end of this document.
 
 Jordan's direction is one native Resolve workspace enhanced by OpenGate. The
@@ -250,3 +252,56 @@ No project was opened or edited. Jordan was asked which project to use for the
 live header check; that selection is pending. Header identity/non-overlap is
 verified in fixtures, but the reported native button overlap cannot be declared
 resolved from Project Manager. No hardware input/capture or profile edit occurred.
+
+### Project evidence and refresh investigation — November 29
+
+Jordan subsequently opened `timeline 117 testing` and supplied eight screenshots
+and two desktop recordings (8:16:18 Premiere, 8:17:03 Resolve). They supersede
+the preceding pending-project status. The fixture's same-object/non-overlap
+assertions did not establish a full-width header: its toolbar was outside the
+native page tree, whereas Resolve retains it inside the shrinking native
+remainder. Blank native viewer space also survives hiding both monitors. The
+managed OpenGate layout has the desired per-panel titles and scale/placement
+controls; NativePanelDecoration currently supplies only placement. These are
+acceptance failures, not deliberate feature reductions.
+
+Drop selection currently offers edge strips up to 40 logical pixels wide, a
+central tab target up to 160 x 96, and separate section handles. Only a selected
+target is shown; the compass is hidden. Native workspace-edge precedence can
+choose a whole-workspace split near a panel edge. Findability and scope selection
+need actual pointer-path acceptance; direct fixture calls to known coordinates
+are insufficient. The approved visual target remains the existing dark OpenGate
+header with stable full-width placement and panel titles/controls.
+
+Timing evidence from the recorded Resolve session is preserved in
+`build/ui-comparison-20261129/recorded-session-timings.json` (397 records).
+Three completed drops in the recording took 145.63, 147.71 and 292.23 ms. The
+292.23 ms drop includes 109.15 ms in save's menu-update phase and 54.28 ms in its
+header-binding phase; the 145.63 ms drop includes 93.76 ms in menu updates.
+These scopes include multiple operations and are not GPU/pointer-to-screen
+measurements. They do establish costly UI refresh work, not its entire cause.
+
+The bounded source repair uses a single current-page snapshot per synchronous
+WorkspaceArrangements refresh; action dispatch still rechecks the live page.
+The regression failed before repair with 22 page lookups on initial refresh and
+6 on an unchanged refresh; both now use 1. NativePanelTitleDrags accepts a batch
+of existing title registrations, so PanelControls resolves the toolbar once and
+discovers its descendants once per save/restore pass. The previous per-panel
+toolbar rediscovery paths are removed. No delayed work queue, persistent page
+cache, feature removal or new native/managed state owner was introduced.
+
+Module review: WorkspaceArrangements still presents saved-workspace commands;
+NativePanelTitleDrags still owns native title gesture binding; PanelControls
+only assembles existing registrations. Shared core serves both platform
+adapters. macOS hidden menu, native-title-gesture and assembled unified-native
+fixtures pass, including page-switch cancellation, native recovery, stable
+action identity, lazy titles and click-versus-drag behavior. Windows compilation
+and live Resolve speed improvement are unverified. This repair is not installed.
+
+The architecture decision remains evidence-limited: retain the richer OpenGate
+interaction model and avoid rebuilding its features in another controller.
+TimelineContentScale does install its presentation adapter at 100%, unlike the
+ordinary native rendering path; rendering overhead must be isolated separately.
+Deleting the Original UI menu option alone cannot remove that rendering or
+refresh work. Neither “all features are expensive” nor “tracking two interfaces
+is the cause” is established by these recordings.

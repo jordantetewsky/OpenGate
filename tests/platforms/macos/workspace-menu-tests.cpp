@@ -107,11 +107,11 @@ int main(int argc, char **argv)
     QMenuBar bar; bar.setAttribute(Qt::WA_DontShowOnScreen);
     QMenu workspace(&bar); workspace.setObjectName("workspace"); bar.addMenu(&workspace); bar.addMenu("Help");
     QMenu *root = nullptr;
-    int managerCalls = 0;
+    int managerCalls = 0, workspacePageQueries = 0;
     int nativeCalls = 0, restores = 0; QString selected = first, activePage = "edit", nativePage;
     const auto configure = [&](Unbound::WorkspaceArrangements &menus) {
         menus.entries = [&] { return store.list(); }; menus.selected = [&] { return selected; };
-        menus.currentPage = [&] { return activePage; };
+        menus.currentPage = [&] { ++workspacePageQueries; return activePage; };
         menus.nativeWorkspace = [&](QString page) { ++nativeCalls; nativePage = page; };
         menus.invoke = [&](QString operation,QString id) {
             if (operation == "Restore" && !store.find(id).isEmpty()) { selected = id; ++restores; }
@@ -120,7 +120,13 @@ int main(int argc, char **argv)
         };
     };
     {
-        Unbound::WorkspaceArrangements menus(nullptr); configure(menus); menus.wire(); menus.wire();
+        Unbound::WorkspaceArrangements menus(nullptr); configure(menus);
+        workspacePageQueries=0; menus.wire();
+        std::printf("initial workspace page queries=%d\n",workspacePageQueries);
+        check(workspacePageQueries==1,"one initial workspace menu refresh resolves page context once for all actions");
+        workspacePageQueries=0; menus.wire();
+        std::printf("unchanged workspace page queries=%d\n",workspacePageQueries);
+        check(workspacePageQueries==1,"unchanged workspace menu refresh does not rediscover the native page per action");
         root = bar.findChild<QMenu *>("unboundWorkspaceUI");
         check(root && bar.actions().indexOf(root->menuAction()) == bar.actions().indexOf(workspace.menuAction())+1,
             "Workspace UI is a separate top-level menu beside Workspace");
