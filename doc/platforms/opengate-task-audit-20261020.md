@@ -1,3 +1,28 @@
+## November 29 noon recordings — center tabs and grouped right-edge targeting
+
+Jordan explicitly corrected the header-only interpretation: hovering centrally
+over Program Monitor must offer tabbing, distinct from all four edge split
+previews. The 12:06:42 recording shows tab feedback near the header but none in
+the central body. The new policy uses the middle third of the usable panel area
+as a center tab target, keeps actual header tabbing, and leaves neutral approach
+space between center and edges. This supersedes the earlier all-body-neutral
+interpretation below; it does not remove release-only commit or tear-off departure
+protection.
+
+The 12:08:43 grouped-window recording is matched to the `c94cd0f` runtime log.
+The right Timeline edge was acquired at 17:08:48.887Z and lost at 17:08:49.076Z
+(189 ms), rather than being absent from the implementation. Its 12-logical-pixel
+inside strip is too easy to pass through. Both side and bottom acquisition strips
+now use 24 logical pixels (capped proportionally for small panels); the top strip
+does likewise except at a short header, where the previous header-middle guard
+remains. Desktop space is not turned into a docking target. Combined and single
+windows use the same resolver; the group remains intact throughout preview.
+
+This follow-up remains source-only until the candidate is rebuilt and installed.
+Live Resolve is still `c94cd0f`; physical drag feel, refresh rate, Native styling
+and the broader unification acceptance are not closed. See the unification ledger
+and `build/drag-hover-repair-20261129/center-*` for evidence.
+
 ## November 29 hover accuracy and cursor-follow continuation
 
 `c94cd0f` is installed via transaction `93E33584-3927-4C4A-9F38-2F88232E2503`;

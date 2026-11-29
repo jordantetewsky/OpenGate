@@ -43,20 +43,32 @@ int main(int argc, char **argv)
         check(Unbound::selectPanelDrop(surface,QPoint(surface.left()+1,title.center().y()),Placement::Tab,title).placement==Placement::Left &&
             Unbound::selectPanelDrop(surface,QPoint(surface.right()-1,title.center().y()),Placement::Tab,title).placement==Placement::Right,
             "header corners keep the side split targets instead of swallowing them as tabs");
-        check(Unbound::selectPanelDrop(surface,surface.center(),Placement::None,title).placement == Placement::None,
-            "panel content never becomes an implicit tab target");
+        const auto middle=Unbound::selectPanelDrop(surface,surface.center(),Placement::Right,title);
+        check(middle.placement == Placement::Tab && middle.preview==surface && !middle.region.intersects(above.region),
+            "the panel center offers a full-panel tab preview distinct from split-edge previews");
+        const QList<QPoint> edgePoints{{surface.left()+1,surface.center().y()},{surface.right()-1,surface.center().y()},
+            {surface.center().x(),surface.top()+1},{surface.center().x(),surface.bottom()-1}};
+        const QList<Placement> placements{Placement::Left,Placement::Right,Placement::Above,Placement::Below};
+        for(int i=0;i<edgePoints.size();++i){
+            const auto edge=Unbound::selectPanelDrop(surface,edgePoints[i],Placement::Tab,title);
+            check(edge.placement==placements[i] && !edge.region.intersects(middle.region) && edge.preview!=middle.preview,
+                "all four edge targets stay distinct from the center tab target and its full-panel preview");
+        }
         const QPoint left(surface.left()+1, surface.center().y());
         check(Unbound::selectPanelDrop(surface, left).placement == Placement::Left,
             "an edge is reachable without hunting for a centered icon");
         check(Unbound::selectPanelDrop(surface, QPoint(surface.left()-1,left.y()), Placement::Left).placement == Placement::None,
             "leaving an active target clears docking even with retention enabled");
     }
-    const QPoint boundary(frame.left()+12, frame.center().y());
+    const QPoint boundary(frame.left()+24, frame.center().y());
     check(Unbound::selectPanelDrop(frame, boundary, Placement::Left).placement == Placement::Left &&
         Unbound::selectPanelDrop(frame, boundary+QPoint(5,0), Placement::Left).placement == Placement::None,
         "boundary jitter is retained briefly without trapping the pointer in a split");
     check(Unbound::selectPanelDrop(frame,QPoint(frame.left()+100,frame.top()+100)).placement==Placement::None,
         "panel interior stays free floating without a modifier or long hold");
+    for(const QPoint point:{QPoint(frame.left()+20,frame.center().y()),QPoint(frame.right()-20,frame.center().y())})
+        check(Unbound::selectPanelDrop(frame,point).placement==(point.x()<frame.center().x()?Placement::Left:Placement::Right),
+            "both side edges acquire from a reachable inside strip without exact border contact");
 
     int offered = 0;
     for (int x = -100; x < 1200; x += 10) for (int y = -100; y < 1000; y += 10)

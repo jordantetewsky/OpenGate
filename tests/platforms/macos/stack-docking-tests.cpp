@@ -53,6 +53,19 @@ int main(int argc,char **argv) {
  check(a.undock(panes[0],page,"Source Monitor").isEmpty()&&b.undock(panes[1],page,"Program Monitor").isEmpty()&&c.undock(panes[2],page,"Mixer").isEmpty(),"floating stack reacquires the original panels");
  a.window()->setObjectName("unboundFloating_source");b.window()->setObjectName("unboundFloating_program");c.window()->setObjectName("unboundFloating_mixer");
  PanelGroup group(nullptr);check(group.join(&a,&b,Qt::Vertical).isEmpty(),"floating stack uses the existing group session");
+ {
+  QWidget destination;destination.setAttribute(Qt::WA_DontShowOnScreen);destination.setObjectName("unboundFloating_edgeDestination");
+  destination.setGeometry(100,100,600,450);destination.show();app.processEvents();
+  const auto bounds=destination.frameGeometry();const auto saved=group.snapshot();
+  const auto order=[&]{return QList<qint64>{nativeWindowNumber(&destination)};};
+  const QList<QPoint> approach{{bounds.left()+20,bounds.center().y()},{bounds.right()-20,bounds.center().y()},bounds.center()};
+  const QList<DropPlacement> expected{DropPlacement::Left,DropPlacement::Right,DropPlacement::Tab};
+  for(int i=0;i<approach.size();++i){
+   const auto hit=resolveDockDestination(group.window(),approach[i],{},order);
+   check(hit.surface==&destination && hit.drop.placement==expected[i],"a combined floating group resolves both inside edges and the center tab target");
+  }
+  check(group.snapshot()==saved,"previewing destinations does not split or reparent the dragged group");
+ }
  check(group.add(&c,Qt::Horizontal,true,key).isEmpty(),"floating stack accepts the same whole-section target");
  check(group.snapshot()["tree"].toObject()["children"].toArray()[1].toObject()["orientation"]=="vertical","floating section insertion preserves the vertical pair");
  group.dissolve(true);check(panes[0]->parentWidget()==page&&panes[1]->parentWidget()==page&&panes[2]->parentWidget()==page,"floating stack Native return restores original owners");

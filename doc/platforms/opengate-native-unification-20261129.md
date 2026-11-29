@@ -611,8 +611,58 @@ but remains uncompiled and live-unverified. This is not a completed smoothness
 or Native-unification claim. Receipts use the `header-*` prefix under
 `build/drag-hover-repair-20261129/`.
 
+Center/group verification: the layout policy at three sizes, hidden drag/release,
+actual combined PanelGroup edges, assembled unified workspace and assembled
+Native entry/return fixtures all pass. Four edge acquisition regions are checked
+against the center target and its distinct full-panel preview. Native live
+acceptance and installation remain pending; fixture success does not establish
+the physical hover feel or refresh rate.
+
 Verification: layout policy, shared visible-bound geometry, hidden drag/release,
 assembled unified workspace and assembled Native entry/return fixtures all pass
 after this correction. These checks do not move the user's pointer or operate
 the running Resolve project. Resolve remained open on `c94cd0f`, so installation
 and live acceptance are pending a saved, closed session.
+
+### Noon recording correction: central tab target and group edge acquisition
+
+Jordan's explicit 12:06:42 recording clarification supersedes header-only tabbing:
+the panel center must offer Add as Tab without competing with top/left/right/
+bottom split previews. The recording was sampled at 1, 4, 7, 10 and 12 seconds;
+at 4 seconds the header offers Tab and at 12 seconds the central body does not.
+The shared geometry policy now adds a central target occupying the middle third
+of the usable area, preserving neutral approach space between it and the edge
+strips. The actual header still offers Tab. Both tab regions use the same existing
+Tab placement and full-destination preview; no alternate docking controller or
+visual style was added. Initial-region departure protection and release-only
+commit remain in the existing drag owner.
+
+The 12:08:43 recording was sampled through the combined-window left/right
+approaches and subsequent individual-window drags. Runtime session
+`99d7f0af-31ee-4683-9fe2-1d84a13da59b` on `c94cd0f` confirms the combined Source +
+Program group acquired Timeline's right split at 17:08:48.887Z (pointer 1625,459;
+destination 0,106 1629x1191), then lost it at 17:08:49.076Z. The left edge is flush
+with the physical display, making it harder to overshoot. This is evidence of a
+brief right acquisition, not a missing right-dock action or a proven ownership
+failure. Widening the inside edge strips from 12 to 24 logical pixels makes both
+sides easier to acquire while retaining proportional caps for small panels.
+The short-header top-edge limit remains at most 12 pixels so its middle remains
+a reachable tab target. No physical-display snap or outside-window target was
+added.
+
+Production responsibility remains solely in `droppolicy.h`: one shared geometry
+selection, five placements, no new state writes, timers, platform calls or
+dependencies. The previous assumption that all body points are neutral is
+removed from the policy fixtures. Existing drag fixtures now verify free
+approach space, center-origin suppression and deliberate leave/re-enter commit.
+The actual PanelGroup fixture resolves left, right and center through production
+destination selection and checks that preview does not alter its snapshot.
+Windows remains uncompiled/live-unverified.
+
+A read-only macOS API comparison also tested NSWindow.windowNumbers against the
+existing CGWindowListCopyWindowInfo query: 40/40 Resolve orders matched (three
+visible windows). The alternative was not faster: external-process medians
+0.312 ms versus 0.244 ms, p95 0.748 ms versus 0.399 ms. No production window-order
+API change was made. This external benchmark is not a replacement for timing
+the actual drag inside Resolve. Receipts and frame samples remain under
+`build/drag-hover-repair-20261129/`.

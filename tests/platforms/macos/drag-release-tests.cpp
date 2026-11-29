@@ -25,7 +25,8 @@ int main(int argc,char **argv) {
     QWidget title(&target);title.setGeometry(0,0,400,28);title.show();
     Unbound::registerDockTitle(&target,&title);
     const QPoint inside=title.mapToGlobal(title.rect().center());
-    const QPoint body=target.mapToGlobal(QPoint(200,150));
+    const QPoint body=target.mapToGlobal(QPoint(80,80));
+    const QPoint center=target.mapToGlobal(target.rect().center());
     const QPoint outside(1200,850);
     int queries=0;
     QList<qint64> order;
@@ -46,7 +47,7 @@ int main(int argc,char **argv) {
     order={targetId,blockerId};
     check(Unbound::resolveDockDestination(&moving,inside,{},ordered).surface==&target && queries==2,
         "changed overlap order is resolved freshly without a cache");
-    const auto edgePoint=target.frameGeometry().topLeft()+QPoint(14,150);
+    const auto edgePoint=target.frameGeometry().topLeft()+QPoint(26,150);
     check(!Unbound::resolveDockDestination(&moving,edgePoint,{},ordered).surface && queries==2,
         "a new drag does not acquire the edge retention band");
     const auto retained=Unbound::resolveDockDestination(&moving,edgePoint,{},ordered,&target,Unbound::DropPlacement::Left);
@@ -87,6 +88,12 @@ int main(int argc,char **argv) {
     check(attachments==1 && attached==&target,"an actual release commits the current destination exactly once");
     send(QEvent::MouseButtonRelease,inside,Qt::NoButton);QApplication::processEvents();
     check(attachments==1,"duplicate release delivery cannot dock twice");
+    moving.beginPointerDrag(center,true);send(QEvent::MouseMove,center+QPoint(8,0),Qt::LeftButton);
+    send(QEvent::MouseButtonRelease,center+QPoint(8,0),Qt::NoButton);QApplication::processEvents();
+    check(attachments==1,"a newly detached panel is not recaptured by the center target beneath its starting point");
+    moving.beginPointerDrag(center,true);send(QEvent::MouseMove,body,Qt::LeftButton);send(QEvent::MouseMove,center,Qt::LeftButton);
+    send(QEvent::MouseButtonRelease,center,Qt::NoButton);QApplication::processEvents();
+    check(attachments==2 && attached==&target,"leaving and deliberately returning to the center commits the tab destination once");
     check(Unbound::nativeFrontmostProcessForTest()==foreground,"drag checks preserve the user's foreground app");
     if(!failures)std::puts("PASS: drag previews, release-only docking and live overlap resolution");
     return failures?1:0;
