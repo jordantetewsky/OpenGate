@@ -704,3 +704,20 @@ vacancy and real-media rendering gaps remain. Clause 12 assembled regression is
 required before staging, and live cursor/hover/refresh acceptance remains open.
 Both production callers share the implementation; Windows is uncompiled and live
 unverified. No installation, main merge, push or publication is implied.
+
+### November 29 tab candidate installed
+
+Jordan explicitly requested installation after the candidate was staged. Resolve
+was closed. Runtime `1a18cda8707d6b85874940541ba9d67ccf065663` is now installed under
+transaction `4CBF800F-3D45-408A-9D35-59C475D1DBB7`. All 18 installed files and the
+strict bundle signature verify; all 144 protected settings match the freshly
+captured preinstall baseline. Exact prior `c94cd0f` files are retained and their
+hashes verified. The universal build, shared layout, hidden mouse gestures,
+native/floating owner save/restore, assembled workspace and Native-entry checks
+passed; installation/rollback rehearsal also passed before the actual install.
+
+This installs tab reordering/deliberate tear-off plus the center-tab and edge
+repairs. Resolve has not been launched by this installation step. Physical drag
+feel, cursor latency, native GPU/divider refresh and the broader Native styling/
+input/unification gaps remain live acceptance work. No main merge, push or
+publication. Receipt: `build/drag-hover-repair-install-20261129-tabs/installation-receipt.json`.
