@@ -1,5 +1,10 @@
 # Native workspace unification — first implementation slice
 
+**Live status: `37d2187` failed Resolve startup and has been rolled back.**
+Installed/loaded `1549b74` is restored; Jordan confirms reaching Project Manager.
+The first slice below remains preserved source, not a usable installed candidate.
+See the startup failure record at the end of this document.
+
 Jordan's direction is one native Resolve workspace enhanced by OpenGate. The
 native workspace must have the OpenGate header, floating windows, hide/recall,
 docking and reclaimed vacant space together. This is an implementation checkpoint,
@@ -143,3 +148,24 @@ and dock it at a native content edge. Check that the header/footer remain clear,
 the remaining native controls stay usable, and recalling a hidden placed panel
 retains its location. Then exercise the existing saved keyboard/Speed Editor
 assignments. The mode labels still exist; no latency improvement is yet claimed.
+
+## Startup failure and recovery
+
+The first user launch of `37d2187` aborted during Waveform Monitor startup after
+about nine seconds. Resolve's log records `NSInvalidArgumentException` from
+`-[OS_dispatch_source objectForKey:]`; the exact triggering change is unresolved.
+The loaded build/session are confirmed, and launch logs were preserved before
+recovery in `build/native-unification-launch-failure-20261129/`.
+
+Restored exact `1549b74` via the retained transaction. All 18 prior payload hashes,
+strict signature and all 144 current settings hashes verify. Rollback did not
+revert the one settings file changed during the failed launch. The previous
+keyboard implementation is now active; newer keyboard source, profiles and the
+unification branch remain preserved. No failed changes were discarded.
+
+One recovery launch reached Ready, entered Resolve's main loop and showed the
+Project Manager. API status is running/reachable; loaded build `1549b74`,
+PID 25104/session `02fdd387-e89d-46b5-80d6-f0c1b09bc107`. Jordan confirms the
+Project Manager is accessible. No project editing or physical-input acceptance
+is inferred. Do not reinstall `37d2187` without repairing and live-validating
+startup; its earlier fixture/build results do not override this failure.

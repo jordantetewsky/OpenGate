@@ -1,3 +1,32 @@
+## November 29 startup crash — candidate rejected, prior installation restored
+
+Jordan reports Resolve cannot open after installing `37d2187`. The failed session
+`5be2750f-6caf-42d3-99b9-e6b02ca737bc` (PID 25040) confirms that build loaded.
+Resolve aborted about nine seconds into startup while loading the Waveform Monitor:
+`NSInvalidArgumentException`, `-[OS_dispatch_source objectForKey:]` unrecognized
+selector. The stack does not yet establish which change caused the failure.
+Passing component/assembled fixtures did not establish startup safety.
+
+Restored exact `1549b74` using transaction
+`9B42E62C-ABF7-4667-8AFA-382685A0CB4B`. All 18 baseline payload hashes and the
+strict signature verify. All 144 current protected settings files are unchanged
+by rollback; one file had already changed during the failed launch and was
+preserved as-is. No settings reset or profile rollback was performed.
+
+Resolve was reopened once through the existing launch tool. Loaded `1549b74`,
+PID 25104/session `02fdd387-e89d-46b5-80d6-f0c1b09bc107`, reached Ready, closed
+its splash screen, entered the main loop and launched the Project Manager.
+The API reports running/reachable, and Jordan confirms reaching Project Manager.
+This verifies recovered startup, not editing or hardware acceptance.
+
+Crash logs and rollback receipt:
+`build/native-unification-launch-failure-20261129/`.
+The failed combined candidate and full keyboard/Speed Editor source remain
+preserved on the isolated branch. They are not active in the restored installation.
+No replacement fix, causal diagnosis, new install, main merge or publication is
+claimed. `37d2187` is rejected for installation pending startup repair and actual
+live launch acceptance.
+
 ## November 29 combined native workspace and keyboard candidate installed
 
 Jordan explicitly requested installing this slice with the current keyboard and
