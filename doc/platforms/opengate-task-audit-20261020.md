@@ -13,6 +13,14 @@ existing preview styling and deliberate release policy. Build, installation and
 live acceptance remain separate. The unanswered screen-edge clarification does
 not authorize adding physical-display snapping.
 
+Recording comparison and a failing-before regression exposed another issue:
+unconditional header tab targets masked top/side split targets. The shared policy
+now makes those acquisition regions distinct, preserving the center of short
+headers for tabbing. The actual panel and nested-section header paths reuse that
+policy. This follow-up is not installed or live accepted; it retains neutral
+panel interiors and the existing blue feedback. See `header-*` fixture receipts
+in `build/drag-hover-repair-20261129/`.
+
 See the [unification ledger](opengate-native-unification-20261129.md) for module
 boundaries, removed paths, contract mapping, reference implementations, tests
 and remaining gaps. No merge, push or publication. Existing hardware/input work

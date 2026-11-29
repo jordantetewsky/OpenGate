@@ -17,16 +17,21 @@ inline DropSelection selectPanelDrop(const QRect &surface, QPoint pointer,
     if (surface.width() < 8 || surface.height() < 8 || !surface.contains(pointer)) return {};
     const int x = qMin(12, qMax(1, surface.width() / 5));
     const int y = qMin(12, qMax(1, surface.height() / 5));
-    const QRect center = surface.adjusted(x, y, -x, -y);
+    const auto header = title.intersected(surface);
+    // Reserve the outer edge for splitting without consuming the middle of a
+    // short title strip. Tab and split acquisition regions never overlap.
+    const int top = !header.isEmpty() && header.top()==surface.top()
+        ? qMin(y,qMax(1,header.height()/3)) : y;
+    const QRect center = surface.adjusted(x, top, -x, -y);
     // Only visible title/tab chrome offers tabbing. Panel bodies remain neutral.
-    const QRect tab = title.intersected(surface);
+    const QRect tab = header.intersected(center);
     if (tab.contains(pointer)) return {DropPlacement::Tab, tab, surface};
     const std::array<DropSelection, 5> regions{{
         {DropPlacement::Left, QRect(surface.left(), surface.top(), x, surface.height()),
             QRect(surface.left(), surface.top(), surface.width()/2, surface.height())},
         {DropPlacement::Right, QRect(surface.right()-x+1, surface.top(), x, surface.height()),
             QRect(surface.left()+surface.width()/2, surface.top(), surface.width()-surface.width()/2, surface.height())},
-        {DropPlacement::Above, QRect(center.left(), surface.top(), center.width(), y),
+        {DropPlacement::Above, QRect(center.left(), surface.top(), center.width(), top),
             QRect(surface.left(), surface.top(), surface.width(), surface.height()/2)},
         {DropPlacement::Below, QRect(center.left(), surface.bottom()-y+1, center.width(), y),
             QRect(surface.left(), surface.top()+surface.height()/2, surface.width(), surface.height()-surface.height()/2)},

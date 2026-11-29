@@ -532,7 +532,14 @@ uses the global pointer mapped into actual title-bar geometry; its floating
 container resolves the frontmost container first. [KDDockWidgets DropArea](https://docs.kdab.com/kddockwidgets/1.6.0/DropArea_8cpp_source.html)
 resolves the hovered frame before the indicator action. These are behavioral
 references only: no third-party implementation was copied or dependency added.
-Premiere's supplied recordings and live comparative feel remain unverified.
+The supplied Premiere recording has now been sampled at 3, 5, 15, 20, 24 and
+28 seconds: it shows a side split preview, a large central docking preview and
+subsequent floating-window movement. The Resolve/OpenGate recording was sampled
+at 35, 45, 55 and 65 seconds, including the broad workspace-edge preview. These
+older recordings explain the comparison; they are not evidence that the current
+candidate has passed physical drag or refresh-rate acceptance. The central
+Premiere preview is observed; a corresponding tab-drop commit is not established
+by those sampled frames. No whole-body tab target is reintroduced.
 
 Responsibility review: dockdestination owns hit/occlusion resolution, with a
 single per-window helper replacing the post-window-selection implementation.
@@ -578,3 +585,34 @@ an invisible toolbar-to-panel gap into the floating drag. The same hidden
 presentation fixture verifies internal/external origins, whole-panel/contents-
 only transfer and standard/hidden chrome (eight combinations), plus cancellation
 and original-owner restoration. Native grouped-section regression also passes.
+
+### Header versus split-edge follow-up
+
+Code inspection found a separate reachability defect: both the geometry policy
+and panel/section scope resolver treated the entire header as an unconditional
+tab target. A full-width header therefore swallowed its top and side split
+targets. New regressions failed on the unmodified implementation for all three
+tested panel sizes, a registered panel title, a nested section tab and a selected
+leaf whose tab strip lies outside its body bounds.
+
+The deliberate policy correction reserves the existing outer edge bands for
+splitting and clips the tab target to the remaining actual title strip. Where a
+header starts at the panel top, its top split band is capped at one third of the
+header height, at most 12 logical pixels, so the header's middle remains a tab
+target even on short native titles. Neutral content, blue preview styling,
+release-only commit and workspace-versus-panel ownership remain unchanged.
+
+Responsibility review: `droppolicy.h` retains all edge/tab geometry; both header
+shortcuts in `dockscopetargets.h` now call it instead of constructing unconditional
+Tab results. No new state writer, controller, timer, dependency or OS path was
+added. Production growth is 5 lines in geometry and 2 in scope resolution. Tests
+reuse existing policy and shared-layout fixtures. Windows uses this shared code
+but remains uncompiled and live-unverified. This is not a completed smoothness
+or Native-unification claim. Receipts use the `header-*` prefix under
+`build/drag-hover-repair-20261129/`.
+
+Verification: layout policy, shared visible-bound geometry, hidden drag/release,
+assembled unified workspace and assembled Native entry/return fixtures all pass
+after this correction. These checks do not move the user's pointer or operate
+the running Resolve project. Resolve remained open on `c94cd0f`, so installation
+and live acceptance are pending a saved, closed session.

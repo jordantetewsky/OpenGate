@@ -23,6 +23,8 @@ int main(int argc,char **argv) {
         const auto inside=title.mapToGlobal(QPoint(80,14));
         const auto clipped=title.mapToGlobal(QPoint(220,14));
         check(selectDockScope({&panel},&host,inside).drop.placement==DropPlacement::Tab,"visible clipped-header portion remains a tab target");
+        const auto above=selectDockScope({&panel},&host,title.mapToGlobal(QPoint(80,1)));
+        check(above.surface==&panel && above.drop.placement==DropPlacement::Above,"a registered panel header leaves its top edge available for splitting");
         check(!selectDockScope({&panel},&host,clipped).surface,"invisible header extension cannot claim a tab drop over its neighbor");
         check(!selectDockScope({&panel},&host,panel.mapToGlobal(QPoint(80,150))).surface,"clipped panel content cannot claim an invisible edge target");
     }
@@ -69,6 +71,8 @@ int main(int argc,char **argv) {
             const auto point=tabs->tabBar()->mapToGlobal(tabs->tabBar()->rect().center());
             const auto hit=selectDockScope(widgets.values(),&host,point);
             check(hit.surface==tabs && hit.drop.placement==DropPlacement::Tab,"a tab containing a split section retains its visible tab drop target");
+            const auto above=selectDockScope(widgets.values(),&host,tabs->tabBar()->mapToGlobal(QPoint(tabs->tabBar()->width()/2,1)));
+            check(above.surface==tabs && above.drop.placement==DropPlacement::Above,"a nested section tab strip offers a split above the section");
         }
         const auto parent=widgets["source"]->parentWidget();const auto frame=host.geometry();
         auto splitter=qobject_cast<QSplitter *>(root);
@@ -80,6 +84,8 @@ int main(int argc,char **argv) {
             const auto strip=tabs->tabBar();const auto point=strip->mapToGlobal(strip->rect().center());
             const auto hit=selectDockScope(widgets.values(),&host,point);
             check(hit.surface==widgets["source"] && hit.drop.placement==DropPlacement::Tab,"visible tab strip resolves the selected panel even outside its body bounds");
+            const auto above=selectDockScope(widgets.values(),&host,strip->mapToGlobal(QPoint(strip->width()/2,1)));
+            check(above.surface==widgets["source"] && above.drop.placement==DropPlacement::Above,"a selected leaf can split above its tab strip outside the body bounds");
         }
         check(widgets["source"]->parentWidget()==parent&&host.geometry()==frame,"selecting a covered tab preserves ownership and host geometry");
     }

@@ -36,6 +36,13 @@ int main(int argc, char **argv)
         const QRect title(surface.left(),surface.top(),surface.width(),qMin(24,surface.height()/3));
         check(Unbound::selectPanelDrop(surface,title.center(),Placement::None,title).placement == Placement::Tab,
             "the actual title strip offers tabbing at all tested window sizes");
+        const auto above=Unbound::selectPanelDrop(surface,QPoint(title.center().x(),surface.top()+1),Placement::Tab,title);
+        const auto tabHit=Unbound::selectPanelDrop(surface,title.center(),Placement::Above,title);
+        check(above.placement==Placement::Above && tabHit.placement==Placement::Tab && !above.region.intersects(tabHit.region),
+            "a full-width header keeps split-above and tab targets separately reachable in either approach direction");
+        check(Unbound::selectPanelDrop(surface,QPoint(surface.left()+1,title.center().y()),Placement::Tab,title).placement==Placement::Left &&
+            Unbound::selectPanelDrop(surface,QPoint(surface.right()-1,title.center().y()),Placement::Tab,title).placement==Placement::Right,
+            "header corners keep the side split targets instead of swallowing them as tabs");
         check(Unbound::selectPanelDrop(surface,surface.center(),Placement::None,title).placement == Placement::None,
             "panel content never becomes an implicit tab target");
         const QPoint left(surface.left()+1, surface.center().y());
