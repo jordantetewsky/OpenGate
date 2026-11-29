@@ -1,9 +1,10 @@
 # Native workspace unification — first implementation slice
 
-**Live status: `37d2187` failed Resolve startup and has been rolled back.**
-Installed/loaded `1549b74` is restored; Jordan confirms reaching Project Manager.
-The first slice below remains preserved source, not a usable installed candidate.
-See the startup failure record at the end of this document.
+**Live status: repair `aa7cc15` is installed and has reached Project Manager.**
+Rejected `37d2187` was rolled back to `1549b74` before repair. The exact working
+`1549b74` payload remains available for rollback. Startup is observed on the new
+build; project/header visual and physical-input acceptance are still pending.
+See the startup failure and repair records at the end of this document.
 
 Jordan's direction is one native Resolve workspace enhanced by OpenGate. The
 native workspace must have the OpenGate header, floating windows, hide/recall,
@@ -227,3 +228,25 @@ The staged package and exact rollback rehearsal pass; baseline 18 installed file
 are unchanged and 144 preference files are protected. Stage/evidence directory:
 `build/native-startup-repair-install-20261129/`. The later header-identity checks
 and contract clarification change tests/docs only, not this runtime's source.
+
+### Repair installation and observed launch
+
+After confirming Resolve was still at Project Manager, quit normally and
+verified the process exited. Installed the repaired package through atomic
+transaction `ED52CAFA-FA54-47A2-866D-57AC08164A75`. All 18 installed hashes and
+strict bundle signature verify; all 144 preference hashes captured immediately
+before installation are unchanged. The transaction retains exact `1549b74`.
+
+The Resolve connector initially returned stale running status after quit;
+process absence and the old clean-shutdown receipt contradicted it. Launched
+through the application and observed Project Manager. The new active receipt
+confirms build `aa7cc15`, PID 26366, session
+`1b7cc6c4-bea1-4677-8a08-417e6a35fabc`. Resolve logs Ready and the process remains
+running beyond the previous startup-failure point. This is one observed repaired
+startup, not proof of all launch scenarios or zero errors. Saved evidence is in
+`build/native-startup-repair-install-20261129/live-startup/`.
+
+No project was opened or edited. Jordan was asked which project to use for the
+live header check; that selection is pending. Header identity/non-overlap is
+verified in fixtures, but the reported native button overlap cannot be declared
+resolved from Project Manager. No hardware input/capture or profile edit occurred.
