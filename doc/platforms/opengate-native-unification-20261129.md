@@ -807,3 +807,42 @@ Resolve was not launched by this installation step. Real-media hotkey latency,
 GPU/divider refresh, animation feel and intermittent one-direction tab grabbing
 remain live acceptance work; installation alone does not close them. Receipt:
 `build/responsiveness-install-20261129/installation-receipt.json`.
+
+### November 29 staggered expansion follow-up
+
+Jordan reports staggered motion after a60a162, especially for docked panels.
+Installed runtime evidence at 22:36:52.730–.830Z shows 100.039 ms in
+`panel.expand.present`: bounds animation starts at .734, the session logs its
+show at .738, and post-show callbacks finish at .830. The animation duration is
+120 ms. This identifies synchronous preparation after animation start; it does
+not measure GPU presentation or establish display hardware as the cause.
+
+PanelExpansionController now suppresses geometry refresh during expansion
+preparation, starts interpolation after presentation callbacks, and avoids
+calling the visibility setter when expansion/restore does not change visibility.
+A physically hidden expansion host still uses the existing reveal path. Real
+hidden-state changes retain their existing notifications. The old unconditional
+setter and pre-preparation animation start were removed. The controller remains
+the transaction owner; PanelGeometryTransition remains the existing motion
+mechanism. No parallel state owner, dependency, OS API or coordinator growth.
+The added preparation phase is private transaction state with cancellation reset.
+
+Focused hidden regression tests exercise actual ManagedPanelSession ownership
+in independent and grouped hosts, inject 90 ms preparation work and a synchronous
+band geometry callback, then check intermediate and exact final geometry. They
+verify zero redundant visibility notifications and preserve real reveal/hide
+notifications. Panel command tests pass; an existing snapshot assertion was
+updated to check original placement plus retained interface presentation rather
+than incorrectly requiring the snapshot to omit interface fields. Assembled
+Native entry fixture passes (failures=0), including band combinations, Native
+return, floating-group return and rapid reversal. Evidence:
+`build/drag-hover-repair-20261129/stagger-commands.log` and `stagger-entry.log`.
+
+Contract review: clauses 4/7/10 exercise actual maximize and restore entry points
+and settled bounds; clauses 3/5/6/8/9 retain assembled Native, title drag, flat
+Panels and band regressions. Clauses 1/2/11 persistence and workspace restoration
+are not redesigned here. Clause 12 real-media GPU and physical interaction
+acceptance remains open, as do divider cadence, preset reconstruction and the
+intermittent tab drag issue. Windows compile/live verification is still open.
+This is a source/fixture correction, not a claim of smooth live animation.
+The installed a60a162 and its 1a18cda rollback remain untouched.

@@ -35,7 +35,7 @@ public:
     std::function<QRect(QWidget *)> contentBounds;
     QWidget *workspace() const {return current>=0?target.workspace.data():nullptr;}
     bool refreshGeometry(bool animated=false) {
-        if(returning)return true;
+        if(returning || preparing)return true;
         auto window=current>=0?host():nullptr;if(!window)return true;
         // A standalone primary surface already fills its own workspace. Its
         // layout expands/reclaims content when bands are hidden or shown; never
@@ -75,11 +75,11 @@ public:
         } else restore();
     }
     void abandonForQuit() {
-        motion.cancel();returning=false;
+        motion.cancel();returning=false;preparing=false;
         ++version; current=-1; target={}; originalGroup=nullptr; originalGroupState={};
         constraints.abandonForQuit(); priority.abandonForQuit();
     }
-    void sessionInactive(int index) { if (current==index) {motion.cancel();returning=false;constraints.restore();priority.restore();current=-1;} }
+    void sessionInactive(int index) { if (current==index) {motion.cancel();returning=false;preparing=false;constraints.restore();priority.restore();current=-1;} }
     QJsonObject panelSnapshot(int index,const QJsonObject &value) const {
         if(current!=index)return value;
         auto original=target.saved;
@@ -99,7 +99,7 @@ public:
     { return current>=0 && !target.native.isEmpty() ? target.native : value; }
     void begin(Target value,QWidget *page)
     {
-        motion.cancel();returning=false;originalBounds={};
+        motion.cancel();returning=false;preparing=true;originalBounds={};
         UiWorkTiming timing("panel.expand.begin",value.workspace);
         target=std::move(value);
         if(target.floatingScreen)target.saved["expanded"]=false;
@@ -107,7 +107,7 @@ public:
         wasFloating=target.session->active(); wasGrouped=target.session->grouped();
         originalGroup=target.group;
         originalGroupState=originalGroup ? originalGroup->snapshot() : QJsonObject();
-        if (wasGrouped && !target.session->beginGroupedExpansion()) return;
+        if (wasGrouped && !target.session->beginGroupedExpansion()) {preparing=false;return;}
         if(auto window=host())originalBounds=window->geometry();
         current=target.index; const unsigned request=++version;
         if (!wasFloating) target.undock();
@@ -122,11 +122,19 @@ public:
                 }
                 if(originalBounds.isEmpty())originalBounds=window->geometry();
                 constraints.acquire(target.name,window);
-                if(!refreshGeometry(target.reveal)){restore();return;}
                 const bool hidden=!target.reveal && target.session->hiddenByUser();
                 priority.foreground(window,!hidden);
-                target.session->setHiddenByUser(hidden,!hidden);update(target.index);
+                // Expansion changes geometry, not the panel's door state. A
+                // redundant setter broadcasts a full workspace refresh on the
+                // GUI thread, consuming most of the animation's duration.
+                if(target.session->hiddenByUser()!=hidden || (!hidden && !window->isVisible()))
+                    target.session->setHiddenByUser(hidden,!hidden);
+                update(target.index);
                 if(presentationChanged)presentationChanged();
+                // Band callbacks may request geometry synchronously. Hold them
+                // during preparation, then animate once to the settled bounds.
+                preparing=false;
+                if(!refreshGeometry(target.reveal)){restore();return;}
                 logEvent("panel.expand",{{"panel",target.name},{"originally_floating",wasFloating}});
             };
         const auto ready=[this] {return target.session->active() && !target.pending() && host();};
@@ -147,7 +155,7 @@ public:
     }
     void restore(bool retainIndependentExpansion=false)
     {
-        motion.cancel();returning=false;
+        motion.cancel();returning=false;preparing=false;
         if (current<0) return;
         UiWorkTiming timing("panel.expand.restore",host());
         if(retainsExpansionOnHide(current)) {
@@ -168,7 +176,9 @@ public:
         originalGroup=nullptr;
         if (target.session->active()) {
             target.session->setFloatingGeometry(WorkspaceSettings::rectangle(target.saved));
-            target.session->setHiddenByUser(target.saved["hidden"].toBool());
+            const bool hidden=target.saved["hidden"].toBool();
+            if(target.session->hiddenByUser()!=hidden)
+                target.session->setHiddenByUser(hidden);
             if (!wasFloating) error=target.session->dock();
         }
         target.restoreSaved(target.saved);
@@ -193,7 +203,7 @@ private:
     QPointer<PanelGroup> originalGroup;
     QJsonObject originalGroupState;
     QRect originalBounds;
-    bool returning=false;
+    bool returning=false,preparing=false;
     PanelGeometryTransition motion;
     PanelExpansion priority;
     PanelExpansionConstraints constraints;
