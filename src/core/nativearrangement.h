@@ -257,6 +257,7 @@ private:
         PanelLayoutCallbacks callbacks;
         callbacks.changed=[this]{if(!changing){presentHeaders();if(restored)restored();}};
         callbacks.resized=[this]{if(!changing && resized)resized();};
+        callbacks.reordered=callbacks.resized;
         callbacks.tearOff=[this](QWidget *leaf,QRect frame,QPoint pointer) {
             for (auto it=cells.begin();it!=cells.end();++it) if (it.value()==leaf && sessions.value(it.key())) {
                 const auto id=it.key();

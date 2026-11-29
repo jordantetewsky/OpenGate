@@ -385,6 +385,7 @@ private:
         };
         callbacks.changed = [this] { if (!rebuilding) { syncHeaders();timer.start(); } };
         callbacks.resized = [this] { if (!rebuilding) timer.start(); };
+        callbacks.reordered = callbacks.resized;
         callbacks.tearOff = [this](QWidget *leaf,QRect frame,QPoint pointer) {
             QPointer<ManagedPanelSession> member;
             for (auto candidate : members) if (leaves.value(candidate)==leaf) member=candidate;

@@ -666,3 +666,41 @@ visible windows). The alternative was not faster: external-process medians
 API change was made. This external benchmark is not a replacement for timing
 the actual drag inside Resolve. Receipts and frame samples remain under
 `build/drag-hover-repair-20261129/`.
+
+### Tab reordering and deliberate departure
+
+Jordan requests Safari-like reordering along the strip with deliberate undocking.
+The shared renderer previously explicitly disabled Qt's movable tabs. It now uses
+Qt's existing reorder mechanism. TabTearOff retains attachment within a strip
+padded by 24 logical pixels or twice the platform drag distance, whichever is
+larger; departure beyond that tolerance uses the existing tear-off and original
+grab anchor, without a hold timer. This is the requested interaction model, not a
+claim of matching Safari's animation or measured live latency.
+
+Responsibilities: panellayoutsurface.h constructs the shared split/tab surface
+and updates ordered section identities and composite labels. tabtearoff.h only
+recognizes deliberate departure. NativeArrangement and PanelGroup only wire the
+new reorder notification into their existing save paths. Qt remains the sole
+reorder owner, and snapshots read actual widget order. The disabled movable-tab
+setting and six-pixel departure tolerance are replaced. Index-only selection
+changes no longer invoke full header synchronization when selected content is
+unchanged. No second tree, controller, timer, OS implementation or dependency.
+
+The shared-layout fixture verifies order, selected content, refreshed ancestor
+section targets and one persistence notification without header/divider work.
+The hidden mouse fixture exercises actual strip dragging, small perpendicular
+wobble and deliberate tear-off. The existing stack fixture now exercises real
+NativeArrangement and PanelGroup reorder -> save -> change order -> restore,
+including original-owner recovery. All three pass. Assembled workspace/entry
+regressions and the universal build are recorded separately in tabs-* receipts.
+
+Contract mapping: clauses 1/2/11 retain workspace launch, selection and per-page
+save entry points; reordered trees use those existing formats. Clauses 3/5/8 use
+NativeArrangement restore and PanelGroup dissolve/tear-off, exercised by the owner
+fixture. Clauses 4/9 ordinary-launch hotkeys, Commands submenu and flat Panels
+entry points are unchanged; this pass does not freshly accept physical keys.
+Clauses 6/7/10 retain existing header, band and maximize paths; paint/scaler,
+vacancy and real-media rendering gaps remain. Clause 12 assembled regression is
+required before staging, and live cursor/hover/refresh acceptance remains open.
+Both production callers share the implementation; Windows is uncompiled and live
+unverified. No installation, main merge, push or publication is implied.

@@ -1,3 +1,20 @@
+## November 29 tab reorder follow-up
+
+The shared tab renderer now uses Qt's built-in movable tabs. Along-strip movement
+reorders; a clear departure tears off, retaining the existing grab-anchor path.
+Small perpendicular wobble no longer crosses the old six-pixel boundary. Reorder
+updates existing snapshots and section identities without group rebuild or full
+header refresh. Shared layout, hidden mouse gestures and actual native/floating
+owner save/restore fixtures pass. Assembled regression and build receipts live
+under `build/drag-hover-repair-20261129/tabs-*`.
+
+The numbered Native-entry contract was reread and mapped in the unification
+ledger. Existing ordinary-launch hotkeys, Commands submenu and keyboard/Speed
+Editor snapshot remain unchanged. Full Native styling, mixed input and physical
+smoothness acceptance remain open. The installed runtime is still `c94cd0f`;
+this follow-up must be built/staged before installation. Resolve must be saved
+and closed by Jordan; do not terminate the editing session. No merge/publication.
+
 ## November 29 noon recordings — center tabs and grouped right-edge targeting
 
 Jordan explicitly corrected the header-only interpretation: hovering centrally

@@ -59,8 +59,9 @@ int main(int argc,char **argv) {
     QWidget host;host.setAttribute(Qt::WA_DontShowOnScreen);host.resize(1000,800);auto layout=new QVBoxLayout(&host);
     QHash<QString,QWidget *> widgets;
     for(const auto &id:{"source","program","mixer","timeline"}){auto widget=new QWidget(&host);widget->setProperty("groupPanel",id);widget->setMinimumSize(80,80);widgets[id]=widget;}
-    int selections=0,resizes=0;
+    int selections=0,resizes=0,reorders=0;
     PanelLayoutCallbacks callbacks;callbacks.changed=[&]{++selections;};callbacks.resized=[&]{++resizes;};callbacks.leaf=[&](const QString &id){return widgets.value(id);};
+    callbacks.reordered=[&]{++reorders;};
     callbacks.title=[](const QString &id){return id=="program"?QString("Program Monitor"):id=="mixer"?QString("Mixer"):id;};
     auto root=buildPanelLayoutSurface(tree,&host,&host,callbacks);check(root!=nullptr,"shared surface builds existing widgets");
     if(root){layout->addWidget(root);root->show();host.show();QApplication::processEvents();
@@ -88,6 +89,20 @@ int main(int argc,char **argv) {
             check(above.surface==widgets["source"] && above.drop.placement==DropPlacement::Above,"a selected leaf can split above its tab strip outside the body bounds");
         }
         check(widgets["source"]->parentWidget()==parent&&host.geometry()==frame,"selecting a covered tab preserves ownership and host geometry");
+        if(tabs) {
+            check(tabs->isMovable(),"shared native and floating tab groups enable built-in tab reordering");
+            const auto selected=tabs->currentWidget();const auto previousKey=dockSectionKey(tabs);
+            const auto beforeMove=selections;
+            tabs->tabBar()->moveTab(1,0);
+            const auto reordered=panelLayoutSnapshot(root);
+            check(tabs->widget(0)==selected && tabs->currentWidget()==selected,"tab reordering retains the actual selected content widget");
+            check(reorders==1 && selections==beforeMove && resizes==120,"tab reordering reports persistence once without header synchronization or divider work");
+            check(dockSectionKey(tabs)==groupSectionTarget(panelLayoutSnapshot(tabs)) && dockSectionKey(tabs)!=previousKey &&
+                dockSectionKey(root)==groupSectionTarget(reordered),"reordering refreshes section targets through the containing layout");
+            const auto savedTabs=reordered["children"].toArray()[0].toObject();
+            check(savedTabs["children"].toArray()[0].toObject()==source && savedTabs["selected"]==0,
+                "the existing workspace snapshot persists tab order and selected panel");
+        }
     }
     const QRect frame(100,120,800,600);
     const QList<QPoint> points{{101,350},{898,350},{500,121},{500,718}};

@@ -69,5 +69,30 @@ int main(int argc,char **argv) {
  check(group.add(&c,Qt::Horizontal,true,key).isEmpty(),"floating stack accepts the same whole-section target");
  check(group.snapshot()["tree"].toObject()["children"].toArray()[1].toObject()["orientation"]=="vertical","floating section insertion preserves the vertical pair");
  group.dissolve(true);check(panes[0]->parentWidget()==page&&panes[1]->parentWidget()==page&&panes[2]->parentWidget()==page,"floating stack Native return restores original owners");
+ // Reordering uses the assembled owners and their existing persistence formats.
+ const auto pair=splitGroupTree({{"panel","source"}},{{"panel","program"}},Qt::Orientation(0));
+ check(a.undock(panes[0],page,"Source Monitor").isEmpty()&&b.undock(panes[1],page,"Program Monitor").isEmpty(),"tab persistence reacquires native panels");
+ check(arrangement.initialize(page,{{"source",&a},{"program",&b}},pair).isEmpty(),"native tab owner initializes");
+ int reorderedNotifications=0;arrangement.resized=[&]{++reorderedNotifications;};
+ auto nativeTabs=page->findChild<QTabWidget *>();
+ if(nativeTabs){
+  nativeTabs->tabBar()->moveTab(0,1);
+  const auto saved=arrangement.savedPlan("edit");const auto ordered=arrangement.snapshot();
+  check(reorderedNotifications==1 && arrangement.selected("source"),"native reorder schedules existing persistence and retains selected content");
+  nativeTabs->tabBar()->moveTab(1,0);
+  check(arrangement.restorePresentation(saved).isEmpty() && arrangement.snapshot()==ordered && arrangement.selected("source"),"native saved presentation restores reordered tabs and selection");
+ }else check(false,"native owner exposes its real tab strip");
+ arrangement.resized={};check(arrangement.restore(true),"native reordered tabs return their original owners");
+ check(a.undock(panes[0],page,"Source Monitor").isEmpty()&&b.undock(panes[1],page,"Program Monitor").isEmpty(),"floating tabs reacquire native panels");
+ check(group.join(&a,&b,Qt::Orientation(0)).isEmpty(),"floating tab owner initializes");
+ auto floatingTabs=group.window()->findChild<QTabWidget *>();
+ if(floatingTabs){
+  const auto selected=floatingTabs->currentWidget();floatingTabs->tabBar()->moveTab(0,1);
+  const auto saved=group.snapshot();const auto ordered=saved["tree"].toObject();
+  check(floatingTabs->currentWidget()==selected,"floating reorder retains selected content without rebuilding");
+  floatingTabs->tabBar()->moveTab(1,0);
+  check(group.restore(saved) && group.snapshot()["tree"].toObject()==ordered,"floating saved presentation restores reordered tabs and selection");
+ }else check(false,"floating owner exposes its real tab strip");
+ group.dissolve(true);check(panes[0]->parentWidget()==page&&panes[1]->parentWidget()==page,"reordered floating tabs return their original owners");
  if(!failures)std::puts("PASS: individual/all stack edges, nested section insertion, accurate titles, stale-target rejection and native ownership recovery");return failures?1:0;
 }
