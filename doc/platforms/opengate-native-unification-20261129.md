@@ -563,3 +563,10 @@ and workspace operations (2,9) remain covered by the assembled entry regression.
 This does not close live GPU/divider refresh (10,12), header/scaler/vacancy parity,
 ordinary-launch physical hotkeys, Commands interaction, mixed Native/custom
 Speed Editor gestures, or the user's hover-accuracy acceptance.
+
+Native-window follow-up while Resolve was closed: embedded native arrangement
+and native workspace UI fixtures pass with real window-order resolution. The
+initial UI assertion targeted the outer-left workspace band while expecting a
+leaf; it now asserts workspace scope there and leaf scope at the interior panel
+edge. Both resolve through production destination selection. No production
+priority or edge width was changed to make that assertion pass.
