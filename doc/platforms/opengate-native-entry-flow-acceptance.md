@@ -33,6 +33,10 @@ regression requirements until their replacement is implemented and verified.
    region so Panels and native controls cannot overlap. Jordan's November 29
    unification direction supersedes the October 23 mode-dependent hide policy;
    the original no-overlap requirement remains.
+   Jordan clarified that the existing OpenGate header is the approved header:
+   reuse that same header, controls, spacing and overflow in the native workspace.
+   Do not design or maintain a separate native-mode header. Native buttons,
+   OpenGate buttons, project title and panel content must not overlap.
    Floating panel titles stay panel
    titles; neither Panels nor the project label migrates to Inspector. One primary
    workspace owns the existing native-style Workspace Toolbar above its panel

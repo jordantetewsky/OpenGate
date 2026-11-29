@@ -210,3 +210,20 @@ Resolve crash requires a new live launch. Numbered acceptance clauses 1, 6–7
 and 12 therefore retain a live startup gate, alongside the existing hardware,
 GPU, pointer, Windows and full-unification gaps above. The working installed
 `1549b74` remains untouched while the combined candidate is built and staged.
+
+Jordan's subsequent clarification keeps the existing OpenGate header as the
+approved design. The current implementation already shares `PinnedWorkspaceHeader`,
+`ToolbarDoors` and the native title-bar Panels control; there is no second header
+to copy or redesign. The extended unified fixture verifies the exact same toolbar
+and Source door objects at 900/1440/original widths, after each content-edge drop
+and after Native return. Visible toolbar button rectangles (including the project
+title) do not intersect. These checks pass; the user's reported live Native
+overlap remains a visual acceptance item until a project is opened.
+
+Repair runtime `aa7cc15` is compiled clean for arm64/x86_64 with input
+customization enabled and strict signature verified. SHA-256:
+`f541ecdc84960d1b24dbe7e2529965914d9ce8c708091d80afd60d7cd0268db0`.
+The staged package and exact rollback rehearsal pass; baseline 18 installed files
+are unchanged and 144 preference files are protected. Stage/evidence directory:
+`build/native-startup-repair-install-20261129/`. The later header-identity checks
+and contract clarification change tests/docs only, not this runtime's source.

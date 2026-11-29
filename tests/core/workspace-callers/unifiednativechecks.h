@@ -12,6 +12,23 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
     auto nativeReturn=ui->findChild<QAction *>("unboundRestoreNativeWorkspace");
     check(headers && binding && header && nativeReturn,"unified native flow retains existing owners and recovery");
     if(!headers || !binding || !header || !nativeReturn)return;
+    QPointer<QWidget> originalToolbar=header->toolbar?header->toolbar():nullptr;
+    QPointer<QToolButton> originalDoor=main.findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer");
+    auto checkHeader=[&] {
+        check(originalToolbar && header->toolbar && header->toolbar()==originalToolbar &&
+              originalDoor && main.findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer")==originalDoor,
+              "native and arranged workspaces reuse the identical OpenGate header and its controls");
+        if(!originalToolbar)return;
+        const auto buttons=originalToolbar->findChildren<QAbstractButton *>();
+        for(int i=0;i<buttons.size();++i)if(buttons[i]->isVisible())
+            for(int j=i+1;j<buttons.size();++j)if(buttons[j]->isVisible()) {
+                const QRect a(buttons[i]->mapToGlobal(QPoint()),buttons[i]->size());
+                const QRect b(buttons[j]->mapToGlobal(QPoint()),buttons[j]->size());
+                check(!a.intersects(b),"visible OpenGate header buttons and project title do not overlap");
+            }
+    };
+    const auto originalSize=main.size();
+    for(int width:{900,1440,originalSize.width()}){main.resize(width,originalSize.height());settle(300);checkHeader();}
     auto original=page->layout();
     const auto margins=original->contentsMargins();
     QWidget strip(&main);strip.setObjectName("UiProjectsMainBarImp");
@@ -57,6 +74,7 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
         settle(400);
         check(binding->contains("widgetEditSourcePlayer") && source->window()==&main,
               "native content-edge drop attaches through the production release route");
+        checkHeader();
         check(original->parentWidget() && original->parentWidget()->isVisible() && timeline->isVisible(),
               "edge docking retains the visible original native layout and its remaining controls");
         const auto retainedHost=source->window();
@@ -67,6 +85,7 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
         check(page->layout()==original && source->parentWidget()==page && timeline->parentWidget()==page,
               "original native layout restores exact owners after every edge drop");
         check(!nativeHeaderMenuFrameForTest(&main).isEmpty(),"OpenGate header remains accessible after native restoration");
+        checkHeader();
     }
     // A page with no eligible visible leaves must still offer its content edges.
     auto hideSource=controls.findChild<QPushButton *>("undock_widgetEditSourcePlayer");
