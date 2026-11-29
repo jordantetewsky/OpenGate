@@ -21,32 +21,35 @@ int main(int argc, char **argv)
     using Placement = Unbound::DropPlacement;
     for (const QSize size : {QSize(80,60), QSize(800,600), QSize(3000,1600)}) {
         const QRect surface(QPoint(-300,90), size);
-        bool covered = true;
+        bool neutral = false;
         for (int x = surface.left()-1; x <= surface.right()+1; ++x)
             for (int y = surface.top()-1; y <= surface.bottom()+1; y += 7) {
                 const QPoint point(x,y);
                 const auto selection = Unbound::selectPanelDrop(surface, point);
                 check(selection.placement==Placement::None || surface.contains(point),
                     "explicit targets never extend onto the desktop");
-                if (surface.contains(point)) covered &= selection.placement != Placement::None;
+                if (surface.contains(point)) neutral |= selection.placement == Placement::None;
                 if (selection.placement != Placement::None)
                     check(surface.contains(selection.preview), "preview stays inside its destination");
             }
-        check(covered, "every point inside a visible panel offers a docking preview");
-        check(Unbound::selectPanelDrop(surface, surface.center()).placement == Placement::Tab,
-            "tab region remains reachable at all tested window sizes");
+        check(neutral, "visible panel bodies retain free-floating space");
+        const QRect title(surface.left(),surface.top(),surface.width(),qMin(24,surface.height()/3));
+        check(Unbound::selectPanelDrop(surface,title.center(),Placement::None,title).placement == Placement::Tab,
+            "the actual title strip offers tabbing at all tested window sizes");
+        check(Unbound::selectPanelDrop(surface,surface.center(),Placement::None,title).placement == Placement::None,
+            "panel content never becomes an implicit tab target");
         const QPoint left(surface.left()+1, surface.center().y());
         check(Unbound::selectPanelDrop(surface, left).placement == Placement::Left,
             "an edge is reachable without hunting for a centered icon");
         check(Unbound::selectPanelDrop(surface, QPoint(surface.left()-1,left.y()), Placement::Left).placement == Placement::None,
             "leaving an active target clears docking even with retention enabled");
     }
-    const QPoint boundary(frame.left()+40, frame.center().y());
+    const QPoint boundary(frame.left()+12, frame.center().y());
     check(Unbound::selectPanelDrop(frame, boundary, Placement::Left).placement == Placement::Left &&
-        Unbound::selectPanelDrop(frame, boundary+QPoint(5,0), Placement::Left).placement == Placement::Tab,
+        Unbound::selectPanelDrop(frame, boundary+QPoint(5,0), Placement::Left).placement == Placement::None,
         "boundary jitter is retained briefly without trapping the pointer in a split");
-    check(Unbound::selectPanelDrop(frame,QPoint(frame.left()+100,frame.top()+100)).placement==Placement::Tab,
-        "panel interior offers tab docking without hunting for a small center target");
+    check(Unbound::selectPanelDrop(frame,QPoint(frame.left()+100,frame.top()+100)).placement==Placement::None,
+        "panel interior stays free floating without a modifier or long hold");
 
     int offered = 0;
     for (int x = -100; x < 1200; x += 10) for (int y = -100; y < 1000; y += 10)

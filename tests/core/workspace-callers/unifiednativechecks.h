@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "dividerinteractionchecks.h"
 // Reuse the assembled native-entry fixture and its production controller. These
 // checks exercise the public header and actual floating-host attachment callback.
 template<class Check>
@@ -74,6 +75,8 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
         settle(400);
         check(binding->contains("widgetEditSourcePlayer") && source->window()==&main,
               "native content-edge drop attaches through the production release route");
+        if(auto arrangement=component<NativeArrangement>(binding))
+            OpenGateTest::continuousDividerChecks(*binding,*arrangement,check);
         checkHeader();
         check(original->parentWidget() && original->parentWidget()->isVisible() && timeline->isVisible(),
               "edge docking retains the visible original native layout and its remaining controls");

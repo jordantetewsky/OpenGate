@@ -1,12 +1,13 @@
 # Native workspace unification — first implementation slice
 
-**Live status: `9ff87ac` is installed; smoothness and UI acceptance failed.**
-The atomic transaction `971EC6CA-5EFC-4485-8C12-9F17615883B8` retains exact
-`aa7cc15` recovery. All 18 installed hashes and 144 protected settings were
-verified at installation. Resolve launched and loaded the editing project;
-Jordan reports continuing choppiness and misleading hidden-panel buttons.
-The newer source repairs below are not installed. Header paint, native scaler
-parity, vacancy reclamation and real-pointer drop acceptance remain open.
+**Live status: `e635f63` is installed; smoothness acceptance remains open.**
+Transaction `C7BDFA04-6899-4145-BD2D-FF20B845A901` retains exact `9ff87ac`
+recovery. All 18 installed hashes and 144 protected settings verified at install.
+Session `3ac436b2-96ce-473c-92b9-c2a10ea37fac` loaded the editing project.
+Jordan reports some improvement but continued accidental docking and uneven
+refresh during divider movement. The next drag/divider repair below is source
+only until its separate build/install receipt records otherwise. Header paint,
+native scaler parity, vacancy reclamation and live pointer acceptance remain open.
 
 Jordan's direction is one native Resolve workspace enhanced by OpenGate. The
 native workspace must have the OpenGate header, floating windows, hide/recall,
@@ -415,3 +416,87 @@ owners remain in place (3/5/8); the existing header and flat inventory are retai
 (6/7/9); assembled flow passes but actual native painting and pointer acceptance
 remain open (10/12). No completion, installation, merge, push or publication is
 claimed for this follow-up.
+
+#### Candidate build and final regression evidence
+
+Clean source `e635f63` builds universally (arm64/x86_64) with input customization
+retained and strict signatures verified. Binary SHA-256:
+`aec7bf2b1781f366826a1a3000396e4c6d3694c02cd02b31ed2c31f8027c4a5c`.
+The final full Timeline rerun now passes with zero failures; previous 22/3/1
+pointer-sensitive failures are retained rather than erased. Startup-readiness
+also passes. Both final logs are in `build/ui-comparison-20261129/`.
+The reviewed candidate and temporary-root atomic install/exact rollback rehearsal
+are in `build/smoothness-repair-install-20261129/`. Rehearsal verified all staged
+files and restored the old payload byte-identically. All 18 installed baseline
+files and 144 protected settings matched after preparation/rehearsal; the 127
+original dirty-source paths also still match the preserved snapshot.
+These checks permit candidate installation, not live smoothness acceptance.
+
+## Deliberate docking and continuous dividers — November 29 follow-up
+
+The user clarified that a torn-off panel should float like a browser tab unless
+it is deliberately brought to a docking target. This supersedes the earlier
+full-interior tab target added in `9ff87ac`. No hold interval is part of the new
+policy. Actual visible title/tab strips offer tabs; 12-logical-pixel panel edges
+and the existing section-edge handles offer splits; panel bodies are neutral.
+A tear-off cannot immediately reacquire a target region containing its initial
+pointer. Leaving that region and returning offers docking. Mouse-up revalidates
+an existing preview and cannot acquire a different target or edge on its own.
+Native title-bar and custom Qt release paths share this check.
+
+Divider movement previously shared tab-selection callbacks. Floating groups ran
+`syncHeaders()` on every movement; native arrangements ran `presentHeaders()`
+and the coordinator's panel-row/toggle/target refresh. The shared layout now
+reports geometry changes separately. Both production callers route these into
+their existing save timers; selected-tab changes still synchronize headers.
+Opaque live content resizing stays enabled; persistence owners and saved format
+are unchanged.
+
+### Evidence and limits
+
+The installed e635 session shows closed-menu save work reduced to 0.040–0.052 ms.
+Its Timeline CPU paint samples still reached 26.37 ms, and overlap target lookup
+reached 14.99 ms. This is partial improvement, not smoothness acceptance.
+The live follow-up extract is `build/ui-comparison-20261129/e635-live-followup.json`.
+An idle 50-sample read-only WindowServer experiment compared metadata vs ID-only
+queries: median 0.4144 vs 0.1590 ms, p95 0.7720 vs 0.2161 ms, identical order.
+That experiment is not a production change or an explanation of all live stalls.
+
+Drag-release, geometry/drop policy, shared layout, panel-caller and header checks
+pass. The assembled unified-native fixture additionally drives held-divider mouse
+events through real QSplitter handles and the production binding: content sizes
+change while held, header parent-change count is zero, geometry notifications
+occur, and full panel-state notifications remain zero. It also retains all four
+native edge drops and exact native return. Nested split-section tab targets have
+a focused shared-layout regression. Candidate build and installation are recorded
+separately in `build/drag-divider-repair-install-20261129/`; no live result is
+implied by these fixture outcomes.
+
+### Responsibility and acceptance review
+
+`DockTitleBounds` maps registered existing header widgets, selected tab bars and
+floating chrome into actual global hit bounds; it creates no UI or state owner.
+Native decoration and group headers register their existing widget with a weak
+pointer. `DropPolicy`, `DockScopeTargets` and `DockDestination` retain geometry,
+leaf/section and window-order selection respectively; whole-body tab selection
+is removed. `WorkspaceFloatingHost` retains gesture state and centralizes the
+previous four release call sites into one revalidation path. No parallel drag
+controller, timer or layout model is added. New departure state belongs only to
+the existing gesture owner and resets on every drag.
+
+`PanelLayoutSurface` separates resize from selection notifications. `PanelGroup`
+and `NativeArrangement` remove header synchronization from resize notifications;
+`NativeWorkspaceBinding` forwards geometry changes; `PanelControls` adds one
+save-timer connection. Both shared-core callers were updated. The new helper is
+29 lines; the floating host grows by 17 lines, while the large coordinator grows
+by one connection only. Tests reuse the existing hidden fixtures and add a
+focused divider interaction helper. Windows compilation/live verification remain
+open; the changed shared paths compile through the macOS callers.
+
+Contract mapping: entry and persistence (1/2/11), Native return (3), temporary
+maximize (4), native title/placement gestures (5/8), the existing header/bands and
+flat inventory (6/7/9), and rendering/assembled acceptance (10/12) keep their actual
+entry points. Assembled native/caller/header fixtures cover the affected routes;
+real media/GPU refresh, restart with the new candidate and physical drags still
+require live acceptance. Native scaler/header-paint/vacancy and mixed Native/custom
+Speed Editor gaps remain open. No merge, push or publication occurred.

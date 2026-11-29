@@ -40,7 +40,10 @@ inline DockDestination resolveDockDestination(QWidget *source, QPoint pointer, c
         return {hit.surface,hit.frame,hit.drop};
     }
     const auto surfaces=dockSurfaces(destination);
-    if(surfaces.isEmpty())return {destination,destination->frameGeometry(),{}};
+    if(surfaces.isEmpty()) {
+        const auto frame=destination->frameGeometry();
+        return {destination,frame,selectPanelDrop(frame,pointer,DropPlacement::None,dockTitleBounds(destination))};
+    }
     const auto hit=selectDockScope(surfaces,destination,pointer);
     return {hit.surface,hit.frame,hit.drop};
 }

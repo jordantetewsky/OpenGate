@@ -22,7 +22,10 @@ int main(int argc,char **argv) {
     const auto check=[&](bool passed,const char *why){if(!passed){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
     QWidget target;target.setObjectName("unboundFloating_target");target.setGeometry(100,100,400,300);target.show();
     Unbound::WorkspaceFloatingHost moving;moving.setObjectName("unboundFloating_source");moving.setGeometry(650,100,250,200);moving.show();
-    const QPoint inside=target.mapToGlobal(QPoint(200,150));
+    QWidget title(&target);title.setGeometry(0,0,400,28);title.show();
+    Unbound::registerDockTitle(&target,&title);
+    const QPoint inside=title.mapToGlobal(title.rect().center());
+    const QPoint body=target.mapToGlobal(QPoint(200,150));
     const QPoint outside(1200,850);
     int queries=0;
     QList<qint64> order;
@@ -47,7 +50,15 @@ int main(int argc,char **argv) {
             type==QEvent::MouseButtonRelease?Qt::LeftButton:Qt::NoButton,buttons,modifiers);
         QApplication::sendEvent(&moving,&event);
     };
-    const auto begin=[&]{moving.beginPointerDrag(moving.mapToGlobal(QPoint(80,12)),true);send(QEvent::MouseMove,inside,Qt::LeftButton);};
+    const auto beginOnly=[&]{moving.setGeometry(650,100,250,200);moving.beginPointerDrag(moving.mapToGlobal(QPoint(80,12)),true);};
+    const auto begin=[&]{beginOnly();send(QEvent::MouseMove,inside,Qt::LeftButton);};
+    beginOnly();send(QEvent::MouseButtonRelease,inside,Qt::NoButton);QApplication::processEvents();
+    check(attachments==0,"release cannot discover and commit an unpreviewed target");
+    beginOnly();send(QEvent::MouseMove,body,Qt::LeftButton);send(QEvent::MouseButtonRelease,body,Qt::NoButton);QApplication::processEvents();
+    check(attachments==0,"quick tear-off over panel content floats without a hold or modifier");
+    moving.beginPointerDrag(inside,true);send(QEvent::MouseMove,inside+QPoint(8,0),Qt::LeftButton);
+    send(QEvent::MouseButtonRelease,inside+QPoint(8,0),Qt::NoButton);QApplication::processEvents();
+    check(attachments==0,"initial title region cannot immediately recapture a torn-off tab");
     begin();
     auto preview=moving.findChild<QWidget *>("unboundSnapPreview");
     check(preview && preview->isVisible() && attachments==0,
@@ -59,7 +70,10 @@ int main(int argc,char **argv) {
     check(attachments==0,"releasing outside the previous preview leaves the panel floating");
     begin();send(QEvent::MouseButtonRelease,inside,Qt::NoButton,Qt::AltModifier);QApplication::processEvents();
     check(attachments==0,"Option at release bypasses docking");
-    begin();send(QEvent::MouseButtonRelease,inside,Qt::NoButton);QApplication::processEvents();
+    begin();send(QEvent::MouseButtonRelease,target.mapToGlobal(QPoint(399,150)),Qt::NoButton);QApplication::processEvents();
+    check(attachments==0,"release over a different edge cannot silently replace the previewed tab target");
+    moving.beginPointerDrag(inside,true);send(QEvent::MouseMove,body,Qt::LeftButton);send(QEvent::MouseMove,inside,Qt::LeftButton);
+    send(QEvent::MouseButtonRelease,inside,Qt::NoButton);QApplication::processEvents();
     check(attachments==1 && attached==&target,"an actual release commits the current destination exactly once");
     send(QEvent::MouseButtonRelease,inside,Qt::NoButton);QApplication::processEvents();
     check(attachments==1,"duplicate release delivery cannot dock twice");

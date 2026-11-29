@@ -11,6 +11,7 @@ class NativeWorkspaceBinding : public QObject {
 public:
     explicit NativeWorkspaceBinding(QObject *owner) : QObject(owner),arrangement(this) {
         arrangement.restored=[this] { if (changed) changed(); };
+        arrangement.resized=[this] { if (resized) resized(); };
         arrangement.prepareRestore=[this]{return prepareMount?prepareMount():QString();};
         arrangement.detachRequested=[this](const QString &id){detach(id);};
         arrangement.tearOff=[this](const QString &id,QRect frame,QPoint pointer) {
@@ -30,12 +31,13 @@ public:
     }
     ~NativeWorkspaceBinding() override { if (nativeTargetPage) unregisterNativeDockSurfaces(nativeTargetPage); }
     void abandonForQuit() {
-        busy=true; pending={}; changed={}; beforeMount={}; prepareMount={}; failed={}; sectionDetached={};
+        busy=true; pending={}; changed={}; resized={}; beforeMount={}; prepareMount={}; failed={}; sectionDetached={};
         if(nativeTargetPage)unregisterNativeDockSurfaces(nativeTargetPage);
         nativeTargetPage=nullptr; nativeTargets.clear();
         arrangement.abandonForQuit(); registry.clear();
     }
     std::function<void()> changed;
+    std::function<void()> resized;
     std::function<void()> beforeMount;
     std::function<QString()> prepareMount;
     std::function<void(const QString &)> failed;

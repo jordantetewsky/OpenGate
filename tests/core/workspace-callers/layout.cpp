@@ -45,15 +45,30 @@ int main(int argc,char **argv) {
     QWidget host;host.setAttribute(Qt::WA_DontShowOnScreen);host.resize(1000,800);auto layout=new QVBoxLayout(&host);
     QHash<QString,QWidget *> widgets;
     for(const auto &id:{"source","program","mixer","timeline"}){auto widget=new QWidget(&host);widget->setProperty("groupPanel",id);widget->setMinimumSize(80,80);widgets[id]=widget;}
-    PanelLayoutCallbacks callbacks;callbacks.leaf=[&](const QString &id){return widgets.value(id);};
+    int selections=0,resizes=0;
+    PanelLayoutCallbacks callbacks;callbacks.changed=[&]{++selections;};callbacks.resized=[&]{++resizes;};callbacks.leaf=[&](const QString &id){return widgets.value(id);};
     callbacks.title=[](const QString &id){return id=="program"?QString("Program Monitor"):id=="mixer"?QString("Mixer"):id;};
     auto root=buildPanelLayoutSurface(tree,&host,&host,callbacks);check(root!=nullptr,"shared surface builds existing widgets");
     if(root){layout->addWidget(root);root->show();host.show();QApplication::processEvents();
         const auto snapshot=panelLayoutSnapshot(root);QStringList retained;
         check(groupTreeNames(snapshot,retained)&&retained.size()==4,"snapshot retains every panel once");
         auto tabs=root->findChild<QTabWidget *>();check(tabs&&tabs->tabText(0)=="Program Monitor + Mixer","tabbed section uses actual composite title");
+        if(tabs) {
+            const auto point=tabs->tabBar()->mapToGlobal(tabs->tabBar()->rect().center());
+            const auto hit=selectDockScope(widgets.values(),&host,point);
+            check(hit.surface==tabs && hit.drop.placement==DropPlacement::Tab,"a tab containing a split section retains its visible tab drop target");
+        }
         const auto parent=widgets["source"]->parentWidget();const auto frame=host.geometry();
+        auto splitter=qobject_cast<QSplitter *>(root);
+        for(int i=0;i<120;++i)if(splitter)splitter->splitterMoved(300+i,1);
+        check(resizes==120 && selections==0,"continuous divider notifications never run tab/header selection work");
         if(tabs)tabs->setCurrentIndex(1);
+        check(selections==1 && resizes==120,"tab selection retains its distinct header synchronization notification");
+        if(tabs) {
+            const auto strip=tabs->tabBar();const auto point=strip->mapToGlobal(strip->rect().center());
+            const auto hit=selectDockScope(widgets.values(),&host,point);
+            check(hit.surface==widgets["source"] && hit.drop.placement==DropPlacement::Tab,"visible tab strip resolves the selected panel even outside its body bounds");
+        }
         check(widgets["source"]->parentWidget()==parent&&host.geometry()==frame,"selecting a covered tab preserves ownership and host geometry");
     }
     const QRect frame(100,120,800,600);

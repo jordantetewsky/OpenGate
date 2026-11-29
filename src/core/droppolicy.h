@@ -12,14 +12,15 @@ struct DropSelection {
 
 // Geometry only. The caller resolves a visible destination before invoking this.
 inline DropSelection selectPanelDrop(const QRect &surface, QPoint pointer,
-    DropPlacement previous = DropPlacement::None)
+    DropPlacement previous = DropPlacement::None, const QRect &title = {})
 {
     if (surface.width() < 8 || surface.height() < 8 || !surface.contains(pointer)) return {};
-    const int x = qMin(40, qMax(1, surface.width() / 5));
-    const int y = qMin(40, qMax(1, surface.height() / 5));
+    const int x = qMin(12, qMax(1, surface.width() / 5));
+    const int y = qMin(12, qMax(1, surface.height() / 5));
     const QRect center = surface.adjusted(x, y, -x, -y);
-    // The interior is one continuous tab target; only leaving the destination
-    // (or the caller's explicit bypass modifier) requests free placement.
+    // Only visible title/tab chrome offers tabbing. Panel bodies remain neutral.
+    const QRect tab = title.intersected(surface);
+    if (tab.contains(pointer)) return {DropPlacement::Tab, tab, surface};
     const std::array<DropSelection, 5> regions{{
         {DropPlacement::Left, QRect(surface.left(), surface.top(), x, surface.height()),
             QRect(surface.left(), surface.top(), surface.width()/2, surface.height())},
@@ -29,11 +30,11 @@ inline DropSelection selectPanelDrop(const QRect &surface, QPoint pointer,
             QRect(surface.left(), surface.top(), surface.width(), surface.height()/2)},
         {DropPlacement::Below, QRect(center.left(), surface.bottom()-y+1, center.width(), y),
             QRect(surface.left(), surface.top()+surface.height()/2, surface.width(), surface.height()-surface.height()/2)},
-        {DropPlacement::Tab, center, surface}
+        {DropPlacement::Tab, tab, surface}
     }};
     // Retention is clipped to the destination: leaving it always means free floating.
     for (const auto &region : regions)
-        if (region.placement == previous && region.region.adjusted(-4,-4,4,4).contains(pointer)) return region;
+        if (!region.region.isEmpty() && region.placement == previous && region.region.adjusted(-4,-4,4,4).contains(pointer)) return region;
     for (const auto &region : regions) if (region.region.contains(pointer)) return region;
     return {};
 }

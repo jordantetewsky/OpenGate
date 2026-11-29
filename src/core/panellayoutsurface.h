@@ -16,6 +16,7 @@ struct PanelLayoutCallbacks {
     std::function<QString(const QString &)> title;
     std::function<void(QWidget *,QPoint)> tearOff;
     std::function<void()> changed;
+    std::function<void()> resized;
 };
 // On a failed render, delete only containers we created, never native leaves.
 inline void abandonPanelLayoutSurface(QWidget *surface,QWidget *parent,const QList<QPointer<QWidget>> &leaves) {
@@ -77,7 +78,7 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
         initialSizes.clear(); for (int i=0;i<splitter->count();++i) initialSizes.append(1);
     }
     splitter->setProperty("unboundVisibleSizes",QVariant::fromValue(initialSizes));
-    QObject::connect(splitter,&QSplitter::splitterMoved,owner,[callbacks] { if (callbacks.changed) callbacks.changed(); });
+    QObject::connect(splitter,&QSplitter::splitterMoved,owner,[callbacks] { if (callbacks.resized) callbacks.resized(); });
     return splitter;
 }
 inline QWidget *buildPanelLayoutSurface(const QJsonObject &node,QWidget *parent,QObject *owner,const PanelLayoutCallbacks &callbacks) {

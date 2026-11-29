@@ -254,6 +254,7 @@ public:
                 if(workspaceRestore && workspaceRestore->active())restoreTimer.start(0);
             }
         };
+        nativeWorkspace->resized = [this] { if (!quitting) saveTimer.start(); };
         nativeWorkspace->failed = [this](const QString &error) {
             if(!workspaceRestore->failPreset(error))status->setText(error);
         };

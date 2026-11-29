@@ -114,15 +114,16 @@ public:
             if (dragging) return;
             dragTiming.begin(); geometryTrace.begin();
             ++dragGeneration; nativeDragging = dragging = movedEnough = true; startGeometry = geometry();
+            departurePending = false; attachmentTarget = nullptr; hidePreviews();
             delete releaseWatch.data();
             releaseWatch = watchNativePointerRelease(this, [this](QPoint position, bool bypass) {
-                if (nativeDragging) { dragPointer = position; previewSnap(geometry(), bypass); finishPointerDrag(bypass, false, "native-titlebar-mouse-up"); }
+                if (nativeDragging) releasePointerDrag(position, bypass, "native-titlebar-mouse-up");
             });
             logEvent(QStringLiteral("drag.begin"), {{"window", objectName()}, {"native_titlebar", true}});
         }, [this](QPoint position) {
             if (nativeDragging) { dragPointer = position; previewSnap(geometry(), QApplication::keyboardModifiers().testFlag(Qt::AltModifier)); }
         }, [this](QPoint position, bool bypass) {
-            if (nativeDragging) { dragPointer = position; previewSnap(geometry(), bypass); finishPointerDrag(bypass, false, "native-titlebar-release"); }
+            if (nativeDragging) releasePointerDrag(position, bypass, "native-titlebar-release");
         });
     }
     void setSnapping(bool enabled) { snapping = enabled; if (!enabled) { attachmentTarget = nullptr; snapPosition = {}; hidePreviews(); } }
@@ -139,13 +140,14 @@ public:
     void beginPointerDrag(const QPoint &global, bool continuing = false)
     {
         if (dragging) return; // Native and custom events may report the same gesture.
-        snapPosition = {}; attachmentTarget = nullptr;
+        snapPosition = {}; attachmentTarget = nullptr; hidePreviews();
+        departurePoint = global; departurePending = continuing;
         dragTiming.begin(); geometryTrace.begin();
         ++dragGeneration;
         dragging = true; movedEnough = continuing; start = global; startGeometry = geometry();
         delete releaseWatch.data();
         releaseWatch = watchNativePointerRelease(this, [this](QPoint position, bool option) {
-            if (dragging) { movePointerDrag(position, option); finishPointerDrag(option, false, "native-mouse-up"); }
+            if (dragging) releasePointerDrag(position, option, "native-mouse-up");
         });
         logEvent(QStringLiteral("drag.begin"), {{"window", objectName()}, {"start_x",start.x()}, {"start_y",start.y()},
             {"geometry_x",startGeometry.x()}, {"geometry_y",startGeometry.y()}});
@@ -200,9 +202,7 @@ protected:
         if (dragging && event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
             auto mouse = static_cast<QMouseEvent *>(event);
             const bool option = mouse->modifiers().testFlag(Qt::AltModifier);
-            if (nativeDragging) { dragPointer = mouse->globalPos(); previewSnap(geometry(), option); }
-            else movePointerDrag(mouse->globalPos(), option);
-            finishPointerDrag(option, false, "qt-mouse-up"); return true;
+            releasePointerDrag(mouse->globalPos(), option, "qt-mouse-up"); return true;
         }
         if (dragging && !nativeDragging && event->type() == QEvent::MouseMove) {
             auto mouse = static_cast<QMouseEvent *>(event);
@@ -257,6 +257,16 @@ private:
             else { snapPosition = {}; attachmentTarget = nullptr; hidePreviews(); }
             geometryTrace.sample(this,global,desired,"after-preview");
         }
+    }
+    void releasePointerDrag(QPoint position, bool bypass, const QString &reason)
+    {
+        // Release can reject a stale preview, but cannot acquire a new target.
+        const auto previewed = attachmentTarget;
+        const auto edge = attachmentEdge;
+        if (nativeDragging) { dragPointer = position; previewSnap(geometry(), bypass); }
+        else movePointerDrag(position, bypass);
+        const bool changed = attachmentTarget != previewed || (attachmentTarget && attachmentEdge != edge);
+        finishPointerDrag(bypass, changed, changed ? QStringLiteral("release-without-preview") : reason);
     }
     void finishPointerDrag(bool bypass, bool cancelled, const QString &reason)
     {
@@ -322,7 +332,13 @@ private:
         auto surface = destination.surface;
         const auto surfaceFrame = destination.frame;
         const auto previous = surface == hoverDestination ? previousPlacement : DropPlacement::None;
-        const auto drop = surface && attachRequested ? (destination.drop.placement!=DropPlacement::None?destination.drop:selectPanelDrop(surfaceFrame, dragPointer, previous)) : DropSelection{};
+        auto drop = surface && attachRequested ? (destination.drop.placement!=DropPlacement::None?destination.drop:selectPanelDrop(surfaceFrame, dragPointer, previous)) : DropSelection{};
+        // A freshly detached tab must leave its initial hit region before that
+        // region can recapture it. This is spatial intent, with no hold delay.
+        if (departurePending) {
+            if (drop.region.isValid() && drop.region.adjusted(-4,-4,4,4).contains(departurePoint)) drop = {};
+            else departurePending = false;
+        }
         hoverDestination = surface; previousPlacement = drop.placement;
         if (drop.placement != DropPlacement::None) {
             chosen.active = true; chosen.target = drop.region; chosen.preview = drop.preview;
@@ -393,7 +409,8 @@ private:
     QWidget *dropMarker = nullptr;
     QWidget *guideWidgets[2] = {nullptr, nullptr};
     QString lastDockSelection;
-    QPoint dragPointer;
+    QPoint dragPointer, departurePoint;
+    bool departurePending = false;
     QRect snapPosition;
     QPointer<QWidget> attachmentTarget;
     Qt::Edge attachmentEdge = Qt::LeftEdge;

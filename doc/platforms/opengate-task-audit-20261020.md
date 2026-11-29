@@ -1,24 +1,26 @@
-## November 29 smoothness priority — live repair rejected, follow-up in source
+## November 29 smoothness priority — deliberate docking and divider repair
 
-`9ff87ac` is installed and opened the editing project. Transaction
-`971EC6CA-5EFC-4485-8C12-9F17615883B8` retains exact `aa7cc15` recovery;
-18 payload hashes and 144 protected settings verified. Jordan rejects its
-smoothness and hidden-panel indication. This supersedes the earlier pending
-installation status. The user's current priority is smooth motion/UI response.
+`e635f63` is installed and loaded the editing project. Transaction
+`C7BDFA04-6899-4145-BD2D-FF20B845A901` retains exact `9ff87ac` recovery;
+18 installed hashes and 144 protected settings verified at installation.
+Jordan reports partial improvement, unwanted docking during quick tear-off and
+uneven divider refresh. Live acceptance remains open. Closed-menu work is now
+0.040–0.052 ms in live samples; this does not establish overall smoothness.
 
-Follow-up source removes closed-menu refreshes from layout saves, avoids native
-window-order queries for single-target drags, cancels stale-target docking on
-lost mouse-button state, and dims hidden custom toolbar callers. Bounded Timeline
-CPU paint and main-window dispatch evidence are added without a new render loop.
-Menu/header, drag-release, assembled unified-native, diagnostic and probe fixtures
-pass. The Timeline fixture has pointer-sensitive failures in both candidate and
-unchanged installed source; a stationary-pointer comparison remains pending.
+The current source repair removes whole-body tab targets, uses existing visible
+title/tab strips, prevents initial-region recapture, and prevents mouse-up from
+acquiring a target that was never previewed. Divider notifications now bypass
+header reparenting and full panel/toggle/target refresh, using the existing save
+timers while retaining live opaque resize. No hold delay or new panel/state owner.
+Targeted hidden drag, shared-layout, caller and header fixtures pass. Assembled
+native flow additionally verifies held-divider content resizing, zero header
+reparents and zero full refresh callbacks. Build/staging are separate from live
+acceptance; receipts belong in `build/drag-divider-repair-install-20261129/`.
 
-No new installation or live improvement is claimed. Native scaler parity, header
-paint, vacancy reclamation, drop discoverability and live smoothness remain open.
-The exact reported unexpected drag is not yet causally identified. Ordinary-launch
-hotkeys, keyboard/Speed Editor snapshot and Commands submenu are retained; existing
-mixed Native/custom input gaps are not closed. Windows is uncompiled. Contract
+Native scaler parity, header paint, vacancy reclamation, physical drop
+discoverability and live smoothness remain open. Ordinary-launch hotkeys,
+keyboard/Speed Editor snapshot and Commands submenu are retained; existing mixed
+Native/custom input gaps are not closed. Windows is uncompiled. Numbered contract
 mapping, module/diff review and measured evidence are in
 [the unification ledger](opengate-native-unification-20261129.md).
 No main merge, push or publication occurred.

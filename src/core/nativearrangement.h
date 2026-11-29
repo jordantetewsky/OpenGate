@@ -25,7 +25,7 @@ public:
         if (anchorSession) anchorSession->releaseOriginalPosition={};
     }
     void abandonForQuit() {
-        changing=true; restored={}; prepareRestore={}; tearOff={}; detachRequested={}; tearOffSection={};
+        changing=true; restored={}; resized={}; prepareRestore={}; tearOff={}; detachRequested={}; tearOffSection={};
         unregisterNativeDockSurfaces(host); disconnect(ownerDestroyed); ownerDestroyed={};
         for(auto header:headers)if(header)header->abandonForQuit();
         for(auto session:sessions)if(session)session->abandonForQuit();
@@ -55,6 +55,7 @@ public:
     std::function<void(const QString &,QRect,QPoint)> tearOff;
     std::function<void(const QString &)> detachRequested;
     std::function<void()> restored;
+    std::function<void()> resized;
     std::function<QString()> prepareRestore;
     std::function<void(const QJsonObject &,QRect,QPoint)> tearOffSection;
     bool contains(const QString &id) const { return active() && sessions.value(id); }
@@ -255,6 +256,7 @@ private:
         for(auto header:headers)if(header)header->park();
         PanelLayoutCallbacks callbacks;
         callbacks.changed=[this]{if(!changing){presentHeaders();if(restored)restored();}};
+        callbacks.resized=[this]{if(!changing && resized)resized();};
         callbacks.tearOff=[this](QWidget *leaf,QPoint pointer) {
             for (auto it=cells.begin();it!=cells.end();++it) if (it.value()==leaf && sessions.value(it.key())) {
                 const auto id=it.key();
