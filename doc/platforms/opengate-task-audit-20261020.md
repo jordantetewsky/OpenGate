@@ -1,3 +1,27 @@
+## November 29 combined native workspace and keyboard candidate installed
+
+Jordan explicitly requested installing this slice with the current keyboard and
+Speed Editor work. Clean universal `37d2187` was rebuilt with input customization
+enabled and installed through the existing atomic transaction tools. All 18
+payload files and the strict bundle signature verify. All 144 protected OpenGate,
+Unbound and Resolve preference files are unchanged. The temporary-root install
+and byte-identical rollback rehearsal passed.
+
+Transaction: `9B42E62C-ABF7-4667-8AFA-382685A0CB4B`. Exact previous `1549b74`
+content is retained and verified. Installed runtime SHA-256:
+`c9d1c38d5b44f769b4f8fa9957b2086c7b04f9041304423c26e110f845cbb250`.
+Receipt: `build/native-unification-install-20261129/install-receipt.json`.
+Resolve was closed at installation; no Resolve launch, project/input action,
+capture, main merge, push or publication was performed. Loading and live pointer,
+GPU and physical Speed Editor acceptance remain pending user testing.
+
+The numbered entry contract was reread. The existing ordinary-launch keyboard
+preset fixture passed earlier on the same production source; the command-menu
+fixture also passes. The native header/content-edge flow, first-open/restart,
+stack docking and 1,321 Speed Editor runtime checks pass. The separately recorded
+mixed Native/custom gate still fails 1,756/7,203 checks; the mode split and wider
+unification remain incomplete. This installation does not close those tasks.
+
 ## November 29 native unification — isolated implementation
 
 Native header clearance and content-edge docking are implemented on

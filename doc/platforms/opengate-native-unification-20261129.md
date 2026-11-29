@@ -115,4 +115,31 @@ core-edge behavior after a scoped native arrangement already exists, and measure
 interaction latency remain further unification work. Do not label this slice
 complete unification or propose it as a live-accepted installation.
 
-Nothing installed, merged to main, pushed or published.
+## User-requested combined installation
+
+Jordan requested installation with the keyboard/Speed Editor work on November 29.
+The runtime was rebuilt from clean `37d2187` with input customization enabled,
+then staged against installed `1549b74` through the existing atomic installer.
+The temporary-root installation and exact rollback passed. All 18 installed files
+and the strict bundle signature verify; all 144 protected Unbound, OpenGate and
+Resolve preference files are unchanged. The exact previous installation is
+retained and its contents verified under transaction
+`9B42E62C-ABF7-4667-8AFA-382685A0CB4B`.
+
+Installed runtime SHA-256:
+`c9d1c38d5b44f769b4f8fa9957b2086c7b04f9041304423c26e110f845cbb250`.
+Receipt: `build/native-unification-install-20261129/install-receipt.json`.
+This clean installed build supersedes the earlier local dirty build identity.
+The existing command-menu fixture also passes. The keyboard snapshot and all
+recorded mixed Native/custom limitations above remain part of this candidate.
+
+Resolve was closed at installation. No launch, input capture or project change
+was performed. Loaded-build verification and real pointer/GPU/physical-input
+acceptance are pending. No main merge, push or publication.
+
+Suggested first test: open Edit, select the existing Original Resolve UI command,
+check Panels/header access, hide/recall a panel, drag it into a floating window,
+and dock it at a native content edge. Check that the header/footer remain clear,
+the remaining native controls stay usable, and recalling a hidden placed panel
+retains its location. Then exercise the existing saved keyboard/Speed Editor
+assignments. The mode labels still exist; no latency improvement is yet claimed.
