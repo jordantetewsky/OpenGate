@@ -846,3 +846,15 @@ acceptance remains open, as do divider cadence, preset reconstruction and the
 intermittent tab drag issue. Windows compile/live verification is still open.
 This is a source/fixture correction, not a claim of smooth live animation.
 The installed a60a162 and its 1a18cda rollback remain untouched.
+
+Build follow-up: clean source `34fd45a` compiled universally (arm64/x86_64).
+Signed staging and temporary-root atomic install/exact-rollback rehearsal pass;
+those rehearsal messages are not an actual installation. Candidate receipt:
+`build/stagger-repair-install-20261129/build-receipt.json`. Runtime SHA-256:
+`d38db3f3adb890709cb46670ebd043a34eddce4760e9168eecea46f429e24b6d`.
+All 127 protected paths in the original keyboard worktree still match its saved
+baseline. The active branch's two pre-existing differences from that baseline
+are unchanged from pre-repair HEAD. Staging preserves 18 installed files and
+144 settings files; the actual installation remains a60a162. Resolve PID 6812
+is still running, so loading this correction and measuring real GPU motion
+requires a later restart. No live project changes, install, merge or publication.
