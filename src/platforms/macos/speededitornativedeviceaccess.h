@@ -54,7 +54,7 @@ public:
            !read(vptr+0x58,ledEntry) || ledEntry!=slide+0x1009afc50ULL)return "native-wheel-device-unavailable";
         return "";
     }
-    static void nativePort(Port &port,Address slide) {
+    static void nativePort([[maybe_unused]] Port &port,[[maybe_unused]] Address slide) {
 #if defined(__aarch64__)
         port.read=MacNativeImageVerification::copyMemory;
         port.currentRunLoop=[] {return reinterpret_cast<Address>(CFRunLoopGetCurrent());};
