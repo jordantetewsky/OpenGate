@@ -25,7 +25,7 @@ int main(int argc,char **argv) {
     PresentationObserver observer;app.installEventFilter(&observer);
     int failures=0;
     auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
-    for(bool contents:{false,true}) for(auto chrome:{Unbound::WindowChrome::Standard,Unbound::WindowChrome::Hidden}) {
+    for(bool outside:{false,true}) for(bool contents:{false,true}) for(auto chrome:{Unbound::WindowChrome::Standard,Unbound::WindowChrome::Hidden}) {
         QWidget main;main.setAttribute(Qt::WA_DontShowOnScreen);main.setGeometry(100,100,700,400);
         auto page=new QWidget(&main);page->setGeometry(main.rect());
         auto layout=new QVBoxLayout(page);auto panel=new QWidget(page);panel->setObjectName("fixturePanel");layout->addWidget(panel);
@@ -34,9 +34,9 @@ int main(int argc,char **argv) {
         Unbound::ManagedPanelSession session;session.setConstrained(false);session.setChrome(chrome);
         Unbound::NativePanelDrag drag(nullptr);
         const auto pointer=QCursor::pos();
-        const QRect original(pointer-QPoint(73,19),QSize(320,210));
-        const QPoint press=pointer-QPoint(95,37);
-        const QRect expected=original.translated(pointer-press);
+        const QRect original(pointer-QPoint(173,59),QSize(320,210));
+        const QPoint press=pointer-(outside?QPoint(495,237):QPoint(95,37));
+        const QRect expected=outside?QRect(pointer,original.size()):original.translated(pointer-press);
         drag.begin("fixture",original,press);
         bool preparedBeforeShow=false;
         session.prepareFloating=[&](Unbound::WorkspaceFloatingHost *host){preparedBeforeShow=!host->isVisible();drag.prepare("fixture",host);};
@@ -45,7 +45,7 @@ int main(int argc,char **argv) {
         check(error.isEmpty(),"native source transfers to a floating host");
         auto host=static_cast<Unbound::WorkspaceFloatingHost *>(session.window());
         if(!preparedBeforeShow || observer.firstFrame.topLeft()!=expected.topLeft())std::fprintf(stderr,"chrome=%d before=%d first=%d,%d expected=%d,%d final=%d,%d\n",int(chrome),preparedBeforeShow,observer.firstFrame.x(),observer.firstFrame.y(),expected.x(),expected.y(),host->frameGeometry().x(),host->frameGeometry().y());
-        check(preparedBeforeShow && observer.firstFrame.topLeft()==expected.topLeft(),"first visible frame preserves the original grab point and threshold movement");
+        check(preparedBeforeShow && observer.firstFrame.topLeft()==expected.topLeft(),"first visible frame preserves an internal grab point or anchors an external control at the panel edge");
         const auto placed=host->geometry();
         drag.prepare("another-panel",host);
         check(host->geometry()==placed,"another panel's readiness cannot move the pending gesture");

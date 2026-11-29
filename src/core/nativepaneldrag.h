@@ -20,7 +20,11 @@ public:
     bool waiting() const { return !pending.isEmpty(); }
     bool waitingFor(const QString &id) const { return !pending.isEmpty() && pending==id; }
     void begin(const QString &id,const QRect &frame={},QPoint press={}) {
-        originFrame=frame; originPress=press;
+        originFrame=frame;
+        // Toolbar launch controls may sit outside the panel. Anchor those at
+        // its nearest edge rather than preserving an invisible gap to the mouse.
+        originPress=frame.isValid()?QPoint(qBound(frame.left(),press.x(),frame.right()),
+            qBound(frame.top(),press.y(),frame.bottom())):press;
         pending=id; ++generation; deadline.start(); released=false; qApp->installEventFilter(this);
         delete releaseWatch.data();
         releaseWatch=watchNativePointerRelease(this,[this](QPoint point,bool) { released=true; releasePoint=point; });

@@ -570,3 +570,11 @@ initial UI assertion targeted the outer-left workspace band while expecting a
 leaf; it now asserts workspace scope there and leaf scope at the interior panel
 edge. Both resolve through production destination selection. No production
 priority or edge width was changed to make that assertion pass.
+
+Final grab-anchor review: an existing toolbar launcher can be outside the source
+panel. NativePanelDrag clamps that external press to the nearest panel edge;
+presses inside the panel retain the exact original point. This avoids carrying
+an invisible toolbar-to-panel gap into the floating drag. The same hidden
+presentation fixture verifies internal/external origins, whole-panel/contents-
+only transfer and standard/hidden chrome (eight combinations), plus cancellation
+and original-owner restoration. Native grouped-section regression also passes.
