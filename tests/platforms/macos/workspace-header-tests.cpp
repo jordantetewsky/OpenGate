@@ -33,6 +33,9 @@ int main(int argc,char **argv) {
         [&] { return scale; },[&](double value) { scale=value; },[&] { ++floated; }});
     auto settle=[] { QElapsedTimer t;t.start();while (t.elapsed()<90) { QApplication::processEvents();QThread::msleep(1); } };
     headers.schedule();settle();bool ok=first.windowTitle()=="Timeline" && second.windowTitle()=="Source Monitor";
+    OpenGateTest::headerStartupChecks([&](bool passed,const char *why){
+        if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
+    },settle);
     OpenGateTest::headerClearanceChecks([&](bool passed,const char *why){
         if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
     });

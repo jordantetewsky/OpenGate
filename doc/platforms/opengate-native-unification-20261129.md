@@ -169,3 +169,44 @@ PID 25104/session `02fdd387-e89d-46b5-80d6-f0c1b09bc107`. Jordan confirms the
 Project Manager is accessible. No project editing or physical-input acceptance
 is inferred. Do not reinstall `37d2187` without repairing and live-validating
 startup; its earlier fixture/build results do not override this failure.
+
+## Startup repair candidate
+
+The new clearance refresh evaluated `nativeWorkspaceTopInset(page)` before the
+clearance owner rejected hidden pages. On macOS that measurement called
+`winId()`, which creates a native window when none exists. A focused regression
+reproduced both unwanted creation through the assembled header refresh and
+through the adapter directly. Both checks failed on the rejected source.
+
+`WorkspaceHeaders` now measures only a visible page with a layout. The macOS
+geometry adapter reads `internalWinId()` instead of creating a view. The existing
+Show/Resize scheduling applies clearance when the workspace appears; Hide
+releases it and page return reapplies it. No new lifecycle controller, state
+owner, timer, input hook or setting was added. The old creating measurement path
+was removed. Both existing callers (header refresh and native root layout) use
+this same adapter. The Windows adapter already reads only Qt geometry; Windows
+compilation/runtime remain unverified.
+
+The header fixture now passes the previously failing checks plus first show,
+hide and return. Unified native placement, native entry/restart, first-open/
+restart and native keyboard presets also pass. The unchanged Speed Editor whole
+runtime passes 1,321 checks. A separate ARM64 forwarding fixture exercises the
+actual production assembly at `-O0` and `-O2`: 215 checks pass in each build,
+covering matched/unmatched routing, arguments, integer/vector callee-saved state,
+stack/link registers, original return values and exact forwarding counts.
+
+Source comparison found no proven keyboard startup ABI defect. The failed log
+contains no Speed Editor command events; source transport hooks acquire only
+when a source gesture is prepared. Native mode observation does acquire during
+startup and remains a possible isolation target if the repaired header still
+fails. No keyboard production code was disabled or changed by this repair.
+All 127 original keyboard worktree hashes and its status still match the snapshot.
+
+The recorded exception is still not causally attributed. Static address mapping
+places it at `0x1001ffccc` (slide `0x4e84000`), after `objectForKey:` on a native
+global object table. This does not establish which path invalidated that object.
+The premature-window defect is reproduced and repaired; resolving the recorded
+Resolve crash requires a new live launch. Numbered acceptance clauses 1, 6–7
+and 12 therefore retain a live startup gate, alongside the existing hardware,
+GPU, pointer, Windows and full-unification gaps above. The working installed
+`1549b74` remains untouched while the combined candidate is built and staged.

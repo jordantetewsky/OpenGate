@@ -92,7 +92,10 @@ private:
     void refresh() {
         if(stopped)return;
         contentPage=contentSurface?contentSurface():nullptr;
-        clearance.update(contentPage,contentPage?nativeWorkspaceTopInset(contentPage):0);
+        // Resolve constructs hidden pages before its native workspace is ready.
+        // Do not enter platform geometry code until there is a visible layout.
+        const bool measure=contentPage && contentPage->isVisible() && contentPage->layout();
+        clearance.update(contentPage,measure?nativeWorkspaceTopInset(contentPage):0);
         const auto project=projectName();
         if (!projectScanned || project!=lastProject) logEvent("header.project.source",{{"resolved",!project.isEmpty()},{"source",widgetState(projectLabel)}});
         projectScanned=true;lastProject=project;QSet<QWidget *> current;

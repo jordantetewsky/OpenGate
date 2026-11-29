@@ -1,8 +1,33 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../../src/core/workspaceheaderclearance.h"
+#include "../../../src/core/workspaceheaders.h"
 
 namespace OpenGateTest {
+template<class Check,class Settle> void headerStartupChecks(Check check,Settle settle) {
+    QWidget main,page(&main);main.setAttribute(Qt::WA_DontShowOnScreen);
+    main.resize(600,400);page.setGeometry(main.rect());page.setObjectName("WStackPage_Conform");
+    QWidget strip(&main);strip.setObjectName("UiProjectsMainBarImp");strip.setGeometry(0,0,600,40);
+    auto layout=new QVBoxLayout(&page);layout->setContentsMargins(3,7,5,9);
+    check(!main.internalWinId(),"startup fixture begins without a native window");
+    {
+        Unbound::WorkspaceHeaders headers(nullptr);
+        headers.contentSurface=[&]{return &page;};
+        headers.schedule();settle();
+        check(!main.internalWinId() && layout->contentsMargins()==QMargins(3,7,5,9),
+              "header refresh leaves an unshown native workspace uncreated and unchanged");
+        main.show();settle();
+        check(layout->contentsMargins()==QMargins(3,40,5,9),
+              "workspace show applies header clearance after native window creation");
+        page.hide();settle();
+        check(layout->contentsMargins()==QMargins(3,7,5,9),"hidden page releases assembled header clearance");
+        page.show();settle();
+        check(layout->contentsMargins()==QMargins(3,40,5,9),"page return reapplies assembled header clearance");
+    }
+    QWidget uncreated,uncreatedPage(&uncreated);
+    Unbound::nativeWorkspaceTopInset(&uncreatedPage);
+    check(!uncreated.internalWinId(),"native inset measurement never creates a host window");
+}
 template<class Check> void headerClearanceChecks(Check check) {
     QWidget page;page.setAttribute(Qt::WA_DontShowOnScreen);
     auto original=new QHBoxLayout(&page);original->setContentsMargins(3,7,5,9);
