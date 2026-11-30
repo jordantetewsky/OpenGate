@@ -92,8 +92,9 @@ public:
             for(const auto &connection:nestedViews[i].connections)disconnect(connection);
             nestedViews.removeAt(i);
         }
-        knownItems=scene->items().size();
-        for(auto item:scene->items())if(auto proxy=qgraphicsitem_cast<QGraphicsProxyWidget *>(item)) {
+        const auto items=scene->items();
+        knownItems=items.size();
+        for(auto item:items)if(auto proxy=qgraphicsitem_cast<QGraphicsProxyWidget *>(item)) {
             if(!proxies.contains(proxy)) {
                 proxies.append(proxy);
                 connections.append(connect(proxy,&QGraphicsWidget::geometryChanged,this,[this]{requestLayout();}));

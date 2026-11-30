@@ -56,6 +56,17 @@ int main(int argc,char **argv) {
  a.window()->setObjectName("unboundFloating_source");b.window()->setObjectName("unboundFloating_program");c.window()->setObjectName("unboundFloating_mixer");
  PanelGroup group(nullptr);check(group.join(&a,&b,Qt::Vertical).isEmpty(),"floating stack uses the existing group session");
  {
+  const auto saved=group.snapshot();auto changed=saved;auto tree=changed["tree"].toObject();
+  QPointer<QSplitter> retained=group.window()->findChild<QSplitter *>();
+  const auto parent=panes[0]->parentWidget();
+  tree["orientation"]="horizontal";tree["sizes"]=QJsonArray{3,2};changed["tree"]=tree;
+  check(group.restore(changed) && retained && retained->orientation()==Qt::Horizontal && panes[0]->parentWidget()==parent,
+        "floating axis and proportion restoration retains the container and content parents");
+  if(retained){const auto sizes=retained->sizes();check(sizes.size()==2 && qAbs(sizes[0]*2-sizes[1]*3)<=10,
+        "floating presentation update applies requested divider proportions");}
+  check(group.restore(saved),"floating presentation restores original axis before section insertion");
+ }
+ {
   QWidget destination;destination.setAttribute(Qt::WA_DontShowOnScreen);destination.setObjectName("unboundFloating_edgeDestination");
   destination.setGeometry(100,100,600,450);destination.show();app.processEvents();
   const auto bounds=destination.frameGeometry();const auto saved=group.snapshot();

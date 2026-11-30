@@ -12,6 +12,7 @@
 #include "timelinesceneupdates.h"
 #include "timelinecommandpaintevidence.h"
 #include "timelinepainttiming.h"
+#include "timelinelayouttiming.h"
 
 namespace Unbound {
 // Present one live native Timeline view. The original scene/model/input handlers
@@ -126,6 +127,7 @@ private:
         if (arranging || !view || !view->scene() || width() <= 0 || height() <= 0)
             return;
         QScopedValueRollback<bool> guard(arranging, true);
+        TimelineLayoutTiming::Sample timing(layoutTiming);
         layer->setGeometry(rect());
         geometry = TimelineTrackHeaderLayout::discover(view);
         if (geometry.nativeWidth <= 0.) {
@@ -149,14 +151,17 @@ private:
         }
         for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(QGraphicsView::NoAnchor);
         const double nativeFooter=geometry.horizontalBar.isEmpty()?0.:geometry.horizontalBar.height();
+        timing.prepared();
         view->setGeometry(0, 0, nativeWidth,
             qMax(1,qCeil((height()-controls.footerHeight)/factor+nativeFooter))+frame.height());
+        timing.nativeResized();
         for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(entry.second);
         geometry = TimelineTrackHeaderLayout::discover(view);
         configureGeometry();
         const int barTop = qMax(0,height()-controls.footerHeight);
         controls.arrange(qRound(geometry.width * factor), height(), barTop, headerScale(), geometry.offset,
                          geometry.maximumOffset(), pinned);
+        timing.mapped();
         updates->geometryObserved();
         input->geometryChanged();
         layer->raise();
@@ -209,6 +214,7 @@ private:
     TimelineClipColorPaint clipPaint;
     TimelineCommandPaintEvidence evidence;
     TimelinePaintTiming paintTiming;
+    TimelineLayoutTiming layoutTiming;
     TimelineSceneUpdates *updates = nullptr;
     Layer *layer;
     TimelineInputRouter *input = nullptr;

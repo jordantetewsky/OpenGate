@@ -6,6 +6,7 @@
 #include "panellayoutsnapshot.h"
 #include "panellayoutsurface.h"
 #include "panellayoutproportions.h"
+#include "panellayoutupdate.h"
 #include "panelsession.h"
 #include "nativedocksurfaces.h"
 #include "nativearrangementplan.h"
@@ -80,6 +81,11 @@ public:
         for (auto it=sessions.begin();it!=sessions.end();++it) if (it.value() && it.value()->hiddenByUser()!=plan.hidden.contains(it.key()))
             it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
         if(snapshot()==plan.tree){syncCellVisibility();return {};}
+        if(PanelLayoutUpdate::apply(root,plan.tree)) {
+            visibility.reset();syncCellVisibility();host->layout()->activate();
+            restorePanelLayoutProportions(root);
+            return {};
+        }
         return rebuild(plan.tree) ? QString() : QStringLiteral("Could not restore native tab selection and proportions.");
     }
     QString initializeSaved(QWidget *page,const QHash<QString,ManagedPanelSession *> &panels,const QJsonObject &saved,const QString &pageKey) {

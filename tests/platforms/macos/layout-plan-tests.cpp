@@ -34,12 +34,12 @@ int main(int argc, char **argv)
             }
         check(neutral, "visible panel bodies retain free-floating space");
         const QRect title(surface.left(),surface.top(),surface.width(),qMin(24,surface.height()/3));
-        check(Unbound::selectPanelDrop(surface,title.center(),Placement::None,title).placement == Placement::Tab,
-            "the actual title strip offers tabbing at all tested window sizes");
+        check(Unbound::selectPanelDrop(surface,title.center(),Placement::None,title).placement != Placement::Tab,
+            "title strips never acquire tabs close to the panel edge");
         const auto above=Unbound::selectPanelDrop(surface,QPoint(title.center().x(),surface.top()+1),Placement::Tab,title);
-        const auto tabHit=Unbound::selectPanelDrop(surface,title.center(),Placement::Above,title);
+        const auto tabHit=Unbound::selectPanelDrop(surface,surface.center(),Placement::Above,title);
         check(above.placement==Placement::Above && tabHit.placement==Placement::Tab && !above.region.intersects(tabHit.region),
-            "a full-width header keeps split-above and tab targets separately reachable in either approach direction");
+            "top-edge splitting and central tabbing remain distinct in either approach direction");
         check(Unbound::selectPanelDrop(surface,QPoint(surface.left()+1,title.center().y()),Placement::Tab,title).placement==Placement::Left &&
             Unbound::selectPanelDrop(surface,QPoint(surface.right()-1,title.center().y()),Placement::Tab,title).placement==Placement::Right,
             "header corners keep the side split targets instead of swallowing them as tabs");
@@ -54,6 +54,8 @@ int main(int argc, char **argv)
             check(edge.placement==placements[i] && !edge.region.intersects(middle.region) && edge.preview!=middle.preview,
                 "all four edge targets stay distinct from the center tab target and its full-panel preview");
         }
+        check(Unbound::selectPanelDrop(surface,surface.center(),Placement::None,surface).placement!=Placement::Tab,
+            "a collapsed content area cannot normalize into a tab target inside its header");
         const QPoint left(surface.left()+1, surface.center().y());
         check(Unbound::selectPanelDrop(surface, left).placement == Placement::Left,
             "an edge is reachable without hunting for a centered icon");

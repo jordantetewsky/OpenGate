@@ -1,3 +1,7 @@
+## November 30 UX response follow-up candidate
+
+Jordan authorized building and GitHub branch backup. See [follow-up audit](opengate-ux-response-followup-20261130.md) for center-only tab targeting, retained presentation updates, timeline layout diagnostics, tests and Native-entry contract mapping. Native persistent Full Extent behavior is preserved pending any separate Fit Once decision. Installed payload and protected keyboard worktree remain unchanged. Live divider frame pacing and preset blinking are not declared resolved.
+
 ## November 30 curated UX/UI source integration
 
 Approved local-main scope, exact exclusions, eight passing fixture suites, universal

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "panellayoutupdate.h"
 #include "panelscalecontrols.h"
 #include "grouppanelheader.h"
 #include "paneltitlegesture.h"
@@ -197,7 +198,13 @@ public:
         placementRecord=value;const auto position = WorkspaceSettings::rectangle(value); if (position.isValid()) host->setGeometry(position);
         host->setPinned(value["pinned"].toBool());
         host->setProperty("unboundGroupDoorHidden",value["hidden"].toBool());
-        if(treeSnapshot(root)!=tree)rebuild(tree);
+        if(treeSnapshot(root)!=tree) {
+            QScopedValueRollback<bool> guard(rebuilding,true);
+            if(PanelLayoutUpdate::apply(root,tree)) {
+                visibility.reset();visibilityState.clear();syncHeaders();
+                host->layout()->activate();restorePanelLayoutProportions(root);
+            } else rebuild(tree);
+        }
         refresh(); keepOnDisplay(host);if(value["maximized"].toBool())host->showMaximized();
         if(placementRecord.contains("display")&&DisplayPlacement::match(placementRecord,workspaceDisplays())<0)
             placementRecord["display_fallback"]=DisplayPlacement::rect(host->isMaximized()?host->normalGeometry():host->geometry());

@@ -11,6 +11,7 @@
 #include "../../../src/core/panelplacement.h"
 
 #include "tabpointerchecks.h"
+#include "layoutupdatechecks.h"
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
@@ -25,7 +26,7 @@ int main(int argc,char **argv) {
         host.show();QApplication::processEvents();
         const auto inside=title.mapToGlobal(QPoint(80,14));
         const auto clipped=title.mapToGlobal(QPoint(220,14));
-        check(selectDockScope({&panel},&host,inside).drop.placement==DropPlacement::Tab,"visible clipped-header portion remains a tab target");
+        check(selectDockScope({&panel},&host,inside).drop.placement!=DropPlacement::Tab,"visible clipped header cannot acquire an edge-adjacent tab target");
         const auto above=selectDockScope({&panel},&host,title.mapToGlobal(QPoint(80,1)));
         check(above.surface==&panel && above.drop.placement==DropPlacement::Above,"a registered panel header leaves its top edge available for splitting");
         check(!selectDockScope({&panel},&host,clipped).surface,"invisible header extension cannot claim a tab drop over its neighbor");
@@ -74,7 +75,7 @@ int main(int argc,char **argv) {
         if(tabs) {
             const auto point=tabs->tabBar()->mapToGlobal(tabs->tabBar()->rect().center());
             const auto hit=selectDockScope(widgets.values(),&host,point);
-            check(hit.surface==tabs && hit.drop.placement==DropPlacement::Tab,"a tab containing a split section retains its visible tab drop target");
+            check(hit.surface==tabs && hit.drop.placement!=DropPlacement::Tab,"a split section header offers no edge-adjacent tab target");
             const auto above=selectDockScope(widgets.values(),&host,tabs->tabBar()->mapToGlobal(QPoint(tabs->tabBar()->width()/2,1)));
             check(above.surface==tabs && above.drop.placement==DropPlacement::Above,"a nested section tab strip offers a split above the section");
         }
@@ -87,7 +88,7 @@ int main(int argc,char **argv) {
         if(tabs) {
             const auto strip=tabs->tabBar();const auto point=strip->mapToGlobal(strip->rect().center());
             const auto hit=selectDockScope(widgets.values(),&host,point);
-            check(hit.surface==widgets["source"] && hit.drop.placement==DropPlacement::Tab,"visible tab strip resolves the selected panel even outside its body bounds");
+            check(hit.surface==widgets["source"] && hit.drop.placement!=DropPlacement::Tab,"visible tab strip resolves selected panel edges without a tab target");
             const auto above=selectDockScope(widgets.values(),&host,strip->mapToGlobal(QPoint(strip->width()/2,1)));
             check(above.surface==widgets["source"] && above.drop.placement==DropPlacement::Above,"a selected leaf can split above its tab strip outside the body bounds");
         }
@@ -107,6 +108,7 @@ int main(int argc,char **argv) {
                 "the existing workspace snapshot persists tab order and selected panel");
         }
     }
+    if(root)OpenGateTest::layoutUpdateChecks(root,check);
     const QRect frame(100,120,800,600);
     const QList<QPoint> points{{101,350},{898,350},{500,121},{500,718}};
     const QList<DropPlacement> edges{DropPlacement::Left,DropPlacement::Right,DropPlacement::Above,DropPlacement::Below};

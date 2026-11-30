@@ -34,9 +34,12 @@ void checkRetainedPresets(PanelControls &controls,QWidget *source,Check check) {
     auto exercise=[&](const QString &kind) {
         const auto initial=binding->saved();
         const auto first=save(kind+" horizontal");
+        QPointer<QWidget> splitContainer=source->parentWidget()->parentWidget();
         auto alternate=initial;auto tree=alternate["tree"].toObject();tree["orientation"]="vertical";alternate["tree"]=tree;
         auto visibility=alternate["panels"].toObject();visibility[source->objectName()]=QJsonObject{{"hidden",true}};alternate["panels"]=visibility;
         check(binding->restorePresentation(alternate).isEmpty(),"second preset changes the existing layout presentation");settle(150);
+        check(splitContainer && source->parentWidget()->parentWidget()==splitContainer,
+              "axis and proportion changes preserve the native panel container without reparenting");
         const auto second=save(kind+" vertical");
         auto tabs=initial;tree=tabs["tree"].toObject();tree["orientation"]="tabs";tree["selected"]=1;tree.remove("sizes");tabs["tree"]=tree;
         check(binding->restorePresentation(tabs).isEmpty(),"tabbed preset uses the same retained panel sessions");settle(150);
