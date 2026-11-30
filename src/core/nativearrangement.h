@@ -94,7 +94,9 @@ public:
             if (!active()) return QStringLiteral("The native page changed during restoration.");
             it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
         }
-        if (!rebuild(plan.tree)) { restoreOwned(false); return QStringLiteral("Could not restore the saved native arrangement."); }
+        // initialize already built this exact tree. Apply restored visibility
+        // and proportions in place instead of reparenting every live cell again.
+        syncCellVisibility();host->layout()->activate();restorePanelLayoutProportions(root);
         logEvent("workspace.native-arrangement.restore-plan",{{"page",pageKey}});
         return {};
     }

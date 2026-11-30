@@ -933,3 +933,89 @@ workspace contains the project Timeline and arranged panels. No project editing
 or automated gesture acceptance was performed. A screenshot tool delay is not
 an application timing measurement. Loaded/visually started is not live smoothness
 acceptance. No main merge, push or publication.
+
+
+## November 29 follow-up: expand within the workspace and shorten motion
+
+Jordan clarified that divider lag means low apparent frame rate, and that tilde
+on a grouped panel must expand within the existing workspace rather than undock.
+The shared transition is now 90 ms (previously 120 ms). GroupedPanelExpansion
+borrows the retained cell layout into a child of the same workspace window;
+ManagedPanelSession delegates that transfer and retains scaling/native ownership.
+The old temporary WorkspaceFloatingHost expansion path is removed. The expansion
+controller converts global viewport bounds into parent-local child geometry;
+native priority remains limited to actual OS windows. Independent floating panels
+retain their existing expansion policy. This does not yet replace temporary
+undocking for an unleased panel in Original Resolve UI.
+
+PanelTabBar adapts coalesced pointer moves to Qt's existing movable-tab mechanism.
+Qt 5.15.2's leading-edge hit test can miss every insertion point when a large
+pointer event moves a tab beyond the last tab; the before fixture failed nine
+checks. The adapter feeds intermediate positions to Qt, with no second tab-order
+model. Tests now cover 2, 3 and 6 tabs, both directions, repeated grabs and middle
+insertion. Existing TabTearOff remains the deliberate-detachment owner. Physical
+pointer feel and overflow scrolling remain live acceptance gaps.
+
+WorkspaceRestoration now acquires consecutive ready native panels in one turn,
+yielding only when a requested surface is actually pending. Cancellation and full
+rollback retain their existing generation owner. PanelControls wires deferred
+host presentation for panels destined for the native arrangement, and preserves
+immediate restore wakeups instead of replacing them with 250 ms waits. The content
+session uses the same deferred-show policy as the widget session. NativeArrangement
+applies visibility/proportions to its newly built tree instead of building it twice.
+The assembled full restore asserts completion within dispatch and observes zero
+Show events for temporary floating hosts. Presets with asynchronous native
+readiness or independent floating groups still need visible runtime verification;
+there is no claim of atomic compositor presentation for every possible preset.
+Completion events now include transaction_ms through readiness waits, distinct
+from dispatch timing and from actual first-frame presentation.
+
+TimelineSceneRenderer reuses raster capacity across nearby viewport sizes, with
+128 by 64 pixel capacity increments and the existing 64M-pixel allocation ceiling.
+It still repaints current native content at full resolution; damage and geometry
+updates are not delayed. Fractional-scale fresh-capture checks and existing pixel,
+input, hidden-memory-release and viewport regressions pass. A sequential optimized
+synthetic comparison (no concurrent compilation) measured resize p95 in milliseconds:
+
+| Scale | Before | Candidate |
+| --- | ---: | ---: |
+| 70% | 35.060 | 36.133 |
+| 100% | 27.631 | 25.372 |
+| 147% | 23.833 | 23.804 |
+| 213% | 21.284 | 19.827 |
+| 300% | 47.650 | 43.882 |
+
+These are one-run synthetic Qt CPU measurements, not display FPS or native GPU
+acceptance. They show a modest, inconsistent benefit and remain above a 60 Hz
+budget. Divider smoothness is still open. Evidence: build/divider-buffer-baseline.json
+and build/divider-buffer-candidate.json. The earlier concurrent-build baseline
+is not used as the comparison.
+
+Passing hidden fixtures: tab-pointer-after.log, inplace-expansion-sessions.log,
+inplace-expansion-motion.log, inplace-native-entry.log, inplace-unified-workspace.log,
+preset-batched-staged.log, preset-transaction-timing.log and
+divider-buffer-correctness.log, all under build/. The new timing test specifically
+waits for readiness before completing and checks that the reported duration includes
+that wait. The native-entry fixture distinguishes OS geometry from child geometry.
+
+Organization review: layout transfer moved out of the large session into the
+focused GroupedPanelExpansion module, replacing its old floating implementation.
+PanelLayoutSurface constructs the Qt adapter; it does not gain a gesture model.
+Restore sequencing, native tree ownership and raster allocation remain in their
+existing modules. No new persisted state writer, OS API or dependency was added.
+The changed content-session signature has one production caller in shared
+PanelControls, included by both macOS and Windows. macOS fixtures pass; Windows
+compilation and runtime verification remain open. All 127 protected keyboard
+worktree paths still match the original baseline.
+
+Numbered contract reread and entry-point mapping: clauses 1/2/11 use existing
+Save/Restore actions plus the full and retained preset fixtures; 3/5/8/12 use the
+assembled Native return, direct title-drag callback, vacancy, saved restore and
+persistence flow; 4/7/10 use the expansion command/controller, same-window assertions,
+all band combinations, reverse-in-flight and viewport tests; 6/9 use the unified
+header/flat Panels fixture. Ordinary-launch keyboard routing and Commands submenu
+are unchanged. Actual GPU rendering, physical tilde/tab gestures, real-media divider
+frame cadence, page switching, remapped keys and Relay/Deliver remain live gates.
+No final experience acceptance is claimed. Source/fixtures are ready; build,
+installation and live acceptance are recorded separately. Installed d5e3afd and
+its rollback are preserved. No main merge, push or publication.

@@ -94,11 +94,13 @@ int main(int argc,char **argv) {
   std::printf("retained preset flow failures=%d\n",errors);return errors?1:0;
  }
  auto expand=controls.findChild<QPushButton *>("expand_widgetEditSourcePlayer");if(expand)expand->click();settle(500);
- auto expanded=source->window();const auto expandedGeometry=expanded->geometry();
+ auto expanded=main.findChild<QWidget *>("openGateExpandedPanel");check(expanded && !expanded->isWindow() && source->window()==&main,"docked expansion remains inside its existing OS window");if(!expanded)return 1;const auto expandedGeometry=expanded->geometry();
  auto matchesViewport=[&](QWidget *host,QWidget *owner,QWidget *nativeBody){
-  const auto margins=host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
+  const auto margins=host->isWindow() && host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
   const auto expected=Unbound::workspaceViewportBounds(owner,nativeBody).adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
-  return host->geometry()==expected;
+  const auto actual=host->isWindow()?host->geometry():QRect(host->mapToGlobal(QPoint()),host->size());
+  if(actual!=expected)qWarning()<<"maximize bounds mismatch"<<host->objectName()<<actual<<expected;
+  return actual==expected;
  };
  check(expanded!=&main&&matchesViewport(expanded,&main,page),"maximize exactly fills native workspace content rather than monitor");
  trigger("Workspace Toolbar");const auto withoutHeader=expanded->geometry();check(withoutHeader.top()<expandedGeometry.top()&&withoutHeader.bottom()==expandedGeometry.bottom()&&matchesViewport(expanded,&main,page),"hiding only header removes only top gate");
@@ -108,7 +110,7 @@ int main(int argc,char **argv) {
  const auto originalMainSize=main.size();main.resize(main.width()+120,main.height()+80);settle(450);
  check(matchesViewport(expanded,&main,page),"current maximize follows workspace resizing");main.resize(originalMainSize);settle(450);
  if(expand){expand->click();settle(25);expand->click();settle(200);}
- check(source->window()!=&main && matchesViewport(source->window(),&main,page),"repeated maximize reverses an in-progress return and retains the expanded owner");
+ check(source->window()==&main && matchesViewport(expanded,&main,page),"repeated maximize reverses an in-progress return and retains the expanded owner");
  if(expand)expand->click();settle(400);check(source->window()==&main,"maximize restore returns scoped group");
  auto save=ui->findChild<QAction *>("unboundSaveWorkspaceAs");check(save,"save arrangement accessible outside manager");
  QTimer answer;answer.setInterval(10);QObject::connect(&answer,&QTimer::timeout,[&]{for(auto widget:QApplication::topLevelWidgets())if(auto dialog=qobject_cast<QInputDialog *>(widget)){dialog->setTextValue("Native entry fixture");dialog->accept();}});answer.start();if(save)save->trigger();settle(500);answer.stop();
@@ -138,7 +140,7 @@ int main(int argc,char **argv) {
  check(!timeline->isAncestorOf(toolbar)&&!timeline->isAncestorOf(footer)&&!program->isAncestorOf(toolbar)&&!program->isAncestorOf(footer),"native bands never become borrowed panel leaf content");
  auto floatingWorkspace=timeline->window();const auto floatingFrame=floatingWorkspace->geometry();
  auto expandProgram=controls.findChild<QPushButton *>("expand_widgetEditTimelinePlayer");if(expandProgram)expandProgram->click();settle(500);
- auto expandedProgram=program->window();check(expandedProgram!=floatingWorkspace&&matchesViewport(expandedProgram,floatingWorkspace,nullptr),"floating group maximize fills that group's own content viewport");
+ auto expandedProgram=floatingWorkspace->findChild<QWidget *>("openGateExpandedPanel");check(expandedProgram && !expandedProgram->isWindow() && program->window()==floatingWorkspace,"tabbed floating-group expansion stays in the original group window");if(!expandedProgram)return 1;check(expandedProgram!=floatingWorkspace&&matchesViewport(expandedProgram,floatingWorkspace,nullptr),"floating group maximize fills that group's own content viewport");
  trigger("Workspace Toolbar");trigger("Page Navigation");check(matchesViewport(expandedProgram,floatingWorkspace,nullptr),"primary band visibility does not change the floating group content viewport");
  trigger("Workspace Toolbar");trigger("Page Navigation");check(matchesViewport(expandedProgram,floatingWorkspace,nullptr)&&floatingWorkspace->geometry()==floatingFrame,"restoring bands preserves floating workspace frame");
  if(expandProgram)expandProgram->click();settle(450);check(program->window()==floatingWorkspace,"floating group restore returns to retained workspace");

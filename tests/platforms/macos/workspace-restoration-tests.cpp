@@ -40,7 +40,7 @@ int main(int argc,char **argv)
         "valid restore preserves preflight, docking, application and resume ordering");
     steps.clear(); pending=false; missing=QStringList{QStringLiteral("Source Monitor")}; restore.preset(preset,true);
     check(message=="Unavailable: Source Monitor","unavailable panels are reported rather than counted as restored");
-    missing.clear(); restore.finishPreset();
+    QThread::msleep(35);missing.clear(); restore.finishPreset();
     check(message=="Arrangement restored.","success is reported only after required panels and groups complete");
     pending=true;restore.preset(preset,true);restore.cancel();pending=false;restore.finishPreset();
     check(message=="Restoring arrangement…","cancelled restore cannot report later success");
@@ -80,6 +80,12 @@ int main(int argc,char **argv)
     check(old==0,"shutdown suppresses delayed layout and background writes");
     Unbound::flushDiagnostics(); QFile events(files.path()+"/events.jsonl"); events.open(QIODevice::ReadOnly);
     const auto log=events.readAll();
+    bool measuredWait=false;
+    for(const auto &line:log.split('\n')) {
+        const auto event=QJsonDocument::fromJson(line).object();
+        if(event["event"]=="arrangement.restore" && event["transaction_ms"].toDouble()>=35.)measuredWait=true;
+    }
+    check(measuredWait,"completed preset timing includes asynchronous readiness waits");
     check(log.contains("workspace.native-plan.failed") && log.contains("arrangement.restore.failed") && log.contains("arrangement.restore"),
         "preflight failures, blocked panels and restore outcomes remain diagnosable");
     if (!failures) std::puts("PASS: workspace preflight, restore ordering, failure boundaries and stale callback cancellation");

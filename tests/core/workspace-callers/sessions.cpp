@@ -57,13 +57,13 @@ int main(int argc,char **argv) {
     const auto groupFrame=group.geometry();if(tabs)tabs->setCurrentIndex(1);turn();
     if(tabs)tabs->setCurrentIndex(0);turn();
     check(a.beginGroupedExpansion(),"direct viewer supports temporary grouped expansion");turn();
-    check(a.expandedWindow()&&source->window()==a.expandedWindow(),"expanded viewer retains the original native widget");
+    check(a.expandedWindow() && !a.expandedWindow()->isWindow() && a.expandedWindow()->isAncestorOf(source) && source->window()==&group,"expanded viewer retains the original native widget");
     a.endGroupedExpansion();turn();
     check(source->parentWidget()==left&&source->window()==&group,"viewer expansion restores its exact group parent");
     if(tabs)tabs->setCurrentIndex(1);turn();
     check(source->window()==&group&&mixer->window()==&group&&group.geometry()==groupFrame,"tab selection leaves native content in its retained group");
     check(b.beginGroupedExpansion(),"same session supports temporary grouped expansion");turn();
-    auto expanded=b.expandedWindow();check(expanded&&mixer->window()==expanded,"temporary expansion leases the same real Mixer content");
+    auto expanded=b.expandedWindow();check(expanded && !expanded->isWindow() && expanded->isAncestorOf(mixer) && mixer->window()==&group,"temporary expansion leases the same real Mixer content");
     b.endGroupedExpansion();turn();check(!b.expandedWindow()&&mixer->window()==&group,"temporary restore returns Mixer to its retained group");
     a.detachFromGroup();b.detachFromGroup();group.hide();turn();check(a.window()==retained&&retained->geometry()==frame,"group detach returns the original retained host and floating frame");
     check(a.dock().isEmpty()&&b.dock().isEmpty(),"Native return succeeds through the common session");turn();

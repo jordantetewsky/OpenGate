@@ -649,12 +649,12 @@ protected:
             }
             auto widget = qobject_cast<QWidget *>(object);
             if (widget && (widget->objectName() == QLatin1String("UiMainWindow") ||
-                widget->objectName() == QLatin1String("WStackPage_Conform"))) restoreTimer.start();
+                widget->objectName() == QLatin1String("WStackPage_Conform"))) restoreTimer.start(workspaceRestore->active()?0:250);
             else if (widget) for (const auto &panel : panels)
                 if (panel.desired && !panel.pending && !panel.session->active() &&
                     (widget->objectName() == panel.name || (!Unbound::nativeWorkspacePanelAlias(panel.name).isEmpty() &&
                      widget->objectName() == Unbound::nativeWorkspacePanelAlias(panel.name))))
-                    restoreTimer.start();
+                    restoreTimer.start(workspaceRestore->active()?0:250);
         }
         return false;
     }
@@ -1050,8 +1050,9 @@ private:
         QWidget *managedOwner=managedOwnerFor(target);
         Unbound::logEvent("panel.undock.scope",{{"panel",p.name},{"managed_owner",Unbound::widgetState(managedOwner)},
             {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
-        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||ownedSurfaces.contains(p.name),false,managedOwner);
+        const bool staged=workspaceRestore->active() && nativeWorkspace->requiredPanels().contains(p.name);
+        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,staged) :
+            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||ownedSurfaces.contains(p.name),staged,managedOwner);
         if (error.isEmpty()) {
             groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);

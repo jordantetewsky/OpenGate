@@ -1,3 +1,16 @@
+### November 29 same-window expansion and restore continuation
+
+The new source expands grouped panels inside their original OS window, shortens
+motion to 90 ms, handles coalesced tab drags through Qt, batches ready full-preset
+acquisition without temporary floating-host shows, and reuses Timeline raster
+storage during nearby resizes. Eight focused/assembled hidden fixtures pass.
+Synthetic 100% resize p95 changed from 27.6 to 25.4 ms; divider frame cadence is
+not accepted and remains above a 60 Hz budget. All 127 protected keyboard paths
+match baseline. See the [responsibility review, numbered contract mapping and
+remaining live gaps](opengate-native-unification-20261129.md).
+Installed d5e3afd remains unchanged. Build, installation and actual live feel
+are separate gates; no merge or publication.
+
 ### November 29 preset/resize candidate installed
 
 `d5e3afd` passed the universal build and staged atomic install/rollback rehearsal,

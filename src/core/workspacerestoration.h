@@ -2,6 +2,7 @@
 #pragma once
 #include "nativeworkspacebinding.h"
 #include "workspacesettings.h"
+#include <QElapsedTimer>
 
 namespace Unbound {
 // Workspace restore sequencing only. UI preference application and individual
@@ -35,8 +36,10 @@ public:
         if (!validation.isEmpty()) {
             report(validation); logEvent("workspace.native-plan.failed",{{"error",validation},{"stage","preset-preflight"}}); return;
         }
+        QElapsedTimer started;started.start();
         const auto fallback=checkpoint?checkpoint():QJsonObject();
         cancel();
+        elapsed=started;
         previous=fallback;
         restoringId=entry["id"].toString();
         const bool retained=canRetain && canRetain(previous,value);
@@ -67,7 +70,13 @@ public:
         }
         // Native panel toggles can be mutually exclusive (Media Pool / Index).
         // Acquire one surface completely before asking Resolve to reveal another.
-        for (int i=0;i<panels.size();++i) if (panels[i].desired && !panels[i].session->active()) { request(i); break; }
+        for (int i=0;i<panels.size();++i) if (panels[i].desired && !panels[i].session->active()) {
+            request(i);
+            if(token!=generation)return {{},false};
+            // Continue immediately when native activation completed inline.
+            // Yield only for a surface that actually needs asynchronous readiness.
+            if(!panels[i].session->active())return {{},true};
+        }
         // A synchronous acquisition failure may already have started rollback.
         // Never mount or finish the superseded request after that callback.
         if(token!=generation)return {{},false};
@@ -117,10 +126,12 @@ public:
         if(!missing.isEmpty()) { report(QStringLiteral("Unavailable: ")+missing.join(", "));return; }
         if(rollingBack) {
             report(QStringLiteral("Could not restore arrangement: ")+failure+" Previous workspace restored.");
-            logEvent("arrangement.restore.rollback",{{"id",restoringId},{"complete",true}});
+            logEvent("arrangement.restore.rollback",{{"id",restoringId},{"complete",true},{"transaction_ms",elapsed.nsecsElapsed()/1000000.0}});
         } else {
             report("Arrangement restored.");
-            logEvent("arrangement.restore",{{"id",restoringId},{"unavailable",""},{"complete",true}});
+            // Transaction completion includes asynchronous acquisition waits;
+            // this is not a claim about the compositor's first presented frame.
+            logEvent("arrangement.restore",{{"id",restoringId},{"unavailable",""},{"complete",true},{"transaction_ms",elapsed.nsecsElapsed()/1000000.0}});
         }
         cancel();if(committed)committed();
     }
@@ -131,5 +142,6 @@ private:
     QString restoringId,failure;
     bool rollingBack=false,checkpointBlocked=false;
     QJsonObject previous;
+    QElapsedTimer elapsed;
 };
 }

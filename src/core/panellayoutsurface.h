@@ -8,6 +8,7 @@
 #include <QTabWidget>
 #include <functional>
 #include "tabtearoff.h"
+#include "paneltabbar.h"
 #include "grouplayout.h"
 #include "panellayouttitles.h"
 #include "panellayoutsnapshot.h"
@@ -62,7 +63,7 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
     const auto children=node["children"].toArray();
     if (children.size()<2 || children.size()>32) return nullptr;
     if (node["orientation"]=="tabs") {
-        auto tabs=new QTabWidget(parent); tabs->setObjectName("unboundPanelTabs");
+        auto tabs=new PanelTabWidget(parent); tabs->setObjectName("unboundPanelTabs");
         tabs->setProperty("openGateDockSection",groupSectionTarget(node));
         tabs->setDocumentMode(true); tabs->setMovable(true);
         tabs->setElideMode(Qt::ElideRight);tabs->setUsesScrollButtons(true);

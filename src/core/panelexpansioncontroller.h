@@ -42,7 +42,7 @@ public:
         // resize that window into its own child rectangle (recursive shrinking).
         const bool standalone=target.floatingScreen && wasFloating && !wasGrouped;
         if(target.workspace==window)return true;
-        const auto margins=window->windowHandle()?window->windowHandle()->frameMargins():QMargins();
+        const auto margins=window->isWindow() && window->windowHandle()?window->windowHandle()->frameMargins():QMargins();
         QRect bounds;
         if(contentBounds && !standalone) {
             if(!target.workspace){if(report)report(QStringLiteral("The original workspace is no longer available."));return false;}
@@ -55,6 +55,8 @@ public:
         }
         if(!bounds.isEmpty())bounds=bounds.adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
         if(bounds.isEmpty()){report(QStringLiteral("The workspace content area is unavailable for this panel."));return false;}
+        if(!window->isWindow() && window->parentWidget())
+            bounds.moveTopLeft(window->parentWidget()->mapFromGlobal(bounds.topLeft()));
         if(window->geometry()!=bounds) {
             if(!motion.active() || motion.destination()!=bounds)motion.start(window,bounds,{},animated);
             logEvent("panel.expand.bounds",{{"panel",target.name},{"x",bounds.x()},{"y",bounds.y()},{"width",bounds.width()},{"height",bounds.height()},{"scope",standalone?"floating-screen":contentBounds?"workspace-viewport":"legacy-screen"}});

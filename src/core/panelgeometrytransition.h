@@ -12,7 +12,7 @@ namespace Unbound {
 class PanelGeometryTransition : public QObject {
 public:
     explicit PanelGeometryTransition(QObject *owner):QObject(owner) {
-        animation.setDuration(120);animation.setEasingCurve(QEasingCurve::OutCubic);
+        animation.setDuration(90);animation.setEasingCurve(QEasingCurve::OutCubic);
         connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant &value){
             if(!window || !active())return;
             const auto frame=value.toRect();if(window->geometry()==frame)return;

@@ -2,6 +2,16 @@
 #pragma once
 // Reuses the assembled Native entry fixture, production Save/Restore actions,
 // real panel sessions and retained NativeWorkspaceBinding.
+class PresetWindowObserver : public QObject {
+public:
+    int temporaryShows=0;
+    bool eventFilter(QObject *object,QEvent *event) override {
+        auto widget=qobject_cast<QWidget *>(object);
+        if(event->type()==QEvent::Show && widget && widget->isWindow() &&
+           dynamic_cast<Unbound::WorkspaceFloatingHost *>(widget))++temporaryShows;
+        return false;
+    }
+};
 template<class Check>
 void checkRetainedPresets(PanelControls &controls,QWidget *source,Check check) {
     using namespace Unbound;
@@ -51,7 +61,11 @@ void checkRetainedPresets(PanelControls &controls,QWidget *source,Check check) {
     exercise("Scoped");
     auto managed=restoration->checkpoint();auto plan=managed["native_arrangement"].toObject();
     plan["kind"]="managed";plan.remove("anchor");managed["native_arrangement"]=plan;
-    restoration->preset({{"id","fixture-managed-owner"},{"workspace",managed}},true);settle(300);
+    PresetWindowObserver observer;qApp->installEventFilter(&observer);
+    restoration->preset({{"id","fixture-managed-owner"},{"workspace",managed}},true);
+    check(!restoration->active(),"ready full preset completes acquisition in the dispatch turn");
+    settle(300);qApp->removeEventFilter(&observer);
+    check(observer.temporaryShows==0,"full native preset never shows temporary floating panel windows");
     check(!restoration->active() && binding->saved()["kind"]=="managed",
           "different ownership uses full restoration before testing whole-workspace preset retention");
     exercise("Managed");

@@ -34,6 +34,7 @@
 #include "paneltabselection.h"
 #include "panelsplitterstate.h"
 #include "panelfloatingminimum.h"
+#include "groupedpanelexpansion.h"
 
 namespace Unbound {
 // Managed native-content session. Each instance owns one host and preserves one slot.
@@ -61,7 +62,7 @@ public:
         changed={}; arrangementChanged={}; expandedClosed={}; attachRequested={};
         releaseGroup={}; releaseOriginalPosition={}; beforeLayoutTransfer={}; prepareFloating={};
         disconnect(parentDestroyed); parentDestroyed={};
-        for(auto widget:{host.data(),content.data(),originalPage.data(),groupContainer.data(),expandedHost.data()})
+        for(auto widget:{host.data(),content.data(),originalPage.data(),groupContainer.data(),groupedExpansion.surface()})
             if(widget)widget->removeEventFilter(this);
         // Both undock paths install this session's wrapper on its private host.
         // A queued host-context drop may outlive the session during app teardown.
@@ -71,6 +72,7 @@ public:
         contentScale.abandonForQuit(); timelinePresentation.release(); timelineToolbar.abandonForQuit();
         widthAllowance.abandonForQuit(); groupWidth.abandonForQuit(); vacatedContents.abandonForQuit();
         overflow.forget();
+        groupedExpansion.abandonForQuit();
         // Do not clear()/dock(): live native content keeps its present Qt parent.
     }
     // active() is retained for compatibility: it means original content is leased.
@@ -176,29 +178,22 @@ public:
         }
         reconcileOwnedSourcePresentation("leave-group");
     }
-    QWidget *expandedWindow() const { return expandedHost; }
+    QWidget *expandedWindow() const { return groupedExpansion.surface(); }
     bool beginGroupedExpansion()
     {
-        if (!grouped() || expandedHost || !groupContainer->layout()) return false;
+        if (!grouped() || groupedExpansion.surface() || !groupContainer->layout()) return false;
         QScopedValueRollback<bool> moving(recovering, true);
-        if(!contentScale.suspend())return false;
-        expandedHost = new WorkspaceFloatingHost(originalMain);
-        expandedHost->setObjectName(QStringLiteral("unboundFloating_expanded_") + groupContainer->objectName());
-        expandedHost->setWindowTitle(groupContainer->windowTitle());
-        expandedHost->setAttribute(Qt::WA_QuitOnClose, false);
-        expandedHost->setLayout(groupContainer->layout());
-        static_cast<WorkspaceFloatingHost *>(expandedHost.data())->setChrome(chrome);
-        expandedHost->setGeometry(QRect(groupContainer->mapToGlobal(QPoint()), groupContainer->size()));
+        if(!contentScale.suspend() || !groupedExpansion.begin(groupContainer))return false;
         refreshMetricScale();
-        expandedHost->installEventFilter(this); expandedHost->show(); return true;
+        auto surface=groupedExpansion.surface();
+        surface->installEventFilter(this);surface->show();surface->raise();return true;
     }
     void endGroupedExpansion()
     {
-        if (!expandedHost) return;
+        auto surface=groupedExpansion.surface();if(!surface)return;
         contentScale.suspend();
         QScopedValueRollback<bool> moving(recovering, true);
-        if (groupContainer && expandedHost->layout()) groupContainer->setLayout(expandedHost->layout());
-        expandedHost->removeEventFilter(this); expandedHost->hide(); expandedHost->deleteLater(); expandedHost = nullptr;
+        surface->removeEventFilter(this);groupedExpansion.restore();
         refreshMetricScale();
     }
     void setChrome(WindowChrome value) { chrome = value; if (host && !grouped()) static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(value); }
@@ -259,7 +254,7 @@ public:
     {
         userHidden = hide;
         if (host) {
-            auto surface = expandedHost ? expandedHost.data() : window();
+            auto surface = groupedExpansion.surface() ? groupedExpansion.surface() : window();
             if (hide) surface->hide();
             else if (originalPage && originalPage->isVisible()) {
                 if (activate) {
@@ -293,7 +288,7 @@ public:
         if (arrangementChanged) arrangementChanged();
     }
 
-    QString undockContents(QWidget *slot, QWidget *page, const QString &title,QWidget *managedOwner=nullptr)
+    QString undockContents(QWidget *slot, QWidget *page, const QString &title,QWidget *managedOwner=nullptr,bool deferHostShow=false)
     {
         if (active()) return QStringLiteral("This panel is already floating.");
         if (!panelInManagedScope(slot,page,managedOwner) || (!slot->isVisible() && !NativeRootLayout::ownsParkedWidget(slot,page)) || !slot->layout())
@@ -340,8 +335,10 @@ public:
         static_cast<WorkspaceFloatingHost *>(host.data())->setChrome(chrome);
         if (constrain) keepOnDisplay(host);
         refreshMetricScale();
-        if (prepareFloating) prepareFloating(static_cast<WorkspaceFloatingHost *>(host.data()));
-        host->show();
+        if (!deferHostShow) {
+            if (prepareFloating) prepareFloating(static_cast<WorkspaceFloatingHost *>(host.data()));
+            host->show();
+        }
         logEvent(QStringLiteral("panel.contents.undock"), {{"panel", title}, {"slot", widgetState(slot)}});
         if (changed) changed();
         return {};
@@ -592,12 +589,12 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         if(quitAbandoned)return false;
-        if (event->type() == QEvent::Close && (object == expandedHost ||
+        if (event->type() == QEvent::Close && (object == groupedExpansion.surface() ||
             (object == host && host->property("unboundExpanded").toBool()))) {
             // Temporary expansion returns to its previous placement, including
             // the original native slot. It is not an ordinary visibility door.
             if (expandedClosed) expandedClosed();
-            else if (expandedHost) endGroupedExpansion();
+            else if (groupedExpansion.surface()) endGroupedExpansion();
             else static_cast<QCloseEvent *>(event)->setAccepted(dock().isEmpty());
             return true;
         }
@@ -638,7 +635,7 @@ private:
         // then). Showing the destination cell does not clear that hidden bit.
         // Repair only our leased content at completed ownership/door boundaries;
         // never reveal a hidden host, select a tab or borrow Cinema content.
-        auto surface=expandedHost ? expandedHost.data() : window();
+        auto surface=groupedExpansion.surface() ? groupedExpansion.surface() : window();
         if (!userHidden && content && surface && surface->isAncestorOf(content) &&
             content->objectName()=="stackedEditSourceOfflinePlayers" && !visibleCinemaViewer())
             content->show();
@@ -650,7 +647,7 @@ private:
     }
     void queueRecovery()
     {
-        if (recoveryQueued || docking || !host || expandedHost) return;
+        if (recoveryQueued || docking || !host || groupedExpansion.surface()) return;
         recoveryQueued = true;
         const unsigned token = generation;
         QTimer::singleShot(0, this, [this, token] {
@@ -724,7 +721,7 @@ private:
     PanelWidthAllowance widthAllowance, groupWidth;
     QWidget *scaleSurface() const {
         return content ? content.data() : transferredSurface ? transferredSurface.data() :
-               expandedHost ? expandedHost.data() : window();
+               groupedExpansion.surface() ? groupedExpansion.surface() : window();
     }
     bool refreshMetricScale() {
         if (!active()) return contentScale.suspend();
@@ -752,7 +749,8 @@ private:
     bool userHidden = false;
     bool constrain = true;
     bool snapping = true;
-    QPointer<QWidget> groupContainer, expandedHost;
+    QPointer<QWidget> groupContainer;
+    GroupedPanelExpansion groupedExpansion;
     QRect detachedGeometry;
     QTimer arrangeTimer;
     WindowChrome chrome = WindowChrome::Standard;

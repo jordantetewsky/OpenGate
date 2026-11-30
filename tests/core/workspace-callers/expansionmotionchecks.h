@@ -55,8 +55,10 @@ void expansionMotionChecks(Check check) {
         expansion.begin(target,&main);
         auto host=grouped?session.expandedWindow():session.window();
         const auto start=host->geometry();
-        const auto margins=host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
-        const auto expected=destination.adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
+        const auto margins=host->isWindow() && host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
+        auto expected=destination.adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
+        if(!host->isWindow())expected.moveTopLeft(host->parentWidget()->mapFromGlobal(expected.topLeft()));
+        check(!grouped || (!host->isWindow() && source->window()==&group),"grouped expansion remains a child of the same OS window");
         check(prepared && start!=expected && notifications==0,"visible expansion prepares before motion without broadcasting a visibility change");
         pump(40);
         check(host->geometry()!=start && host->geometry()!=expected,"docked and standalone expansion retain intermediate frames after slow preparation");
