@@ -37,6 +37,19 @@ int main(int argc,char **argv) {
  auto surface=[&](const char *name){auto widget=new QWidget(page);widget->setObjectName(name);auto box=new QVBoxLayout(widget);auto header=new QWidget(widget);auto headerRow=new QHBoxLayout(header);auto options=new QToolButton(header);options->setObjectName("tbtnPlayerOptions");headerRow->addWidget(options);box->addWidget(header);box->addWidget(new QPushButton(name,widget),1);native->addWidget(widget);return widget;};
  auto timeline=surface("frameConformTimelines");auto source=surface("widgetEditSourcePlayer");auto program=surface("widgetEditTimelinePlayer");
  timeline->findChild<QToolButton *>("tbtnPlayerOptions")->parentWidget()->setObjectName("frameEditToolbarTop");
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_RETAINED_PRESETS")) {
+  // Resolve's Mixer is nested in Timeline, rather than a sibling panel.
+  auto mixer=new QWidget(timeline);mixer->setObjectName("frameEditAudioMeter");
+  auto mixerLayout=new QVBoxLayout(mixer);mixerLayout->addWidget(new QPushButton("Mixer content",mixer));
+  timeline->layout()->addWidget(mixer);mixer->hide();
+  auto mixerToggle=new QPushButton("Mixer",left);mixerToggle->setObjectName("btnEditToggleMixerInSSM");
+  mixerToggle->setCheckable(true);leftRow->addWidget(mixerToggle);
+  QObject::connect(mixerToggle,&QPushButton::toggled,mixer,[mixer,mixerToggle](bool visible) {
+   if(visible && mixerToggle->property("fixtureDelayedReveal").toBool())
+    QTimer::singleShot(25,mixer,[mixer]{mixer->show();});
+   else mixer->setVisible(visible);
+  });
+ }
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");auto footRow=new QHBoxLayout(footer);outer->addWidget(footer);
  int homeCalls=0,settingsCalls=0;for(const auto &name:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto button=new QPushButton(name,footer);button->setObjectName(name);footRow->addWidget(button);if(QString(name)=="buttonHome")QObject::connect(button,&QPushButton::clicked,[&]{++homeCalls;});if(QString(name)=="buttonConfig")QObject::connect(button,&QPushButton::clicked,[&]{++settingsCalls;});}
  auto navigation=workspace->addAction("Show Page Navigation");navigation->setCheckable(true);navigation->setChecked(true);QObject::connect(navigation,&QAction::toggled,footer,&QWidget::setVisible);

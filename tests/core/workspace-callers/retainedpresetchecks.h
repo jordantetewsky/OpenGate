@@ -59,8 +59,12 @@ void checkRetainedPresets(PanelControls &controls,QWidget *source,Check check) {
         check(binding->restorePresentation(initial).isEmpty(),"fixture returns the original panel proportions");settle(100);
     };
     exercise("Scoped");
-    auto managed=restoration->checkpoint();auto plan=managed["native_arrangement"].toObject();
+    const auto scoped=restoration->checkpoint();auto managed=scoped;auto plan=managed["native_arrangement"].toObject();
     plan["kind"]="managed";plan.remove("anchor");managed["native_arrangement"]=plan;
+    auto members=plan["panels"].toObject();members["frameEditAudioMeter"]=QJsonObject{{"hidden",false}};
+    plan["panels"]=members;plan["tree"]=QJsonObject{{"orientation","horizontal"},{"children",QJsonArray{plan["tree"],QJsonObject{{"panel","frameEditAudioMeter"}}}}};
+    managed["native_arrangement"]=plan;
+    auto states=managed["panels"].toObject();states["frameEditAudioMeter"]=QJsonObject{{"floating",true},{"hidden",false}};managed["panels"]=states;
     PresetWindowObserver observer;qApp->installEventFilter(&observer);
     restoration->preset({{"id","fixture-managed-owner"},{"workspace",managed}},true);
     check(!restoration->active(),"ready full preset completes acquisition in the dispatch turn");
@@ -68,5 +72,23 @@ void checkRetainedPresets(PanelControls &controls,QWidget *source,Check check) {
     check(observer.temporaryShows==0,"full native preset never shows temporary floating panel windows");
     check(!restoration->active() && binding->saved()["kind"]=="managed",
           "different ownership uses full restoration before testing whole-workspace preset retention");
+    check(binding->contains("frameEditAudioMeter"),"full preset acquires nested Mixer before staging its Timeline ancestor");
+    if(restoration->active())return;
     exercise("Managed");
+    auto mixerToggle=source->window()->findChild<QPushButton *>("btnEditToggleMixerInSSM");
+    check(mixerToggle,"nested preset fixture has the native Mixer activation control");
+    if(!mixerToggle)return;
+    mixerToggle->setProperty("fixtureDelayedReveal",true);
+    for(int attempt=0;attempt<2;++attempt) {
+        restoration->preset({{"id","fixture-scoped-return"},{"workspace",scoped}},true);settle(150);
+        check(!restoration->active(),"full preset can return from the managed owner to its scoped checkpoint");
+        auto mixer=Unbound::panelSurface(source->window(),"frameEditAudioMeter");
+        if(mixer)mixer->hide();
+        observer.temporaryShows=0;qApp->installEventFilter(&observer);
+        restoration->preset({{"id","fixture-delayed-mixer"},{"workspace",managed}},true);
+        check(restoration->active(),"delayed native Mixer activation remains a pending transaction");
+        settle(450);qApp->removeEventFilter(&observer);
+        check(!restoration->active() && binding->contains("frameEditAudioMeter"),"delayed nested Mixer acquisition completes on repeated full preset loads");
+        check(observer.temporaryShows==0,"waiting for nested native activation does not expose staging windows");
+    }
 }

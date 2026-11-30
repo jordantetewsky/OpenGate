@@ -1,3 +1,14 @@
+### November 30 preset-loading regression — 05d5344 rejected
+
+Jordan confirms tabs now move properly but presets fail to load. Runtime logs show
+Mixer acquisition timing out because its Timeline ancestor is staged hidden. The
+four saved presets are byte-identical to their preinstall copy. A new assembled
+nested-Mixer regression fails on 05d5344 and passes with child-before-parent
+acquisition, including delayed activation and repeated full loads. The fix changes
+only restore sequencing; accepted tab behavior is untouched. Source/fixtures pass;
+repair build, installation and live preset acceptance are separate gates. See the
+unification ledger for evidence and contract mapping. No merge/publication.
+
 ### November 30 candidate 05d5344 installed and loaded
 
 Universal build, strict signature, eight hidden fixtures and exact rollback

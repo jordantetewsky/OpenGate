@@ -3,6 +3,7 @@
 #include "nativeworkspacebinding.h"
 #include "workspacesettings.h"
 #include <QElapsedTimer>
+#include <algorithm>
 
 namespace Unbound {
 // Workspace restore sequencing only. UI preference application and individual
@@ -68,9 +69,21 @@ public:
             panel.session->setPinned(panel.saved["pinned"].toBool());
             panel.session->setHiddenByUser(panel.saved["hidden"].toBool(),false);
         }
-        // Native panel toggles can be mutually exclusive (Media Pool / Index).
-        // Acquire one surface completely before asking Resolve to reveal another.
-        for (int i=0;i<panels.size();++i) if (panels[i].desired && !panels[i].session->active()) {
+        // Snapshot native ancestry before any transfer. A staged parent is
+        // intentionally hidden: acquire its requested descendants first or
+        // their native visibility/readiness checks can never succeed (Mixer
+        // lives inside Timeline). Equal-depth panels retain registration order.
+        QList<QPair<int,int>> acquisition;
+        for(int i=0;i<panels.size();++i)if(panels[i].desired && !panels[i].session->active()) {
+            int depth=0;
+            for(auto widget=panelSurface(root,panels[i].name);widget;widget=widget->parentWidget())++depth;
+            acquisition.append({i,depth});
+        }
+        std::stable_sort(acquisition.begin(),acquisition.end(),[](const auto &a,const auto &b){return a.second>b.second;});
+        // Native toggles may be mutually exclusive. Complete each acquisition
+        // before requesting another, including during asynchronous readiness.
+        for(const auto &entry:acquisition) {
+            const int i=entry.first;
             request(i);
             if(token!=generation)return {{},false};
             // Continue immediately when native activation completed inline.

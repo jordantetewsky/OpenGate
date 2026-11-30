@@ -1035,3 +1035,45 @@ that duration is not a Resolve performance measurement. No project gesture or GP
 smoothness acceptance occurred. In-project animation, preset presentation and
 divider frame cadence remain open; installed/loaded is not experience acceptance.
 No main merge, push or publication.
+
+
+## November 30 preset regression: nested Mixer acquisition
+
+Jordan reports that presets no longer load in installed 05d5344; tab reordering
+is accepted and must remain unchanged. Runtime events show repeated 10-second
+Mixer readiness timeouts followed by rollback. All four saved presets remain in
+Arrangements.json, byte-identical to the preinstallation copy (SHA-256
+bf853d64a1d47abbf9b552691382b041bec9baff8f15fec455c47053f3a7a2a7).
+Evidence and an additional preset backup are in build/preset-regression-20261130/.
+
+Cause: the deferred-show optimization stages Timeline invisibly before acquiring
+Mixer, which is a descendant of Timeline in Resolve. Toggling Mixer cannot make
+it visible through a hidden ancestor. The earlier assembled fixture did not model
+this nesting, so its zero-temporary-window check missed a real native dependency.
+
+WorkspaceRestoration remains the sequencing owner. It now snapshots native widget
+ancestry and acquires deeper requested surfaces first, retaining registration order
+at equal depth. Child acquisition still completes before another request; genuinely
+pending native activation still yields. The old unconditional registration-order
+acquisition loop is replaced; no second state owner, persistence writer, visibility
+bypass or coordinator responsibility is introduced. Tab and animation code is
+unchanged. Both platform callers consume the same shared implementation; Windows
+compile/runtime verification remains open.
+
+The existing assembled preset fixture now contains a native-toggle-driven Mixer
+inside Timeline. It fails three checks before the repair and passes after it.
+It also passes repeated scoped/managed full restores with delayed native Mixer
+activation, horizontal/vertical/tabbed retained presets, hidden state restoration,
+and zero temporary staging-window Show events. Cancellation/rollback tests pass.
+Logs: build/nested-preset-before.log, nested-preset-after.log,
+nested-preset-delayed.log and nested-preset-rollback.log. All 127 protected keyboard
+worktree source paths still match baseline. Diff reviewed for responsibility,
+ancestry snapshot lifetime and state writers; this is a local sequencing repair.
+
+Contract reread: clauses 1/2/3/8/11/12 exercise production preset restore and return
+with real sessions and native ownership; 4/7/10 expansion/bands and 6/9 header,
+Panels and ordinary-launch command routes are unchanged and retain their existing
+regression evidence. The missing real-native nesting is now part of the assembled
+fixture. Source tests are not live acceptance: the exact user preset needs a fresh
+Resolve run with the repaired binary. Build/install outcomes follow separately;
+no main merge, push or publication. This regression rejects 05d5344 for preset use.
