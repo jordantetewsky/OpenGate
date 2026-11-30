@@ -1,3 +1,15 @@
+### November 30 candidate 05d5344 installed and loaded
+
+Universal build, strict signature, eight hidden fixtures and exact rollback
+rehearsal passed. Installed with Resolve closed and macOS admin authorization;
+all 18 managed files, 145 protected settings and retained d5e3afd rollback verify.
+Transaction: 1B9DBB87-305F-4EF1-87E6-A2D262ED8566. Fresh runtime events identify
+05d5344; UI inspection reached Project Manager. An unusually long computer-use
+tool stall prevented timely in-project observation and is not app timing evidence.
+Actual motion, preset presentation and divider smoothness remain live-open.
+No main merge, push or publication. See the unification ledger and installation
+receipt for the separate source, fixture, build, installation and loaded evidence.
+
 ### November 29 same-window expansion and restore continuation
 
 The new source expands grouped panels inside their original OS window, shortens

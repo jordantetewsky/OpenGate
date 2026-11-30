@@ -1019,3 +1019,19 @@ frame cadence, page switching, remapped keys and Relay/Deliver remain live gates
 No final experience acceptance is claimed. Source/fixtures are ready; build,
 installation and live acceptance are recorded separately. Installed d5e3afd and
 its rollback are preserved. No main merge, push or publication.
+
+
+Installation follow-up: clean source 05d5344 built for arm64/x86_64 with the existing
+keyboard/Speed Editor preview enabled, passed strict signing and temporary-root
+atomic installation/exact rollback. Resolve was confirmed closed. After standard
+macOS administrator authorization, installation completed under transaction
+1B9DBB87-305F-4EF1-87E6-A2D262ED8566. All 18 installed hashes, deep strict signature,
+145 protected settings hashes and exact retained d5e3afd files verified. Runtime
+SHA-256: c3d879040aad1277d1440299a1abe377e9d75c1cc92eee0d1e604b528fc7b86f.
+Receipt: build/inplace-workspace-install-20261129/installation-receipt.json.
+A fresh Resolve process emitted build 05d5344 events (PID 14206); UI inspection
+returned Project Manager. The UI inspection tool stalled for roughly 57 minutes;
+that duration is not a Resolve performance measurement. No project gesture or GPU
+smoothness acceptance occurred. In-project animation, preset presentation and
+divider frame cadence remain open; installed/loaded is not experience acceptance.
+No main merge, push or publication.
