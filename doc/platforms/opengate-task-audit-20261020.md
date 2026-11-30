@@ -1,3 +1,13 @@
+## November 30 approved UX main integration
+
+Jordan approved merging the installed `5cbc889` fixes and preceding `2285c9c`
+UX follow-up into main. The remote main reconciliation preserves both older
+remote commits while keeping source/tests/build infrastructure byte-identical to
+`5cbc889`; only remote README/handoff documentation is added. See the
+[reconciliation record](opengate-nested-panel-regressions-20261130.md#main-merge-approval-and-remote-reconciliation).
+Existing fixture/build evidence applies; this source merge does not alter the
+installed helper or expand live acceptance to all remaining rendering issues.
+
 ## November 30 nested panel candidate installed — live acceptance pending
 
 At Jordan's explicit request, installed clean universal `5cbc889` while Resolve

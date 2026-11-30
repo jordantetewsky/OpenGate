@@ -114,3 +114,26 @@ This supersedes the earlier not-installed status in this document. No Resolve
 launch, loaded-runtime verification, live tilde/GPU acceptance, main merge or
 publication is claimed. Open Resolve to load this build and verify Source scrub-bar
 survival, nested Media Pool tilde, and whole-stack left/right docking.
+
+## Main merge approval and remote reconciliation
+
+After installation Jordan explicitly approved merging this work into main. This
+supersedes the earlier merge hold; it is not a blanket acceptance of every native
+GPU, frame-pacing or Windows behavior.
+
+The installed source is `5cbc889`; `4e9dfae` adds its installation record. Both
+follow-up commits after local main `35e3991` and their receipts are included.
+GitHub main `7c43cc8` diverged through the older `eeb884a` README change and a
+keyboard-only port. Its original combined source `cee2ef8` is already an ancestor
+of local main. Of its 69 source/infrastructure/test paths, 57 match that combined
+source exactly; the other 12 adapt it to the then-older main (metric-only scaling,
+older command context, omitted color/timeline instrumentation and build options).
+Those adaptations must not replace the newer accepted implementations.
+
+Reconciliation preserves all 69 production/test/build paths at the installed
+source's newer revisions, the current detailed planning/audit documents, and
+imports the remote README wording plus its keyboard handoff document. Both remote
+commits remain in merge ancestry. No force push is required. The staged source,
+tests and build infrastructure compare identically with `5cbc889`; this reuses its
+four passing fixture suites and clean universal build without claiming a new live
+runtime test. The installed payload and isolated feature worktrees are unchanged.
