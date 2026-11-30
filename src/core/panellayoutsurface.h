@@ -8,15 +8,32 @@
 #include <QTabWidget>
 #include <functional>
 #include "tabtearoff.h"
+#include "paneltabbar.h"
 #include "grouplayout.h"
 #include "panellayouttitles.h"
+#include "panellayoutsnapshot.h"
 namespace Unbound {
 struct PanelLayoutCallbacks {
     std::function<QWidget *(const QString &)> leaf;
     std::function<QString(const QString &)> title;
-    std::function<void(QWidget *,QPoint)> tearOff;
+    std::function<void(QWidget *,QRect,QPoint)> tearOff;
     std::function<void()> changed;
+    std::function<void()> resized;
+    std::function<void()> reordered;
 };
+// A moved tab changes ordered subtree identities and any containing tab label,
+// but does not replace containers or reparent panel headers.
+inline void refreshPanelLayoutSections(QWidget *surface,const PanelLayoutCallbacks &callbacks) {
+    for(auto node=surface;node && !node->isWindow();node=node->parentWidget()) {
+        if(!node->property("openGateDockSection").isValid())continue;
+        node->setProperty("openGateDockSection",groupSectionTarget(panelLayoutSnapshot(node)));
+        if(auto tabs=qobject_cast<QTabWidget *>(node))for(int i=0;i<tabs->count();++i) {
+            const auto title=panelLayoutTitle(panelLayoutSnapshot(tabs->widget(i)),callbacks.title);
+            if(tabs->tabText(i)!=title)tabs->setTabText(i,title);
+            if(tabs->tabToolTip(i)!=title)tabs->setTabToolTip(i,title);
+        }
+    }
+}
 // On a failed render, delete only containers we created, never native leaves.
 inline void abandonPanelLayoutSurface(QWidget *surface,QWidget *parent,const QList<QPointer<QWidget>> &leaves) {
     for (const auto &leaf : leaves) if (leaf && surface->isAncestorOf(leaf)) leaf->setParent(parent);
@@ -46,9 +63,9 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
     const auto children=node["children"].toArray();
     if (children.size()<2 || children.size()>32) return nullptr;
     if (node["orientation"]=="tabs") {
-        auto tabs=new QTabWidget(parent); tabs->setObjectName("unboundPanelTabs");
+        auto tabs=new PanelTabWidget(parent); tabs->setObjectName("unboundPanelTabs");
         tabs->setProperty("openGateDockSection",groupSectionTarget(node));
-        tabs->setDocumentMode(true); tabs->setMovable(false);
+        tabs->setDocumentMode(true); tabs->setMovable(true);
         tabs->setElideMode(Qt::ElideRight);tabs->setUsesScrollButtons(true);
         for (const auto &child : children) {
             auto widget=buildPanelLayoutSurfaceNode(child.toObject(),parent,owner,callbacks,leaves,depth+1);
@@ -58,7 +75,16 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
         }
         if (callbacks.tearOff) new TabTearOff(tabs,tabs,callbacks.tearOff);
         tabs->setCurrentIndex(qBound(0,node["selected"].toInt(),tabs->count()-1));
-        QObject::connect(tabs,&QTabWidget::currentChanged,owner,[callbacks] { if (callbacks.changed) callbacks.changed(); });
+        QObject::connect(tabs->tabBar(),&QTabBar::tabMoved,owner,[tabs,callbacks] {
+            refreshPanelLayoutSections(tabs,callbacks);
+            if(callbacks.reordered)callbacks.reordered();
+        });
+        QObject::connect(tabs,&QTabWidget::currentChanged,owner,
+            [tabs,callbacks,selected=QPointer<QWidget>(tabs->currentWidget())]() mutable {
+                if(selected==tabs->currentWidget())return;
+                selected=tabs->currentWidget();
+                if(callbacks.changed)callbacks.changed();
+            });
         return tabs;
     }
     if (node["orientation"]!="horizontal" && node["orientation"]!="vertical") return nullptr;
@@ -77,7 +103,7 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
         initialSizes.clear(); for (int i=0;i<splitter->count();++i) initialSizes.append(1);
     }
     splitter->setProperty("unboundVisibleSizes",QVariant::fromValue(initialSizes));
-    QObject::connect(splitter,&QSplitter::splitterMoved,owner,[callbacks] { if (callbacks.changed) callbacks.changed(); });
+    QObject::connect(splitter,&QSplitter::splitterMoved,owner,[callbacks] { if (callbacks.resized) callbacks.resized(); });
     return splitter;
 }
 inline QWidget *buildPanelLayoutSurface(const QJsonObject &node,QWidget *parent,QObject *owner,const PanelLayoutCallbacks &callbacks) {

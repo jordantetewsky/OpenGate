@@ -107,11 +107,11 @@ int main(int argc, char **argv)
     QMenuBar bar; bar.setAttribute(Qt::WA_DontShowOnScreen);
     QMenu workspace(&bar); workspace.setObjectName("workspace"); bar.addMenu(&workspace); bar.addMenu("Help");
     QMenu *root = nullptr;
-    int managerCalls = 0;
+    int managerCalls = 0, workspacePageQueries = 0;
     int nativeCalls = 0, restores = 0; QString selected = first, activePage = "edit", nativePage;
     const auto configure = [&](Unbound::WorkspaceArrangements &menus) {
         menus.entries = [&] { return store.list(); }; menus.selected = [&] { return selected; };
-        menus.currentPage = [&] { return activePage; };
+        menus.currentPage = [&] { ++workspacePageQueries; return activePage; };
         menus.nativeWorkspace = [&](QString page) { ++nativeCalls; nativePage = page; };
         menus.invoke = [&](QString operation,QString id) {
             if (operation == "Restore" && !store.find(id).isEmpty()) { selected = id; ++restores; }
@@ -120,7 +120,13 @@ int main(int argc, char **argv)
         };
     };
     {
-        Unbound::WorkspaceArrangements menus(nullptr); configure(menus); menus.wire(); menus.wire();
+        Unbound::WorkspaceArrangements menus(nullptr); configure(menus);
+        workspacePageQueries=0; menus.wire();
+        std::printf("initial workspace page queries=%d\n",workspacePageQueries);
+        check(workspacePageQueries==1,"one initial workspace menu refresh resolves page context once for all actions");
+        workspacePageQueries=0; menus.wire();
+        std::printf("unchanged workspace page queries=%d\n",workspacePageQueries);
+        check(workspacePageQueries==1,"unchanged workspace menu refresh does not rediscover the native page per action");
         root = bar.findChild<QMenu *>("unboundWorkspaceUI");
         check(root && bar.actions().indexOf(root->menuAction()) == bar.actions().indexOf(workspace.menuAction())+1,
             "Workspace UI is a separate top-level menu beside Workspace");
@@ -129,10 +135,23 @@ int main(int argc, char **argv)
         Unbound::PanelCallerMenu callers; int panelShows=0; bool visible=false;
         callers.currentPage=[&] { return activePage; };
         callers.add({"source","Source Monitor","edit",[] { return true; },[&] { return visible; },[&] { visible=true; ++panelShows; },[&](bool value){visible=value;++panelShows;}});
-        menus.panelMenu=[&](QMenu *menu) { return callers.wire(menu); }; menus.wire(); menus.wire();
+        int inventoryRefreshes=0;
+        menus.panelMenu=[&](QMenu *menu) { ++inventoryRefreshes; return callers.wire(menu); }; menus.wire(); menus.wire();
         auto show=root->findChild<QMenu *>("openGateShowPanel");
         auto source=show ? show->findChild<QAction *>("openGateShowPanel_source",Qt::FindDirectChildrenOnly) : nullptr;
         check(show && show->title()=="Panels" && show->findChildren<QMenu *>().isEmpty() && source && source->isEnabled(),"Panels directly exposes current-page controls without category submenus");
+        workspacePageQueries=0;inventoryRefreshes=0;visible=true;
+        for(int i=0;i<100;++i)menus.refreshOpenMenus();
+        check(workspacePageQueries==0 && inventoryRefreshes==0,
+            "layout updates never discover native panels or page state for closed menus");
+        QMetaObject::invokeMethod(root,"aboutToShow",Qt::DirectConnection);
+        check(inventoryRefreshes==1 && source && source->isChecked(),
+            "opening the retained menu refreshes panel visibility after deferred updates");
+        root->setAttribute(Qt::WA_DontShowOnScreen);root->show();
+        inventoryRefreshes=0;visible=false;menus.refreshOpenMenus();
+        check(inventoryRefreshes==1 && source && !source->isChecked(),
+            "an already open menu still reflects layout state changes");
+        root->hide();
         if (source) { source->trigger(); QApplication::processEvents(); menus.wire(); source->trigger(); QApplication::processEvents(); menus.wire(); }
         check(panelShows==2 && !visible && source && !source->isChecked(),"both entry points use the same Show/Hide state without placement changes");
         activePage="color"; menus.wire();

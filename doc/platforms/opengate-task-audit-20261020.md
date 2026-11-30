@@ -1,3 +1,12 @@
+## November 30 curated UX/UI source integration
+
+Approved local-main scope, exact exclusions, eight passing fixture suites, universal
+build, numbered Native-entry contract review and remaining live gaps are recorded
+in [the integration audit](opengate-ux-main-integration-20261130.md). Installed
+`5d93354` remains unchanged (18 payload hashes verified); the isolated Keyboard/
+Speed Editor worktree remains unchanged (127 snapshot paths verified). No push,
+publication, new installation or full smoothness acceptance is claimed.
+
 ## November 13 accepted physical remapping checkpoint
 
 Jordan reports the installed `ce2404c` mapping test worked and requests merging

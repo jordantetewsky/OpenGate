@@ -10,6 +10,7 @@
 #include "panelexpansioncontroller.h"
 #include <QPushButton>
 #include "../../core/workspace-callers/focusedcommandchecks.h"
+#include "../../core/workspace-callers/expansionmotionchecks.h"
 int main(int argc,char **argv) {
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM","1");
     QApplication app(argc,argv); app.setQuitOnLastWindowClosed(false);
@@ -18,6 +19,7 @@ int main(int argc,char **argv) {
     int failures=0; auto check=[&](bool ok,const char *why) { if (!ok) { ++failures; std::fprintf(stderr,"FAIL: %s\n",why); } };
     QWidget main; main.setAttribute(Qt::WA_DontShowOnScreen); main.show(); QApplication::setActiveWindow(&main);
     OpenGateTest::focusedCommandChecks(main,check);
+    OpenGateTest::expansionMotionChecks(check);
     bool ready=true,editVisible=true; int source=0,program=0,navigation=0;
     Unbound::PanelCommands commands(nullptr); commands.context=[&] { return ready; };
     commands.add({"source","Show / Hide Source",[&] { return editVisible; },[&] { ++source; }});
@@ -154,8 +156,13 @@ int main(int argc,char **argv) {
         target.restoreSaved=[&](QJsonObject value) { check(value["hidden"].toBool(),"expansion restores original hidden state"); };
         target.restoreNative=[&](QJsonObject value) { if (value["original"].toBool()) ++nativeRestored; return QString(); };
         expansion.begin(target,&main);
-        check(expansion.index()==4 && undocked==1 && expansion.panelSnapshot(4,{})==target.saved &&
+        const auto snapshot=expansion.panelSnapshot(4,{});
+        check(expansion.index()==4 && undocked==1 && snapshot["width"]==target.saved["width"] &&
+            snapshot["height"]==target.saved["height"] && snapshot["hidden"]==target.saved["hidden"] &&
             expansion.nativeSnapshot({})==target.native,"pending expansion preserves original persistence snapshots");
+        const auto presentation=session.interfaceState();
+        for(auto it=presentation.constBegin();it!=presentation.constEnd();++it)
+            check(snapshot[it.key()]==it.value(),"expansion snapshot retains current interface presentation alongside original placement");
         expansion.restore(); QApplication::processEvents();
         check(expansion.index()==-1 && cancelled==1 && restored==1 && nativeRestored==1 && saved==1,
             "restoring before readiness cancels pending work and restores exactly once");

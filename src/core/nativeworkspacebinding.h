@@ -3,6 +3,7 @@
 #include "nativearrangement.h"
 #include "panelgroup.h"
 #include "toolbars.h"
+#include "workspaceviewport.h"
 namespace Unbound {
 // Bind session commands and saved workspace state to the page coordinator. UI
 // controls and native menus call this same route; it owns no window chrome.
@@ -10,6 +11,7 @@ class NativeWorkspaceBinding : public QObject {
 public:
     explicit NativeWorkspaceBinding(QObject *owner) : QObject(owner),arrangement(this) {
         arrangement.restored=[this] { if (changed) changed(); };
+        arrangement.resized=[this] { if (resized) resized(); };
         arrangement.prepareRestore=[this]{return prepareMount?prepareMount():QString();};
         arrangement.detachRequested=[this](const QString &id){detach(id);};
         arrangement.tearOff=[this](const QString &id,QRect frame,QPoint pointer) {
@@ -29,12 +31,13 @@ public:
     }
     ~NativeWorkspaceBinding() override { if (nativeTargetPage) unregisterNativeDockSurfaces(nativeTargetPage); }
     void abandonForQuit() {
-        busy=true; pending={}; changed={}; beforeMount={}; prepareMount={}; failed={}; sectionDetached={};
+        busy=true; pending={}; changed={}; resized={}; beforeMount={}; prepareMount={}; failed={}; sectionDetached={};
         if(nativeTargetPage)unregisterNativeDockSurfaces(nativeTargetPage);
         nativeTargetPage=nullptr; nativeTargets.clear();
         arrangement.abandonForQuit(); registry.clear();
     }
     std::function<void()> changed;
+    std::function<void()> resized;
     std::function<void()> beforeMount;
     std::function<QString()> prepareMount;
     std::function<void(const QString &)> failed;
@@ -98,9 +101,13 @@ public:
             auto surface=panelSurface(page,it.key());
             if (NativePanelPosition::supported(surface,page)) { nativeTargets[it.key()]=surface; surfaces.append(surface); }
         }
-        if (!surfaces.isEmpty()) registerNativeDockSurfaces(page->window(),page,surfaces);
+        QPointer<QWidget> retained=page;
+        registerNativeDockSurfaces(page->window(),page,surfaces,[retained] {
+            return nativeWorkspaceDockBounds(retained);
+        });
     }
     QString targetName(QWidget *target) const {
+        if(target && target==nativeTargetPage && !active())return nativeRemainderId();
         for (auto it=nativeTargets.begin();it!=nativeTargets.end();++it) if (it.value()==target) return it.key();
         return dockTargetKey(target);
     }
@@ -108,6 +115,8 @@ public:
     bool selected(const QString &id) const { return arrangement.selected(id); }
     bool active() const { return arrangement.active(); }
     bool ownsTarget(QWidget *target) const {
+        if(target && target==nativeTargetPage && !active() && !arrangement.positionPrepared() &&
+           !nativeWorkspaceDockBounds(target).isEmpty())return true;
         for (auto it=nativeTargets.begin();it!=nativeTargets.end();++it) if (it.value()==target && it.value() && it.value()->isVisible()) return true;
         auto surface=arrangement.surface();
         return surface && target && surface->isAncestorOf(target) && !dockTargetKey(target).isEmpty();
@@ -159,7 +168,13 @@ public:
         });
     }
     QString restoreReady(QWidget *page) {
-        if (busy || pending.isEmpty() || active() || !page || !page->isVisible()) return {};
+        if (busy || pending.isEmpty() || !page || !page->isVisible()) return {};
+        if(active()) {
+            QScopedValueRollback<bool> guard(busy,true);
+            const auto error=arrangement.restorePresentation(pending);
+            if(error.isEmpty()){pending={};if(changed)changed();}
+            return error;
+        }
         QHash<QString,ManagedPanelSession *> sessions;
         const auto states=pending["panels"].toObject();
         for (auto it=states.begin();it!=states.end();++it) {

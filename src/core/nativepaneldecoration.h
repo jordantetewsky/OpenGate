@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "docktitlebounds.h"
 #include <QAbstractButton>
 #include <QBoxLayout>
 #include <QHash>
@@ -53,6 +54,7 @@ public:
         // Edit Keyframes already supplies a placement control. Route it through
         // the same controller as our other panel headers, keeping its native row.
         if(id=="frameEditPageKeyframeEditor")if(auto native=panel->findChild<QAbstractButton *>("btnUndock")) {
+            registerDockTitle(panel,native->parentWidget());
             auto caller=nativeCallers.value(native);
             if(!caller){caller=new NativePlacementCaller(native,this);nativeCallers[native]=caller;
                 connect(native,&QObject::destroyed,this,[this,native]{delete nativeCallers.take(native);});}
@@ -82,6 +84,7 @@ public:
             });
             buttons[id]=button;
         }
+        registerDockTitle(panel,button->parentWidget());
         button->drag=std::move(drag);
         setPlacementControl(button,floating,(floating ? "Attach " : "Float ")+title+(button->drag ? "; drag to place" : ""));
         button->setAccessibleName(button->toolTip()); button->show();

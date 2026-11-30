@@ -173,7 +173,9 @@ int nativeWorkspaceTopInset(QWidget *page)
 {
     if(!page)return 0;
     auto main=page->window();
-    NSView *view=reinterpret_cast<NSView *>(main->winId());
+    // Measurement must not create Resolve's native window during startup.
+    // The Show/Resize refresh will measure it once Resolve creates the view.
+    NSView *view=reinterpret_cast<NSView *>(main->internalWinId());
     NSWindow *window=view.window;
     int top=0;
     if(window && (window.styleMask&NSWindowStyleMaskFullSizeContentView)) {

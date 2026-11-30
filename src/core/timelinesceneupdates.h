@@ -80,7 +80,12 @@ public:
         if(damaged)damaged({});requestLayout();
     }
     void geometryObserved() {
-        if(!scene)return;
+        if(stopped || !scene)return;
+        // The adapter has synchronously sampled geometry after native resize.
+        // Retire requests already covered by that sample, including resize
+        // notifications emitted during arrange(). Later events queue normally.
+        layout.stop();deferredLayout=false;
+        if(!pendingPaint.isEmpty() && !captureActive() && !paint.isActive())paint.start(0);
         for(int i=proxies.size()-1;i>=0;--i)if(!proxies[i])proxies.removeAt(i);
         for(int i=nestedViews.size()-1;i>=0;--i)if(!nestedViews[i].view || !nestedViews[i].proxy || nestedViews[i].proxy->widget()!=nestedViews[i].view) {
             if(nestedViews[i].view) {nestedViews[i].view->removeEventFilter(this);nestedViews[i].view->viewport()->removeEventFilter(this);}

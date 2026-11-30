@@ -16,13 +16,13 @@ public:
         restore(); current = host;
         if (!current) return;
         current->setProperty("unboundExpanded", true);
-        setNativeExpansionPriority(current, true);
-        if(activate){current->raise(); current->activateWindow();}
+        if(current->isWindow())setNativeExpansionPriority(current, true);
+        if(activate){current->raise();if(current->isWindow())current->activateWindow();}
     }
     void restore()
     {
         if (current) {
-            setNativeExpansionPriority(current, false);
+            if(current->isWindow())setNativeExpansionPriority(current, false);
             current->setProperty("unboundExpanded", false);
         }
         current = nullptr;
@@ -30,7 +30,7 @@ public:
 protected:
     bool eventFilter(QObject *, QEvent *event) override
     {
-        if (current && event->type() == QEvent::ApplicationStateChange)
+        if (current && current->isWindow() && event->type() == QEvent::ApplicationStateChange)
             setNativeExpansionPriority(current, QGuiApplication::applicationState() == Qt::ApplicationActive);
         return false;
     }

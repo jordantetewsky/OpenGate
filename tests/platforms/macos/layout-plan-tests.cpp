@@ -21,29 +21,54 @@ int main(int argc, char **argv)
     using Placement = Unbound::DropPlacement;
     for (const QSize size : {QSize(80,60), QSize(800,600), QSize(3000,1600)}) {
         const QRect surface(QPoint(-300,90), size);
+        bool neutral = false;
         for (int x = surface.left()-1; x <= surface.right()+1; ++x)
             for (int y = surface.top()-1; y <= surface.bottom()+1; y += 7) {
                 const QPoint point(x,y);
                 const auto selection = Unbound::selectPanelDrop(surface, point);
                 check(selection.placement==Placement::None || surface.contains(point),
                     "explicit targets never extend onto the desktop");
+                if (surface.contains(point)) neutral |= selection.placement == Placement::None;
                 if (selection.placement != Placement::None)
                     check(surface.contains(selection.preview), "preview stays inside its destination");
             }
-        check(Unbound::selectPanelDrop(surface, surface.center()).placement == Placement::Tab,
-            "tab region remains reachable at all tested window sizes");
+        check(neutral, "visible panel bodies retain free-floating space");
+        const QRect title(surface.left(),surface.top(),surface.width(),qMin(24,surface.height()/3));
+        check(Unbound::selectPanelDrop(surface,title.center(),Placement::None,title).placement == Placement::Tab,
+            "the actual title strip offers tabbing at all tested window sizes");
+        const auto above=Unbound::selectPanelDrop(surface,QPoint(title.center().x(),surface.top()+1),Placement::Tab,title);
+        const auto tabHit=Unbound::selectPanelDrop(surface,title.center(),Placement::Above,title);
+        check(above.placement==Placement::Above && tabHit.placement==Placement::Tab && !above.region.intersects(tabHit.region),
+            "a full-width header keeps split-above and tab targets separately reachable in either approach direction");
+        check(Unbound::selectPanelDrop(surface,QPoint(surface.left()+1,title.center().y()),Placement::Tab,title).placement==Placement::Left &&
+            Unbound::selectPanelDrop(surface,QPoint(surface.right()-1,title.center().y()),Placement::Tab,title).placement==Placement::Right,
+            "header corners keep the side split targets instead of swallowing them as tabs");
+        const auto middle=Unbound::selectPanelDrop(surface,surface.center(),Placement::Right,title);
+        check(middle.placement == Placement::Tab && middle.preview==surface && !middle.region.intersects(above.region),
+            "the panel center offers a full-panel tab preview distinct from split-edge previews");
+        const QList<QPoint> edgePoints{{surface.left()+1,surface.center().y()},{surface.right()-1,surface.center().y()},
+            {surface.center().x(),surface.top()+1},{surface.center().x(),surface.bottom()-1}};
+        const QList<Placement> placements{Placement::Left,Placement::Right,Placement::Above,Placement::Below};
+        for(int i=0;i<edgePoints.size();++i){
+            const auto edge=Unbound::selectPanelDrop(surface,edgePoints[i],Placement::Tab,title);
+            check(edge.placement==placements[i] && !edge.region.intersects(middle.region) && edge.preview!=middle.preview,
+                "all four edge targets stay distinct from the center tab target and its full-panel preview");
+        }
         const QPoint left(surface.left()+1, surface.center().y());
         check(Unbound::selectPanelDrop(surface, left).placement == Placement::Left,
             "an edge is reachable without hunting for a centered icon");
         check(Unbound::selectPanelDrop(surface, QPoint(surface.left()-1,left.y()), Placement::Left).placement == Placement::None,
             "leaving an active target clears docking even with retention enabled");
     }
-    const QPoint boundary(frame.left()+40, frame.center().y());
+    const QPoint boundary(frame.left()+24, frame.center().y());
     check(Unbound::selectPanelDrop(frame, boundary, Placement::Left).placement == Placement::Left &&
         Unbound::selectPanelDrop(frame, boundary+QPoint(5,0), Placement::Left).placement == Placement::None,
         "boundary jitter is retained briefly without trapping the pointer in a split");
     check(Unbound::selectPanelDrop(frame,QPoint(frame.left()+100,frame.top()+100)).placement==Placement::None,
-        "ordinary window interior is a neutral free-floating region");
+        "panel interior stays free floating without a modifier or long hold");
+    for(const QPoint point:{QPoint(frame.left()+20,frame.center().y()),QPoint(frame.right()-20,frame.center().y())})
+        check(Unbound::selectPanelDrop(frame,point).placement==(point.x()<frame.center().x()?Placement::Left:Placement::Right),
+            "both side edges acquire from a reachable inside strip without exact border contact");
 
     int offered = 0;
     for (int x = -100; x < 1200; x += 10) for (int y = -100; y < 1000; y += 10)

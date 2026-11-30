@@ -19,6 +19,8 @@ class HiddenDialogs : public QObject {
  }
 };
 template<class T>T *component(QObject *owner){for(auto child:owner->children())if(auto value=dynamic_cast<T *>(child))return value;return nullptr;}
+#include "../../core/workspace-callers/unifiednativechecks.h"
+#include "../../core/workspace-callers/retainedpresetchecks.h"
 int main(int argc,char **argv) {
  QApplication app(argc,argv);HiddenDialogs hiddenDialogs;app.installEventFilter(&hiddenDialogs);app.setQuitOnLastWindowClosed(false);qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
  const bool restart=app.arguments().contains("--restart-check");QTemporaryDir files(OpenGateTest::evidenceTemplate("native-entry-flow-tests"));OpenGateTest::retainEvidence(files);
@@ -35,6 +37,19 @@ int main(int argc,char **argv) {
  auto surface=[&](const char *name){auto widget=new QWidget(page);widget->setObjectName(name);auto box=new QVBoxLayout(widget);auto header=new QWidget(widget);auto headerRow=new QHBoxLayout(header);auto options=new QToolButton(header);options->setObjectName("tbtnPlayerOptions");headerRow->addWidget(options);box->addWidget(header);box->addWidget(new QPushButton(name,widget),1);native->addWidget(widget);return widget;};
  auto timeline=surface("frameConformTimelines");auto source=surface("widgetEditSourcePlayer");auto program=surface("widgetEditTimelinePlayer");
  timeline->findChild<QToolButton *>("tbtnPlayerOptions")->parentWidget()->setObjectName("frameEditToolbarTop");
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_RETAINED_PRESETS")) {
+  // Resolve's Mixer is nested in Timeline, rather than a sibling panel.
+  auto mixer=new QWidget(timeline);mixer->setObjectName("frameEditAudioMeter");
+  auto mixerLayout=new QVBoxLayout(mixer);mixerLayout->addWidget(new QPushButton("Mixer content",mixer));
+  timeline->layout()->addWidget(mixer);mixer->hide();
+  auto mixerToggle=new QPushButton("Mixer",left);mixerToggle->setObjectName("btnEditToggleMixerInSSM");
+  mixerToggle->setCheckable(true);leftRow->addWidget(mixerToggle);
+  QObject::connect(mixerToggle,&QPushButton::toggled,mixer,[mixer,mixerToggle](bool visible) {
+   if(visible && mixerToggle->property("fixtureDelayedReveal").toBool())
+    QTimer::singleShot(25,mixer,[mixer]{mixer->show();});
+   else mixer->setVisible(visible);
+  });
+ }
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");auto footRow=new QHBoxLayout(footer);outer->addWidget(footer);
  int homeCalls=0,settingsCalls=0;for(const auto &name:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto button=new QPushButton(name,footer);button->setObjectName(name);footRow->addWidget(button);if(QString(name)=="buttonHome")QObject::connect(button,&QPushButton::clicked,[&]{++homeCalls;});if(QString(name)=="buttonConfig")QObject::connect(button,&QPushButton::clicked,[&]{++settingsCalls;});}
  auto navigation=workspace->addAction("Show Page Navigation");navigation->setCheckable(true);navigation->setChecked(true);QObject::connect(navigation,&QAction::toggled,footer,&QWidget::setVisible);
@@ -51,6 +66,10 @@ int main(int argc,char **argv) {
  auto ui=bar->findChild<QMenu *>("unboundWorkspaceUI");check(ui&&registry&&headers&&headerOwner&&footerOwner,"assembled native entry exposes menu and band owners");
  if(!ui||!registry||!headers||!headerOwner||!footerOwner)return 1;
  if(restart){check(source->isHidden(),"fresh process restores unsaved native visibility");check(!headerOwner->shown(),"fresh process restores hidden header choice");check(!navigation->isChecked(),"fresh process restores hidden footer choice through native command");std::printf("restart flow failures=%d\n",errors);return errors?1:0;}
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_UNIFIED_NATIVE")) {
+  checkUnifiedNativeWorkspace(controls,main,page,source,timeline,ui,check);
+  std::printf("unified native flow failures=%d\n",errors);return errors?1:0;
+ }
  check(!controls.isVisible(),"native entry does not open Panel Manager");
  auto initialPresets=controls.findChild<QComboBox *>("arrangements");check(initialPresets&&initialPresets->count()==2,"clean start hides old arrangements with only the immutable Resolve Layout available");
  auto saveNew=ui->findChild<QAction *>("unboundSaveWorkspaceAs");check(saveNew&&ui->actions().contains(saveNew),"Save Arrangement As is directly available on clean start");
@@ -83,12 +102,18 @@ int main(int argc,char **argv) {
  auto floating=dynamic_cast<Unbound::WorkspaceFloatingHost *>(source->window());check(floating&&floating!=&main,"native header drag callback detaches source directly");
  if(floating&&floating->attachRequested)floating->attachRequested(timeline,Qt::RightEdge);settle(450);
  check(source->window()==&main&&page->findChild<QWidget *>("unboundNativePanelPosition_frameConformTimelines"),"native first drop creates a scoped arrangement");
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_RETAINED_PRESETS")) {
+  checkRetainedPresets(controls,source,check);
+  std::printf("retained preset flow failures=%d\n",errors);return errors?1:0;
+ }
  auto expand=controls.findChild<QPushButton *>("expand_widgetEditSourcePlayer");if(expand)expand->click();settle(500);
- auto expanded=source->window();const auto expandedGeometry=expanded->geometry();
+ auto expanded=main.findChild<QWidget *>("openGateExpandedPanel");check(expanded && !expanded->isWindow() && source->window()==&main,"docked expansion remains inside its existing OS window");if(!expanded)return 1;const auto expandedGeometry=expanded->geometry();
  auto matchesViewport=[&](QWidget *host,QWidget *owner,QWidget *nativeBody){
-  const auto margins=host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
+  const auto margins=host->isWindow() && host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
   const auto expected=Unbound::workspaceViewportBounds(owner,nativeBody).adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
-  return host->geometry()==expected;
+  const auto actual=host->isWindow()?host->geometry():QRect(host->mapToGlobal(QPoint()),host->size());
+  if(actual!=expected)qWarning()<<"maximize bounds mismatch"<<host->objectName()<<actual<<expected;
+  return actual==expected;
  };
  check(expanded!=&main&&matchesViewport(expanded,&main,page),"maximize exactly fills native workspace content rather than monitor");
  trigger("Workspace Toolbar");const auto withoutHeader=expanded->geometry();check(withoutHeader.top()<expandedGeometry.top()&&withoutHeader.bottom()==expandedGeometry.bottom()&&matchesViewport(expanded,&main,page),"hiding only header removes only top gate");
@@ -97,6 +122,8 @@ int main(int argc,char **argv) {
  trigger("Page Navigation");check(expanded->geometry()==expandedGeometry&&matchesViewport(expanded,&main,page),"showing both restores exact workspace bounds");
  const auto originalMainSize=main.size();main.resize(main.width()+120,main.height()+80);settle(450);
  check(matchesViewport(expanded,&main,page),"current maximize follows workspace resizing");main.resize(originalMainSize);settle(450);
+ if(expand){expand->click();settle(25);expand->click();settle(200);}
+ check(source->window()==&main && matchesViewport(expanded,&main,page),"repeated maximize reverses an in-progress return and retains the expanded owner");
  if(expand)expand->click();settle(400);check(source->window()==&main,"maximize restore returns scoped group");
  auto save=ui->findChild<QAction *>("unboundSaveWorkspaceAs");check(save,"save arrangement accessible outside manager");
  QTimer answer;answer.setInterval(10);QObject::connect(&answer,&QTimer::timeout,[&]{for(auto widget:QApplication::topLevelWidgets())if(auto dialog=qobject_cast<QInputDialog *>(widget)){dialog->setTextValue("Native entry fixture");dialog->accept();}});answer.start();if(save)save->trigger();settle(500);answer.stop();
@@ -126,7 +153,7 @@ int main(int argc,char **argv) {
  check(!timeline->isAncestorOf(toolbar)&&!timeline->isAncestorOf(footer)&&!program->isAncestorOf(toolbar)&&!program->isAncestorOf(footer),"native bands never become borrowed panel leaf content");
  auto floatingWorkspace=timeline->window();const auto floatingFrame=floatingWorkspace->geometry();
  auto expandProgram=controls.findChild<QPushButton *>("expand_widgetEditTimelinePlayer");if(expandProgram)expandProgram->click();settle(500);
- auto expandedProgram=program->window();check(expandedProgram!=floatingWorkspace&&matchesViewport(expandedProgram,floatingWorkspace,nullptr),"floating group maximize fills that group's own content viewport");
+ auto expandedProgram=floatingWorkspace->findChild<QWidget *>("openGateExpandedPanel");check(expandedProgram && !expandedProgram->isWindow() && program->window()==floatingWorkspace,"tabbed floating-group expansion stays in the original group window");if(!expandedProgram)return 1;check(expandedProgram!=floatingWorkspace&&matchesViewport(expandedProgram,floatingWorkspace,nullptr),"floating group maximize fills that group's own content viewport");
  trigger("Workspace Toolbar");trigger("Page Navigation");check(matchesViewport(expandedProgram,floatingWorkspace,nullptr),"primary band visibility does not change the floating group content viewport");
  trigger("Workspace Toolbar");trigger("Page Navigation");check(matchesViewport(expandedProgram,floatingWorkspace,nullptr)&&floatingWorkspace->geometry()==floatingFrame,"restoring bands preserves floating workspace frame");
  if(expandProgram)expandProgram->click();settle(450);check(program->window()==floatingWorkspace,"floating group restore returns to retained workspace");

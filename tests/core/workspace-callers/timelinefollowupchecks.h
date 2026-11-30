@@ -29,5 +29,23 @@ template<class Check> void timelineFollowupChecks(Check check) {
     updates.schedulePaint(QRegion(native.viewport()->rect()));updates.geometryInvalidated();TimelineViewportFixture::settle();
     check(order.contains("layout") && order.contains("paint") && order.indexOf("layout")<order.indexOf("paint"),
           "a queued layout settles before an earlier queued presentation paint, avoiding an intermediate geometry frame");
+    QGraphicsScene scene;native.setScene(&scene);updates.refresh();TimelineViewportFixture::settle();order.clear();
+    // The native resize queues layout reconciliation; the synchronous adapter
+    // then reads the final geometry before returning to the event loop.
+    QResizeEvent resized(native.size(),native.size()-QSize(1,0));
+    QApplication::sendEvent(&native,&resized);
+    updates.geometryObserved();TimelineViewportFixture::settle();
+    check(!order.contains("layout"),"synchronously observed resize does not repeat Timeline layout on the next event turn");
+    order.clear();
+    updates.schedulePaint(QRegion(native.viewport()->rect()));updates.geometryInvalidated();
+    updates.geometryObserved();TimelineViewportFixture::settle();
+    check(!order.contains("layout") && order.contains("paint"),"consuming handled geometry retains pending presentation paint");
+    order.clear();updates.geometryObserved();updates.geometryInvalidated();TimelineViewportFixture::settle();
+    check(order.count("layout")==1,"a later native layout change still reconciles after synchronous observation");
+    bool capturing=true;updates.capturing=[&]{return capturing;};order.clear();
+    updates.geometryInvalidated();capturing=false;updates.geometryObserved();updates.captureFinished();TimelineViewportFixture::settle();
+    check(!order.contains("layout"),"observing current geometry consumes an already handled capture-time layout request");
+    order.clear();capturing=true;updates.geometryInvalidated();capturing=false;updates.captureFinished();TimelineViewportFixture::settle();
+    check(order.count("layout")==1,"unobserved capture-time layout changes still reconcile when capture completes");
 }
 }

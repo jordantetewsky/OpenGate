@@ -16,9 +16,10 @@ class DoorGlyph : public QIconEngine {
 public:
     explicit DoorGlyph(QString id):id(std::move(id)){}
     QIconEngine *clone()const override{return new DoorGlyph(id);}
-    void paint(QPainter *p,const QRect &r,QIcon::Mode mode,QIcon::State)override{
+    void paint(QPainter *p,const QRect &r,QIcon::Mode mode,QIcon::State state)override{
         p->save();p->setRenderHint(QPainter::Antialiasing);p->translate(r.topLeft());p->scale(r.width()/20.,r.height()/20.);
-        p->setPen(QPen(mode==QIcon::Active?QColor(235,235,235):QColor(175,175,175),1.5));
+        const bool bright=mode!=QIcon::Disabled && (state==QIcon::On || mode==QIcon::Active);
+        p->setPen(QPen(bright?QColor(235,235,235):QColor(146,146,146),1.5));
         if(id=="openGateInputCustomizationPanel") {
             p->drawRoundedRect(QRectF(1,5,18,11),1,1);
             for(int y:{8,11})for(int x:{4,7,10,13,16})p->drawPoint(x,y);
@@ -68,6 +69,7 @@ public:
                 for(const auto &door:doors){
                     auto button=new NativeUndockButton(controls);button->drag=door.drag;button->setObjectName("openGateToolbarDoor_"+door.id);button->setText(door.title);
                     button->setIcon(QIcon(new DoorGlyph(door.id)));button->setIconSize(QSize(18,18));button->setAutoRaise(true);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);
+                    button->setStyleSheet("QToolButton { color: #929292; } QToolButton:checked, QToolButton:hover { color: #ebebeb; }");
                     button->setToolTip("Show or hide "+door.title+" in its remembered location"+(door.drag?QStringLiteral("; drag to move"):QString()));button->setAccessibleName(door.title);layout->addWidget(button);
                     connect(button,&QToolButton::clicked,this,[this,door]{QTimer::singleShot(0,this,[this,door]{if(stopped)return;logEvent("toolbar.panel-door",{{"panel",door.id}});if(door.toggle)door.toggle();});});
                 }
