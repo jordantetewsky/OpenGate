@@ -20,6 +20,7 @@ class HiddenDialogs : public QObject {
 };
 template<class T>T *component(QObject *owner){for(auto child:owner->children())if(auto value=dynamic_cast<T *>(child))return value;return nullptr;}
 #include "../../core/workspace-callers/unifiednativechecks.h"
+#include "../../core/workspace-callers/retainedpresetchecks.h"
 int main(int argc,char **argv) {
  QApplication app(argc,argv);HiddenDialogs hiddenDialogs;app.installEventFilter(&hiddenDialogs);app.setQuitOnLastWindowClosed(false);qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
  const bool restart=app.arguments().contains("--restart-check");QTemporaryDir files(OpenGateTest::evidenceTemplate("native-entry-flow-tests"));OpenGateTest::retainEvidence(files);
@@ -88,6 +89,10 @@ int main(int argc,char **argv) {
  auto floating=dynamic_cast<Unbound::WorkspaceFloatingHost *>(source->window());check(floating&&floating!=&main,"native header drag callback detaches source directly");
  if(floating&&floating->attachRequested)floating->attachRequested(timeline,Qt::RightEdge);settle(450);
  check(source->window()==&main&&page->findChild<QWidget *>("unboundNativePanelPosition_frameConformTimelines"),"native first drop creates a scoped arrangement");
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_RETAINED_PRESETS")) {
+  checkRetainedPresets(controls,source,check);
+  std::printf("retained preset flow failures=%d\n",errors);return errors?1:0;
+ }
  auto expand=controls.findChild<QPushButton *>("expand_widgetEditSourcePlayer");if(expand)expand->click();settle(500);
  auto expanded=source->window();const auto expandedGeometry=expanded->geometry();
  auto matchesViewport=[&](QWidget *host,QWidget *owner,QWidget *nativeBody){

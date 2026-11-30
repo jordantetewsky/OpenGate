@@ -168,7 +168,13 @@ public:
         });
     }
     QString restoreReady(QWidget *page) {
-        if (busy || pending.isEmpty() || active() || !page || !page->isVisible()) return {};
+        if (busy || pending.isEmpty() || !page || !page->isVisible()) return {};
+        if(active()) {
+            QScopedValueRollback<bool> guard(busy,true);
+            const auto error=arrangement.restorePresentation(pending);
+            if(error.isEmpty()){pending={};if(changed)changed();}
+            return error;
+        }
         QHash<QString,ManagedPanelSession *> sessions;
         const auto states=pending["panels"].toObject();
         for (auto it=states.begin();it!=states.end();++it) {

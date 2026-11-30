@@ -19,6 +19,7 @@
 #include "workspacesettings.h"
 #include "workspacepersistence.h"
 #include "workspacerestoration.h"
+#include "workspaceretention.h"
 #include "windowhierarchy.h"
 #include "arrangementstore.h"
 #include "panelmenus.h"
@@ -117,6 +118,12 @@ public:
             const auto error=dockAll(false,true);if(!error.isEmpty())return error;
             for (const auto &panel:panels) if (!panel.layoutIndependent && panel.session->active()) return panel.name;
             return QString();
+        };
+        workspaceRestore->canRetain=[this](const QJsonObject &current,const QJsonObject &next) {
+            QSet<QString> independent;
+            for(const auto &panel:panels)if(panel.layoutIndependent)independent.insert(panel.name);
+            return nativeWorkspace->active() && expansionController->index()<0 &&
+                Unbound::WorkspaceRetention::compatible(current,next,independent);
         };
         workspaceRestore->apply=[this](const QJsonObject &value) { return applyWorkspace(value); };
         workspaceRestore->resume=[this] { restore(); save(); };

@@ -5,6 +5,7 @@
 #include <QThread>
 #include <cstdio>
 #include "workspacerestoration.h"
+#include "../../core/workspace-callers/workspaceretentionchecks.h"
 
 int main(int argc,char **argv)
 {
@@ -12,6 +13,7 @@ int main(int argc,char **argv)
     QTemporaryDir files; qputenv("UNBOUND_DIAGNOSTICS_DIR",files.path().toUtf8());
     int failures=0;
     const auto check=[&](bool ok,const char *why) { if (!ok) { ++failures; std::fprintf(stderr,"FAIL: %s\n",why); } };
+    OpenGateTest::workspaceRetentionChecks(check);
     QStringList steps; QString validation,blocked,application,message; bool running=true,pending=false;
     Unbound::WorkspaceRestoration restore(nullptr);
     restore.running=[&] { return running; }; restore.report=[&](QString value) { message=value; };
@@ -53,6 +55,15 @@ int main(int argc,char **argv)
     check(restore.failPreset("rollback acquisition failed")&&!restore.active()&&message.contains("previous workspace"),"rollback acquisition failure stops without recursively attempting the same restore");
     check(restore.savingBlocked(),"failed rollback cannot overwrite the last complete persisted checkpoint");
     restore.cancel();check(!restore.savingBlocked(),"explicit recovery releases the failed rollback save guard");
+    pending=false;steps.clear();restore.canRetain=[](const QJsonObject &,const QJsonObject &){return true;};
+    restore.preset(preset,true);
+    check(steps==QStringList({"validate","apply","resume","unavailable"}) && !restore.active(),
+        "eligible retained restoration applies and resumes without docking native content");
+    steps.clear();pending=true;restore.preset(preset,true);steps.clear();
+    restore.failPreset("retained presentation failed");
+    check(steps==QStringList({"dock","apply","resume","unavailable"}) && restore.active(),
+        "retained presentation failure uses existing full rollback, never a second recovery owner");
+    pending=false;restore.finishPreset();restore.canRetain={};
     const auto settle=[] {
         QElapsedTimer clock; clock.start();
         while (clock.elapsed()<230) { QCoreApplication::processEvents(); QThread::msleep(1); }

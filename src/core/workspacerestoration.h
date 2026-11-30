@@ -15,6 +15,7 @@ public:
     std::function<QJsonObject()> checkpoint;
     std::function<QString(const QJsonObject &)> validate,apply;
     std::function<QString()> dock;
+    std::function<bool(const QJsonObject &,const QJsonObject &)> canRetain;
     std::function<void()> resume;
     std::function<QStringList()> unavailable;
     std::function<bool()> groupsPending;
@@ -38,7 +39,9 @@ public:
         cancel();
         previous=fallback;
         restoringId=entry["id"].toString();
-        const auto blocked=dock();
+        const bool retained=canRetain && canRetain(previous,value);
+        logEvent("workspace.preset.strategy",{{"id",restoringId},{"retained",retained}});
+        const auto blocked=retained?QString():dock();
         if (!blocked.isEmpty()) {
             report("Could not restore: a panel could not be docked safely.");
             logEvent("arrangement.restore.failed",{{"panel",blocked}}); cancel();checkpointBlocked=true; return;
