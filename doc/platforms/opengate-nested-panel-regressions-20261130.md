@@ -91,3 +91,26 @@ Resolve was running during this work. No app termination, installation, live
 project modification, main merge or publication occurred. Loading and testing the
 new helper requires a fresh Resolve session after a separately authorized install.
 Do not describe these regressions as live-fixed until that check is complete.
+
+## Authorized installation
+
+Jordan explicitly requested installation after the implementation/status review.
+Installed clean source `5cbc8894b983d198d07084dce0b3624d47f6e602` at
+2026-11-30T10:20:27.845528+00:00 while Resolve was closed. The universal build
+preserves the installed input-customization feature configuration. Runtime SHA-256:
+`e85056281a1d92ccd9a284134284100f003c4b7f77b5011505013a8b96ab2ed8`.
+
+All 18 installed payload hashes and the strict bundle signature verify. All 144
+protected settings/profile files remain unchanged. The staging test installed and
+rolled back the exact payload, restoring baseline bytes; installed checkpoint and
+retained prior directories both match the previous `2285c9c` installation.
+The protected Keyboard/Speed Editor worktree's 127 baseline files remain unchanged.
+
+Rollback transaction:
+`/Library/Application Support/CineWaltz/OpenGate/Transactions/1F92B19A-E56C-45FF-9113-187D32B5BE9C`.
+Receipt: `build/nested-regressions-install-20261130/installation-receipt.json`.
+
+This supersedes the earlier not-installed status in this document. No Resolve
+launch, loaded-runtime verification, live tilde/GPU acceptance, main merge or
+publication is claimed. Open Resolve to load this build and verify Source scrub-bar
+survival, nested Media Pool tilde, and whole-stack left/right docking.

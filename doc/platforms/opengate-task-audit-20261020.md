@@ -1,3 +1,12 @@
+## November 30 nested panel candidate installed — live acceptance pending
+
+At Jordan's explicit request, installed clean universal `5cbc889` while Resolve
+was closed, preserving the existing input-customization configuration. All 18
+payload hashes, strict signature and both rollback copies verify. All 144 protected
+settings/profile files and 127 protected Keyboard-worktree files are unchanged.
+See [installation receipt and remaining live checks](opengate-nested-panel-regressions-20261130.md#authorized-installation).
+No launch, live Source/Media Pool acceptance, main merge or publication is claimed.
+
 ## November 30 nested panel regressions — merge held
 
 Jordan paused the main merge after nested Media Pool expansion failure, difficult
