@@ -377,11 +377,12 @@ void orderNativeWindows(const QList<QWidget *> &bottomToTop)
         previous = window;
     }
 }
-// Own one clipping NSView per group cell. Resolve's original widgets, GPU
+// Own one clipping NSView per group cell or temporary expanded child. Resolve's original widgets, GPU
 // surfaces and native restoration slots retain their own rendering attributes.
 bool setNativeGroupSurfaceClipping(QWidget *widget)
 {
-    if (!widget || !widget->objectName().startsWith("unboundGroupCell_")) return false;
+    if (!widget || (!widget->objectName().startsWith("unboundGroupCell_") &&
+        widget->objectName()!="openGateExpandedPanel")) return false;
     widget->setAttribute(Qt::WA_DontCreateNativeAncestors);
     widget->setAttribute(Qt::WA_NativeWindow);
     NSView *view = reinterpret_cast<NSView *>(widget->winId());

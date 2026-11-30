@@ -1,3 +1,14 @@
+## November 30 nested panel regressions — merge held
+
+Jordan paused the main merge after nested Media Pool expansion failure, difficult
+whole-stack side docking, and Source scrub-bar loss following tilde. An isolated
+candidate adds continuous stack side targeting, scoped Source transport visibility
+preservation and native clipping for the expanded child. Four fixture suites and
+universal compilation pass; live Media Pool/Source acceptance remains open.
+See [scope, responsibility review and numbered acceptance mapping](opengate-nested-panel-regressions-20261130.md).
+Installed `2285c9c`, main and the protected Keyboard worktree remain unchanged.
+No installation, main merge or publication occurred for this candidate.
+
 ## November 30 UX response candidate installed
 
 At Jordan's explicit request, installed clean universal source `2285c9c` while Resolve was closed. All 18 payload hashes and strict signature verified; all 144 protected settings files unchanged. Staged install/rollback and on-disk recovery copies verified. See [installation evidence](opengate-ux-response-followup-20261130.md#authorized-installation). No Resolve launch or live smoothness acceptance is claimed.

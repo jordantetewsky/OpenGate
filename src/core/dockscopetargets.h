@@ -4,6 +4,7 @@
 #include <QVariant>
 #include <QList>
 #include <QSet>
+#include <QSplitter>
 #include <algorithm>
 #include "droppolicy.h"
 #include "docktitlebounds.h"
@@ -14,8 +15,8 @@ inline QString dockTargetKey(QWidget *surface) {
     return !section.isEmpty()?section:surface?surface->property("groupPanel").toString():QString();
 }
 struct DockScopeHit { QWidget *surface=nullptr; QRect frame; DropSelection drop; };
-// Leaf edges keep their own bounds. Edge-center handles select a whole retained
-// split/tab section; nested handles are inset to remain independently reachable.
+// The outer eight pixels of a vertical stack select its complete side. Leaf
+// edges remain reachable just inside; inset handles retain other section scopes.
 inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *window,QPoint pointer,bool nativeLeaves=false) {
     QList<QWidget *> sections;QSet<QWidget *> seen;DockScopeHit leaf;
     for(auto surface:leaves) {
@@ -26,7 +27,8 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
         const QRect title=dockTitleBounds(cell);
         if (title.contains(pointer)) {
             const auto titledFrame=frame.united(title);
-            return {surface,titledFrame,selectPanelDrop(titledFrame,pointer,DropPlacement::None,title)};
+            if(!leaf.surface || qint64(titledFrame.width())*titledFrame.height()<qint64(leaf.frame.width())*leaf.frame.height())
+                leaf={surface,titledFrame,selectPanelDrop(titledFrame,pointer,DropPlacement::None,title)};
         }
         if(frame.contains(pointer) && (!leaf.surface || qint64(frame.width())*frame.height()<qint64(leaf.frame.width())*leaf.frame.height()))leaf={surface,frame,{}};
         for(auto parent=cell->parentWidget();parent && parent!=window;parent=parent->parentWidget())
@@ -34,6 +36,21 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
     }
     auto depth=[window](QWidget *node){int n=0;for(auto p=node->parentWidget();p&&p!=window;p=p->parentWidget())n+=!dockSectionKey(p).isEmpty();return n;};
     std::sort(sections.begin(),sections.end(),[&](QWidget *a,QWidget *b){return depth(a)<depth(b);});
+    // Resolve full stack sides before child headers or midpoint handles. The
+    // outermost vertical ancestor wins where several share the same boundary.
+    for(auto section:sections) {
+        auto split=qobject_cast<QSplitter *>(section);
+        if(!split || split->orientation()!=Qt::Vertical)continue;
+        const auto frame=dockVisibleBounds(section);
+        if(!frame.contains(pointer))continue;
+        const int band=qMin(8,qMax(1,frame.width()/8));
+        const bool left=pointer.x()<frame.left()+band;
+        const bool right=pointer.x()>frame.right()-band;
+        if(!left && !right)continue;
+        auto drop=selectPanelDrop(frame,QPoint(left?frame.left():frame.right(),frame.center().y()));
+        drop.region=QRect(left?frame.left():frame.right()-band+1,frame.top(),band,frame.height());
+        return {section,frame,drop};
+    }
     bool neutral=false;
     for(auto section:sections) {
         const QRect frame=dockVisibleBounds(section);if(!frame.contains(pointer))continue;

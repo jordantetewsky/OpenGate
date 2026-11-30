@@ -22,15 +22,36 @@ int main(int argc,char **argv) {
  auto root=buildPanelLayoutSurface(tree,&host,&host,callbacks);layout->addWidget(root);for(auto cell:cells)cell->show();root->show();host.show();app.processEvents();layout->activate();app.processEvents();
  const auto leaves=cells.values();auto source=cells["source"];auto stack=source->parentWidget();
  const QRect sf(source->mapToGlobal(QPoint()),source->size()),stackFrame(stack->mapToGlobal(QPoint()),stack->size()),outer(root->mapToGlobal(QPoint()),root->size());
- for(const auto &point:{QPoint(sf.left()+2,sf.top()+sf.height()/4),QPoint(sf.right()-2,sf.top()+sf.height()/4),QPoint(sf.center().x(),sf.top()+2),QPoint(sf.center().x(),sf.bottom()-2)}) {
+ for(const auto &point:{QPoint(sf.left()+14,sf.top()+sf.height()/4),QPoint(sf.right()-14,sf.top()+sf.height()/4),QPoint(sf.center().x(),sf.top()+2),QPoint(sf.center().x(),sf.bottom()-2)}) {
   const auto hit=selectDockScope(leaves,&host,point);check(hit.surface==source&&hit.frame==sf,"each individual panel edge keeps its exact panel bounds");
  }
  const QList<QPoint> points{{stackFrame.left()+31,stackFrame.center().y()},{stackFrame.right()-31,stackFrame.center().y()},{stackFrame.center().x(),stackFrame.top()+31},{stackFrame.center().x(),stackFrame.bottom()-31}};
  const QList<DropPlacement> placements{DropPlacement::Left,DropPlacement::Right,DropPlacement::Above,DropPlacement::Below};
  for(int i=0;i<points.size();++i){const auto hit=selectDockScope(leaves,&host,points[i]);if(hit.surface!=stack)std::fprintf(stderr,"Stack hit diagnostic: edge=%d point=%d,%d stack=%d,%d %dx%d selected=%s section=%s\n",i,points[i].x(),points[i].y(),stackFrame.x(),stackFrame.y(),stackFrame.width(),stackFrame.height(),hit.surface?qPrintable(hit.surface->objectName()):"none",qPrintable(dockSectionKey(hit.surface)));check(hit.surface==stack&&hit.frame==stackFrame&&hit.drop.placement==placements[i],"each stack edge is reachable independently of its individual panels");check(stackFrame.contains(hit.drop.preview),"stack preview stays within the selected stack");}
- const auto full=selectDockScope(leaves,&host,QPoint(outer.left()+2,outer.center().y()));check(full.surface==root,"outer stack scope is independently reachable");
+ const auto full=selectDockScope(leaves,&host,QPoint(outer.left()+14,outer.center().y()));check(full.surface==root,"outer stack scope is independently reachable");
  int neutralPoints=0;for(int x=outer.left();x<qMin(outer.right(),outer.left()+80);++x)neutralPoints+=!selectDockScope(leaves,&host,QPoint(x,outer.center().y())).surface;
  check(neutralPoints>=4,"neutral space between nearby stack targets remains reachable on narrow layouts");
+ // Nested vertical stacks must be reachable along either real side, not only
+ // a small midpoint patch or an inset line hidden behind a leaf header.
+ auto title=new QLabel("Program Monitor",cells["program"]);title->setGeometry(0,0,cells["program"]->width(),28);title->show();
+ registerDockTitle(cells["program"],title);app.processEvents();
+ for(int y:{stackFrame.top()+14,stackFrame.top()+stackFrame.height()/4,
+            title->mapToGlobal(QPoint(0,14)).y(),stackFrame.bottom()-30}) {
+  for(bool right:{false,true}) {
+   const int x=right?stackFrame.right()-2:stackFrame.left()+2;
+   for(bool nativeLeaves:{false,true}) {
+   const auto hit=selectDockScope(leaves,&host,QPoint(x,y),nativeLeaves);
+   check(hit.surface==stack && hit.drop.placement==(right?DropPlacement::Right:DropPlacement::Left),
+         "continuous outer sides select the complete vertical stack, including across child titles");
+   }
+  }
+ }
+ for(auto cell:cells) {
+  const auto frame=dockVisibleBounds(cell);const auto point=frame.center();
+  const auto hit=selectDockScope(leaves,&host,point);
+  const auto placement=hit.drop.placement==DropPlacement::None?selectPanelDrop(hit.frame,point).placement:hit.drop.placement;
+  check(hit.surface==cell && placement==DropPlacement::Tab,"center tab targeting survives whole-stack side bands");
+ }
  const auto key=groupSectionTarget(column);const QJsonObject added{{"panel","mixer"}};
  const auto besideStack=insertGroupTree(tree,added,key,Qt::Horizontal,true);
  const auto besidePanel=insertGroupTree(tree,added,"source",Qt::Horizontal,true);

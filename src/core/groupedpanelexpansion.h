@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QPointer>
 #include <QWidget>
+#include "sourceplayerpresentation.h"
+#include "../platform/nativewindowcontract.h"
 namespace Unbound {
 // Borrow one group's content layout into a child of the same workspace window.
 // The retained cell stays in its splitter/tab slot; no OS window is created.
@@ -12,17 +14,22 @@ public:
     QWidget *surface() const {return overlay;}
     bool begin(QWidget *cell) {
         if(overlay || !cell || !cell->layout())return false;
+        SourceTransportTransfer transport(cell,"expand");
         origin=cell;
         overlay=new QWidget(cell->window());
         overlay->setObjectName("openGateExpandedPanel");
         overlay->setWindowTitle(cell->windowTitle());
         overlay->setAutoFillBackground(true);
         overlay->setGeometry(QRect(cell->mapTo(cell->window(),QPoint()),cell->size()));
+        // Native docked siblings can paint above an alien QWidget. Give the
+        // temporary child the same native ordering/clipping as retained cells.
+        setNativeGroupSurfaceClipping(overlay);
         overlay->setLayout(cell->layout());
         return true;
     }
     void restore() {
         if(!overlay)return;
+        SourceTransportTransfer transport(overlay,"restore");
         QPointer<QWidget> focus=QApplication::focusWidget();
         const bool focused=focus && overlay->isAncestorOf(focus);
         if(origin && overlay->layout())origin->setLayout(overlay->layout());

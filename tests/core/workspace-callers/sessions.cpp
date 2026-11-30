@@ -7,6 +7,7 @@
 #include "../../../src/core/panelsession.h"
 #include "../../../src/core/panellayoutsurface.h"
 #include "../../../src/core/panellayoutsnapshot.h"
+#include "groupedexpansionchecks.h"
 
 class NativeSourceStack : public QStackedWidget {
 public:
@@ -88,5 +89,6 @@ int main(int argc,char **argv) {
         stack->hideDuringTransfer=false;
         check(viewer.dock().isEmpty()&&stack->parentWidget()==page,"Source returns to exact native owner after repaired transfers");
     }
+    OpenGateTest::groupedExpansionChecks(page,original,turn,check);
     std::printf("shared managed-session failures=%d\n",failures);return failures?1:0;
 }

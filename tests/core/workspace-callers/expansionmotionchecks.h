@@ -14,15 +14,21 @@ void expansionMotionChecks(Check check) {
         QElapsedTimer elapsed;elapsed.start();
         while(elapsed.elapsed()<ms){QApplication::processEvents();QThread::msleep(1);}
     };
+    for(const auto &panelName:{QString("widgetEditSourcePlayer"),QString("frameEditPageMediaPool")})
     for(bool grouped:{false,true}) {
         QWidget main;main.setAttribute(Qt::WA_DontShowOnScreen);main.resize(1000,700);
         auto layout=new QVBoxLayout(&main);
-        auto source=new QWidget(&main);source->setObjectName("widgetEditSourcePlayer");
+        auto source=new QWidget(&main);source->setObjectName(panelName);
+        auto nativeContent=new QVBoxLayout(source);nativeContent->addWidget(new QLabel("Native content",source));
         layout->addWidget(source);main.show();pump(20);
         Unbound::ManagedPanelSession session;
         check(session.undock(source,&main,"Source").isEmpty(),"motion fixture acquires real session ownership");
         QWidget group(&main,Qt::Tool);group.setAttribute(Qt::WA_DontShowOnScreen);group.resize(500,350);
-        auto groupLayout=new QVBoxLayout(&group);auto cell=new QWidget(&group);groupLayout->addWidget(cell);
+        auto groupLayout=new QVBoxLayout(&group);
+        auto nestedTabs=new QTabWidget(&group);groupLayout->addWidget(nestedTabs);
+        auto nestedSplit=new QSplitter(Qt::Vertical);nestedTabs->addTab(nestedSplit,"Panels");nestedTabs->addTab(new QLabel("Other tab"),"Other");
+        auto cell=new QWidget;cell->setObjectName("unboundGroupCell_motionFixture");nestedSplit->addWidget(cell);nestedSplit->addWidget(new QLabel("Sibling"));
+        Unbound::setNativeGroupSurfaceClipping(cell);
         if(grouped) {
             const auto error=session.attachToGroup(cell);
             check(error.isEmpty(),"motion fixture uses the grouped expansion path");
@@ -63,6 +69,7 @@ void expansionMotionChecks(Check check) {
         pump(40);
         check(host->geometry()!=start && host->geometry()!=expected,"docked and standalone expansion retain intermediate frames after slow preparation");
         pump(160);check(host->geometry()==expected,"expansion reaches settled viewport bounds");
+        check(source->isVisible() && host->isAncestorOf(source),"nested Media Pool and Source content remain visible inside the expanded surface");
         expansion.restore();pump(20);
         check(notifications==0 && (!grouped || source->window()==&group),"restore retains visibility and returns grouped content without redundant door notifications");
         // A real hidden-state change must still run the existing visibility path.
