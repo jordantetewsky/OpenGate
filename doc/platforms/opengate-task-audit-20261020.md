@@ -1,3 +1,13 @@
+### November 30 preset repair 5d93354 installed
+
+Jordan quit Resolve; installed the tested universal repair after verifying process
+absence. All 18 managed files, signature, 144 protected settings and exact rollback
+verify. All four saved presets are byte-identical. Nested Mixer regression fails
+before/passes after, including delayed activation and repeated full loads; Native
+entry and rollback checks pass. Tabs and animation code are unchanged. Resolve
+remains closed; live user-project preset completion and speed remain unverified.
+Transaction C6AEBFCC-43AB-462F-87C1-7174EB95F144. No merge/publication.
+
 ### November 30 preset-loading regression — 05d5344 rejected
 
 Jordan confirms tabs now move properly but presets fail to load. Runtime logs show

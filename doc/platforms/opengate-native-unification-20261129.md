@@ -1077,3 +1077,19 @@ regression evidence. The missing real-native nesting is now part of the assemble
 fixture. Source tests are not live acceptance: the exact user preset needs a fresh
 Resolve run with the repaired binary. Build/install outcomes follow separately;
 no main merge, push or publication. This regression rejects 05d5344 for preset use.
+
+
+Preset repair installation: clean source 5d93354 passed the universal arm64/x86_64
+build, deep strict signature, nested immediate/delayed/repeated preset checks,
+rollback/cancellation and assembled Native-entry regression. The staged atomic
+install/exact rollback rehearsal passed. Jordan explicitly quit Resolve for the
+repair; process absence was independently verified. macOS-authorized installation
+completed under C6AEBFCC-43AB-462F-87C1-7174EB95F144. All 18 installed files, 144 fresh
+preinstall settings hashes and exact rollback verify. All four saved presets remain
+byte-identical. Runtime SHA-256:
+7ba774ddd6950eb7965ce39820a84ff7ff82f1b7846fdb492ce8fd8f11c1f62c.
+Receipt: build/nested-preset-install-20261130/installation-receipt.json.
+Resolve remains closed after installation; actual preset completion/speed in the
+user project is not yet accepted. Accepted tab behavior was untouched. The earlier
+d5e3afd rollback is still retained in the previous installation transaction.
+No main merge, push or publication.
