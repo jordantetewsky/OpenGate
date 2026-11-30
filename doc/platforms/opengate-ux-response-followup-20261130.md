@@ -1,9 +1,9 @@
 # UX response follow-up — November 30, 2026
 
 Jordan authorized building the remaining UX improvements and pushing main or isolated
-branches to GitHub. This candidate starts at local main `35e3991`. It does not install,
-change saved presets, or merge the follow-up into main. The installed `5d93354` payload
-and isolated Keyboard/Speed Editor work remain intact.
+branches to GitHub. This candidate starts at local main `35e3991`. Jordan subsequently authorized installation;
+`2285c9c` is now installed as recorded below. Saved presets and the isolated Keyboard/Speed
+Editor work are preserved. The follow-up is not merged into main.
 
 ## Changes and responsibility review
 
@@ -117,3 +117,23 @@ saved on `feature/ux-response-followup-20261130` for independent review.
 Preservation recheck: all 18 installed payload hashes and all 127 protected keyboard
 source snapshot paths unchanged. Live acceptance requires loading the candidate in a
 fresh Resolve process; no installation or current-session mutation was performed.
+
+## Authorized installation
+
+Jordan requested installation after the build and GitHub backup. Resolve was closed;
+no session was terminated or launched. Installed source `2285c9c644b9284badaac44a280f3f2c47bb16e6`
+at 2026-11-30T09:47:59.932976+00:00. Universal runtime SHA-256:
+`abaf1d26e3093241b9947ece104496f7058f004498629a4b5cdf64fb83551391`.
+
+All 18 installed payload files match the staged inventory; strict bundle signature
+verification passed. All 144 protected settings/profile files match their preinstall
+hashes, including saved presets. The staging fixture performed the exact install and
+rollback and restored baseline bytes. Both the installed recovery checkpoint and the
+retained old directories were verified against the `5d93354` baseline.
+
+Transaction: `/Library/Application Support/CineWaltz/OpenGate/Transactions/5442FF09-5008-4D50-B955-6E3D9E1507CC`.
+Local receipt: `build/ux-response-install-20261130/installation-receipt.json`.
+
+This is installation verification, not loaded-runtime or live UX acceptance. Open
+Resolve to load the candidate; preset blinking and actual divider frame pacing remain
+live checks. Native Full Extent mode is unchanged.

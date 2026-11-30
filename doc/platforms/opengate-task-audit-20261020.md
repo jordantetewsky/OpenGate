@@ -1,3 +1,7 @@
+## November 30 UX response candidate installed
+
+At Jordan's explicit request, installed clean universal source `2285c9c` while Resolve was closed. All 18 payload hashes and strict signature verified; all 144 protected settings files unchanged. Staged install/rollback and on-disk recovery copies verified. See [installation evidence](opengate-ux-response-followup-20261130.md#authorized-installation). No Resolve launch or live smoothness acceptance is claimed.
+
 ## November 30 UX response follow-up candidate
 
 Jordan authorized building and GitHub branch backup. See [follow-up audit](opengate-ux-response-followup-20261130.md) for center-only tab targeting, retained presentation updates, timeline layout diagnostics, tests and Native-entry contract mapping. Native persistent Full Extent behavior is preserved pending any separate Fit Once decision. Installed payload and protected keyboard worktree remain unchanged. Live divider frame pacing and preset blinking are not declared resolved.
