@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <cstdio>
 #include "diagnostics.h"
+#include "../../../src/core/timelinepainttiming.h"
 class FailingSink : public Unbound::DiagnosticSink
 {
 public:
@@ -26,6 +27,20 @@ int main(int argc,char **argv)
     const auto check = [&](bool pass,const char *message) { if (!pass) { ++failures; std::fprintf(stderr,"FAIL: %s\n",message); } };
     const auto read = [](const QString &path) { QFile file(path); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray(); };
     const auto path = files.path()+"/events.jsonl";
+    {
+        const auto timingDirectory=files.path()+"/paint";
+        const auto timingPath=timingDirectory+"/events.jsonl";
+        qputenv("UNBOUND_DIAGNOSTICS_DIR",timingDirectory.toUtf8());
+        Unbound::TimelinePaintTiming timing;
+        for(int i=0;i<100;++i){Unbound::TimelinePaintTiming::Sample sample(timing);sample.sceneRendered();}
+        check(read(timingPath).isEmpty(),"Timeline paint collection does not flush storage for each frame");
+        timing.flush();Unbound::flushDiagnostics();
+        const auto record=QJsonDocument::fromJson(read(timingPath).trimmed()).object();
+        check(record["event"]=="timeline.paint.timing" && record["total"].toObject()["count"].toInt()==100 &&
+            record["scene_render"].toObject()["count"].toInt()==100 && record["scope"].toString().contains("not GPU"),
+            "one bounded Timeline summary counts actual paint samples and labels its measurement limit");
+    }
+    qputenv("UNBOUND_DIAGNOSTICS_DIR",files.path().toUtf8());
     Unbound::logEvent("ui.responsiveness",{{"sequence",-1}});
     check(read(path).isEmpty(),"routine telemetry waits for the bounded flush");
     Unbound::logEvent("input.button.clicked",{{"sequence",-2}});

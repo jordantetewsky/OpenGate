@@ -13,6 +13,7 @@
 #include "workspaceheaders.h"
 #include "panelcallermenu.h"
 #include "../../core/workspace-callers/projectselectorinspectionchecks.h"
+#include "../../core/workspace-callers/headerclearancechecks.h"
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir logs;qputenv("UNBOUND_DIAGNOSTICS_DIR",logs.path().toUtf8());
@@ -32,6 +33,12 @@ int main(int argc,char **argv) {
         [&] { return scale; },[&](double value) { scale=value; },[&] { ++floated; }});
     auto settle=[] { QElapsedTimer t;t.start();while (t.elapsed()<90) { QApplication::processEvents();QThread::msleep(1); } };
     headers.schedule();settle();bool ok=first.windowTitle()=="Timeline" && second.windowTitle()=="Source Monitor";
+    OpenGateTest::headerStartupChecks([&](bool passed,const char *why){
+        if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
+    },settle);
+    OpenGateTest::headerClearanceChecks([&](bool passed,const char *why){
+        if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
+    });
     OpenGateTest::projectSelectorInspectionChecks(project,[&](bool passed,const char *why){
         if(!passed)std::fprintf(stderr,"FAIL %s\n",why);ok &= passed;
     });
@@ -71,6 +78,13 @@ int main(int argc,char **argv) {
     bool doorShown=false;int doorCalls=0;Unbound::ToolbarDoors doors(nullptr);
     doors.add({"source","Source Monitor",[&] { return doorShown; },[&] { doorShown=!doorShown;++doorCalls; }});
     doors.wire(&doorSurface);doors.wire(&doorSurface);auto door=doorRow.findChild<QToolButton *>("openGateToolbarDoor_source");
+    if(door){
+        door->ensurePolished();
+        ok &= door->isEnabled() && !door->isChecked() && door->palette().color(QPalette::ButtonText)==QColor(146,146,146);
+        const auto brightness=[](const QImage &image){qint64 value=0;for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x){const auto pixel=image.pixelColor(x,y);value+=pixel.red()*pixel.alpha();}return value;};
+        ok &= brightness(door->icon().pixmap(QSize(20,20),QIcon::Normal,QIcon::On).toImage()) >
+            brightness(door->icon().pixmap(QSize(20,20),QIcon::Normal,QIcon::Off).toImage());
+    }
     do { const bool passed=(door && doorRow.findChildren<QToolButton *>().size()==2); if(!passed)std::fprintf(stderr,"FAIL header line %d\n",__LINE__); ok &= passed; } while(false);if (door) door->click();settle();doors.wire(&doorSurface);
     do { const bool passed=(doorShown && doorCalls==1 && door->isChecked()); if(!passed)std::fprintf(stderr,"FAIL header line %d\n",__LINE__); ok &= passed; } while(false);
     // Added controls compress before entering the native project title's area.

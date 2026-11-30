@@ -25,7 +25,7 @@ public:
         if (anchorSession) anchorSession->releaseOriginalPosition={};
     }
     void abandonForQuit() {
-        changing=true; restored={}; prepareRestore={}; tearOff={}; detachRequested={}; tearOffSection={};
+        changing=true; restored={}; resized={}; prepareRestore={}; tearOff={}; detachRequested={}; tearOffSection={};
         unregisterNativeDockSurfaces(host); disconnect(ownerDestroyed); ownerDestroyed={};
         for(auto header:headers)if(header)header->abandonForQuit();
         for(auto session:sessions)if(session)session->abandonForQuit();
@@ -55,6 +55,7 @@ public:
     std::function<void(const QString &,QRect,QPoint)> tearOff;
     std::function<void(const QString &)> detachRequested;
     std::function<void()> restored;
+    std::function<void()> resized;
     std::function<QString()> prepareRestore;
     std::function<void(const QJsonObject &,QRect,QPoint)> tearOffSection;
     bool contains(const QString &id) const { return active() && sessions.value(id); }
@@ -76,7 +77,9 @@ public:
         NativeArrangementPlan plan; const auto error=NativeArrangementPlan::parse(saved,"edit",available,plan);
         if (!error.isEmpty() || plan.anchor!=anchorId || saved["panels"].toObject().size()!=sessions.size()) return error.isEmpty() ? QStringLiteral("The native panel set changed.") : error;
         QScopedValueRollback<bool> guard(changing,true); UiWorkTiming timing("workspace.native-arrangement.presentation",host->window());
-        for (auto it=sessions.begin();it!=sessions.end();++it) if (it.value()) it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
+        for (auto it=sessions.begin();it!=sessions.end();++it) if (it.value() && it.value()->hiddenByUser()!=plan.hidden.contains(it.key()))
+            it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
+        if(snapshot()==plan.tree){syncCellVisibility();return {};}
         return rebuild(plan.tree) ? QString() : QStringLiteral("Could not restore native tab selection and proportions.");
     }
     QString initializeSaved(QWidget *page,const QHash<QString,ManagedPanelSession *> &panels,const QJsonObject &saved,const QString &pageKey) {
@@ -91,7 +94,9 @@ public:
             if (!active()) return QStringLiteral("The native page changed during restoration.");
             it.value()->setHiddenByUser(plan.hidden.contains(it.key()),false);
         }
-        if (!rebuild(plan.tree)) { restoreOwned(false); return QStringLiteral("Could not restore the saved native arrangement."); }
+        // initialize already built this exact tree. Apply restored visibility
+        // and proportions in place instead of reparenting every live cell again.
+        syncCellVisibility();host->layout()->activate();restorePanelLayoutProportions(root);
         logEvent("workspace.native-arrangement.restore-plan",{{"page",pageKey}});
         return {};
     }
@@ -255,16 +260,18 @@ private:
         for(auto header:headers)if(header)header->park();
         PanelLayoutCallbacks callbacks;
         callbacks.changed=[this]{if(!changing){presentHeaders();if(restored)restored();}};
-        callbacks.tearOff=[this](QWidget *leaf,QPoint pointer) {
+        callbacks.resized=[this]{if(!changing && resized)resized();};
+        callbacks.reordered=callbacks.resized;
+        callbacks.tearOff=[this](QWidget *leaf,QRect frame,QPoint pointer) {
             for (auto it=cells.begin();it!=cells.end();++it) if (it.value()==leaf && sessions.value(it.key())) {
                 const auto id=it.key();
                 logEvent("workspace.native-tab.tear-off",{{"panel",id},{"x",pointer.x()},{"y",pointer.y()}});
-                if (tearOff) tearOff(id,QRect(leaf->mapToGlobal(QPoint()),leaf->size()),pointer);
+                if (tearOff) tearOff(id,frame,pointer);
                 return;
             }
             const auto tree=panelLayoutSnapshot(leaf); QStringList names;
             if (groupTreeNames(tree,names) && names.size()>1 && !names.contains(nativeLeaf()) && tearOffSection) {
-                tearOffSection(tree,QRect(leaf->mapToGlobal(QPoint()),leaf->size()),pointer); return;
+                tearOffSection(tree,frame,pointer); return;
             }
             logEvent("workspace.native-tab.tear-off-rejected",{{"reason","native-remainder-or-invalid-section"}});
         };
@@ -327,7 +334,7 @@ private:
     }
     void presentHeaders() {
         // Corner controls must leave the old tab before another header takes it.
-        for(auto header:headers)if(header)header->park();
+        for(auto it=headers.begin();it!=headers.end();++it)if(it.value())it.value()->prepareFor(cells.value(it.key()));
         for(auto it=headers.begin();it!=headers.end();++it)if(it.value()) {
             it.value()->presentFor(cells.value(it.key()));
         }

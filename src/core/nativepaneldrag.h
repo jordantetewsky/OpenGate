@@ -18,24 +18,36 @@ public:
     }
     ~NativePanelDrag() override { if (qApp) qApp->removeEventFilter(this); }
     bool waiting() const { return !pending.isEmpty(); }
-    void begin(const QString &id) {
+    bool waitingFor(const QString &id) const { return !pending.isEmpty() && pending==id; }
+    void begin(const QString &id,const QRect &frame={},QPoint press={}) {
+        originFrame=frame;
+        // Toolbar launch controls may sit outside the panel. Anchor those at
+        // its nearest edge rather than preserving an invisible gap to the mouse.
+        originPress=frame.isValid()?QPoint(qBound(frame.left(),press.x(),frame.right()),
+            qBound(frame.top(),press.y(),frame.bottom())):press;
         pending=id; ++generation; deadline.start(); released=false; qApp->installEventFilter(this);
         delete releaseWatch.data();
         releaseWatch=watchNativePointerRelease(this,[this](QPoint point,bool) { released=true; releasePoint=point; });
         logEvent("panel.header.drag.request",{{"panel",id}});
     }
+    // Session invokes this before first presentation, while it still owns all
+    // layout/chrome setup. Reuse the host's frame-coordinate conversion.
+    void prepare(const QString &id,WorkspaceFloatingHost *host) {
+        if (!waitingFor(id) || !host || !originFrame.isValid()) return;
+        host->placeTearOff(originFrame.translated((released?releasePoint:QCursor::pos())-originPress));
+    }
     void ready(const QString &id,WorkspaceFloatingHost *host) {
         if (id!=pending || !host) return;
         const auto token=generation; QPointer<WorkspaceFloatingHost> alive(host);
-        // finishUndock must finish applying saved geometry before capture begins.
+        // Finish the ownership transfer before acquiring mouse capture.
         QTimer::singleShot(0,this,[this,id,alive,token] {
             if (token!=generation || pending!=id || !alive) return;
+            prepare(id,alive);
             deadline.stop(); pending.clear(); delete releaseWatch.data(); qApp->removeEventFilter(this);
             if (QGuiApplication::applicationState()!=Qt::ApplicationActive) {
                 logEvent("panel.header.drag.cancelled",{{"panel",id},{"reason","application-inactive"}}); return;
             }
             const auto pointer=released ? releasePoint : QCursor::pos();
-            alive->move(pointer-QPoint(80,12));
             if (released || !QApplication::mouseButtons().testFlag(Qt::LeftButton)) {
                 logEvent("panel.header.drag.completed",{{"panel",id},{"result","floated-after-release"},
                     {"x",pointer.x()},{"y",pointer.y()}}); return;
@@ -61,5 +73,6 @@ private:
     }
     QString pending; QTimer deadline; unsigned generation=0;
     QPointer<QObject> releaseWatch; QPoint releasePoint; bool released=false;
+    QRect originFrame; QPoint originPress;
 };
 }

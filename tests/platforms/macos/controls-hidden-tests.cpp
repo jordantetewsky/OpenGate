@@ -16,6 +16,7 @@
 #include "panelwidth.h"
 #include "panelmenus.h"
 #include "viewermodecommand.h"
+#include "../../core/workspace-callers/geometrytransitionchecks.h"
 int main(int argc, char **argv)
 {
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
@@ -180,12 +181,13 @@ int main(int argc, char **argv)
         for (auto action : nativeMenu.actions()) if (action->objectName() == "testLifecycleCaller") action->trigger();
         check(restoredCalls == 1, "caller actions rebind exactly once after controls are destroyed and recreated");
     }
+    OpenGateTest::geometryTransitionChecks(check);
     QTabWidget tabs; tabs.setAttribute(Qt::WA_DontShowOnScreen); tabs.resize(400,200);
     auto firstTab = new QWidget; auto secondTab = new QWidget;
-    tabs.addTab(firstTab, "Inspector"); tabs.addTab(secondTab, "Media Pool"); tabs.show(); QApplication::processEvents();
-    int tears = 0; QWidget *torn = nullptr;
-    Unbound::TabTearOff tearOff(&tabs, &tabs, [&](QWidget *panel, QPoint) { ++tears; torn = panel; });
-    auto bar = tabs.tabBar(); const auto tabPoint = bar->tabRect(0).center();
+    tabs.addTab(firstTab, "Inspector"); tabs.addTab(secondTab, "Media Pool"); tabs.setMovable(true);tabs.show(); QApplication::processEvents();
+    int tears = 0; QWidget *torn = nullptr;QRect tornFrame;QPoint tornPointer;
+    Unbound::TabTearOff tearOff(&tabs, &tabs, [&](QWidget *panel, QRect frame,QPoint pointer) { ++tears; torn = panel;tornFrame=frame;tornPointer=pointer; });
+    auto bar = tabs.tabBar(); auto tabPoint = bar->tabRect(0).center();
     const auto send = [&](QEvent::Type type, QPoint point, Qt::MouseButton button, Qt::MouseButtons buttons) {
         QMouseEvent event(type, QPointF(point), QPointF(bar->mapToGlobal(point)), button, buttons, Qt::NoModifier);
         QApplication::sendEvent(bar, &event);
@@ -194,9 +196,21 @@ int main(int argc, char **argv)
     send(QEvent::MouseButtonRelease, tabPoint, Qt::LeftButton, Qt::NoButton); QApplication::processEvents();
     check(tears == 0, "clicking a tab does not detach it");
     send(QEvent::MouseButtonPress, tabPoint, Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseMove, bar->tabRect(1).center(), Qt::NoButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, bar->tabRect(1).center(), Qt::LeftButton, Qt::NoButton);QApplication::processEvents();
+    check(tears==0 && tabs.widget(1)==firstTab && tabs.currentWidget()==firstTab,"dragging along the strip swaps tab order while retaining the selected panel");
+    tabPoint=bar->tabRect(tabs.indexOf(firstTab)).center();
+    send(QEvent::MouseButtonPress, tabPoint, Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseMove, QPoint(tabPoint.x(),bar->height()+10), Qt::NoButton, Qt::LeftButton);QApplication::processEvents();
+    check(tears==0,"a small perpendicular wobble keeps the tab attached for reordering");
+    send(QEvent::MouseButtonRelease, tabPoint, Qt::LeftButton, Qt::NoButton);
+    send(QEvent::MouseButtonPress, tabPoint, Qt::LeftButton, Qt::LeftButton);
     send(QEvent::MouseMove, QPoint(tabPoint.x(),bar->height()+40), Qt::NoButton, Qt::LeftButton);
     QApplication::processEvents();
     check(tears == 1 && torn == firstTab, "dragging a tab outside the strip requests that exact panel");
+    check(tornPointer-tornFrame.topLeft()==bar->mapToGlobal(tabPoint)-
+        QRect(firstTab->mapToGlobal(QPoint()),firstTab->size()).united(QRect(bar->mapToGlobal(QPoint()),bar->size())).topLeft(),
+        "tab detachment preserves the grab point including the visible tab strip");
     send(QEvent::MouseButtonRelease, tabPoint, Qt::LeftButton, Qt::NoButton);
     tabs.hide();
     QWidget nativeRoot; nativeRoot.setAttribute(Qt::WA_DontShowOnScreen);

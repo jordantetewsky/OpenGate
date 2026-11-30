@@ -5,6 +5,7 @@
 #include <QThread>
 #include <cstdio>
 #include "workspacerestoration.h"
+#include "../../core/workspace-callers/workspaceretentionchecks.h"
 
 int main(int argc,char **argv)
 {
@@ -12,6 +13,7 @@ int main(int argc,char **argv)
     QTemporaryDir files; qputenv("UNBOUND_DIAGNOSTICS_DIR",files.path().toUtf8());
     int failures=0;
     const auto check=[&](bool ok,const char *why) { if (!ok) { ++failures; std::fprintf(stderr,"FAIL: %s\n",why); } };
+    OpenGateTest::workspaceRetentionChecks(check);
     QStringList steps; QString validation,blocked,application,message; bool running=true,pending=false;
     Unbound::WorkspaceRestoration restore(nullptr);
     restore.running=[&] { return running; }; restore.report=[&](QString value) { message=value; };
@@ -38,7 +40,7 @@ int main(int argc,char **argv)
         "valid restore preserves preflight, docking, application and resume ordering");
     steps.clear(); pending=false; missing=QStringList{QStringLiteral("Source Monitor")}; restore.preset(preset,true);
     check(message=="Unavailable: Source Monitor","unavailable panels are reported rather than counted as restored");
-    missing.clear(); restore.finishPreset();
+    QThread::msleep(35);missing.clear(); restore.finishPreset();
     check(message=="Arrangement restored.","success is reported only after required panels and groups complete");
     pending=true;restore.preset(preset,true);restore.cancel();pending=false;restore.finishPreset();
     check(message=="Restoring arrangement…","cancelled restore cannot report later success");
@@ -53,13 +55,24 @@ int main(int argc,char **argv)
     check(restore.failPreset("rollback acquisition failed")&&!restore.active()&&message.contains("previous workspace"),"rollback acquisition failure stops without recursively attempting the same restore");
     check(restore.savingBlocked(),"failed rollback cannot overwrite the last complete persisted checkpoint");
     restore.cancel();check(!restore.savingBlocked(),"explicit recovery releases the failed rollback save guard");
+    pending=false;steps.clear();restore.canRetain=[](const QJsonObject &,const QJsonObject &){return true;};
+    restore.preset(preset,true);
+    check(steps==QStringList({"validate","apply","resume","unavailable"}) && !restore.active(),
+        "eligible retained restoration applies and resumes without docking native content");
+    steps.clear();pending=true;restore.preset(preset,true);steps.clear();
+    restore.failPreset("retained presentation failed");
+    check(steps==QStringList({"dock","apply","resume","unavailable"}) && restore.active(),
+        "retained presentation failure uses existing full rollback, never a second recovery owner");
+    pending=false;restore.finishPreset();restore.canRetain={};
     const auto settle=[] {
         QElapsedTimer clock; clock.start();
         while (clock.elapsed()<230) { QCoreApplication::processEvents(); QThread::msleep(1); }
     };
     int old=0,groups=0,background=0;
     restore.settled(true,true,[&] { ++old; },[&] { ++old; });
-    restore.settled(true,true,[&] { ++groups; },[&] { ++background; }); settle();
+    restore.settled(true,true,[&] { ++groups; },[&] { ++background; });
+    QCoreApplication::processEvents();
+    check(groups==1 && background==1,"ready workspace stages execute on the next turn without fixed settling delays"); settle();
     check(old==0 && groups==1 && background==1,"superseded settle callbacks cannot mutate the current workspace");
     restore.settled(true,true,[&] { ++old; },[&] { ++old; }); restore.cancel(); settle();
     check(old==0,"explicit cancellation invalidates both delayed restore stages");
@@ -67,6 +80,12 @@ int main(int argc,char **argv)
     check(old==0,"shutdown suppresses delayed layout and background writes");
     Unbound::flushDiagnostics(); QFile events(files.path()+"/events.jsonl"); events.open(QIODevice::ReadOnly);
     const auto log=events.readAll();
+    bool measuredWait=false;
+    for(const auto &line:log.split('\n')) {
+        const auto event=QJsonDocument::fromJson(line).object();
+        if(event["event"]=="arrangement.restore" && event["transaction_ms"].toDouble()>=35.)measuredWait=true;
+    }
+    check(measuredWait,"completed preset timing includes asynchronous readiness waits");
     check(log.contains("workspace.native-plan.failed") && log.contains("arrangement.restore.failed") && log.contains("arrangement.restore"),
         "preflight failures, blocked panels and restore outcomes remain diagnosable");
     if (!failures) std::puts("PASS: workspace preflight, restore ordering, failure boundaries and stale callback cancellation");

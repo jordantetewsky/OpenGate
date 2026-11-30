@@ -19,6 +19,7 @@
 #include "workspacesettings.h"
 #include "workspacepersistence.h"
 #include "workspacerestoration.h"
+#include "workspaceretention.h"
 #include "windowhierarchy.h"
 #include "arrangementstore.h"
 #include "panelmenus.h"
@@ -114,6 +115,12 @@ public:
             const auto error=dockAll(false,true);if(!error.isEmpty())return error;
             for (const auto &panel:panels) if (!panel.layoutIndependent && panel.session->active()) return panel.name;
             return QString();
+        };
+        workspaceRestore->canRetain=[this](const QJsonObject &current,const QJsonObject &next) {
+            QSet<QString> independent;
+            for(const auto &panel:panels)if(panel.layoutIndependent)independent.insert(panel.name);
+            return nativeWorkspace->active() && expansionController->index()<0 &&
+                Unbound::WorkspaceRetention::compatible(current,next,independent);
         };
         workspaceRestore->apply=[this](const QJsonObject &value) { return applyWorkspace(value); };
         workspaceRestore->resume=[this] { restore(); save(); };
@@ -246,6 +253,7 @@ public:
                 if(workspaceRestore && workspaceRestore->active())restoreTimer.start(0);
             }
         };
+        nativeWorkspace->resized = [this] { if (!quitting) saveTimer.start(); };
         nativeWorkspace->failed = [this](const QString &error) {
             if(!workspaceRestore->failPreset(error))status->setText(error);
         };
@@ -301,6 +309,9 @@ public:
                 [this,i] { return panels[i].session->interfaceScale(); },
                 [this,i](double factor) { panels[i].session->setInterfaceScale(factor); },
                 [this,i] { return panels[i].session->active(); }));
+            panel.session->prepareFloating = [this,i](Unbound::WorkspaceFloatingHost *host) {
+                if(nativeDrag)nativeDrag->prepare(panels[i].name,host);
+            };
             panel.session->changed = [this, i] {
                 if (restoringNative) { updateRow(i); return; }
                 if (!panels[i].session->active()) expansionController->sessionInactive(i);
@@ -498,7 +509,7 @@ public:
             toolbarDoors->add({panels[i].name,panels[i].label,
                 [this,i] { return panelShown(i); },
                 [this,i] { if (!quitting && !QApplication::activeModalWidget())togglePanelDoor(i); },
-                [this,i](QPoint) {beginPanelDrag(i);}});
+                [this,i](QPoint point) {beginPanelDrag(i,point);}});
         if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name==Unbound::InputCustomizationPanel::id())
             toolbarDoors->add({panels[i].name,"Keyboard & Speed Editor",
                 [this,i]{return panelShown(i);},
@@ -515,6 +526,7 @@ public:
         // Pinning is structural, not another ordinary navigation submenu.
         headers->surfaceControls=[](QMenu *,QWidget *){};
         headers->projectSurface=[] { return Unbound::resolveMainWindow(); };
+        headers->contentSurface=[this] { return page(); };
         headers->primary=footer->primarySurface;
         headers->primaryHeader=[this]{return Unbound::panelSurface(page(),"unboundWorkspaceToolbar");};
         headers->panelEntries=[panelCallers](QMenu *menu) {panelCallers->populateFlat(menu);};
@@ -602,7 +614,7 @@ public:
         qDeleteAll(groups); groups.clear();
         delete nativeMenus;
         qApp->removeEventFilter(this);
-        for (auto &panel : panels) { panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
+        for (auto &panel : panels) { panel.session->prepareFloating = {}; panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
     }
 protected:
     void closeEvent(QCloseEvent *event) override
@@ -628,12 +640,12 @@ protected:
             }
             auto widget = qobject_cast<QWidget *>(object);
             if (widget && (widget->objectName() == QLatin1String("UiMainWindow") ||
-                widget->objectName() == QLatin1String("WStackPage_Conform"))) restoreTimer.start();
+                widget->objectName() == QLatin1String("WStackPage_Conform"))) restoreTimer.start(workspaceRestore->active()?0:250);
             else if (widget) for (const auto &panel : panels)
                 if (panel.desired && !panel.pending && !panel.session->active() &&
                     (widget->objectName() == panel.name || (!Unbound::nativeWorkspacePanelAlias(panel.name).isEmpty() &&
                      widget->objectName() == Unbound::nativeWorkspacePanelAlias(panel.name))))
-                    restoreTimer.start();
+                    restoreTimer.start(workspaceRestore->active()?0:250);
         }
         return false;
     }
@@ -778,10 +790,14 @@ private:
         }
         auto target=Unbound::panelSurface(page(),panels[i].name);return target && target->isVisible();
     }
-    void beginPanelDrag(int i) {
-        if(quitting || QApplication::activeModalWidget() || !page() || !page()->isVisible())return;
+    void beginPanelDrag(int i,QPoint press) {
+        const auto root=page();
+        if(quitting || QApplication::activeModalWidget() || !root || !root->isVisible())return;
         if(!panels[i].layoutIndependent)enterManagedFromGesture(panels[i].name);
-        restoreExpanded();nativeDrag->begin(panels[i].name);
+        restoreExpanded();
+        auto surface=panels[i].session->active()?panels[i].session->window():Unbound::panelSurface(root,panels[i].name);
+        const QRect frame=surface?QRect(surface->mapToGlobal(QPoint()),surface->size()):QRect();
+        nativeDrag->begin(panels[i].name,frame,press);
         if(nativeWorkspace->contains(panels[i].name))nativeWorkspace->detach(panels[i].name);
         else if(auto group=groupFor(i))group->detachMember(panels[i].session);
         if(!panels[i].session->active())requestUndock(i);
@@ -792,7 +808,7 @@ private:
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar"){workspaceHeader->setShown(!workspaceHeader->shown());return;}
         auto session = panels[i].session;
         if(!page() || !page()->isVisible())return;
-        if(!session->active()){showPanel(i,!panelShown(i));save();return;}
+        if(!session->active()){showPanel(i,!panelShown(i));saveTimer.start();return;}
         if (expansionController->index() >= 0 && !expansionController->retainsExpansionOnHide(i)) restoreExpanded();
         auto group = groupFor(i);
         const bool reveal = session->hiddenByUser() || (group && (group->windowHidden() || !group->selected(session))) ||
@@ -824,7 +840,7 @@ private:
     void updatePresetState()
     {
         if (presetsUi) presetsUi->updateState(arrangement());
-        if (workspaceMenu) workspaceMenu->wire();
+        if (workspaceMenu) workspaceMenu->refreshOpenMenus();
     }
     void restoreArrangement()
     {
@@ -899,7 +915,7 @@ private:
     {
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar"){status->setText("Workspace Toolbar is pinned; use Show or Hide.");return;}
         action(QStringLiteral("expand-toggle"),panels[i].label);
-        if (expansionController->index()==i) { restoreExpanded(); return; }
+        if (expansionController->index()==i) { expansionController->toggleReturn(); return; }
         restoreExpanded();
         if (!page() || !page()->isVisible() || QApplication::activeModalWidget()) {
             status->setText(QStringLiteral("Open the Edit page and close dialogs before expanding a panel.")); return;
@@ -1020,19 +1036,21 @@ private:
         QWidget *managedOwner=managedOwnerFor(target);
         Unbound::logEvent("panel.undock.scope",{{"panel",p.name},{"managed_owner",Unbound::widgetState(managedOwner)},
             {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
-        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id(),false,managedOwner);
+        const bool staged=workspaceRestore->active() && nativeWorkspace->requiredPanels().contains(p.name);
+        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,staged) :
+            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id(),staged,managedOwner);
         if (error.isEmpty()) {
             groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
             p.desired = true;
-            if (p.label.endsWith("Toolbar")) {
+            const bool gesture=nativeDrag && nativeDrag->waitingFor(p.name);
+            if (!gesture && p.label.endsWith("Toolbar")) {
                 auto frame = p.session->floatingGeometry(); frame.setSize(QSize(qMax(320, nativeSize.width()), qMax(64, nativeSize.height()+28)));
                 p.session->setFloatingGeometry(frame);
             }
             const QRect position = Unbound::WorkspaceSettings::rectangle(p.saved);
-            if (position.isValid()) p.session->setFloatingGeometry(position);
-            p.session->restoreWindowMaximized(p.saved["maximized"].toBool());
+            if (!gesture && position.isValid()) p.session->setFloatingGeometry(position);
+            if (!gesture) p.session->restoreWindowMaximized(p.saved["maximized"].toBool());
             if(p.saved.contains("display")&&Unbound::DisplayPlacement::match(p.saved,Unbound::workspaceDisplays())<0)
                 p.saved["display_fallback"]=Unbound::DisplayPlacement::rect(p.session->floatingGeometry());
             p.session->restoreInterfaceState(p.saved);
@@ -1059,7 +1077,7 @@ private:
         }
         // A first maximize from Native UI may need to create the floating
         // session. It uses the same deferred checkpoint as an existing session.
-        if(expansionController->index()==i)saveTimer.start();else save();
+        if(expansionController->index()==i || (nativeDrag && nativeDrag->waitingFor(p.name)))saveTimer.start();else save();
     }
     void dockOne(int i)
     {
@@ -1231,6 +1249,16 @@ private:
         status->setText(QStringLiteral("Quick Export is not available. Open a timeline first."));
         Unbound::logEvent(QStringLiteral("quick-export.unavailable"));
     }
+    void wireWorkspaceToolbar()
+    {
+        auto toolbar=Unbound::panelSurface(page(),"unboundWorkspaceToolbar");
+        if (toolbarDoors) toolbarDoors->wire(toolbar);
+        if (!titleDrags) return;
+        QList<Unbound::NativePanelTitleDrags::Title> titles;
+        for (int i=0;i<panels.size();++i) if(panels[i].name!="unboundWorkspaceToolbar")
+            titles.append({panels[i].name,panels[i].label,[this,i](QPoint,QPoint press){beginPanelDrag(i,press);}});
+        titleDrags->wire(toolbar,titles);
+    }
     void restore()
     {
         if (pageLifecycle) pageLifecycle->observe(page());
@@ -1240,20 +1268,18 @@ private:
         if (nativeDecoration && page()) for (int i=0; i<panels.size(); ++i) {
             if(panels[i].name=="unboundWorkspaceToolbar" || panels[i].name=="frameEditToolbarTop")continue;
             auto surface = panels[i].session->active() ? panels[i].session->window() : Unbound::panelSurface(page(),panels[i].name);
-            if(titleDrags)titleDrags->wire(surface,panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);});
+            if(titleDrags)titleDrags->wire(surface,panels[i].name,panels[i].label,[this,i](QPoint,QPoint press){beginPanelDrag(i,press);});
             if (panels[i].name=="frameConformTimelines") {
-                timelineControl->wire(surface,[this,i] { togglePanelPlacement(i); },[this,i](QPoint) {beginPanelDrag(i);});
+                timelineControl->wire(surface,[this,i] { togglePanelPlacement(i); },[this,i](QPoint point) {beginPanelDrag(i,point);});
                 continue;
             }
             nativeDecoration->wire(surface,panels[i].name,panels[i].label,panels[i].session->floating(),
                 [this,i] { togglePanelPlacement(i); },
-                [this,i](QPoint) {beginPanelDrag(i);});
+                [this,i](QPoint point) {beginPanelDrag(i,point);});
         }
         if (workspaceMenu) workspaceMenu->wire();
         if(colorTextures)colorTextures->wire(Unbound::panelSurface(page(),"frameEditToolbarTop"));
-        if (toolbarDoors) toolbarDoors->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"));
-        if(titleDrags)for(int i=0;i<panels.size();++i)if(panels[i].name!="unboundWorkspaceToolbar")
-            titleDrags->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"),panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);});
+        wireWorkspaceToolbar();
         if (viewerMode && page()) viewerMode->refresh(page()->window());
         // Timeline toolbar stays with Timeline; no independent detach control.
         QWidget *root = page();
@@ -1319,9 +1345,7 @@ private:
         const auto menuMs=phases.nsecsElapsed()/1000000.;phases.restart();
         if (headers) headers->schedule();
         if(workspaceHeader)workspaceHeader->schedule();
-        if (toolbarDoors) toolbarDoors->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"));
-        if(titleDrags)for(int i=0;i<panels.size();++i)if(panels[i].name!="unboundWorkspaceToolbar")
-            titleDrags->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"),panels[i].name,panels[i].label,[this,i](QPoint){beginPanelDrag(i);});
+        wireWorkspaceToolbar();
         Unbound::logEvent("workspace.save.phases",{{"snapshot_ms",result.snapshotMs},{"persist_ms",result.persistMs},
             {"menu_ms",menuMs},{"header_ms",phases.nsecsElapsed()/1000000.}});
     }

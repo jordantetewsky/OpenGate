@@ -45,5 +45,36 @@ int main(int argc,char **argv){
  check(toolbar->minimumSize()==minimum&&toolbar->sizePolicy()==policy,"native constraints and policy survive transfer");
  }
  check(toolbar->parentWidget()==originalParent,"shutdown preserves native controls");
+ {
+ // Resolve's toolbar is nested inside its native page, not a sibling above it.
+ QWidget window;window.setAttribute(Qt::WA_DontShowOnScreen);window.resize(1000,700);
+ auto outer=new QVBoxLayout(&window);auto page=new QWidget(&window);outer->addWidget(page);
+ auto native=new QHBoxLayout(page);native->setContentsMargins(0,0,0,0);
+ auto body=new QWidget(page);native->addWidget(body);auto bodyLayout=new QVBoxLayout(body);
+ auto tools=new QWidget(body);tools->setObjectName("RetainedNativeToolbar");
+ auto row=new QHBoxLayout(tools);auto action=new QPushButton("Native action",tools);row->addWidget(action);
+ bodyLayout->addWidget(tools);bodyLayout->addWidget(new QWidget(body),1);
+ window.show();settle();
+ Unbound::NativeRootLayout root;
+ Unbound::PinnedWorkspaceHeader header(nullptr);header.page=[&]{return page;};header.primary=[&]{return &window;};header.toolbar=[&]{return tools;};
+ int clicks=0;QObject::connect(action,&QPushButton::clicked,[&]{++clicks;});
+ auto originalParent=tools->parentWidget();auto originalIndex=bodyLayout->indexOf(tools);
+ auto arrangement=new QWidget(page);auto split=new QHBoxLayout(arrangement);split->setContentsMargins(0,0,0,0);
+ auto moved=new QWidget(arrangement);auto remainder=new QWidget(arrangement);split->addWidget(moved,1);split->addWidget(remainder,1);
+ check(root.mount(page,arrangement).isEmpty() && root.retainNativeRemainder(remainder).isEmpty(),"fixture retains the nested native layout beside an adopted panel");
+ settle();header.refresh();settle();
+ auto band=page->findChild<QScrollArea *>("unboundAttachedAccessory_RetainedNativeToolbar",Qt::FindDirectChildrenOnly);
+ check(band && band->width()==page->contentsRect().width(),"nested native toolbar spans the whole page above both arrangement leaves");
+ check(band && band->geometry().bottom()<arrangement->geometry().top(),"header stays above the shrinking native remainder");
+ check(!remainder->isAncestorOf(tools) && tools->findChild<QPushButton *>()==action,"header uses the original controls outside the remainder");
+ action->click();check(clicks==1,"retained native toolbar dispatches its original action once");
+ const auto height=arrangement->height();header.setShown(false);settle();
+ check(band && band->isHidden() && arrangement->height()>height,"hidden full-width header releases its reserved band");
+ header.setShown(true);settle();window.resize(700,700);settle();
+ check(band && band->width()==page->contentsRect().width(),"header follows the full workspace width after resize");
+ check(header.release() && root.restore(),"native remainder and header leases restore together");
+ check(page->layout()==native && tools->parentWidget()==originalParent && bodyLayout->indexOf(tools)==originalIndex,"native return restores the exact nested toolbar slot");
+ delete arrangement;
+ }
  std::printf("pinned header failures=%d\n",errors);return errors?1:0;
 }

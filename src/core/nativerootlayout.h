@@ -18,11 +18,15 @@ public:
     void abandonForQuit() { clear(); }
     bool active() const { return page && nativeLayout && customLayout; }
     static bool ownsParkedWidget(QWidget *widget,QWidget *nativePage) {
-        if(!widget || !nativePage || widget==nativePage)return false;
-        for(auto parent=widget->parentWidget();parent;parent=parent->parentWidget())
-            if(parent->objectName()=="unboundNativeLayoutStash" && parent->parentWidget()==nativePage->window() &&
-               parent->property("unboundParkedNativePage").value<QObject *>()==nativePage && parent->layout())return true;
-        return false;
+        const auto container=originalLayoutContainer(widget,nativePage);
+        return container && container->parentWidget()==nativePage->window();
+    }
+    // The original layout can be parked or visible inside a remainder leaf.
+    // Both belong to this lease, but only the former is a parked panel slot.
+    static bool ownsOriginalLayoutWidget(QWidget *widget,QWidget *nativePage) {
+        const auto container=originalLayoutContainer(widget,nativePage);
+        return container && (container->parentWidget()==nativePage->window() ||
+            (container->property("unboundNativeLayoutRemainder").toBool() && contains(nativePage,container)));
     }
     static bool contains(QWidget *nativePage,QWidget *container) {
         if (!nativePage || !container || container==nativePage) return false;
@@ -176,6 +180,13 @@ protected:
         return false;
     }
 private:
+    static QWidget *originalLayoutContainer(QWidget *widget,QWidget *nativePage) {
+        if(!widget || !nativePage || widget==nativePage)return nullptr;
+        for(auto parent=widget->parentWidget();parent;parent=parent->parentWidget())
+            if(parent->objectName()=="unboundNativeLayoutStash" &&
+               parent->property("unboundParkedNativePage").value<QObject *>()==nativePage && parent->layout())return parent;
+        return nullptr;
+    }
     void releaseNativeVisibility() {
         if (!nativeVisibilityPreserved) return;
         if (page) page->removeEventFilter(this);

@@ -41,11 +41,22 @@ public:
     std::function<bool()> nativeActive = [] { return false; };
     std::function<bool()> hiddenArrangements=[] {return false;};
     std::function<bool(QString)> supportedPage = [](const QString &page) { return page == "edit"; };
+    // Layout saves must not rediscover every native panel for an unopened menu.
+    // aboutToShow already refreshes the retained actions before presentation.
+    void refreshOpenMenus()
+    {
+        for (auto root : roots) if (root) {
+            bool open = root->isVisible();
+            for (auto menu : root->findChildren<QMenu *>()) open |= menu->isVisible();
+            if (open) refresh(root,currentPage());
+        }
+    }
     void wire()
     {
         if (!entries || !selected || !invoke || !nativeWorkspace) return;
+        const auto page=currentPage();
         bool retained=false;
-        for(auto root:roots)if(root){refresh(root);retained=true;}
+        for(auto root:roots)if(root){refresh(root,page);retained=true;}
         if(retained)return;
         roots.clear();
         const auto widgets = QApplication::allWidgets();
@@ -58,13 +69,13 @@ public:
                 if (!menu) {
                     menu = new QMenu("OpenGate UI",bar); menu->setObjectName("unboundWorkspaceUI");
                     menu->setProperty("unboundOwnMenu",true); menu->menuAction()->setMenuRole(QAction::NoRole);
-                    logEvent("workspace.menu.attached",{{"placement","menubar"},{"label","OpenGate UI"},{"page",currentPage()}});
+                    logEvent("workspace.menu.attached",{{"placement","menubar"},{"label","OpenGate UI"},{"page",page}});
                 }
                 menu->setTitle("OpenGate UI");
                 const auto current = bar->actions();
                 if (current.indexOf(menu->menuAction()) != current.indexOf(workspace->menuAction())+1)
                     bar->insertMenu(index+1 < actions.size() ? actions[index+1] : nullptr,menu);
-                roots.append(menu);watch(menu,menu); refresh(menu);
+                roots.append(menu);watch(menu,menu); refresh(menu,page);
                 break;
             }
         }
@@ -81,7 +92,7 @@ protected:
         return false;
     }
 private:
-    QAction *action(QMenu *menu, const QString &name, const QString &label, const QString &operation, const QString &id = {},bool attach=true)
+    QAction *action(const QString &page,QMenu *menu, const QString &name, const QString &label, const QString &operation, const QString &id = {},bool attach=true)
     {
         QAction *result = nullptr;
         result = menu->findChild<QAction *>(name,Qt::FindDirectChildrenOnly);
@@ -89,7 +100,7 @@ private:
         if (attach && !menu->actions().contains(result)) menu->addAction(result);
         if (result->text() != label) result->setText(label);
         result->setMenuRole(QAction::NoRole); result->setProperty("unboundArrangementId", id);
-        result->setProperty("unboundWorkspacePage",currentPage());
+        result->setProperty("unboundWorkspacePage",page);
         if (!wiredActions.contains(result)) {
             wiredActions.insert(result);
             connect(result, &QObject::destroyed, this, [this, result] { wiredActions.remove(result); });
@@ -128,25 +139,24 @@ private:
         if (wiredMenus.contains(menu)) return;
         wiredMenus.insert(menu);
         connect(menu, &QObject::destroyed, this, [this, menu] { wiredMenus.remove(menu); rendered.remove(menu); });
-        connect(menu, &QMenu::aboutToShow, this, [this, root] { refresh(root); });
+        connect(menu, &QMenu::aboutToShow, this, [this, root] { refresh(root,currentPage()); });
     }
-    void refresh(QMenu *root)
+    void refresh(QMenu *root,const QString &page)
     {
         commandMenu->wire(root);
-        const auto page = currentPage();
         auto callers=panelMenu ? panelMenu(root) : nullptr;
         auto commands=commandsMenu ? commandsMenu(root) : nullptr;
-        auto native = action(root, "unboundRestoreNativeWorkspace",QStringLiteral("Use Original Resolve UI"), "Native");
+        auto native = action(page,root, "unboundRestoreNativeWorkspace",QStringLiteral("Use Original Resolve UI"), "Native");
         native->setToolTip("Restore Resolve’s standard interface without OpenGate layout management");
-        auto about=action(root,"openGateAbout","About OpenGate…","About");
-        auto shortcuts=action(root,"unboundPanelShortcuts",QString::fromUtf8(commands?"Keyboard Shortcuts…":"OpenGate Panel Shortcuts…"),"PanelShortcuts",{},!commands);
+        auto about=action(page,root,"openGateAbout","About OpenGate…","About");
+        auto shortcuts=action(page,root,"unboundPanelShortcuts",QString::fromUtf8(commands?"Keyboard Shortcuts…":"OpenGate Panel Shortcuts…"),"PanelShortcuts",{},!commands);
         if(commands && !commands->actions().contains(shortcuts))commands->addAction(shortcuts);
         shortcuts->setEnabled(bool(showPanelShortcuts));
         shortcuts->setToolTip("Open Resolve’s native Keyboard Customization, filtered to OpenGate commands; native presets and assignments are authoritative");
-        auto manager = action(root,"unboundShowPanelManager",QString::fromUtf8("OpenGate Panel Manager…"),"PanelManager");
+        auto manager = action(page,root,"unboundShowPanelManager",QString::fromUtf8("OpenGate Panel Manager…"),"PanelManager");
         manager->setEnabled(bool(showPanelManager));
-        auto colors=showColorManager?action(root,"openGateShowColorManager",QString::fromUtf8("Clips & Tracks Color Manager…"),"ColorManager"):nullptr;
-        if(colors)colors->setEnabled(supportedPage(currentPage()));
+        auto colors=showColorManager?action(page,root,"openGateShowColorManager",QString::fromUtf8("Clips & Tracks Color Manager…"),"ColorManager"):nullptr;
+        if(colors)colors->setEnabled(supportedPage(page));
         const bool nativeSelected = nativeActive(); native->setCheckable(true); native->setChecked(nativeSelected);
         auto menu = root->findChild<QMenu *>("unboundWorkspaceArrangements", Qt::FindDirectChildrenOnly);
         bool created = !menu;
@@ -168,23 +178,23 @@ private:
         auto advanced=root->findChild<QMenu *>("openGateAdvanced",Qt::FindDirectChildrenOnly);
         if(!advanced){advanced=new QMenu("Advanced",root);advanced->setObjectName("openGateAdvanced");advanced->setProperty("unboundOwnMenu",true);}
         advanced->menuAction()->setVisible(true);
-        action(advanced,"openGateShowHiddenArrangements","Show Hidden Arrangements","Show Hidden Arrangements")->setEnabled(hidden);
+        action(page,advanced,"openGateShowHiddenArrangements","Show Hidden Arrangements","Show Hidden Arrangements")->setEnabled(hidden);
         const QJsonObject model{{"hidden_arrangements",hidden},{"page",page},{"native",nativeSelected},{"supported",supported},{"selected",current},{"entries",labels},{"color_manager",bool(showColorManager)}};
         if (!created && rendered.value(root) == model && (!callers || root->actions().contains(callers->menuAction())) &&
             (!commands || root->actions().contains(commands->menuAction()))) return;
-        auto saveAs=action(menu, "unboundSaveWorkspaceAs", QString::fromUtf8("Save as New Workspace…"), QString::fromUtf8("Save As…"),{},false);saveAs->setEnabled(supported);
+        auto saveAs=action(page,menu, "unboundSaveWorkspaceAs", QString::fromUtf8("Save as New Workspace…"), QString::fromUtf8("Save As…"),{},false);saveAs->setEnabled(supported);
         menu->removeAction(saveAs);menu->menuAction()->setVisible(!saved.isEmpty());
         bool currentExists = false; QSet<QString> ids;
         for (const auto &value : saved) if (value.toObject()["id"].toString() == current && !value.toObject()["read_only"].toBool() && WorkspacePresetPolicy::writable(current)) currentExists = true;
-        auto update=action(root, "unboundUpdateWorkspace", "Update Current Workspace", "Update", current);update->setEnabled(supported && currentExists && !nativeSelected);
-        action(menu, "unboundReorderWorkspaces", QString::fromUtf8("Reorder Presets…"), "Reorder")->setEnabled(supported);
+        auto update=action(page,root, "unboundUpdateWorkspace", "Update Current Workspace", "Update", current);update->setEnabled(supported && currentExists && !nativeSelected);
+        action(page,menu, "unboundReorderWorkspaces", QString::fromUtf8("Reorder Presets…"), "Reorder")->setEnabled(supported);
         auto browser=root->findChild<QMenu *>("openGateWorkspaces",Qt::FindDirectChildrenOnly);
         if(!browser){browser=new QMenu("OpenGate Workspaces",root);browser->setObjectName("openGateWorkspaces");browser->setProperty("unboundOwnMenu",true);}
         watch(browser,root);
         QList<QAction *> ordered, quick;
         for (const auto &value : saved) {
             const auto entry = value.toObject(); const auto id = entry["id"].toString(); ids.insert(id);
-            auto quickRestore = action(browser,"unboundWorkspaceRestore_"+id,entry["name"].toString().replace('&',"&&"),"Restore",id);
+            auto quickRestore = action(page,browser,"unboundWorkspaceRestore_"+id,entry["name"].toString().replace('&',"&&"),"Restore",id);
             quickRestore->setCheckable(true); quickRestore->setChecked(!nativeSelected && id == current); quickRestore->setEnabled(supported); quick.append(quickRestore);
             if(entry["read_only"].toBool())continue;
             auto preset = menu->findChild<QMenu *>("unboundWorkspace_" + id, Qt::FindDirectChildrenOnly);
@@ -198,10 +208,10 @@ private:
             preset->menuAction()->setCheckable(true); preset->menuAction()->setChecked(!nativeSelected && id == current);
             ordered.append(preset->menuAction());
             watch(preset, root);
-            action(preset, "unboundRestoreArrangement", "Restore Workspace", "Restore", id);
-            action(preset, "unboundUpdateArrangement", "Update from Current Layout", "Update", id);
+            action(page,preset, "unboundRestoreArrangement", "Restore Workspace", "Restore", id);
+            action(page,preset, "unboundUpdateArrangement", "Update from Current Layout", "Update", id);
             for (const auto &operation : {QString::fromUtf8("Rename…"), QString::fromUtf8("Duplicate…"), QStringLiteral("Delete")})
-                action(preset, "unboundArrangement_" + operation, operation, operation, id);
+                action(page,preset, "unboundArrangement_" + operation, operation, operation, id);
         }
         for (auto preset : menu->findChildren<QMenu *>(QString(), Qt::FindDirectChildrenOnly))
             if (!ids.contains(preset->property("unboundArrangementId").toString())) {

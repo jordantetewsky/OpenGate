@@ -11,6 +11,7 @@
 #include <QTimer>
 #include "diagnostics.h"
 #include "nativeprojectselectorinspection.h"
+#include "workspaceheaderclearance.h"
 #include "../platform/nativewindowcontract.h"
 namespace Unbound {
 // Existing native title-bar accessories only: no extra row, window, or copy of
@@ -36,11 +37,12 @@ public:
     }
     void abandonForQuit() {
         stopped=true; timer.stop(); projectWatch.stop(); qApp->removeEventFilter(this);
+        clearance.abandonForQuit(); contentPage=nullptr;
         known.clear(); primaryButton=nullptr; projectLabel=nullptr; panels.clear();
-        primary={}; projectSurface={}; primaryHeader={}; panelEntries={}; surfaceControls={}; windows={};
+        primary={}; projectSurface={}; primaryHeader={}; contentSurface={}; panelEntries={}; surfaceControls={}; windows={};
     }
     void add(Panel panel) { panels.append(std::move(panel)); }
-    std::function<QWidget *()> primary,projectSurface,primaryHeader;
+    std::function<QWidget *()> primary,projectSurface,primaryHeader,contentSurface;
     std::function<void(QMenu *)> panelEntries;
     std::function<void(QMenu *,QWidget *)> surfaceControls;
     std::function<QList<Window>()> windows;
@@ -65,8 +67,11 @@ protected:
         if (object==projectLabel && (event->type()==QEvent::Paint || event->type()==QEvent::LayoutRequest || event->type()==QEvent::Show)) {
             if (object->property("text").toString().trimmed()!=lastProject) schedule();return false;
         }
-        if (event->type()!=QEvent::Show && event->type()!=QEvent::WindowActivate && event->type()!=QEvent::Resize && event->type()!=QEvent::WindowTitleChange) return false;
+        if (event->type()!=QEvent::Show && event->type()!=QEvent::Hide && event->type()!=QEvent::LayoutRequest &&
+            event->type()!=QEvent::WindowActivate && event->type()!=QEvent::Resize && event->type()!=QEvent::WindowTitleChange) return false;
         auto widget=qobject_cast<QWidget *>(object);
+        if (widget && (widget==contentPage || widget->objectName().startsWith("WStackPage_") ||
+            widget->objectName()=="UiProjectsMainBarImp")) schedule();
         if (widget && widget->isWindow() && widget->objectName().startsWith("unboundFloating_")) schedule();
         return false;
     }
@@ -86,6 +91,11 @@ private:
     }
     void refresh() {
         if(stopped)return;
+        contentPage=contentSurface?contentSurface():nullptr;
+        // Resolve constructs hidden pages before its native workspace is ready.
+        // Do not enter platform geometry code until there is a visible layout.
+        const bool measure=contentPage && contentPage->isVisible() && contentPage->layout();
+        clearance.update(contentPage,measure?nativeWorkspaceTopInset(contentPage):0);
         const auto project=projectName();
         if (!projectScanned || project!=lastProject) logEvent("header.project.source",{{"resolved",!project.isEmpty()},{"source",widgetState(projectLabel)}});
         projectScanned=true;lastProject=project;QSet<QWidget *> current;
@@ -121,6 +131,8 @@ private:
     QList<Panel> panels;QList<QPointer<QWidget>> known;QPointer<QWidget> projectLabel;
     QPointer<QToolButton> primaryButton;
     NativeProjectSelectorInspection *projectInspection=nullptr;
+    WorkspaceHeaderClearance clearance;
+    QPointer<QWidget> contentPage;
     QString lastProject;QTimer timer,projectWatch;bool projectScanned=false,stopped=false;
 };
 }

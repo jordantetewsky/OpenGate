@@ -101,13 +101,28 @@ int main(int argc,char **argv) {
             if(canvas.pixelColor((point*canvas.devicePixelRatioF()).toPoint())==paintOnly->color)++currentDragFrames;
         }
         QMouseEvent up(QEvent::MouseButtonRelease,point,layer->mapToGlobal(point.toPoint()),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QApplication::sendEvent(layer,&up);
+        Unbound::LatencyStats resizing,resizeDispatch,resizeDrain,resizeCapture;const auto resizePaintsBefore=DenseClip::paints;
+        for(int i=0;i<40;++i) {
+            QElapsedTimer timer;timer.start();viewport.resize(1400+i%20,820+i%10);
+            const auto dispatched=timer.nsecsElapsed();resizeDispatch.add(dispatched);
+            for(int event=0;event<3;++event)QApplication::processEvents();
+            const auto drained=timer.nsecsElapsed();resizeDrain.add(drained-dispatched);
+            canvas=QImage(layer->size()*layer->devicePixelRatioF(),QImage::Format_ARGB32_Premultiplied);
+            canvas.setDevicePixelRatio(layer->devicePixelRatioF());paint(layer->rect());
+            const auto completed=timer.nsecsElapsed();resizing.add(completed);resizeCapture.add(completed-drained);
+        }
         QJsonArray budgets;
         for(double fps:{23.976,24.,25.,29.97,30.,50.,59.94,60.,100.,119.88,120.,144.,240.})
             budgets.append(QJsonObject{{"fps",fps},{"budget_ms",1000./fps},{"measured_ui_p95_budget_share",loops.summary()["p95_ms"].toDouble()*fps/1000.}});
         QJsonObject row{{"scale",factor},{"display",QJsonArray{layer->width(),layer->height()}},{"dpr",layer->devicePixelRatioF()},
             {"dense_clips",2880},{"header_width_source_units",240},{"expose",exposes.summary()},{"playhead",moves.summary()},{"event_loop_and_paint",loops.summary()},{"input",inputs.summary()},{"panning",panning.summary()},{"paint_only_drag",drag.summary()},{"current_drag_frames",currentDragFrames},{"drag_state_changes",paintOnly->changes},{"pan_layer_paints",panPaintCount},{"pan_clip_paints",double(panClipCount)},
             {"expose_clip_paints",double(exposePaints)},{"playhead_clip_paints",double(movePaints)},{"frame_budgets",budgets}};
+        row["resize_event_loop_and_paint"]=resizing.summary();
+        row["resize_dispatch"]=resizeDispatch.summary();row["resize_event_drain"]=resizeDrain.summary();row["resize_forced_capture"]=resizeCapture.summary();
+        row["resize_clip_paints"]=double(DenseClip::paints-resizePaintsBefore);
         results[QString::number(factor)]=row;
+        std::printf("scale %.2f resize p95 %.3f ms max %.3f ms\n",factor,
+            resizing.summary()["p95_ms"].toDouble(),resizing.summary()["max_ms"].toDouble());
         std::printf("scale %.2f expose p95 %.3f ms moving p95 %.3f ms loop p95 %.3f ms input p95 %.3f ms pan p95 %.3f ms drag %.3f ms current frames %d/20 clip-paints %llu/%llu pan paints %d clips %llu\n",factor,
             exposes.summary()["p95_ms"].toDouble(),moves.summary()["p95_ms"].toDouble(),loops.summary()["p95_ms"].toDouble(),inputs.summary()["p95_ms"].toDouble(),panning.summary()["p95_ms"].toDouble(),
             drag.summary()["p95_ms"].toDouble(),currentDragFrames,static_cast<unsigned long long>(exposePaints),static_cast<unsigned long long>(movePaints),panPaintCount,static_cast<unsigned long long>(panClipCount));

@@ -64,6 +64,22 @@ template<class Check> void timelineRenderCacheChecks(Check check) {
     renderer.render(view->sequence,source,6.,geometry.sectionTops);const auto removed=snapshot(6.);renderer.invalidateAll();
     renderer.render(view->sequence,source,6.,geometry.sectionTops);
     check(removed==snapshot(6.),"deleted content leaves no stale cached pixels");
+    // Continuous size changes inside a capacity bucket keep the same raster
+    // storage, but every resulting image must match an independently fresh one.
+    for(double backing:{1.4,2.,2.94}) {
+        renderer.releasePixels();
+        QRectF resized=source;resized.setWidth(512./backing+1.);
+        renderer.render(view->sequence,resized,backing,geometry.sectionTops);
+        const auto allocations=renderer.rasterAllocations();
+        for(int step=2;step<22;++step) {
+            resized.setWidth(512./backing+step/backing);
+            renderer.render(view->sequence,resized,backing,geometry.sectionTops);
+            Unbound::TimelineSceneRenderer fresh;
+            fresh.render(view->sequence,resized,backing,geometry.sectionTops);
+            check(renderer.sampledFingerprint()==fresh.sampledFingerprint(),"resize buffer reuse presents current pixels identical to a fresh native capture");
+        }
+        check(renderer.rasterAllocations()==allocations,"nearby divider sizes reuse raster storage without allocation per frame");
+    }
     renderer.releasePixels();check(renderer.rasterBytes()==0,"hidden presentations release raster memory without releasing native model ownership");
     check(renderer.render(view->sequence,source,6.,geometry.sectionTops),"presentation pixels rebuild from current native content after becoming visible");
     renderer.reset();check(view->tracksProxy->flags()==flags,"native exposure flags restore exactly with the renderer lease");

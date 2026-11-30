@@ -32,13 +32,14 @@ public:
     }
     void releasePixels() {bands.clear();invalidateAll();}
     qint64 rasterBytes() const {qint64 total=0;for(const auto &band:bands)total+=band.image.sizeInBytes();return total;}
+    quint64 rasterAllocations() const {return allocations;}
     quint64 revision() const {return paintRevision;}
     bool pendingDamage() const {return full || !damage.isEmpty();}
     quint64 sampledFingerprint() const {
         quint64 hash=14695981039346656037ULL;
         for(const auto &band:bands)for(int y=0;y<8;++y)for(int x=0;x<16;++x) {
-            const auto pixel=band.image.pixel(qMin(band.image.width()-1,(2*x+1)*band.image.width()/32),
-                                              qMin(band.image.height()-1,(2*y+1)*band.image.height()/16));
+            const auto pixel=band.image.pixel(qMin(band.pixels.width()-1,(2*x+1)*band.pixels.width()/32),
+                                              qMin(band.pixels.height()-1,(2*y+1)*band.pixels.height()/16));
             hash^=pixel;hash*=1099511628211ULL;
         }
         return hash;
@@ -119,7 +120,7 @@ public:
     }
 private:
     struct Exposure {QPointer<QGraphicsProxyWidget> proxy;bool extended;};
-    struct Band {QRectF rect;int pixelTop=0;QImage image;};
+    struct Band {QRectF rect;int pixelTop=0;QSize pixels;QImage image;};
     static void clearPixels(QImage &target,const QRegion &region) {
         // Physical integer bounds avoid fractional-DPR fill rounding into a
         // neighboring cached pixel that is outside this repaint's copy region.
@@ -142,11 +143,19 @@ private:
         for(auto top:tops)if(qIsFinite(top) && top>0. && top<source.height())edges.append(top);
         std::sort(edges.begin(),edges.end());edges.erase(std::unique(edges.begin(),edges.end()),edges.end());
         bands.resize(edges.size()-1);
+        // Leave modest allocation headroom during continuous divider movement.
+        // Keep the existing 64M-pixel ceiling even with many narrow sections.
+        const qint64 reserveCost=qint64(canvas.width()+127)*(canvas.height()+qint64(bands.size())*63);
+        const bool reserve=reserveCost<=64LL*1024*1024;
         for(int i=1;i<edges.size();++i) {
             auto &band=bands[i-1];band.rect=QRectF(0,edges[i-1],source.width(),edges[i]-edges[i-1]);
             band.pixelTop=qFloor(edges[i-1]*backing);
             const QSize size(canvas.width(),qCeil(edges[i]*backing)-band.pixelTop);
-            if(band.image.size()!=size)band.image=QImage(size,QImage::Format_ARGB32_Premultiplied);
+            band.pixels=size;
+            const QSize capacity=reserve?QSize((size.width()+127)/128*128,(size.height()+63)/64*64):size;
+            if(band.image.size()!=capacity) {
+                band.image=QImage(capacity,QImage::Format_ARGB32_Premultiplied);++allocations;
+            }
             band.image.setDevicePixelRatio(backing);
             if(band.image.isNull())return false;
         }
@@ -164,5 +173,6 @@ private:
     QPointer<QGraphicsScene> scene;QSize canvas;QRectF source;double backing=0.;QVector<double> tops;
     QRegion damage;bool full=true;QVector<Exposure> exposures;QVector<Band> bands;
     quint64 paintRevision=0;
+    quint64 allocations=0;
 };
 }

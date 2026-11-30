@@ -232,7 +232,7 @@ int main(int argc,char **argv) {
         check(!targets.isEmpty(),"native arrangement registers visible leaf destinations");
         if (!targets.isEmpty()) {
             auto target=targets.first(); const QRect targetFrame(target->mapToGlobal(QPoint()),target->size());
-            const auto hit=Unbound::resolveDockDestination(nullptr,targetFrame.center(),{});
+            const auto hit=Unbound::resolveDockDestination(nullptr,targetFrame.topLeft()+QPoint(2,40),{});
             check(hit.surface==target && hit.frame==targetFrame,"native drop lookup resolves a real leaf with its exact client bounds");
         }
         check(!Unbound::resolveDockDestination(nullptr,main.mapToGlobal(QPoint(1,1)),{}).surface,

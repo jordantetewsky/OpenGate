@@ -1,3 +1,11 @@
+## November 30 curated UX/UI baseline
+
+Jordan approved the [curated UX/UI integration](opengate-ux-main-integration-20261130.md)
+into local main. Keyboard/Speed Editor experiments remain isolated. Eight macOS
+fixture suites and the universal build pass; installation is unchanged. Preset
+blinking, center/edge hover intent, divider frame pacing and the newly reported
+resize/full-extent-zoom behavior remain open.
+
 # OpenGate current work — October 29, 2026
 
 **Development work, not a release. Audio-channel commands are not working end

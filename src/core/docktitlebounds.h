@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <QPointer>
+#include <QVariant>
+#include <QTabWidget>
+#include <QTabBar>
+#include <QStackedWidget>
+namespace Unbound {
+// Only the on-screen portion of child chrome/content can receive a drop.
+inline QRect dockVisibleBounds(QWidget *widget) {
+    if (!widget || !widget->isVisible()) return {};
+    QRect bounds(widget->mapToGlobal(QPoint()),widget->size());
+    for (auto parent=widget->parentWidget();parent;parent=parent->parentWidget()) {
+        bounds=bounds.intersected(QRect(parent->mapToGlobal(QPoint()),parent->size()));
+        if (parent->isWindow()) break;
+    }
+    return bounds;
+}
+// Header owners register their existing widget; no guessed title height or copy.
+inline void registerDockTitle(QWidget *surface, QWidget *title) {
+    surface->setProperty("openGateDockTitle", QVariant::fromValue(QPointer<QWidget>(title)));
+}
+inline QRect dockTitleBounds(QWidget *surface) {
+    if (!surface) return {};
+    auto stack=qobject_cast<QStackedWidget *>(surface->parentWidget());
+    auto tabs=qobject_cast<QTabWidget *>(surface);
+    if (!tabs && stack) tabs=qobject_cast<QTabWidget *>(stack->parentWidget());
+    if (tabs && (tabs==surface || tabs->currentWidget()==surface) && tabs->tabBar()->isVisible())
+        return dockVisibleBounds(tabs->tabBar());
+    auto title=surface->property("openGateDockTitle").value<QPointer<QWidget>>();
+    if (title && title->window()==surface->window() && title->isVisible()) return dockVisibleBounds(title);
+    if (surface->isWindow()) {
+        const auto frame=surface->frameGeometry();
+        const int bottom=surface->mapToGlobal(QPoint(0,surface->contentsMargins().top())).y();
+        return QRect(frame.left(),frame.top(),frame.width(),qMax(0,bottom-frame.top()));
+    }
+    return {};
+}
+}

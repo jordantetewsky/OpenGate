@@ -63,10 +63,13 @@ int main(int argc,char **argv) {
             "visible supported native panels are drop targets before any custom arrangement exists");
         controls.move(1400,800); if (floating) floating->move(1300,400); main.raise(); settle();
         QElapsedTimer destinationReady; destinationReady.start(); Unbound::DockDestination destination;
-        do { destination=Unbound::resolveDockDestination(floating,media->mapToGlobal(media->rect().center()),{});
+        do { destination=Unbound::resolveDockDestination(floating,media->mapToGlobal(QPoint(media->width()-3,media->height()/2)),{});
             if (destination.surface!=media) settle(10);
         } while (destination.surface!=media && destinationReady.elapsed()<500);
         check(destination.surface==media,"native WindowServer destination lookup finds the initial panel target");
+        const auto workspaceEdge=Unbound::resolveDockDestination(floating,media->mapToGlobal(QPoint(2,40)),{});
+        check(workspaceEdge.surface==page && workspaceEdge.drop.placement==Unbound::DropPlacement::Left,
+            "outer workspace edge remains distinct from the interior panel edge");
         check(!Unbound::resolveDockDestination(floating,main.mapToGlobal(QPoint(2,2)),{}).surface,
             "unused native window margins never become first-drop destinations");
         if (floating && floating->attachRequested) floating->attachRequested(media,Qt::RightEdge); settle();

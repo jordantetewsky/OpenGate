@@ -52,7 +52,7 @@ protected:
             type != QEvent::LayoutRequest && type != QEvent::Paint) return false;
         auto widget = qobject_cast<QWidget *>(object); if (!widget) return false;
         auto window = widget->window(); const auto name = window->objectName();
-        if (name != "unboundPanelTest" && !name.startsWith("unboundFloating_")) return false;
+        if (name != "UiMainWindow" && name != "unboundPanelTest" && !name.startsWith("unboundFloating_")) return false;
         const auto now = clock.nsecsElapsed();
         if (type == QEvent::Move) {
             if (widget != window) return false;
