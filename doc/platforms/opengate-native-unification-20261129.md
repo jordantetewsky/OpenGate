@@ -918,3 +918,18 @@ hotkeys and Commands submenu routes are unchanged. Clause 12 actual GPU motion,
 physical tab grabbing, real-media divider cadence and remapped input remain live
 gates. Source/fixtures complete for these bounded changes; build/installation of
 this follow-up will be recorded separately. No main merge, push or publication.
+
+Installation follow-up: source `d5e3afd` built universally, signed and passed the
+temporary-root install/exact-rollback rehearsal. Jordan quit Resolve and asked
+whether all requests had been followed; the reply explicitly kept divider paint,
+docked animation smoothness and intermittent tab grabbing open. Installation
+completed under transaction `2EC1AD50-CE49-41EC-A309-3BB05A2D28E0`. All 18 installed
+files, strict deep signature and 144 fresh preinstall settings hashes verified;
+the exact installed 34fd45a files are retained for rollback. Runtime SHA-256:
+`dc4c88d9a353ee2a1396ba77773f62a80fb0f058266731456dc52b52e6c93e69`.
+Receipt: `build/retained-workspace-install-20261129/installation-receipt.json`.
+Resolve was reopened; runtime events identify d5e3afd and the visible Edit
+workspace contains the project Timeline and arranged panels. No project editing
+or automated gesture acceptance was performed. A screenshot tool delay is not
+an application timing measurement. Loaded/visually started is not live smoothness
+acceptance. No main merge, push or publication.

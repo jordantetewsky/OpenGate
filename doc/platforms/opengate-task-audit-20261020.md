@@ -1,3 +1,13 @@
+### November 29 preset/resize candidate installed
+
+`d5e3afd` passed the universal build and staged atomic install/rollback rehearsal,
+then installed after Jordan quit Resolve. All 18 installed files, strict signature,
+144 protected settings and exact 34fd45a rollback verified. Transaction:
+`2EC1AD50-CE49-41EC-A309-3BB05A2D28E0`. Resolve reopened with d5e3afd runtime events
+and the project Edit workspace visibly present. This verifies loading, not smooth
+GPU animation, pointer response or full acceptance. Remaining repaint cost,
+docked animation and intermittent tab grabbing stay open. No merge/publication.
+
 ### November 29 stagger repair installed and preset/resize continuation
 
 Runtime `34fd45a` is installed, with all 18 files, strict signature, 144 protected
