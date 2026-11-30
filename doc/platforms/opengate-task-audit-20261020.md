@@ -1,3 +1,17 @@
+### November 29 stagger repair installed and preset/resize continuation
+
+Runtime `34fd45a` is installed, with all 18 files, strict signature, 144 protected
+settings and exact a60a162 rollback verified. Transaction:
+`60284628-6E65-4BA6-ADF8-62FA88BA918C`. No live smoothness acceptance is claimed.
+The next source candidate retains existing panel content for compatible presets
+and removes an already-handled Timeline layout pass during resize. Assembled
+Save/Restore, Native entry, unified workspace, rollback and Timeline regression
+fixtures pass. The synthetic dense Timeline still exceeds a 60 Hz CPU budget;
+GPU/divider smoothness and intermittent tab grabbing remain open. See the
+[responsibilities, evidence and numbered contract mapping](opengate-native-unification-20261129.md).
+Keyboard/Speed Editor baseline and ordinary-launch command routes are preserved.
+Build/install of this follow-up, live acceptance and publication remain separate.
+
 ### November 29 responsiveness candidate installed
 
 Jordan explicitly requested installation with Resolve closed. Runtime `a60a162`

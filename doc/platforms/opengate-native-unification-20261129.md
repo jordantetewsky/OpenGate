@@ -858,3 +858,63 @@ are unchanged from pre-repair HEAD. Staging preserves 18 installed files and
 144 settings files; the actual installation remains a60a162. Resolve PID 6812
 is still running, so loading this correction and measuring real GPU motion
 requires a later restart. No live project changes, install, merge or publication.
+
+### November 29 stagger repair installed; retained presets and resize follow-up
+
+The later closed-Resolve installation of `34fd45a` completed under transaction
+`60284628-6E65-4BA6-ADF8-62FA88BA918C`. All 18 installed hashes, strict deep
+signature and 144 protected settings verified. Exact a60a162 rollback files
+are retained. Receipt: `build/stagger-repair-install-20261129/installation-receipt.json`.
+This supersedes the staged-only status above; no live smoothness acceptance.
+
+The next candidate keeps compatible preset changes inside the existing native
+arrangement owner. WorkspaceRetention is a stateless eligibility policy:
+same page, ownership kind, anchor and panel membership, no floating groups and
+unchanged outside-panel state. Independent tools keep their existing preservation
+policy. Different owners/membership use the established full restore. The first
+two current user presets meet this conservative policy; the other two do not.
+WorkspaceRestoration selects the path and retains its original full rollback.
+NativeWorkspaceBinding applies the pending presentation through NativeArrangement;
+PanelControls only wires eligibility. The old unconditional dock before every
+preset is replaced for eligible layouts; no parallel controller or state owner.
+
+TimelineSceneUpdates now consumes layout notifications already covered by a
+synchronous geometry observation. The old pending timer repeated the completed
+resize work. Pending paint survives, and later or unobserved capture-time changes
+still schedule reconciliation. The regression failed three checks before this
+change and passes after it. Native painting/input behavior remains under the
+existing viewport regression suite; no native GPU paint suppression was added.
+
+Verification: production Save/Restore actions alternate horizontal, vertical and
+tabbed presets, visibility in both directions and selected tabs for scoped and
+whole-workspace owners. Native content cells retain identity throughout all ten
+restores. Policy/failure rollback, assembled Native entry, unified workspace,
+Timeline follow-up and Timeline content viewport fixtures pass. Evidence logs
+are in `build/drag-hover-repair-20261129/`: `retained-preset-flow.log`,
+`retained-preset-policy.log`, `retained-native-entry.log`,
+`retained-unified-native.log`, `timeline-layout-before.log`,
+`timeline-layout-after.log` and `timeline-layout-viewport.log`.
+
+The extended dense-Timeline benchmark separates resize dispatch, event processing
+and forced capture. At 100% scale p95 is 0.109 ms dispatch, 22.562 ms event drain,
+3.107 ms forced capture, 25.664 ms total. These are synthetic Qt CPU workload
+measurements, not GPU frames or an improvement comparison. Remaining repaint
+cost is above the 16.7 ms 60 Hz budget in this workload. Artifact:
+`build/drag-hover-repair-20261129/timeline-resize-performance.json`.
+
+Organization review: eligibility is the focused new 39-line shared module;
+sequencing, ownership and paint scheduling remain in their existing modules.
+The coordinator adds only seven wiring/include lines. No new persistence writer,
+dependency or OS API. Existing fixture setup is reused for assembled presets;
+tests do not define an alternative layout model. Both platform callers share
+the changed core; macOS fixtures run, Windows compile/live verification is open.
+All 127 protected paths in the original keyboard worktree still match baseline.
+
+Contract reread: 1/2/11 exercise saved workspace application, rollback and original
+persistence flow; 3/5/8 retain the assembled Native return/title drag/owner flow;
+4/7/10 retain band bounds and temporary expansion, with Timeline resize/input
+regressions. 6/9 retain the unified header and flat Panels flow. Ordinary-launch
+hotkeys and Commands submenu routes are unchanged. Clause 12 actual GPU motion,
+physical tab grabbing, real-media divider cadence and remapped input remain live
+gates. Source/fixtures complete for these bounded changes; build/installation of
+this follow-up will be recorded separately. No main merge, push or publication.
