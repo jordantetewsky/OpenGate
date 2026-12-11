@@ -200,11 +200,13 @@ class TimelineClipColorBindings : public QObject {
             return;
         }
         ++version;
-        if (root) {
-            if (root->scene())
-                root->scene()->invalidate();
-            if (root->viewport())
-                root->viewport()->update();
+        // QObject children can clear bindings during QWidget destruction,
+        // after the graphics-view subclass and its viewport have gone away.
+        if (auto view = qobject_cast<QGraphicsView *>(root.data())) {
+            if (auto scene = view->scene())
+                scene->invalidate();
+            if (auto viewport = view->viewport())
+                viewport->update();
         }
     }
     void finishBatch() {

@@ -2,6 +2,7 @@
 #include "../../../src/core/clipcolorpreviewcommands.h"
 #include "../../../src/core/panelcommandcatalog.h"
 #include "../../core/colors/assignmentdocumentfixture.h"
+#include "../../core/colors/firstassignmentchecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <QTemporaryDir>
 #include <cstdio>
@@ -183,6 +184,7 @@ int main(int argc, char **argv) {
               "recreated palette updates existing assignments once without a dangling subscription");
         second->~ColorPalette();
     }
-    if (!failures) std::puts("PASS: real palette/menu commands, host history interleaving, recreated timelines, saved document reopen, edit/delete assignments");
+    OpenGateTest::firstAssignmentChecks(check, files.path(), b);
+    if (!failures) std::puts("PASS: palette commands, mixed record assignment, host history, recreated timelines, reopen, and edit/delete");
     return failures ? 1 : 0;
 }
