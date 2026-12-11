@@ -48,6 +48,10 @@ def inspect_import(manager, archive, expected, key, payload, observer=None, carr
         result['source_identity_survives'] = bool(expected['media_id']) and observed['media_id'] == expected['media_id']
         result['structure_unchanged'] = all(observed[k] == expected[k] for k in ('start', 'end', 'duration'))
         result['native_control_color_survives'] = clip.GetClipColor() == 'Orange'
+        if carrier == "source" and "source_fallback" in expected:
+            result["source_native_fallback_survives"] = bool(source and source.GetClipColor() == expected["source_fallback"])
+            result["source_paint_portable"] = all(result[k] for k in
+                ("metadata_survives", "source_native_fallback_survives", "structure_unchanged", "native_control_color_survives"))
         result['instance_association_portable'] = all(result[k] for k in
             ('metadata_survives', 'timeline_identity_survives', 'instance_identity_survives',
              'source_identity_survives', 'structure_unchanged', 'native_control_color_survives'))

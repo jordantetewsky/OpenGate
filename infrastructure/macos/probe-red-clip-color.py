@@ -11,7 +11,7 @@ import wave
 
 MODULES = '/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules'
 
-def run(resolve, output, execute=False, metadata=False, roundtrip=False, selection=False, carrier='source', allow_empty_placeholder=False):
+def run(resolve, output, execute=False, metadata=False, roundtrip=False, selection=False, carrier='source', allow_empty_placeholder=False, source_paint=False):
     output = output.resolve()
     manager = resolve.GetProjectManager()
     receipt = {'schema': 1, 'component': 'OpenGate', 'experiment': 'selected-clip-identity' if selection else 'clip-color-metadata' if metadata else 'red-clip-color',
@@ -22,6 +22,8 @@ def run(resolve, output, execute=False, metadata=False, roundtrip=False, selecti
         pending = output/'receipt.pending'
         pending.write_text(json.dumps(receipt, indent=2)+'\n')
         pending.replace(output/'receipt.json')
+    if source_paint:
+        receipt["experiment"] = "media-pool-source-paint"
     if selection:
         if execute:
             receipt['status'] = 'failed'; receipt['reason'] = 'Selection inspection cannot be combined with writes'
@@ -64,6 +66,11 @@ def run(resolve, output, execute=False, metadata=False, roundtrip=False, selecti
             return {'id': clip.GetUniqueId(), 'start': clip.GetStart(), 'end': clip.GetEnd(),
                     'duration': clip.GetDuration(), 'media_id': clip.GetMediaPoolItem().GetUniqueId()}
         baseline = snapshot(item); receipt['attempts'] = []
+        if source_paint:
+            from mediapoolpaintprobe import verify_source_handoff
+            receipt["media_pool_paint"] = verify_source_handoff(scope, output/"media-pool-paint.drp", item)
+            receipt["status"] = "completed" if receipt["media_pool_paint"]["source_paint_roundtrip"] else "failed"
+            return receipt
         if metadata:
             from clipcolormetadataprobe import write_probe, read_after_reopen
             scope.require_current()
@@ -129,6 +136,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', action='store_true')
     parser.add_argument('--metadata', action='store_true', help='Probe namespaced hue metadata instead of native Red values')
+    parser.add_argument('--media-pool-paint', action='store_true', help='Verify saved source paint plus native fallback in an owned project')
     parser.add_argument('--drp-roundtrip', action='store_true', help='Reimport only the generated scratch DRP and compare IDs/metadata; requires --metadata')
     parser.add_argument('--inspect-selection', action='store_true', help='Read selected Timeline IDs/colors only; never creates, saves or switches a project')
     parser.add_argument('--metadata-carrier',choices=('source','timeline'),default='source',help='Choose the scratch metadata carrier; requires --metadata')
@@ -138,13 +146,15 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.drp_roundtrip and not args.metadata:
         parser.error('--drp-roundtrip requires --metadata')
+    if args.media_pool_paint and (not args.run or args.metadata or args.inspect_selection or args.metadata_carrier != 'source'):
+        parser.error('--media-pool-paint requires --run and an independent source probe')
     if args.inspect_selection and (args.run or args.metadata or args.drp_roundtrip):
         parser.error('--inspect-selection is read-only and cannot be combined with write probes')
     if args.metadata_carrier!='source' and not args.metadata:
         parser.error('--metadata-carrier timeline requires --metadata')
     if not args.worker:
         try:
-            completed = subprocess.run([sys.executable, __file__, '--worker', '--output', str(args.output),'--metadata-carrier',args.metadata_carrier] + (['--run'] if args.run else []) + (['--metadata'] if args.metadata else []) + (['--drp-roundtrip'] if args.drp_roundtrip else []) + (['--inspect-selection'] if args.inspect_selection else []) + (['--allow-empty-placeholder'] if args.allow_empty_placeholder else []), timeout=30)
+            completed = subprocess.run([sys.executable, __file__, '--worker', '--output', str(args.output),'--metadata-carrier',args.metadata_carrier] + (['--run'] if args.run else []) + (['--metadata'] if args.metadata else []) + (['--drp-roundtrip'] if args.drp_roundtrip else []) + (['--inspect-selection'] if args.inspect_selection else []) + (['--allow-empty-placeholder'] if args.allow_empty_placeholder else []) + (['--media-pool-paint'] if args.media_pool_paint else []), timeout=30)
             sys.exit(completed.returncode)
         except subprocess.TimeoutExpired:
             args.output.mkdir(parents=True, exist_ok=True)
@@ -162,6 +172,6 @@ if __name__ == '__main__':
             'mutated_existing_project':False,'storage_verified':False})+'\n')
         pending.replace(args.output/'receipt.json')
         sys.exit('Resolve scripting is unavailable; receipt retained in '+str(args.output))
-    result = run(resolve,args.output,args.run,args.metadata,args.drp_roundtrip,args.inspect_selection,args.metadata_carrier,args.allow_empty_placeholder)
+    result = run(resolve,args.output,args.run,args.metadata,args.drp_roundtrip,args.inspect_selection,args.metadata_carrier,args.allow_empty_placeholder,args.media_pool_paint)
     print(json.dumps(result,indent=2))
     sys.exit(1 if result['status']=='failed' else 0)
