@@ -32,8 +32,9 @@ fallback, and returning to OpenGate restores the exact paint.
 - [ ] Every saved swatch exposes an assignable keyboard command. The command
   catalog observes committed Color Manager changes. Rename updates the shown
   label and dispatch still points to the same swatch and key after restart.
-  Paint edits change what that key applies. Reorder preserves the binding;
-  deletion retires it. Use a stable swatch ID for assignment and binding
+  Paint edits change what that key applies. Reorder preserves the binding.
+  After deletion, the same key applies the swatch's last saved nearest
+  native Resolve clip color. Use a stable swatch ID for assignment and binding
   identity. If a migration intentionally changes an ID, carry its references
   and binding to the replacement ID together. Verify actual Resolve Keyboard
   Customization registration separately from the OpenGate command registry.
@@ -185,7 +186,7 @@ native thumbnail, waveform and clip-display settings throughout.
 
 - [ ] Every included or user-created swatch becomes an assignable command as the
   palette expands. Refresh command labels after renaming while preserving IDs;
-  deleting a color must not silently retarget its shortcut to a different color.
+  after deletion, keep the original key linked to its saved native fallback.
 - [ ] Route context menus, mapped commands, picker commits, Clear and native
   color actions through the same assignment operation. Cover native→custom,
   custom→native and custom→custom transitions, including OpenGate-to-OpenGate.

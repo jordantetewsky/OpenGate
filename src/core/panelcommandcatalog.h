@@ -82,22 +82,27 @@ private:
         else label.replace(" / ","-");
         return "OpenGate - "+label;
     }
+    static QStringList presetLabels(const Command &command, const NativePresetSnapshot &snapshot) {
+        const auto aliases = snapshot.swatchAliases.constFind(command.id);
+        return aliases == snapshot.swatchAliases.cend() ? QStringList{presetLabel(command)} : aliases.value();
+    }
     NativeMatch matchPreset(const QKeySequence &pressed) const {
         if(!preset || currentWorkspacePage(resolveMainWindow())!="edit" || !preset->snapshot().error.isEmpty())return {};
         const auto &snapshot=preset->snapshot();
         QString id,label;
         for(const auto &command:entries()) {
-            const auto nativeLabel=presetLabel(command);
-            if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
-            if(!id.isEmpty() && id!=command.id)return {{},"ambiguous-opengate-assignment"};
-            id=command.id;label=nativeLabel;
+            for (const auto &nativeLabel : presetLabels(command, snapshot)) {
+                if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
+                if(!id.isEmpty())return {{},"ambiguous-opengate-assignment"};
+                id=command.id;label=nativeLabel;
+            }
         }
         if(id.isEmpty())return {};
         if(pressed.count()!=1)return {{},"multi-chord-not-supported"};
         for(const auto &other:snapshot.owners.value(pressed.toString(QKeySequence::PortableText))) {
             if(other==label)continue;
             bool disjoint=false;
-            for(const auto &command:entries()) if(presetLabel(command)==other)
+            for(const auto &command:entries()) if(presetLabels(command, snapshot).contains(other))
                 disjoint=!PanelCommandContext::overlaps(commandScope(id),command.scope);
             if(disjoint)continue;
             if(!NativeShortcutContext::active(other,"edit",focusedTarget().panel))continue;

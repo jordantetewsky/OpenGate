@@ -55,6 +55,7 @@ class ColorPaletteTransfer {
     static QString encode(const ColorPalette &palette, const ColorPaletteDrafts &drafts,
                           QByteArray &bytes) {
         auto root = QJsonDocument::fromJson(ColorPalette::encode(palette.state())).object();
+        root.remove("removedSwatches");
         QJsonArray pending;
         for (const auto &saved : palette.state().presets) {
             const auto draft = drafts.get(saved);

@@ -229,8 +229,8 @@ void presetCommandChecks(Check check, QWidget *main, Unbound::PanelCommands &com
     for (int i = next.presets.size() - 1; i >= 0; --i)
         if (next.presets[i].id == preset.id)
             next.presets.removeAt(i);
-    check(palette.replace(next).isEmpty() && count() == 0 && !commands.invoke(commandId, "fixture"),
-          "removing a custom preset retires its command without retargeting its stable ID");
+    check(palette.replace(next).isEmpty() && count() == 1 && !commands.invoke(commandId, "fixture"),
+          "removing a custom preset retains its command but requires a persistent native target");
     show();
     check(!row(preset.id) && native.actions().contains(blue) && native.actions().contains(orange) &&
               blue->text() == "Blue" && orange->text() == "Orange",

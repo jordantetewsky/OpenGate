@@ -24,8 +24,14 @@ def read_swatch_commands(palette_file, previous_manifest=None):
                 if not label.startswith("Timeline Clip Color-") or not label.endswith(f"[{command.removeprefix(PREFIX)}]"):
                     raise ValueError("Invalid prior swatch workflow target")
                 prior_labels[command] = label
+    removed = palette.get("removedSwatches", {})
+    if not isinstance(removed, dict):
+        raise ValueError("Invalid removed swatch records")
+    active_ids = {preset.get("id") for preset in palette["presets"]}
+    retained = [{"id": identifier, "name": value.get("name")} for identifier, value in removed.items()
+                if identifier not in active_ids and isinstance(value, dict)]
     results = {}
-    for preset in palette["presets"]:
+    for preset in palette["presets"] + retained:
         identifier, name = preset.get("id"), preset.get("name")
         if (not isinstance(identifier, str) or not re.fullmatch("[A-Za-z0-9_-]{1,100}", identifier)
                 or identifier.startswith("native-") or not isinstance(name, str) or not 1 <= len(name.strip()) <= 80):

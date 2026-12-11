@@ -40,6 +40,14 @@ class SwatchWorkflowChecks(unittest.TestCase):
             self.assertEqual((after / renamed[key]["file"]).read_bytes(),
                              (before / first[key]["file"]).read_bytes())
             self.assertNotIn("clip-color.timeline.preset.rose", renamed)
+            retired_palette = json.loads(palette.read_text())
+            retired_palette["removedSwatches"] = {"rose": {"name": "Rose", "fallback": "Pink"}}
+            palette.write_text(json.dumps(retired_palette))
+            retired, _, retired_rows = build("retired", previous=manifest)
+            rose = "clip-color.timeline.preset.rose"
+            self.assertEqual(retired_rows[rose]["file"], first[rose]["file"])
+            self.assertEqual((retired / retired_rows[rose]["file"]).read_bytes(),
+                             (before / first[rose]["file"]).read_bytes())
             windows, _, windows_rows = build("windows", "windows", manifest)
             self.assertIn("RegisterWindowMessageW", (windows / windows_rows[key]["file"]).read_text())
 

@@ -47,7 +47,7 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                     if (!(before == MacClipColor::Value{true, edit.before.present, edit.before.bytes}) ||
                         record.nativeColor() != edit.before.nativeColor) return false;
                 } else {
-                    if (!edit.before.needsNativeRecord || !edit.present || *value < 0 ||
+                    if (!edit.before.needsNativeRecord || *value < 0 ||
                         !record.backingMissing()) return false;
                     missingRecords.insert(state->changes.size());
                 }
