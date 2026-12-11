@@ -17,6 +17,8 @@ class ClipColorAssignmentBackend : public QObject {
         bool available = false, present = false;
         QByteArray bytes;
         QString nativeColor;
+        bool needsNativeRecord = false;
+        QString failureReason{};
     };
     struct Edit {
         QGraphicsObject *clip = nullptr;

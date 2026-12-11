@@ -41,7 +41,7 @@ class ColorManagerWidget : public QWidget {
         headerActions = {import, exportButton, thumbnail, textureToggle};
         box->addLayout(tools);
         splitter = new QSplitter;
-        box->addWidget(splitter);
+        box->addWidget(splitter, 1);
         categories = new ColorCategoryEditor;
         splitter->addWidget(categories);
         auto right = new QWidget;
@@ -64,6 +64,7 @@ class ColorManagerWidget : public QWidget {
         auto actions = new QHBoxLayout;
         auto add = new QPushButton("Add Color"), duplicate = new QPushButton("Duplicate"),
              remove = new QPushButton("Remove Color");
+        add->setObjectName("openGateAddColor");
         actions->addWidget(add);
         actions->addWidget(duplicate);
         actions->addWidget(remove);
@@ -71,6 +72,8 @@ class ColorManagerWidget : public QWidget {
         layout->addLayout(actions);
         status = new QLabel;
         status->setWordWrap(true);
+        status->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+        status->hide();
         box->addWidget(status);
         editor->preview = [this, comparison](const ColorPreset &p) {
             sample->setPreset(p);
@@ -79,12 +82,20 @@ class ColorManagerWidget : public QWidget {
                 drafts.record(p, *saved);
         };
         editor->commit = [this](const ColorPreset &p) {
+            if (p.id == pendingCreation) {
+                create(p, creationAnchor);
+                return;
+            }
             const auto error = palette.update(p);
             if (!report(error))
                 return;
             drafts.discard(p.id);
             categories->setData(palette.state(), p.id);
             editor->setPreset(p);
+        };
+        editor->cancelCreation = [this] {
+            pendingCreation.clear();
+            reload();
         };
         categories->selected = [this](const QString &id) { select(id); };
         categories->changed = [this](const ColorPalette::Data &next) {
@@ -95,8 +106,12 @@ class ColorManagerWidget : public QWidget {
             ColorPreset p;
             p.id = ColorPalette::newId();
             p.name = "New Color";
-            p.category = palette.state().categories.front().id;
-            create(p);
+            p.category = categories->insertionCategory();
+            if (p.category.isEmpty()) p.category = palette.state().categories.front().id;
+            pendingCreation = p.id;
+            creationAnchor = categories->insertionAnchor();
+            editor->setEnabled(true);
+            editor->beginCreation(p);
         });
         connect(duplicate, &QPushButton::clicked, this, [this] {
             auto p = editor->value();
@@ -177,6 +192,7 @@ class ColorManagerWidget : public QWidget {
     ~ColorManagerWidget() override {
         editor->preview = {};
         editor->commit = {};
+        editor->cancelCreation = {};
         categories->selected = {};
         categories->changed = {};
     }
@@ -211,15 +227,18 @@ class ColorManagerWidget : public QWidget {
     QList<QWidget *> headerActions;
     bool headerStacked = false;
     QString selected;
+    QString pendingCreation, creationAnchor;
     ColorPaletteDrafts &drafts;
     bool report(const QString &error) {
         status->setText(error);
+        status->setVisible(!error.isEmpty());
         return error.isEmpty();
     }
     void select(QString id) {
         const auto saved = palette.find(id);
         if (!saved)
             return;
+        pendingCreation.clear();
         auto draft = drafts.get(*saved);
         selected = id;
         editor->setEnabled(true);
@@ -237,9 +256,17 @@ class ColorManagerWidget : public QWidget {
         categories->setData(palette.state(), selected);
         select(selected);
     }
-    void create(ColorPreset p) {
-        if (!report(palette.update(p)))
+    void create(ColorPreset p, const QString &anchor = {}) {
+        auto next = palette.state();
+        const auto previous = std::find_if(next.presets.cbegin(), next.presets.cend(),
+            [&](const auto &item) { return item.id == anchor && item.category == p.category; });
+        if (previous == next.presets.cend())
+            next.presets.append(p);
+        else
+            next.presets.insert(int(previous - next.presets.cbegin()) + 1, p);
+        if (!report(palette.replace(next)))
             return;
+        pendingCreation.clear();
         selected = p.id;
         reload();
     }

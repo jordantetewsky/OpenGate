@@ -11,7 +11,7 @@ namespace Unbound {
 // owns selection and mutations; no palette state or global input hooks live here.
 class ColorGradientStopBar : public QWidget {
   public:
-    std::function<void(QString)> chosen, removeRequested;
+    std::function<void(QString)> chosen, editRequested, removeRequested;
     std::function<void(QString, double)> moved;
     std::function<void(double)> addRequested;
     explicit ColorGradientStopBar(QWidget *owner = nullptr) : QWidget(owner) {
@@ -19,8 +19,8 @@ class ColorGradientStopBar : public QWidget {
         setFixedHeight(64);
         setFocusPolicy(Qt::StrongFocus);
         setAccessibleName("Gradient color stops");
-        setAccessibleDescription("Select a handle and drag, or use arrow keys to move it. Control "
-                                 "and arrow selects another stop.");
+        setAccessibleDescription("Double-click a handle or press Return to edit its color. "
+                                 "Drag or use the arrow keys to move it.");
     }
     void setStops(QVector<ColorStop> value, QString selected) {
         stops = std::move(value);
@@ -50,15 +50,7 @@ class ColorGradientStopBar : public QWidget {
         if (event->button() != Qt::LeftButton)
             return;
         setFocus();
-        QString hit;
-        double distance = 13;
-        for (const auto &s : stops) {
-            const auto d = std::abs(event->localPos().x() - x(s.position));
-            if (event->localPos().y() >= 32 && d < distance) {
-                distance = d;
-                hit = s.id;
-            }
-        }
+        const auto hit = stopAt(event->localPos());
         if (!hit.isEmpty()) {
             dragged = hit;
             if (chosen)
@@ -66,6 +58,16 @@ class ColorGradientStopBar : public QWidget {
         } else if (track().contains(event->localPos()) && stops.size() < 5 && addRequested)
             addRequested(position(event->localPos().x()));
         event->accept();
+    }
+    void mouseDoubleClickEvent(QMouseEvent *event) override {
+        const auto hit = stopAt(event->localPos());
+        if (event->button() == Qt::LeftButton && !hit.isEmpty() && editRequested) {
+            dragged.clear();
+            event->accept();
+            editRequested(hit);
+        } else {
+            event->ignore();
+        }
     }
     void mouseMoveEvent(QMouseEvent *event) override {
         if (!dragged.isEmpty() && event->buttons().testFlag(Qt::LeftButton) && moved)
@@ -85,6 +87,11 @@ class ColorGradientStopBar : public QWidget {
             return;
         }
         const auto key = event->key();
+        if ((key == Qt::Key_Return || key == Qt::Key_Enter) && editRequested) {
+            event->accept();
+            editRequested(active);
+            return;
+        }
         if (key == Qt::Key_Delete || key == Qt::Key_Backspace) {
             if (stops.size() > 2 && removeRequested)
                 removeRequested(active);
@@ -114,6 +121,20 @@ class ColorGradientStopBar : public QWidget {
   private:
     QVector<ColorStop> stops;
     QString active, dragged;
+    QString stopAt(QPointF point) const {
+        if (point.y() < 32 || point.y() > 61)
+            return {};
+        QString hit;
+        double distance = 13;
+        for (const auto &s : stops) {
+            const auto d = std::abs(point.x() - x(s.position));
+            if (d < distance) {
+                distance = d;
+                hit = s.id;
+            }
+        }
+        return hit;
+    }
     QRectF track() const {
         return {12, 6, double(qMax(1, width() - 24)), 24};
     }

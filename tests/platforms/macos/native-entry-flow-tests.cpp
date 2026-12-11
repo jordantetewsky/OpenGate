@@ -87,7 +87,14 @@ int main(int argc,char **argv) {
  auto callerControls=callerStrip?callerStrip->findChild<QWidget *>("openGateDoorControls"):nullptr;
  check(sourceDoor&&sourceDoor->isVisible()&&sourceDoor->width()>=18&&callerControls&&callerControls->width()>=56,"viewer caller buttons receive actual usable layout width, not only a maximum");
  if(callerStrip)callerStrip->setFixedWidth(32);settle();auto overflow=main.findChild<QToolButton *>("openGateToolbarOverflow");
- check(overflow&&overflow->isVisible()&&overflow->menu()->actions().size()==2,"cramped native header retains both monitors in overflow");
+ QStringList expectedDoors{"Source Monitor", "Program Monitor"};
+ if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")==1)
+  expectedDoors.append("Keyboard & Speed Editor");
+ QStringList overflowDoors;
+ if(overflow&&overflow->menu())
+  for(const auto action:overflow->menu()->actions())overflowDoors.append(action->text());
+ check(overflow&&overflow->isVisible()&&overflowDoors==expectedDoors,
+       "cramped native header retains both monitors and any enabled Input Customization door in overflow");
  left->setMinimumWidth(0);left->setMaximumWidth(QWIDGETSIZE_MAX);if(callerStrip){callerStrip->setMinimumWidth(0);callerStrip->setMaximumWidth(QWIDGETSIZE_MAX);}settle();
  auto menuFor=[&]{auto menu=new QMenu(&main);registry->populateFlat(menu);return menu;};
  auto trigger=[&](const QString &label){auto menu=menuFor();bool found=false;for(auto action:menu->actions())if(action->text()==label){action->trigger();found=true;break;}settle();delete menu;check(found,qPrintable("Panels action "+label));};

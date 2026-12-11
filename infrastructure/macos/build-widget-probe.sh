@@ -9,6 +9,9 @@ development_flags=(-std=c++17)
 if [[ "${OPENGATE_INPUT_CUSTOMIZATION_PREVIEW:-0}" == 1 ]]; then
     development_flags+=(-DOPENGATE_INPUT_CUSTOMIZATION_PREVIEW)
 fi
+if [[ "${OPENGATE_ADDITIVE_COLOR_TRIAL:-0}" == 1 ]]; then
+    development_flags+=(-DOPENGATE_ADDITIVE_COLOR_TRIAL)
+fi
 if [[ "${OPENGATE_DEVELOPMENT_ENTRY:-0}" == 1 ]]; then
     development_flags+=(-DOPENGATE_DEVELOPMENT_ENTRY)
 fi

@@ -36,10 +36,14 @@ struct Target {
         return reader(data + std::uintptr_t(offset), characters, std::size_t(count)*2) &&
             QString::fromUtf16(reinterpret_cast<const ushort *>(characters), count) == id;
     }
-    static std::optional<Target> capture(QGraphicsObject *container) {
+    static std::optional<Target> capture(QGraphicsObject *container, QString *reason = nullptr) {
+        if (reason) *reason = "unsupported-native-clip-class";
         if (!container || !qApp || QThread::currentThread() != qApp->thread()) return {};
         const auto &image = MacTimelineClipIdentity::verifiedImage();
-        if (!image.valid) return {};
+        if (!image.valid) {
+            if (reason) *reason = image.status;
+            return {};
+        }
         auto pending = container->childItems();
         std::optional<Target> found;
         int visits = 0;
@@ -54,13 +58,19 @@ struct Target {
                 };
                 const auto snapshot = NativeClipIdentity::inspect(reader, std::uintptr_t(object),
                     image.slide, [&alive] { return bool(alive); }, false);
-                if (!snapshot.valid) return {};
+                if (!snapshot.valid) {
+                    if (reason) *reason = snapshot.status;
+                    return {};
+                }
                 Target next;
                 next.model = reinterpret_cast<QObject *>(snapshot.model);
                 next.id = QString::fromStdString(snapshot.id);
                 next.slide = image.slide;
                 if (!MacTimelineClipIdentity::copyMemory(std::uintptr_t(object)+0xc0, &next.weak, 8) ||
-                    !next.current() || (found && found->model != next.model)) return {};
+                    !next.current() || (found && found->model != next.model)) {
+                    if (reason) *reason = "native-clip-owner-changed-or-ambiguous";
+                    return {};
+                }
                 found = next;
             }
             for (auto child : item->childItems()) {
@@ -98,6 +108,12 @@ class String {
 class Record {
   public:
     explicit Record(const Target &target) : target(target) {}
+    bool backingMissing() const {
+        std::uintptr_t handle = 0;
+        return target.current() &&
+            NativeClipIdentity::read(reader, std::uintptr_t(target.model.data()), 0x440, handle) &&
+            !handle && target.current();
+    }
     bool open() {
         if (!target.current() || QMetaType::type("BtString") == QMetaType::UnknownType ||
             QMetaType::sizeOf(QMetaType::type("BtString")) != 56) return false;
