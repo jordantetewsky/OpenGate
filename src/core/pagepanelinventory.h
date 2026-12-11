@@ -9,6 +9,7 @@
 #include <QSet>
 #include <QTimer>
 #include <QLayout>
+#include <QGraphicsView>
 #include "diagnostics.h"
 namespace Unbound {
 // Read-only capability inventory for lazy page controls. No layout hints, property
@@ -44,6 +45,12 @@ public:
                 node["geometry"]=QJsonObject{{"x",frame.x()},{"y",frame.y()},{"width",frame.width()},{"height",frame.height()}};
                 node["minimum"]=QJsonArray{minimum.width(),minimum.height()};node["maximum"]=QJsonArray{maximum.width(),maximum.height()};
                 node["layout_id"]=identity(widget->layout());
+                const auto name = widget->objectName();
+                if (name == "FL Timeline" || name == "m_pTimeLinePnl" || name == "vsrWidget") {
+                    const auto view = qobject_cast<QGraphicsView *>(widget);
+                    node["qt_graphics_view"] = bool(view);
+                    if (view) node["qt_graphics_scene"] = bool(view->scene());
+                }
             }
             QJsonArray methods,properties;
             const auto meta=object->metaObject();

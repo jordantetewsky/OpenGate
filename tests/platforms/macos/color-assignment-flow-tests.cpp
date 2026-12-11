@@ -3,6 +3,7 @@
 #include "../../../src/core/panelcommandcatalog.h"
 #include "../../core/colors/assignmentdocumentfixture.h"
 #include "../../core/colors/firstassignmentchecks.h"
+#include "../../core/colors/pagepaintchecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <QTemporaryDir>
 #include <cstdio>
@@ -185,6 +186,7 @@ int main(int argc, char **argv) {
         second->~ColorPalette();
     }
     OpenGateTest::firstAssignmentChecks(check, files.path(), b);
-    if (!failures) std::puts("PASS: palette commands, mixed record assignment, host history, recreated timelines, reopen, and edit/delete");
+    OpenGateTest::visiblePagePaintChecks(check, files.path(), b);
+    if (!failures) std::puts("PASS: palette commands, mixed record assignment, host history, reopened assignments and page paint reuse");
     return failures ? 1 : 0;
 }

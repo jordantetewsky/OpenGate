@@ -17,6 +17,12 @@
 #include <QMap>
 #include "nativepaintfixtures.h"
 
+class UiFLTimelineView : public QGraphicsView {
+    Q_OBJECT
+public:
+    using QGraphicsView::QGraphicsView;
+};
+
 class UiTiClipContainer : public QGraphicsObject {
     Q_OBJECT
 public:
