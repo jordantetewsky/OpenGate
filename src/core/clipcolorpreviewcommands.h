@@ -257,7 +257,11 @@ class ClipColorPreviewCommands : public QObject {
     void prepareTrack(QMenu *menu, QWidget *origin) {
         if (nativeAssignments) nativeAssignments->prepare(menu, nullptr, nullptr);
         if (presets) presets->prepare(menu, nullptr);
-        const bool supported = openManager && target(origin).panel == "frameConformTimelines";
+        const auto trackSurface = PanelCommandContext::capture(
+            origin, {"frameConformTimelines", "frameTimelineTrackControl", "frameTimelineTracksView", "FL Timeline"});
+        const bool supported = openManager && trackSurface.surface &&
+            (trackSurface.panel == "frameConformTimelines" ||
+             PanelCommandContext::capture(origin, {"WStackPage_Audio"}).surface);
         if (!supported && !menus.contains(menu))
             return;
         auto &entry = ensureMenu(menu);

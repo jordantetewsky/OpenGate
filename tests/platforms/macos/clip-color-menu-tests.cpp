@@ -141,6 +141,30 @@ int main(int argc,char **argv) {
         trackMenu.hide();
         TimelineViewportFixture::settle();
         check(managerCalls == 1, "track palette opens exactly one shared color manager");
+
+        QWidget fairlight(&main); fairlight.setObjectName("WStackPage_Audio"); fairlight.resize(main.size());
+        QWidget headers(&fairlight); headers.setObjectName("frameTimelineTrackControl"); headers.resize(230, 300);
+        QWidget header(&headers); header.setFocusPolicy(Qt::StrongFocus);
+        fairlight.show(); headers.show(); header.show(); header.setFocus();
+        TimelineViewportFixture::settle();
+        QApplication::sendEvent(&header, &context);
+        QMenu fairlightRoot;
+        fairlightRoot.setAttribute(Qt::WA_DontShowOnScreen);
+        auto &fairlightMenu = *new QMenu(&fairlightRoot);
+        fairlightMenu.setAttribute(Qt::WA_DontShowOnScreen);
+        auto trackColor = fairlightRoot.addAction("Change Track Color");
+        trackColor->setMenu(&fairlightMenu);
+        auto stock = fairlightMenu.addAction("Green");
+        fairlightMenu.popup(QPoint(300, 300));
+        TimelineViewportFixture::settle();
+        const auto fairlightRows = fairlightMenu.actions();
+        check(fairlightRows.size() == 2 && fairlightRows.front()->isVisible() &&
+              fairlightRows.front()->objectName() == "openGateClipColorManager" &&
+              fairlightRows.back() == stock, "Fairlight track-header submenu offers the shared manager and preserves its stock action");
+        if (fairlightRows.size() == 2) fairlightRows.front()->trigger();
+        fairlightMenu.hide();
+        TimelineViewportFixture::settle();
+        check(managerCalls == 2, "Fairlight track menu opens the same manager exactly once");
     }
     presetCommandChecks(check,&main,commands,timeline,clip,files.path());
     std::printf("clip color menu failures=%d\n",failures);return failures?1:0;
