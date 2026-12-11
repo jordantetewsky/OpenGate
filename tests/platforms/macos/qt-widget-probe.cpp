@@ -58,6 +58,13 @@ extern "C" __attribute__((visibility("default"))) void unboundInspectWidgets()
 #ifdef OPENGATE_INPUT_CUSTOMIZATION_PREVIEW
         qputenv("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION", "1");
 #endif
+#ifdef OPENGATE_ADDITIVE_COLOR_TRIAL
+        for (const char *setting : {"OPENGATE_EXPERIMENTAL_COLOR_MANAGER",
+                                    "OPENGATE_EXPERIMENTAL_COLOR_PAINT",
+                                    "OPENGATE_PERSISTENT_CLIP_COLORS"})
+            if (!qEnvironmentVariableIsSet(setting)) qputenv(setting, "1");
+        Unbound::logEvent("color-trial.additive-startup", {});
+#endif
 #ifdef OPENGATE_COLOR_VISUAL_TRIAL_DIRECTORY
         if (!Unbound::ColorVisualTrial::activate(QString::fromUtf8(OPENGATE_COLOR_VISUAL_TRIAL_DIRECTORY))) {
             Unbound::logEvent("color-trial.activation.failed",{{"reason","trial-profile-unavailable"}});
