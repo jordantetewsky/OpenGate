@@ -16,5 +16,16 @@ since a visible row index and cached thumbnail identity cannot own an assignment
 Fairlight audio and the Color clip strip can present the same definition through
 different native paint primitives. A page visit must perform no paint writes.
 
-This is read-only discovery from retained captures. No page adapter, fixture,
-install candidate or live rendering result follows from the surface inventory.
+The compatible-view adapter now attaches the existing read-only paint overlay
+to Fairlight's proven view class or a graphics viewport inside the known Color
+clip containers. It uses the same clip assignment reader as Edit and preserves
+the native viewport and input path. The file-backed fixture verifies Edit →
+Fairlight → Color → Edit, reusing the exact assignment with one original
+history event. It models compatible graphics views, without standing in for
+the actual Color thumbnail renderer.
+
+The retained Color page capture also names `UiMiniTimelineWidget m_pTimeLinePnl`
+and `UiVSRWidget vsrWidget`. The existing page inventory now records whether
+these surfaces and `FL Timeline` actually expose a graphics view and scene.
+These fields are read-only. A surface with a different native renderer needs
+its own measured adapter. Live Fairlight and Color paint remain open.
