@@ -9,12 +9,14 @@
 #include <functional>
 #include <QXmlStreamReader>
 #include "diagnostics.h"
+#include "workflowcommandidentity.h"
 namespace Unbound {
 struct NativePresetSnapshot {
     QString preset,error;
     bool present=false;
     QHash<QString,QList<QKeySequence>> commands;
     QHash<QString,QStringList> owners;
+    QHash<QString,QStringList> swatchAliases;
 };
 // Bounded decoder for the observed version-1 Qt serialization. Unsupported data
 // fails closed. Resolve owns the files; this class never writes preferences.
@@ -85,9 +87,11 @@ public:
                 }
             }
             if(label.startsWith("OpenGate - "))out.commands[label]=keys;
+            if (const auto swatch = nativeColorSwatchCommandId(label); !swatch.isEmpty())
+                out.swatchAliases[swatch].append(label);
         }
         if(inner.ok && inner.offset<inner.bytes.size())inner.string(); // Optional base-preset name.
-        if(!inner.finished()){out.error="invalid-binding-records";out.commands.clear();out.owners.clear();}
+        if(!inner.finished()){out.error="invalid-binding-records";out.commands.clear();out.owners.clear();out.swatchAliases.clear();}
         return out;
     }
     explicit NativePresetBindings(QObject *parent,const QString &directory):QObject(parent),directory(directory) {
@@ -108,7 +112,7 @@ public:
         if(changed)changed();
     }
 private:
-    void invalidate(){state.commands.clear();state.owners.clear();state.error="reload-pending";timer.start();}
+    void invalidate(){state.commands.clear();state.owners.clear();state.swatchAliases.clear();state.error="reload-pending";timer.start();}
     QString directory;NativePresetSnapshot state;QFileSystemWatcher watcher;QTimer timer;
 };
 }

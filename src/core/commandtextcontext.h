@@ -19,7 +19,7 @@ public:
         if (!instance && qApp) instance = new CommandTextContext;
         return instance;
     }
-    void observeInput(QEvent::Type type)
+    void observeInput(QEvent::Type type, QWidget *destination = nullptr)
     {
         switch (type) {
         case QEvent::ShortcutOverride:
@@ -30,7 +30,7 @@ public:
         case QEvent::FocusOut:
         case QEvent::MouseButtonPress:
         case QEvent::MouseButtonRelease:
-            observe();
+            observe(destination);
             // Graphics scenes can toggle item editability during delivery
             // without changing QWidget focus.
             if (!pending) {
@@ -65,10 +65,11 @@ private:
         connect(qApp, &QApplication::focusChanged, this, [this] { observe(); });
         observe();
     }
-    void observe()
+    void observe(QWidget *destination = nullptr)
     {
         const auto now = QDateTime::currentMSecsSinceEpoch();
-        const bool current = textEditor(QApplication::focusWidget());
+        const auto focus = QApplication::focusWidget();
+        const bool current = textEditor(focus) || (destination != focus && textEditor(destination));
         if (current && !editing) began = now;
         if (!current && editing) intervals.append({began, now});
         editing = current;

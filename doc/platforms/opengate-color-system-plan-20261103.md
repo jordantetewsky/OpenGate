@@ -6,6 +6,69 @@ input, scaling, repaint and workspace requirements remain in the
 [repair checklist](opengate-repair-checklist-20261024.md) and
 [Timeline plan](opengate-timeline-content-plan-20261030.md).
 
+## December 11 shared paint and page acceptance
+
+Use one Color Manager for Timeline clip, track, and Media Pool color entry
+points. All three use the same named solids, gradients, textures, picker, and
+committed swatch definitions. Each target keeps its own assignment and valid
+Resolve fallback at its own scope. Stock recipients see the target's native
+fallback, and returning to OpenGate restores the exact paint.
+
+- [ ] Edit a named swatch in Color Manager. Existing assignments update in
+  OpenGate layouts and Use Original Resolve UI, including the active Timeline
+  and previously unopened Timelines. Verify paint, fallback and repaint through
+  save/reopen and handoff. Preserve native labels, waveform, thumbnails,
+  playhead and selection.
+- [ ] Apply the same swatch to ordinary video, audio, compound and multicam
+  instances, separately and in mixed selections. Test initial application to
+  a clip with no explicit color, update, trim, Undo/Redo, save/reopen and DRP
+  handoff. Compound and multicam paint follows the Timeline instance. The
+  source, angles and underlying clips retain their own separate assignments.
+- [ ] Exercise Edit → Fairlight → Color → Edit and then project reopen.
+  Fairlight renders the assigned paint on its audio Timeline. The Color page
+  displays the corresponding clip colors on its clip surfaces. Both consume
+  the same project assignments. Confirm the presentation for other pages and
+  surfaces with Jordan before adding page-specific styling.
+- [ ] Every saved swatch exposes an assignable keyboard command. The command
+  catalog observes committed Color Manager changes. Rename updates the shown
+  label and dispatch still points to the same swatch and key after restart.
+  Paint edits change what that key applies. Reorder preserves the binding.
+  After deletion, the same key applies the swatch's last saved nearest
+  native Resolve clip color. Use a stable swatch ID for assignment and binding
+  identity. If a migration intentionally changes an ID, carry its references
+  and binding to the replacement ID together. Verify actual Resolve Keyboard
+  Customization registration separately from the OpenGate command registry.
+- [ ] Workspace and panel hotkeys yield whenever a text editor owns the
+  current input, including titles, subtitles, clip and Timeline names, bins,
+  markers, and other editors. Cover native shortcuts, OpenGate bindings and
+  delayed workflow requests. Typed input and native editor operations continue
+  normally; workspace shortcuts resume when the editor is dismissed.
+- [ ] Track Color and Media Pool Clip Color menus link to the same manager and
+  expose its paints and focused shortcuts. Verify shared updates, fallback,
+  persistence and stock handoff for each. Test source/track inheritance and
+  Clear at each scope, and verify explicit Timeline overrides survive an
+  underlying source or track-color edit.
+
+The additive build propagates saved edits through registered loaded Timeline
+views. Project-wide propagation remains open. The managed painter and Original
+Resolve Edit viewport have fixture coverage. Fairlight and Color rendering,
+native dynamic shortcut registration, and saved custom track and Media Pool
+assignments still need implementation or live verification. Media Pool has a
+temporary solid preview path. The December 11 DRPs prove a stock Resolve trim
+handoff for two ordinary video instances. See the
+[handoff evidence](opengate-color-followup-20261211.md).
+
+The macOS assignment fixture recreates the OpenGate shortcut registry after a
+swatch rename and verifies the new name appears with the existing key under the
+same swatch ID. The workflow fixture verifies that a key delivered to an actual
+text editor during a focus transition still reaches the editor, and that a
+delayed workspace request issued in that interval stays suppressed. The
+shortcut guard update is source-only. Named Resolve editors and Windows remain
+live verification gaps. The retained Color page inventory identifies the
+mini-timeline and thumbnail strip as separate native surfaces; the Edit
+viewport adapter should not be reused there without verifying clip identity
+and paint primitives.
+
 ## Current evidence and priority
 
 - [x] Jordan demonstrated Red painting a Timeline clip in OpenGate with its
@@ -123,7 +186,7 @@ native thumbnail, waveform and clip-display settings throughout.
 
 - [ ] Every included or user-created swatch becomes an assignable command as the
   palette expands. Refresh command labels after renaming while preserving IDs;
-  deleting a color must not silently retarget its shortcut to a different color.
+  after deletion, keep the original key linked to its saved native fallback.
 - [ ] Route context menus, mapped commands, picker commits, Clear and native
   color actions through the same assignment operation. Cover native→custom,
   custom→native and custom→custom transitions, including OpenGate-to-OpenGate.

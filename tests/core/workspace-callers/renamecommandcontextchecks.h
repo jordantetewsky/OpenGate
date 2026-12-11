@@ -107,4 +107,25 @@ void renameCommandContextChecks(QWidget &main, QAction *action, Unbound::PanelCo
     settle();
     check(registryCalls == beforeSceneLate,
           "scene editability changes also guard workflow requests delivered after rename");
+
+    QPlainTextEdit textDestination(&main);
+    textDestination.show();
+    main.setFocus();
+    settle();
+    check(QApplication::focusWidget() != &textDestination,
+          "editor can receive a key before becoming the reported focus widget");
+    QKeyEvent directedOverride(QEvent::ShortcutOverride, Qt::Key_I, Qt::ShiftModifier, "I");
+    directedOverride.ignore();
+    QApplication::sendEvent(&textDestination, &directedOverride);
+    check(directedOverride.isAccepted(),
+          "the actual text destination can claim Shift-letter during a focus transition");
+    const auto issuedToText = QDateTime::currentMSecsSinceEpoch();
+    const auto beforeDirected = registryCalls;
+    QKeyEvent directedKey(QEvent::KeyPress, Qt::Key_I, Qt::ShiftModifier, "I");
+    QApplication::sendEvent(&textDestination, &directedKey);
+    settle();
+    publish("late-directed-editor.json", issuedToText);
+    settle();
+    check(textDestination.toPlainText() == "I" && registryCalls == beforeDirected,
+          "workspace workflow does not replay a key sent to a text destination");
 }

@@ -62,28 +62,41 @@ class ClipColorPresetCommands : public QObject {
             return;
         QSet<QString> next;
         QPointer<ClipColorPresetCommands> alive = this;
-        for (const auto &preset : palette.state().presets) {
-            const auto id = preset.id;
+        const auto registerSwatch = [&](const QString &id, const QString &name) {
             next.insert(id);
-            commands->replace({commandId(id), "Timeline Clip Color / " + preset.name,
+            commands->replace({commandId(id), "Timeline Clip Color / " + name,
                                [alive, id] {
                                    if (!alive)
                                        return false;
                                    const auto preset = alive->palette.find(id);
                                    const auto target = alive->target();
-                                   return preset && preset->opaque() && target &&
-                                          target->hasSelection();
+                                   if (!target || !target->hasSelection())
+                                       return false;
+                                   return preset ? preset->opaque() :
+                                       target->persistent() && alive->palette.state().removedSwatches.contains(id);
                                },
                                [alive, id] {
                                    if (!alive)
                                        return;
                                    const auto preset = alive->palette.find(id);
                                    const auto target = alive->target();
-                                   if (preset && target)
+                                   if (!target)
+                                       return;
+                                   if (preset)
                                        target->applySelected(*preset);
+                                   else {
+                                       const auto &removed = alive->palette.state().removedSwatches;
+                                       if (const auto swatch = removed.constFind(id); swatch != removed.cend())
+                                           target->assignNative(swatch.value().fallback);
+                                   }
                                },
                                "frameConformTimelines"});
-        }
+        };
+        for (const auto &preset : palette.state().presets)
+            registerSwatch(preset.id, preset.name);
+        const auto &removed = palette.state().removedSwatches;
+        for (auto it = removed.cbegin(); it != removed.cend(); ++it)
+            registerSwatch(it.key(), it.value().name + " → " + it.value().fallback);
         for (const auto &id : registered)
             if (!next.contains(id))
                 commands->remove(commandId(id));

@@ -5,6 +5,7 @@
 #include "../../core/colors/firstassignmentchecks.h"
 #include "../../core/colors/pagepaintchecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../core/workspace-callers/nativepresetfixture.h"
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -13,6 +14,10 @@ int main(int argc, char **argv) {
     QTemporaryDir files;
     qputenv("UNBOUND_DIAGNOSTICS_DIR", files.path().toUtf8());
     qputenv("UNBOUND_SHORTCUTS_FILE", (files.path()+"/Shortcuts.json").toUtf8());
+    const auto presetDirectory = files.path()+"/native-presets";
+    QDir().mkpath(presetDirectory);
+    qunsetenv("OPENGATE_NATIVE_PRESET_SHORTCUTS");
+    qputenv("OPENGATE_PRESET_DIRECTORY", presetDirectory.toUtf8());
     qputenv("OPENGATE_COLOR_DISPLAY_FILE", (files.path()+"/Display.json").toUtf8());
     int failures = 0;
     const auto check = [&](bool good, const char *message) {
@@ -23,10 +28,20 @@ int main(int argc, char **argv) {
     a.name = "Sunset"; a.texture = "grain";
     a.stops = {{"left", Qt::red, 0, 1}, {"right", QColor("#ed3010"), 1, 1}};
     auto b = a; b.id = "forest"; b.name = "Second paint"; b.texture = "crosshatch";
+    const auto write = [&](const QString &name, const QByteArray &bytes) {
+        QFile file(presetDirectory+"/"+name);
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    };
+    check(write("config.user.xml", "<Config><CustomKeyboardPreset>Active</CustomKeyboardPreset></Config>") &&
+          write("keyboard.preset.xml", nativePresetFixture({
+              {"OpenGate - Timeline Clip Color-Second paint [forest]", {QKeySequence("F9")}}
+          })), "prepare a native swatch key with a stable workflow ID");
     check(palette.update(a).isEmpty() && palette.update(b).isEmpty(), "prepare actual committed palette commands");
     check(Unbound::ClipColorFallback::nearest(a) == Unbound::ClipColorFallback::nearest(b),
           "custom-to-custom test has exactly the same native fallback");
     const auto path = files.path()+"/native-project.json";
+    const auto swatchCommand = "clip-color.timeline.preset."+b.id;
+    const auto shortcut = QString("Ctrl+Alt+Shift+F8");
     QByteArray savedAssignment;
     {
         OpenGateTest::AssignmentDocumentFixture document(path);
@@ -40,6 +55,7 @@ int main(int argc, char **argv) {
         view.setScene(&scene); view.show(); main.show();
         Unbound::PanelCommandCatalog commands(&main, [] { return true; });
         Unbound::ClipColorPreviewCommands colors(&main, &commands, {}, false, &palette, &document);
+        check(commands.save({{swatchCommand, shortcut}}).isEmpty(), "save a key against the swatch ID");
         auto settle = [&] { OpenGateTest::TimelineViewportFixture::settle(); };
         auto focus = [&] { QApplication::setActiveWindow(&main); view.setFocus(); settle(); };
         auto invoke = [&](const QString &id) { focus(); const bool accepted = commands.invoke("clip-color.timeline.preset."+id, "fixture"); settle(); return accepted; };
@@ -114,6 +130,16 @@ int main(int argc, char **argv) {
         const auto beforeEdit = document.history.index();
         b.name = "Edited paint"; b.texture = "stipple";
         check(palette.update(b).isEmpty(), "edit assigned swatch while retaining stable ID"); settle();
+        {
+            Unbound::ColorPalette reopenedPalette(files.path()+"/Colors.json");
+            Unbound::PanelCommands reopenedCommands(&main);
+            Unbound::ClipColorPresetCommands reopenedSwatches(&main, &reopenedCommands, reopenedPalette, {});
+            const auto renamed = std::find_if(reopenedCommands.entries().cbegin(), reopenedCommands.entries().cend(),
+                [&](const auto &entry) { return entry.id == swatchCommand; });
+            check(renamed != reopenedCommands.entries().cend() && renamed->label.endsWith(b.name) &&
+                  reopenedCommands.assigned().value(swatchCommand).toString() == shortcut,
+                  "recreated registry shows the saved swatch name and reloads its original key by stable ID");
+        }
         const auto updated = Unbound::ClipColorAssignment::decode(document.read(clip).bytes);
         check(updated && updated->paint == b && display->regions().front().style->texture == "stipple",
               "swatch edit updates loaded clip's persistent definition and displayed paint");
@@ -132,9 +158,28 @@ int main(int argc, char **argv) {
         check(document.read(clip).present && display->presetId(clip) == b.id,
               "host Undo restores deleted assignment with its embedded definition");
         savedAssignment = document.read(clip).bytes;
+        check(palette.find(b.id) == nullptr && palette.state().removedSwatches.value(b.id).fallback ==
+              Unbound::ClipColorFallback::nearest(b), "removed swatch keeps its exact last fallback outside the active palette");
+        focus();
+        clip->setSelected(true);
+        QKeyEvent override(QEvent::ShortcutOverride, Qt::Key_F9, Qt::NoModifier);
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+        QApplication::sendEvent(&view, &override);
+        QApplication::sendEvent(&view, &key);
+        settle();
+        check(!document.read(clip).present && document.read(clip).nativeColor == fallback &&
+              display->presetId(clip).isEmpty(),
+              "the same native key applies the deleted swatch fallback and clears custom metadata");
+        if (!document.read(clip).present)
+            document.history.undo();
+        settle();
+        check(document.read(clip).bytes == savedAssignment, "Undo restores the prior custom assignment");
     }
     {
         OpenGateTest::AssignmentDocumentFixture reopened(path);
+        Unbound::ColorPalette reopenedPalette(files.path()+"/Colors.json");
+        check(!reopenedPalette.find(b.id) && reopenedPalette.state().removedSwatches.value(b.id).fallback ==
+              Unbound::ClipColorFallback::nearest(b), "removed-swatch fallback survives palette restart");
         Unbound::sessionClipColorAssignmentBackend() = &reopened;
         QWidget native; native.setObjectName("UiMainWindow"); native.setAttribute(Qt::WA_DontShowOnScreen);
         native.resize(600, 400);

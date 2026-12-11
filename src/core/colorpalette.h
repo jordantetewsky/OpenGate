@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "clipcolorfallback.h"
 #include "colorpreset.h"
 #include "settingsprofile.h"
 #include <QFile>
@@ -20,9 +21,13 @@ class ColorPalette {
     struct Category {
         QString id, name;
     };
+    struct RemovedSwatch {
+        QString name, fallback;
+    };
     struct Data {
         QVector<Category> categories;
         QVector<ColorPreset> presets;
+        QHash<QString, RemovedSwatch> removedSwatches{};
     };
     explicit ColorPalette(QString location = {})
         : path(location.isEmpty() ? settingsProfilePath("Colors.json") : location) {
@@ -76,10 +81,15 @@ class ColorPalette {
             categories.append(QJsonObject{{"id", c.id}, {"name", c.name}});
         for (const auto &p : data.presets)
             presets.append(p.json());
-        return QJsonDocument(QJsonObject{{"schema", "com.cinewaltz.opengate.palette-design.v2"},
-                                         {"categories", categories},
-                                         {"presets", presets}})
-            .toJson();
+        QJsonObject root{{"schema", "com.cinewaltz.opengate.palette-design.v2"},
+                         {"categories", categories}, {"presets", presets}};
+        if (!data.removedSwatches.isEmpty()) {
+            QJsonObject removed;
+            for (auto it = data.removedSwatches.cbegin(); it != data.removedSwatches.cend(); ++it)
+                removed[it.key()] = QJsonObject{{"name", it.value().name}, {"fallback", it.value().fallback}};
+            root["removedSwatches"] = removed;
+        }
+        return QJsonDocument(root).toJson();
     }
     static bool decode(const QByteArray &bytes, Data &result, QString &error) {
         const auto fail = [&](const QString &s) {
@@ -127,6 +137,20 @@ class ColorPalette {
             colors.insert(p.id);
             next.presets.append(p);
         }
+        if (root.contains("removedSwatches") && !root["removedSwatches"].isObject())
+            return fail("Invalid removed swatch records.");
+        const auto removed = root["removedSwatches"].toObject();
+        for (auto it = removed.constBegin(); it != removed.constEnd(); ++it) {
+            const auto value = it.value().toObject();
+            const RemovedSwatch swatch{value["name"].toString().trimmed(), value["fallback"].toString()};
+            const bool stock = std::any_of(clipColorStockReferences().cbegin(), clipColorStockReferences().cend(),
+                [&](const auto &entry) { return entry.first == swatch.fallback; });
+            if (!pattern.match(it.key()).hasMatch() || it.key().startsWith("native-") ||
+                swatch.name.isEmpty() || swatch.name.size() > 80 || !stock)
+                return fail("Invalid removed swatch fallback.");
+            if (!colors.contains(it.key()))
+                next.removedSwatches.insert(it.key(), swatch);
+        }
         result = next;
         error.clear();
         return true;
@@ -134,7 +158,17 @@ class ColorPalette {
     QString replace(const Data &next) {
         Data validated;
         QString problem;
-        const auto bytes = encode(next);
+        auto replacement = next;
+        replacement.removedSwatches = data.removedSwatches;
+        QSet<QString> active;
+        for (const auto &preset : replacement.presets) {
+            active.insert(preset.id);
+            replacement.removedSwatches.remove(preset.id);
+        }
+        for (const auto &preset : data.presets)
+            if (!active.contains(preset.id))
+                replacement.removedSwatches.insert(preset.id, {preset.name, ClipColorFallback::nearest(preset)});
+        const auto bytes = encode(replacement);
         if (!decode(bytes, validated, problem))
             return problem;
         if (!lastError.isEmpty())
