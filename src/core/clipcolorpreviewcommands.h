@@ -8,6 +8,7 @@
 #include "menutrackingcommand.h"
 #include "nativeclipcoloractions.h"
 #include "nativeclipcolormenus.h"
+#include "nativetimelineclippaint.h"
 #include "panelcommands.h"
 #include "timelineclipcolorpreview.h"
 #include <QScopedValueRollback>
@@ -43,6 +44,8 @@ class ClipColorPreviewCommands : public QObject {
         if (palette)
             presets = new ClipColorPresetCommands(
                 this, commands, *palette, [this](QWidget *origin) { return timeline(origin); });
+        if (palette)
+            new NativeTimelineClipPaintDiscovery(this);
         nativeAssignments = new ClipColorNativeCommands(this,
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(

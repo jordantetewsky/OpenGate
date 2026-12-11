@@ -24,6 +24,7 @@ namespace Unbound {
 class ColorPickerButton : public QPushButton {
   public:
     std::function<void(QColor)> colorChanged;
+    std::function<void()> accepted, cancelled;
     explicit ColorPickerButton(QWidget *owner = nullptr) : QPushButton(owner) {
         setObjectName("openGateColorPickerButton");
         setIconSize(QSize(44, 18));
@@ -104,6 +105,7 @@ class ColorPickerButton : public QPushButton {
     class Popup : public QFrame {
       public:
         std::function<void(QColor)> changed;
+        std::function<void()> accepted, cancelled;
         Popup(QWidget *owner, QColor color, const QString &caption)
             : QFrame(owner, Qt::Popup | Qt::BypassGraphicsProxyWidget), initial(color) {
             setObjectName("openGateColorPickerPopup");
@@ -152,7 +154,12 @@ class ColorPickerButton : public QPushButton {
                     publish(QColor(text));
             });
             connect(cancel, &QPushButton::clicked, this, [this] { cancelPick(); });
-            connect(done, &QPushButton::clicked, this, [this] { close(); });
+            const auto finish = [this] {
+                close();
+                if (accepted) accepted();
+            };
+            connect(done, &QPushButton::clicked, this, finish);
+            connect(hex, &QLineEdit::returnPressed, this, finish);
         }
 
       protected:
@@ -192,6 +199,7 @@ class ColorPickerButton : public QPushButton {
             if (changed)
                 changed(initial);
             close();
+            if (cancelled) cancelled();
         }
     };
     QColor current;
@@ -207,6 +215,8 @@ class ColorPickerButton : public QPushButton {
             if (alive && alive->colorChanged)
                 alive->colorChanged(color);
         };
+        popup->accepted = [alive] { if (alive && alive->accepted) alive->accepted(); };
+        popup->cancelled = [alive] { if (alive && alive->cancelled) alive->cancelled(); };
         popup->adjustSize();
         const auto anchor = QRect(mapToGlobal(QPoint()), size());
         auto screen = QGuiApplication::screenAt(anchor.center());

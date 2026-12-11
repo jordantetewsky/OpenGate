@@ -45,9 +45,13 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
     gradient.color = Qt::red;
     check(palette.update(gradient).isEmpty(), "gradient fixture uses the existing palette owner");
     editor.setPreset(gradient);
-    auto stop = editor.findChild<QComboBox *>("openGateGradientStop");
-    stop->setCurrentIndex(1);
-    pick->click();
+    auto bar = editor.findChild<Unbound::ColorGradientStopBar *>("openGateGradientStopBar");
+    check(bar, "gradient editor exposes its stop handles");
+    if (!bar)
+        return;
+    QMouseEvent openStop(QEvent::MouseButtonDblClick, QPointF(bar->width() - 12, 45),
+                         Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &openStop);
     settle();
     popup = pick->findChild<QWidget *>("openGateColorPickerPopup");
     // Retired popups are deleted at the normal deferred-delete event boundary.
@@ -95,5 +99,48 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
     settle();
     check(editor.value() == saved && (!popup || !popup->isVisible()),
           "Escape from the picker text field cancels that pick without reverting other edits");
+    auto data = palette.state();
+    data.categories.append(Unbound::ColorPalette::Category{"target", "Target category"});
+    auto anchor = saved;
+    anchor.id = "insertion-anchor";
+    anchor.category = "target";
+    auto next = anchor;
+    next.id = "insertion-next";
+    data.presets.append(anchor);
+    data.presets.append(next);
+    check(palette.replace(data).isEmpty(), "prepare a category and adjacent swatches");
+    auto category = manager.findChild<QTreeWidget *>("openGatePaletteCategories");
+    auto categoryEditor = manager.findChild<Unbound::ColorCategoryEditor *>();
+    categoryEditor->setData(palette.state(), next.id);
+    category->setCurrentItem(category->currentItem()->parent()->child(0));
+    auto add = manager.findChild<QPushButton *>("openGateAddColor");
+    check(add, "Color Manager exposes Add Color");
+    if (!add) return;
+    add->click();
+    settle();
+    const auto created = editor.value();
+    check(created.category == "target" && !palette.find(created.id),
+          "new swatch opens in the selected category before it is saved");
+    popup.clear();
+    for (auto candidate : pick->findChildren<QWidget *>("openGateColorPickerPopup"))
+        if (candidate->isVisible()) popup = candidate;
+    check(popup, "Add Color opens the picker");
+    if (!popup) return;
+    popup->findChild<QPushButton *>("openGatePickerDone")->click();
+    settle();
+    const auto &presets = palette.state().presets;
+    check(presets.size() >= 3 && presets[presets.size()-2].id == created.id &&
+              presets[presets.size()-3].id == anchor.id && presets.back().id == next.id,
+          "Done saves the new swatch directly after the selected swatch");
+    add->click();
+    settle();
+    const auto cancelled = editor.value().id;
+    popup.clear();
+    for (auto candidate : pick->findChildren<QWidget *>("openGateColorPickerPopup"))
+        if (candidate->isVisible()) popup = candidate;
+    if (popup) popup->findChild<QPushButton *>("openGatePickerCancel")->click();
+    settle();
+    check(popup.isNull() && !palette.find(cancelled) && editor.value().id == created.id,
+          "Cancel restores the previous selection without creating a placeholder");
 }
 } // namespace OpenGateTest

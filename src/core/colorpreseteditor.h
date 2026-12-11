@@ -23,6 +23,7 @@ namespace Unbound {
 class ColorPresetEditor : public QWidget {
   public:
     std::function<void(const ColorPreset &)> preview, commit;
+    std::function<void()> cancelCreation;
     explicit ColorPresetEditor(QWidget *owner = nullptr) : QWidget(owner) {
         setObjectName("openGateColorPresetEditor");
         auto box = new QVBoxLayout(this);
@@ -113,6 +114,10 @@ class ColorPresetEditor : public QWidget {
             setColor(color);
             changed();
         };
+        pick->accepted = [this] {
+            if (creating && updateButton->isEnabled() && commit) commit(draft);
+        };
+        pick->cancelled = [this] { if (creating && cancelCreation) cancelCreation(); };
         for (auto s : {hue, saturation, lightness})
             connect(s, &QSlider::valueChanged, this, [this] {
                 if (rendering)
@@ -150,6 +155,10 @@ class ColorPresetEditor : public QWidget {
                     refresh();
                     break;
                 }
+        };
+        bar->editRequested = [this](const QString &id) {
+            bar->chosen(id);
+            pick->click();
         };
         bar->moved = [this](const QString &id, double value) {
             for (int i = 0; i < draft.stops.size(); ++i)
@@ -220,6 +229,10 @@ class ColorPresetEditor : public QWidget {
                     }
                 });
         connect(revert, &QPushButton::clicked, this, [this] {
+            if (creating && cancelCreation) {
+                cancelCreation();
+                return;
+            }
             pick->dismissPicker();
             draft = saved;
             selectedStop = 0;
@@ -235,12 +248,19 @@ class ColorPresetEditor : public QWidget {
     }
     void restoreDraft(const ColorPreset &preset, const ColorPreset &working) {
         pick->dismissPicker();
+        creating = false;
         saved = preset;
         draft = working;
         selectedStop = 0;
         refresh();
         if (preview)
             preview(draft);
+    }
+    void beginCreation(const ColorPreset &preset) {
+        setPreset(preset);
+        creating = true;
+        refreshStatus();
+        pick->click();
     }
     ColorPreset value() const {
         return draft;
@@ -254,6 +274,7 @@ class ColorPresetEditor : public QWidget {
     ColorGradientStopBar *bar;
     int selectedStop = 0;
     bool rendering = false;
+    bool creating = false;
     QLineEdit *name, *hex;
     QCheckBox *gradient;
     QComboBox *stop, *angle, *texture;
@@ -329,8 +350,14 @@ class ColorPresetEditor : public QWidget {
     }
     void refreshStatus() {
         const bool changed = modified();
-        updateButton->setEnabled(changed && !draft.name.trimmed().isEmpty());
-        revert->setEnabled(changed);
+        updateButton->setText(creating ? "Create Color" : "Update Preset");
+        revert->setText(creating ? "Cancel" : "Revert");
+        updateButton->setEnabled((creating || changed) && !draft.name.trimmed().isEmpty());
+        revert->setEnabled(creating || changed);
+        if (creating) {
+            state->clear();
+            return;
+        }
         state->setText(changed ? "Unsaved preset changes · Update Preset to save"
                        : !draft.opaque()
                            ? "Preset saved · transparency is preview-only in this trial"

@@ -182,7 +182,11 @@ class TimelineClipColorPreview : public QObject {
         QVector<ClipColorAssignmentBackend::Edit> edits;
         for (const auto &clip : selected) {
             const auto before = document->read(clip.object);
-            if (!before.available) return 0; // No partial selected-clip operation or temporary fallback.
+            if (!before.available && !(present && before.needsNativeRecord)) {
+                logEvent("clip-color.assignment.rejected", {{"reason", before.failureReason.isEmpty()
+                    ? QString("document-read-unavailable") : before.failureReason}, {"project_writes", false}});
+                return 0;
+            }
             edits.append({clip.object, before, present, bytes, native});
         }
         const bool committed = !edits.isEmpty() && document->commit(edits, label);

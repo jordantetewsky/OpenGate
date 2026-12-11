@@ -160,6 +160,8 @@ class ColorCategoryEditor : public QWidget {
             group->setExpanded(expanded.value(c.id, true));
         }
     }
+    QString insertionCategory() const { return categoryId(); }
+    QString insertionAnchor() const { return currentId(); }
 
   private:
     ColorCategoryTree *tree;

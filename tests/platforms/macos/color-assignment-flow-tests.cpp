@@ -133,14 +133,31 @@ int main(int argc, char **argv) {
     }
     {
         OpenGateTest::AssignmentDocumentFixture reopened(path);
-        QGraphicsView view; view.setAttribute(Qt::WA_DontShowOnScreen); view.resize(600, 400);
+        Unbound::sessionClipColorAssignmentBackend() = &reopened;
+        QWidget native; native.setObjectName("UiMainWindow"); native.setAttribute(Qt::WA_DontShowOnScreen);
+        native.resize(600, 400);
+        QWidget timeline(&native); timeline.setObjectName("frameConformTimelines");
+        timeline.resize(native.size()); timeline.show();
+        Unbound::NativeTimelineClipPaintDiscovery discovery(&native);
+        QGraphicsView view(&timeline); view.setObjectName("m_TiTimelineView"); view.resize(native.size());
         QGraphicsScene scene; auto clip = new UiTiClipContainer;
-        clip->setProperty("fixtureNativeId", "timeline-A/clip-1"); scene.addItem(clip); view.setScene(&scene); view.show();
-        auto adapter = Unbound::TimelineClipColorPreview::ensure(&view, &palette, &reopened);
+        clip->setProperty("fixtureNativeId", "timeline-A/clip-1"); scene.addItem(clip); view.setScene(&scene);
+        view.show(); native.show();
         OpenGateTest::TimelineViewportFixture::settle();
+        auto overlay = view.viewport()->findChild<QWidget *>("openGateNativeClipPaint");
+        check(overlay && overlay->isVisible() && overlay->testAttribute(Qt::WA_TransparentForMouseEvents),
+              "Original UI discovers the same stored assignment without taking timeline input");
+        if (overlay) {
+            const auto visible = overlay->grab().toImage();
+            const auto point = (QPointF(view.mapFromScene(QPointF(210, 30))) * visible.devicePixelRatio()).toPoint();
+            check(visible.valid(point) && visible.pixelColor(point).red() > visible.pixelColor(point).blue(),
+                  "Original UI paints the saved gradient on its own viewport");
+        }
+        auto adapter = Unbound::TimelineClipColorPreview::ensure(&view, &palette);
         check(reopened.read(clip).bytes == savedAssignment && Unbound::TimelineClipColorBindings::find(&view)->presetId(clip) == b.id,
               "fresh document/view restores exact paint without requiring personal preset presence");
         check(adapter->persistent(), "reopened display uses document-backed path");
+        Unbound::sessionClipColorAssignmentBackend().clear();
     }
     {
         // Palette UI/model may be recreated while native document/views remain.
