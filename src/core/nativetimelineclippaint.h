@@ -34,11 +34,20 @@ class NativeTimelineClipPaint : public QWidget {
         if (!pending.isActive()) pending.start(0);
     }
     static bool usesOriginalViewport(QGraphicsView *view) {
-        if (!view || !view->isVisible() || view->objectName() != "m_TiTimelineView" ||
-            !view->scene() || !PanelCommandContext::capture(view, {"frameConformTimelines"}).surface)
+        if (!view || !view->isVisible() || !view->scene())
             return false;
         for (auto parent = view->parentWidget(); parent; parent = parent->parentWidget())
             if (parent->objectName() == "openGateTimelineContentViewport") return false;
+        const auto surface = PanelCommandContext::capture(view,
+            {"frameConformTimelines", "WStackPage_Audio", "frameTimelineClips",
+             "frameTimelineClipsinDSM", "frameThumbnailView"});
+        if (surface.panel == "frameConformTimelines")
+            return view->objectName() == "m_TiTimelineView";
+        if (surface.panel == "WStackPage_Audio")
+            return view->inherits("UiFLTimelineView");
+        if (surface.panel.isEmpty() ||
+            !PanelCommandContext::capture(view, {"WStackPage_Color"}).surface)
+            return false;
         return true;
     }
 
