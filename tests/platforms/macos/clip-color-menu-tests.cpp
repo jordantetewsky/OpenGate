@@ -118,6 +118,30 @@ int main(int argc,char **argv) {
         QShortcutEvent event(QKeySequence(Qt::Key_F10),0,false);QApplication::sendEvent(&nativeClear,&event);TimelineViewportFixture::settle();
         check(nativeClears==1&&pool.view.itemDelegateForRow(0)&&!pool.view.itemDelegateForRow(1),"native Media Pool color shortcut releases only selected row paint and executes once");
     }
-    colors.reset();presetCommandChecks(check,&main,commands,timeline,clip,files.path());
+    colors.reset();
+    {
+        int managerCalls = 0;
+        Unbound::ColorPalette palette(files.path()+"/track-menu-manager.json");
+        Unbound::ClipColorPreviewCommands trackColors(&main, &commands, [&] { ++managerCalls; }, false, &palette);
+        QMenu trackMenu;
+        trackMenu.setAttribute(Qt::WA_DontShowOnScreen);
+        trackMenu.setObjectName("changeTrackColor");
+        auto native = trackMenu.addAction("Blue");
+        QApplication::setActiveWindow(&main);
+        timeline.view->setFocus();
+        TimelineViewportFixture::settle();
+        QContextMenuEvent context(QContextMenuEvent::Mouse, QPoint(5, 5));
+        QApplication::sendEvent(timeline.view, &context);
+        trackMenu.popup(QPoint(300, 300));
+        TimelineViewportFixture::settle();
+        const auto rows = trackMenu.actions();
+        check(rows.size() == 2 && rows.front()->objectName() == "openGateClipColorManager" &&
+              rows.back() == native, "track palette offers the common manager without clip assignment rows");
+        if (rows.size() == 2) rows.front()->trigger();
+        trackMenu.hide();
+        TimelineViewportFixture::settle();
+        check(managerCalls == 1, "track palette opens exactly one shared color manager");
+    }
+    presetCommandChecks(check,&main,commands,timeline,clip,files.path());
     std::printf("clip color menu failures=%d\n",failures);return failures?1:0;
 }

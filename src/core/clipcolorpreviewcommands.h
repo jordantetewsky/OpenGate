@@ -51,7 +51,8 @@ class ClipColorPreviewCommands : public QObject {
         nativeColors = new NativeClipColorActions(
             this, [this](QAction *action) { nativeColorTriggered(action); });
         new NativeClipColorMenus(this,
-                                 [this](QMenu *menu, QWidget *origin) { prepare(menu, origin); });
+            [this](QMenu *menu, QWidget *origin) { prepare(menu, origin); },
+            [this](QMenu *menu, QWidget *origin) { prepareTrack(menu, origin); });
     }
     ~ClipColorPreviewCommands() override {
         for (const auto &entry : menus)
@@ -208,34 +209,9 @@ class ClipColorPreviewCommands : public QObject {
             }
             return;
         }
-        if (!menus.contains(menu)) {
-            connect(menu, &QObject::destroyed, this, [this, menu] {
-                const auto entry = menus.take(menu);
-                for (auto action : {entry.separator, entry.red, entry.manager})
-                    if (action)
-                        delete action;
-            });
-            menus.insert(menu, {});
-        }
+        auto &entry = ensureMenu(menu);
         nativeColors->watch(menu);
-        auto &entry = menus[menu];
-        if (managerSupported) {
-            if (!entry.manager) {
-                entry.manager = IsolatedNativeAction::create("Color Manager…", this, [this] {
-                    MenuTrackingCommand::queue(this, [this] {
-                        if (openManager)
-                            openManager();
-                    });
-                });
-                entry.manager->setObjectName("openGateClipColorManager");
-                entry.manager->setProperty("openGateCommandId", "color-manager.open");
-            }
-            if (!menu->actions().contains(entry.manager))
-                menu->insertAction(menu->actions().isEmpty() ? nullptr : menu->actions().front(),
-                                   entry.manager);
-        }
-        if (entry.manager)
-            entry.manager->setVisible(managerSupported);
+        prepareManagerAction(menu, entry, managerSupported);
         if (!redSupported) {
             for (auto action : {entry.separator, entry.red})
                 if (action)
@@ -265,6 +241,50 @@ class ClipColorPreviewCommands : public QObject {
                                               {"red_enabled", entry.red->isEnabled()},
                                               {"native_name", menu->objectName()},
                                               {"temporary", true}});
+    }
+    Menu &ensureMenu(QMenu *menu) {
+        if (!menus.contains(menu)) {
+            connect(menu, &QObject::destroyed, this, [this, menu] {
+                const auto entry = menus.take(menu);
+                for (auto action : {entry.separator, entry.red, entry.manager})
+                    if (action)
+                        delete action;
+            });
+            menus.insert(menu, {});
+        }
+        return menus[menu];
+    }
+    void prepareTrack(QMenu *menu, QWidget *origin) {
+        if (nativeAssignments) nativeAssignments->prepare(menu, nullptr, nullptr);
+        if (presets) presets->prepare(menu, nullptr);
+        const bool supported = openManager && target(origin).panel == "frameConformTimelines";
+        if (!supported && !menus.contains(menu))
+            return;
+        auto &entry = ensureMenu(menu);
+        entry.origin = nullptr;
+        for (auto action : {entry.separator, entry.red})
+            if (action)
+                action->setVisible(false);
+        prepareManagerAction(menu, entry, supported);
+    }
+    void prepareManagerAction(QMenu *menu, Menu &entry, bool managerSupported) {
+        if (managerSupported) {
+            if (!entry.manager) {
+                entry.manager = IsolatedNativeAction::create("Color Manager…", this, [this] {
+                    MenuTrackingCommand::queue(this, [this] {
+                        if (openManager)
+                            openManager();
+                    });
+                });
+                entry.manager->setObjectName("openGateClipColorManager");
+                entry.manager->setProperty("openGateCommandId", "color-manager.open");
+            }
+            if (!menu->actions().contains(entry.manager))
+                menu->insertAction(menu->actions().isEmpty() ? nullptr : menu->actions().front(),
+                                   entry.manager);
+        }
+        if (entry.manager)
+            entry.manager->setVisible(managerSupported);
     }
 };
 } // namespace Unbound
