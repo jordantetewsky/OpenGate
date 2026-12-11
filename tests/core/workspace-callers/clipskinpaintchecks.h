@@ -77,6 +77,67 @@ template<class Check> void clipSkinPaintChecks(Check check) {
               "invalid target color cannot poison an otherwise valid native skin");
     }
     {
+        // Cold cache, long clip, only a middle section visible: no zoom-out
+        // pass has previously taught the renderer this skin.
+        const QRectF full(-1117,291,3663.165448,167), exposed(254,291,718,167);
+        const auto bitmap=QPixmap::fromImage(skinImage);
+        const auto tiles=BatchedClipSceneView::skinTiles(exposed,bitmap.size());
+        Unbound::ClipSkinPaint paint;
+        paint.begin({{full,Qt::red,exposed}});
+        QPixmap result;
+        for(int i=0;i<tiles.size();++i) {
+            result=paint.map(tiles[i].first,bitmap,tiles[i].second);
+            if(i<8)check(result.isNull(),"partial exposure still requires all nine source pieces");
+        }
+        check(paint.learned() && !result.isNull(),
+              "cold skin recognition accepts a complete background fitted to horizontal exposure");
+        auto preset=QSharedPointer<Unbound::ColorPreset>::create();
+        preset->id="partial-visible-gradient";
+        preset->stops={{"left",Qt::red,0,1},{"right",Qt::cyan,1,1}};
+        preset->texture="stipple";
+        Unbound::ClipSkinPaint cold;
+        Unbound::ClipStylePaint styles(cold);
+        const QVector<Unbound::ClipFillRegion> regions{{full,Qt::red,exposed,preset}};
+        QImage rendered(exposed.size().toSize(),QImage::Format_ARGB32);
+        rendered.fill(Qt::transparent);
+        // The normal learned-skin repaint, with unchanged zoom and clip bounds.
+        for(int pass=0;pass<2;++pass) {
+            cold.begin(regions);styles.begin(regions,QTransform());
+            QPainter painter(&rendered);painter.translate(-exposed.topLeft());
+            for(const auto &tile:tiles)
+                if(!styles.pixmap(&painter,tile.first,bitmap,tile.second,QTransform()))
+                    painter.drawPixmap(tile.first,bitmap,tile.second);
+        }
+        QImage expected(rendered.size(),rendered.format());expected.fill(Qt::transparent);
+        {QPainter painter(&expected);painter.translate(-exposed.topLeft());
+            Unbound::ColorPresetPaint reference;
+            reference.fill(painter,exposed,preset,full,true,QTransform());}
+        int difference=0;
+        for(int y=10;y<rendered.height()-10;++y)
+            for(int x=10;x<rendered.width()-10;++x) {
+                const auto actual=rendered.pixelColor(x,y), wanted=expected.pixelColor(x,y);
+                for(int delta:{qAbs(actual.red()-wanted.red()),qAbs(actual.green()-wanted.green()),
+                               qAbs(actual.blue()-wanted.blue()),qAbs(actual.alpha()-wanted.alpha())})
+                    difference=qMax(difference,delta);
+            }
+        // Separate tile clips can round gradient rasterization by one level.
+        if(difference>1)std::fprintf(stderr,"partial pixel maximum channel difference=%d\n",difference);
+        check(difference<=1,"partial visibility renders gradient and texture anchored to full clip without zoom warming");
+        Unbound::ClipSkinPaint unrelated;
+        unrelated.begin({{full,Qt::red,exposed}});
+        const auto smaller=BatchedClipSceneView::skinTiles(exposed.adjusted(30,0,-30,0),bitmap.size());
+        for(const auto &tile:smaller)result=unrelated.map(tile.first,bitmap,tile.second);
+        check(result.isNull(),"smaller nine-piece images cannot borrow exposed clip ownership");
+        Unbound::ClipSkinPaint unknownExposure;
+        unknownExposure.begin({{full,Qt::red}});
+        for(const auto &tile:tiles)result=unknownExposure.map(tile.first,bitmap,tile.second);
+        check(result.isNull(),"partial background requires explicit visible bounds");
+        Unbound::ClipSkinPaint ambiguous;
+        ambiguous.begin({{full,Qt::red,exposed},{full,Qt::blue,exposed}});
+        for(const auto &tile:tiles)result=ambiguous.map(tile.first,bitmap,tile.second);
+        check(result.isNull(),"partial exposure retains overlapping owner rejection");
+    }
+    {
         const QRectF bounds(10,10,240,95);QImage gray(12,12,QImage::Format_ARGB32);gray.fill(Qt::gray);
         const auto tiles=BatchedClipSceneView::skinTiles(bounds,gray.size());
         Unbound::ClipSkinPaint paint;int rejected=0;
