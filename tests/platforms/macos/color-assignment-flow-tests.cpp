@@ -194,12 +194,20 @@ int main(int argc, char **argv) {
         auto overlay = view.viewport()->findChild<QWidget *>("openGateNativeClipPaint");
         check(overlay && overlay->isVisible() && overlay->testAttribute(Qt::WA_TransparentForMouseEvents),
               "Original UI discovers the same stored assignment without taking timeline input");
-        if (overlay) {
+        const auto paintsSavedGradient = [&] {
+            if (!overlay)
+                return false;
             const auto visible = overlay->grab().toImage();
             const auto point = (QPointF(view.mapFromScene(QPointF(210, 30))) * visible.devicePixelRatio()).toPoint();
-            check(visible.valid(point) && visible.pixelColor(point).red() > visible.pixelColor(point).blue(),
-                  "Original UI paints the saved gradient on its own viewport");
-        }
+            return visible.valid(point) && visible.pixelColor(point).red() > visible.pixelColor(point).blue();
+        };
+        check(paintsSavedGradient(), "Original UI paints the saved gradient on its own viewport");
+        view.setSceneRect(0, 0, 900, 580);
+        view.scale(1.25, 1.25);
+        view.horizontalScrollBar()->setValue(95);
+        view.verticalScrollBar()->setValue(20);
+        OpenGateTest::TimelineViewportFixture::settle();
+        check(paintsSavedGradient(), "Original UI paints the same saved clip after scrolling and zooming");
         auto adapter = Unbound::TimelineClipColorPreview::ensure(&view, &palette);
         check(reopened.read(clip).bytes == savedAssignment && Unbound::TimelineClipColorBindings::find(&view)->presetId(clip) == b.id,
               "fresh document/view restores exact paint without requiring personal preset presence");

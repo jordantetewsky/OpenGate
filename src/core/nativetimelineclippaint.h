@@ -70,14 +70,17 @@ class NativeTimelineClipPaint : public QWidget {
     }
     void paintEvent(QPaintEvent *event) override {
         if (!view || !scene || scene != view->scene()) return;
+        const auto viewportTransform = view->viewportTransform();
+        bool invertible = false;
+        const auto viewportToScene = viewportTransform.inverted(&invertible);
+        if (!invertible) return;
+        const auto area = viewportToScene.mapRect(QRectF(event->rect()));
         QPainter painter(this);
         painter.fillRect(event->rect(), view->palette().brush(QPalette::Base));
         painter.setRenderHints(view->renderHints());
-        painter.setWorldTransform(view->viewportTransform());
-        const auto area = event->rect();
+        painter.setWorldTransform(viewportTransform);
         paint.render(view, &painter, [this, area](QPainter *target) {
-            target->setWorldTransform(QTransform());
-            view->render(target, area, area, Qt::IgnoreAspectRatio);
+            scene->render(target, area, area, Qt::IgnoreAspectRatio);
         });
     }
 
