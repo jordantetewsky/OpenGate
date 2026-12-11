@@ -114,9 +114,14 @@ public:
     std::function<bool()> context;
 protected:
     bool eventFilter(QObject *receiver,QEvent *event) override {
-        CommandTextContext::shared()->observeInput(event->type());
+        const auto type = event->type();
+        const bool keyEvent = type == QEvent::ShortcutOverride || type == QEvent::KeyPress || type == QEvent::KeyRelease;
+        auto destination = keyEvent ? qobject_cast<QWidget *>(receiver) : nullptr;
+        auto focus = keyEvent || type == QEvent::Shortcut ? QApplication::focusWidget() : nullptr;
+        const bool editing = textEditor(focus) || (destination != focus && textEditor(destination));
+        CommandTextContext::shared()->observeInput(type, destination);
         if ((event->type()==QEvent::Shortcut || event->type()==QEvent::ShortcutOverride) &&
-            textEditor(QApplication::focusWidget())) {
+            editing) {
             if (event->type()==QEvent::Shortcut) {
                 if (nativeOpenGateWorkflowAction(receiver) ||
                     !receiver->property("openGateCommandId").toString().isEmpty()) {
@@ -145,6 +150,7 @@ protected:
             refresh.start(0); return false;
         }
         if (event->type()!=QEvent::ShortcutOverride && event->type()!=QEvent::KeyPress) return false;
+        if (editing) return false;
         if (!PanelCommandContext::blocked().isEmpty() || !context || !context()) return false;
         auto key=static_cast<QKeyEvent *>(event);
         const QKeySequence pressed(key->key() | int(key->modifiers() & ~Qt::KeypadModifier));
@@ -171,7 +177,6 @@ protected:
                 return true;
             }
         }
-        if(textEditor(QApplication::focusWidget()))return false;
         for (const auto &command : commands) {
             if(nativeMatch && (command.id!="panel.expand.hovered" || (legacyBacktickAllowed && !legacyBacktickAllowed())))continue;
             const auto configured=QKeySequence::fromString(bindings.value(command.id).toString(),QKeySequence::PortableText);
