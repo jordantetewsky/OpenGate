@@ -13,8 +13,8 @@ namespace Unbound {
 class NativeClipColorMenus : public QObject {
   public:
     using Prepare = std::function<void(QMenu *, QWidget *)>;
-    NativeClipColorMenus(QObject *owner, Prepare prepare)
-        : QObject(owner), prepare(std::move(prepare)) {
+    NativeClipColorMenus(QObject *owner, Prepare prepare, Prepare prepareTrack = {})
+        : QObject(owner), prepare(std::move(prepare)), prepareTrack(std::move(prepareTrack)) {
         origin = QApplication::focusWidget();
         qApp->installEventFilter(this);
         connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *next) {
@@ -29,17 +29,8 @@ class NativeClipColorMenus : public QObject {
     static bool matches(QMenu *menu) {
         if (!menu)
             return false;
-        auto purpose = label(menu->menuAction()->text());
-        // Some native builders attach a separate QAction to an unnamed menu.
-        // The parent row describes its scope more accurately than its swatches.
-        if (auto parent = qobject_cast<QMenu *>(menu->parentWidget()))
-            for (auto action : parent->actions())
-                if (action->menu() == menu && !label(action->text()).isEmpty()) {
-                    purpose = label(action->text());
-                    break;
-                }
-        if (menu->objectName() == "changeTrackColor" || purpose == "track color" ||
-            purpose == "change track color")
+        const auto purpose = menuPurpose(menu);
+        if (isTrackMenu(menu, purpose))
             return false;
         if (menu->objectName() == "markSetClipColor")
             return true;
@@ -87,13 +78,30 @@ class NativeClipColorMenus : public QObject {
   private:
     QPointer<QWidget> origin;
     QSet<QMenu *> watched;
-    Prepare prepare;
+    Prepare prepare, prepareTrack;
     const QEvent *contextEvent = nullptr;
     static QString label(QString text) {
         text.remove('&');
         return text.trimmed().toLower();
     }
+    static QString menuPurpose(QMenu *menu) {
+        // Some builders attach a separate native action to an unnamed menu.
+        if (auto parent = qobject_cast<QMenu *>(menu->parentWidget()))
+            for (auto action : parent->actions())
+                if (action->menu() == menu && !label(action->text()).isEmpty())
+                    return label(action->text());
+        return label(menu->menuAction()->text());
+    }
+    static bool isTrackMenu(QMenu *menu, const QString &purpose) {
+        return menu->objectName() == "changeTrackColor" || purpose == "track color" ||
+               purpose == "change track color";
+    }
     void refresh(QMenu *menu) {
+        if (prepareTrack && isTrackMenu(menu, menuPurpose(menu))) {
+            prepareTrack(menu, origin);
+            MenuOverflowScroll::refresh(menu);
+            return;
+        }
         if (matches(menu) && prepare) {
             prepare(menu, origin);
             MenuOverflowScroll::refresh(menu);
