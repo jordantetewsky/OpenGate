@@ -54,6 +54,7 @@ class Clip:
 class Source:
     def GetUniqueId(self): return 'source'
     def GetThirdPartyMetadata(self, key): return 'payload'
+    def GetClipColor(self): return 'Green'
 
 
 class ScopeChecks(unittest.TestCase):
@@ -75,6 +76,14 @@ class ScopeChecks(unittest.TestCase):
         result = probe.inspect_import(Manager(item_id='new-id'), Path('scratch.drp'), self.expected, 'key', 'payload')
         self.assertTrue(result['metadata_survives'])
         self.assertFalse(result['instance_association_portable'])
+    def test_source_paint_roundtrip_checks_fallback_independently(self):
+        for fallback, portable in (("Green", True), ("Blue", False)):
+            expected = dict(self.expected, source_fallback=fallback)
+            result = probe.inspect_import(Manager(item_id="remapped-clip"), Path("scratch.drp"),
+                                          expected, "key", "payload")
+            self.assertEqual(result["source_paint_portable"], portable)
+            self.assertTrue(result["native_control_color_survives"])
+            self.assertFalse(result["instance_identity_survives"])
     def test_switching_projects_blocks_scratch_save_and_cleanup(self):
         scratch=Project('clip','scratch');manager=Manager(current=scratch)
         scope=ScratchProjectScope(manager,'scratch');scope.bind(scratch)
