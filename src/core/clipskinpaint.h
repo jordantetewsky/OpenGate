@@ -58,7 +58,18 @@ class ClipSkinPaint {
             if (tiles.size() >= 9)
                 return {};
             tiles.append({target, source});
-            if (!clipNinePatch(tiles, regions[selected].rect, native.size()))
+            const auto &region = regions[selected];
+            // Native background batches can fit the complete skin to the
+            // horizontally exposed portion of a long clip. Require the same
+            // complete source grid and viewport-owned target bounds; a lone
+            // cropped image or an arbitrary smaller patch remains native.
+            const auto exposed = region.visible.intersected(region.rect);
+            const bool horizontalExposure = !exposed.isEmpty() &&
+                exposed.width() < region.rect.width() &&
+                qAbs(exposed.top() - region.rect.top()) < .01 &&
+                qAbs(exposed.bottom() - region.rect.bottom()) < .01;
+            if (!clipNinePatch(tiles, region.rect, native.size()) &&
+                !(horizontalExposure && clipNinePatch(tiles, exposed, native.size())))
                 return {};
             if (const auto center = invalidSkins.object(key)) {
                 reportRejected(selected, native, *center);
