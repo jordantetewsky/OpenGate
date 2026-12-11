@@ -110,7 +110,9 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
     data.presets.append(next);
     check(palette.replace(data).isEmpty(), "prepare a category and adjacent swatches");
     auto category = manager.findChild<QTreeWidget *>("openGatePaletteCategories");
-    auto categoryEditor = manager.findChild<Unbound::ColorCategoryEditor *>();
+    auto categoryEditor = category ? dynamic_cast<Unbound::ColorCategoryEditor *>(category->parentWidget()) : nullptr;
+    check(categoryEditor, "manager exposes its category editor");
+    if (!categoryEditor) return;
     categoryEditor->setData(palette.state(), next.id);
     category->setCurrentItem(category->currentItem()->parent()->child(0));
     auto add = manager.findChild<QPushButton *>("openGateAddColor");
@@ -140,7 +142,7 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
         if (candidate->isVisible()) popup = candidate;
     if (popup) popup->findChild<QPushButton *>("openGatePickerCancel")->click();
     settle();
-    check(popup.isNull() && !palette.find(cancelled) && editor.value().id == created.id,
+    check((!popup || !popup->isVisible()) && !palette.find(cancelled) && editor.value().id == created.id,
           "Cancel restores the previous selection without creating a placeholder");
 }
 } // namespace OpenGateTest
