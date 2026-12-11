@@ -48,6 +48,23 @@ fallback, and returning to OpenGate restores the exact paint.
   persistence and stock handoff for each. Test source/track inheritance and
   Clear at each scope, and verify explicit Timeline overrides survive an
   underlying source or track-color edit.
+- [ ] Use Resolve's native **Paste Attributes → Clip Color** with OpenGate
+  swatches. Copy the exact paint, swatch ID and native fallback from the
+  source instance to each destination selected by Resolve, in the same
+  native history action as the other selected attributes. Preserve the
+  native result for sources with stock color or no explicit override. Both
+  directions between stock and custom and a custom-to-custom paste with the
+  same fallback must follow the selected source. Confirm Undo/Redo, multiple
+  destination clips, compound and multicam instances, tab switching,
+  save/reopen and DRP export.
+- [ ] Unchecked Clip Color and cancelled Paste Attributes leave the destination
+  paint and fallback alone. **Remove Attributes → Clip Color** removes the
+  custom override together with the native color and resumes Resolve
+  inheritance. **Remove Attributes** with Clip Color unchecked preserves both.
+  Use Resolve's existing attribute workflow. First verify what the native
+  operation copies in the disposable project, including its treatment of
+  namespaced clip metadata and Undo/Redo. The Clip Color option in both
+  dialogs is documented in the [Resolve 21 New Features Guide](https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_21_New_Features_Guide.pdf#page=81).
 
 The additive build propagates saved edits through registered loaded Timeline
 views. Project-wide propagation remains open. The managed painter and Original
