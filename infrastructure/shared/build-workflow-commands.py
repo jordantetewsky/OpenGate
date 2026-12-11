@@ -2,13 +2,20 @@
 """Build individual Resolve Workflow Integration shortcut targets (no install)."""
 import json
 import argparse
+import runpy
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--platform',choices=('macos','windows'),default='macos')
 parser.add_argument('--output',type=Path)
 parser.add_argument('--color-manager',action='store_true',help='Include experimental Color Manager and texture-display shortcut targets')
+parser.add_argument('--swatch-palette', type=Path, help='Stage assignable targets for a saved Color Manager palette')
+parser.add_argument('--previous-swatch-manifest', type=Path, help='Retain existing native workflow identities across renames')
 args=parser.parse_args()
+if args.previous_swatch_manifest and not args.swatch_palette:
+    parser.error('--previous-swatch-manifest requires --swatch-palette')
+if args.swatch_palette and not args.output:
+    parser.error('--swatch-palette requires a separate --output directory for staging')
 output=args.output or root/('build/'+args.platform+'/workflow-commands')
 output.mkdir(parents=True,exist_ok=True)
 panels=[('frameConformTimelines','Timeline'),('widgetEditInspector','Inspector'),('widgetEditSourcePlayer','Source Monitor'),
@@ -28,6 +35,17 @@ commands += [('clip-color.'+surface+'.'+operation,label+' Clip Color-'+title)
 if args.color_manager:
     commands += [('color-manager.open','Clips & Tracks Color Manager'),
                  ('color-display.toggle-textures','Toggle Clip Textures')]
+swatches = {}
+if args.swatch_palette:
+    read_swatches = runpy.run_path(str(Path(__file__).with_name('swatch-workflow-commands.py')))['read_swatch_commands']
+    swatches = read_swatches(args.swatch_palette, args.previous_swatch_manifest)
+    commands += [(command, label) for command, (label, _) in swatches.items()]
+    names = {"OpenGate - " + label + ".py" for label, _ in swatches.values()}
+    if len({name.casefold() for name in names}) != len(swatches):
+        parser.error('swatch workflow filenames collide on a case-insensitive volume')
+    if any(path.stem.endswith("]") and path.name not in names
+           for path in output.glob('OpenGate - Timeline Clip Color-*.py')):
+        parser.error('stale swatch targets in output, use a fresh staging directory')
 manifest=[]
 for command,label in commands:
     filename='OpenGate - '+label+'.py'
@@ -100,6 +118,8 @@ os.replace(temporary,directory/(token+".json"))
             'str(pathlib.Path(os.environ.get("LOCALAPPDATA",str(pathlib.Path.home()/"AppData/Local")))/"OpenGate/Logs")')
     (output/filename).write_text(source)
     manifest.append(dict(command=command,label='OpenGate - '+label,file=filename))
+    if command in swatches:
+        manifest[-1]['swatch_name'] = swatches[command][1]
 (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 if args.platform=='windows':
     # Reuse the accepted menu entry, adapting only its platform log directory.
