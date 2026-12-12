@@ -277,6 +277,10 @@ write transaction, and live Fairlight rendering remain open.
   new lane colors at 15% for subtle grouping and allow stronger tints.
   **None** restores the default lane background. Apply to one or multiple
   selected video, audio or subtitle tracks.
+- [ ] Follow standard track-header selection. Click selects one, Command-click
+  on macOS (Ctrl-click on Windows) toggles an individual track, Shift-click
+  selects the contiguous range, and Command-Shift-click adds that range.
+  Clearing selection leaves no batch target. Preserve native clip selection.
 - [ ] Save each lane's background and opacity with the timeline. Restore both on
   reopen and show the same background on Edit, Fairlight and Cut. Verify which
   Cut timeline rows expose individual tracks before choosing their presentation.

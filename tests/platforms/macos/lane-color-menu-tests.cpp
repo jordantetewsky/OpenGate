@@ -12,11 +12,31 @@ int main(int argc, char **argv) {
     menu.addAction("Change Track Type");
     auto trackColor = menu.addMenu("Change Track Color");
     auto next = menu.addAction("Delete Track");
+    Unbound::LaneTrackSelection selection;
+    selection.setTrackOrder({"V2", "V1", "S1", "A1", "A2", "A3"});
+    selection.click("V1");
+    selection.click("A2", false, true);
+    if (selection.keys() != QStringList{"V1", "S1", "A1", "A2"}) return 10;
+    selection.click("S1", true);
+    if (selection.keys() != QStringList{"V1", "A1", "A2"}) return 11;
+    selection.click("A3", true);
+    if (selection.keys() != QStringList{"V1", "A1", "A2", "A3"}) return 12;
+    selection.click("V2", true, true);
+    if (selection.keys() != QStringList{"V2", "V1", "S1", "A1", "A2", "A3"}) return 13;
+    selection.setTrackOrder({"V2", "V1", "S1", "A3", "A1"});
+    if (selection.keys() != QStringList{"V2", "V1", "S1", "A3", "A1"}) return 14;
+    selection.clear();
+    if (Unbound::LaneColorMenu::insertAfter(menu, *trackColor->menuAction(), palette,
+            selection, {}, false, [](const QStringList &, auto) { return true; })) return 15;
+    selection.click("S1");
+    selection.click("A1", false, true);
+    const auto batch = selection.keys();
     int commits = 0;
     std::optional<Unbound::LaneColor> saved;
     auto lane = Unbound::LaneColorMenu::insertAfter(
-        menu, *trackColor->menuAction(), palette, {}, true,
-        [&](std::optional<Unbound::LaneColor> value) {
+        menu, *trackColor->menuAction(), palette, selection, {}, true,
+        [&](const QStringList &keys, std::optional<Unbound::LaneColor> value) {
+            if (keys != batch) return false;
             ++commits;
             saved = std::move(value);
             return true;

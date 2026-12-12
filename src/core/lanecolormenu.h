@@ -3,6 +3,7 @@
 #include "colorpalette.h"
 #include "colorpresetpaint.h"
 #include "lanecolor.h"
+#include "lanetrackselection.h"
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -20,18 +21,22 @@ namespace Unbound {
 // committing the edited assignment to the project.
 class LaneColorMenu : public QWidget {
   public:
-    using Commit = std::function<bool(std::optional<LaneColor>)>;
+    using Commit = std::function<bool(const QStringList &, std::optional<LaneColor>)>;
     static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
-                              const std::optional<LaneColor> &current, bool mixed,
-                              Commit commit) {
+                              const LaneTrackSelection &selection, const std::optional<LaneColor> &current,
+                              bool mixed, Commit commit) {
         const auto siblings = parent.actions();
         const int index = siblings.indexOf(&trackColor);
-        if (index < 0) return nullptr;
+        const auto keys = selection.keys();
+        if (index < 0 || keys.isEmpty() || !commit) return nullptr;
         auto submenu = new QMenu("Lane Color", &parent);
         submenu->setObjectName("openGateLaneColor");
         parent.insertMenu(siblings.value(index + 1), submenu);
         auto action = new QWidgetAction(submenu);
-        action->setDefaultWidget(new LaneColorMenu(submenu, palette, current, mixed, std::move(commit)));
+        action->setDefaultWidget(new LaneColorMenu(submenu, palette, current, mixed,
+            [keys, commit = std::move(commit)](std::optional<LaneColor> value) {
+                return commit(keys, std::move(value));
+            }));
         submenu->addAction(action);
         return submenu;
     }
@@ -83,8 +88,9 @@ class LaneColorMenu : public QWidget {
         ColorPresetPaint renderer;
     };
 
+    using Apply = std::function<bool(std::optional<LaneColor>)>;
     LaneColorMenu(QMenu *menu, const ColorPalette &palette, const std::optional<LaneColor> &current,
-                  bool mixed, Commit commit)
+                  bool mixed, Apply commit)
         : QWidget(menu), commit(std::move(commit)) {
         auto fields = new QFormLayout(this);
         fields->setContentsMargins(10, 8, 10, 8);
@@ -149,7 +155,7 @@ class LaneColorMenu : public QWidget {
         refresh();
     }
 
-    Commit commit;
+    Apply commit;
     QVector<ColorPreset> definitions;
     Pill *colorPill, *texturePill;
     QComboBox *swatches, *textures;
