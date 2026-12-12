@@ -260,6 +260,16 @@ and [metadata investigation](macos-clip-color-metadata.md).
 
 ## Track colors — later priority
 
+December 12 macOS persistence probe used a disposable timeline in Resolve
+Studio 21.1.1. An explicit stock `Color` field in the audio
+`Sm2TiTrack.FieldsBlob` survived native DRP import, save, close/reopen and
+export. Resolve discarded an extra named QByteArray in the same map and
+remapped the track database ID. The timeline's Media Pool item retained a
+namespaced value written by `SetThirdPartyMetadata` across save, close/reopen
+and a second DRP import. This establishes a portable timeline-level carrier.
+Track identity reconciliation through reorder and import, the native track
+write transaction, and live Fairlight rendering remain open.
+
 - [ ] Keep track color independent from explicit clip color. Provide a deliberate
   track-header/subtle lane-tint operation that does not overwrite clip colors.
 - [ ] Extend tint beyond the pinned header into the empty lane while retaining
