@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "colorpreset.h"
+#include <optional>
+
+namespace Unbound {
+// Portable lane background, independent of Resolve's track and clip colors.
+// Absence of an assignment represents the stock lane background.
+struct LaneColor {
+    ColorPreset swatch;
+    int opacity = 25;
+    QString textureOverride;
+
+    ColorPreset appearance() const {
+        auto paint = swatch;
+        if (!textureOverride.isEmpty())
+            paint.texture = textureOverride;
+        return paint;
+    }
+    QJsonObject json() const {
+        return {{"schema", 1}, {"swatch", swatch.json()}, {"opacity", opacity},
+                {"textureOverride", textureOverride}};
+    }
+    static std::optional<LaneColor> decode(const QJsonObject &json) {
+        const auto opacity = json["opacity"].toDouble(-1);
+        LaneColor lane;
+        lane.textureOverride = json["textureOverride"].toString();
+        QString error;
+        if (json["schema"] != 1 || opacity < 0 || opacity > 100 || opacity != int(opacity) ||
+            !json["textureOverride"].isString() ||
+            (!lane.textureOverride.isEmpty() && !ColorPreset::textures().contains(lane.textureOverride)) ||
+            !ColorPreset::parse(json["swatch"].toObject(), lane.swatch, error))
+            return {};
+        lane.opacity = int(opacity);
+        return lane;
+    }
+};
+} // namespace Unbound

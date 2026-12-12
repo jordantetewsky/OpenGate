@@ -272,15 +272,31 @@ write transaction, and live Fairlight rendering remain open.
 
 - [ ] Resolve Track Color keeps its existing inheritance behavior. An explicit
   clip color takes precedence over track color.
-- [ ] Add an independent Lane Background control for visual organization, using
-  the shared Color Manager swatches and a separate opacity slider. Apply the
-  color and opacity to one or multiple selected audio or video tracks.
+- [ ] Add **Lane Color** below **Change Track Color** in the track context menu.
+  Show a live swatch pill, texture choice and independent opacity slider.
+  **None** restores the default lane background. Apply to one or multiple
+  selected video, audio or subtitle tracks.
 - [ ] Save each lane's background and opacity with the timeline. Restore both on
-  reopen and show the same background wherever that track's lane appears, including
-  Edit and Fairlight. Validate DRP handoff and track reorder once identity is proven.
-- [ ] Draw the background behind clips and waveforms and across empty lane space.
+  reopen and show the same background on Edit, Fairlight and Cut. Verify which
+  Cut timeline rows expose individual tracks before choosing their presentation.
+  Validate DRP handoff and track reorder once identity is proven.
+- [ ] Draw solid, gradient or textured paint over the native lane gray, behind
+  clips and waveforms and across empty lane space.
   Preserve grid and track boundaries, clip readability, explicit clip paint and
-  Resolve Track Color. Gradient and texture support for lane backgrounds is open.
+  Resolve Track Color.
+
+The Lane Color menu prototype owns the swatch pill, texture and opacity controls.
+It stages edits until Apply, which hands one assignment to the track selection
+owner. The assignment codec preserves the swatch and lane-specific overrides.
+The menu fixture exercises placement and the commit boundary. The native track
+selection, timeline metadata writer and lane renderer are open integration work.
+
+## Future marker levels
+
+- [ ] Let video and audio tracks own optional thin marker rows. For example,
+  a row attached to V1 sits immediately above V1 between V1 and V2. Support
+  adding and removing levels independently of the parent track's height. Use
+  independent lane color and opacity for each marker row.
 
 ## Module boundaries, performance and acceptance
 

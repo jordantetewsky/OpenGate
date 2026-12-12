@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "colorpalette.h"
+#include "colorpresetpaint.h"
+#include "lanecolor.h"
+#include <QComboBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QPainterPath>
+#include <QPushButton>
+#include <QSlider>
+#include <QWidgetAction>
+#include <functional>
+#include <utility>
+
+namespace Unbound {
+// Native menu presentation. The caller resolves the track selection and owns
+// committing the edited assignment to the project.
+class LaneColorMenu : public QWidget {
+  public:
+    using Commit = std::function<bool(std::optional<LaneColor>)>;
+    static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
+                              const std::optional<LaneColor> &current, bool mixed,
+                              Commit commit) {
+        const auto siblings = parent.actions();
+        const int index = siblings.indexOf(&trackColor);
+        if (index < 0) return nullptr;
+        auto submenu = new QMenu("Lane Color", &parent);
+        submenu->setObjectName("openGateLaneColor");
+        parent.insertMenu(siblings.value(index + 1), submenu);
+        auto action = new QWidgetAction(submenu);
+        action->setDefaultWidget(new LaneColorMenu(submenu, palette, current, mixed, std::move(commit)));
+        submenu->addAction(action);
+        return submenu;
+    }
+
+  private:
+    class Pill : public QWidget {
+      public:
+        explicit Pill(QWidget *owner) : QWidget(owner) {
+            setFixedHeight(20);
+            setObjectName("openGateLaneColorPill");
+        }
+        void setLane(std::optional<LaneColor> next) {
+            lane = std::move(next);
+            update();
+        }
+      protected:
+        void paintEvent(QPaintEvent *) override {
+            QPainter painter(this);
+            painter.setRenderHint(QPainter::Antialiasing);
+            const QRectF bounds = QRectF(rect()).adjusted(1, 1, -1, -1);
+            QPainterPath outline;
+            outline.addRoundedRect(bounds, bounds.height() / 2, bounds.height() / 2);
+            painter.fillPath(outline, palette().brush(QPalette::Base));
+            if (lane && lane->opacity > 0) {
+                QPixmap material(size() * devicePixelRatioF());
+                material.setDevicePixelRatio(devicePixelRatioF());
+                material.fill(Qt::transparent);
+                {
+                    QPainter paint(&material);
+                    renderer.fill(paint, bounds, lane->appearance());
+                }
+                painter.save();
+                painter.setClipPath(outline);
+                painter.setOpacity(lane->opacity / 100.0);
+                painter.drawPixmap(0, 0, material);
+                painter.restore();
+            }
+            painter.setPen(palette().color(QPalette::Mid));
+            painter.drawPath(outline);
+        }
+      private:
+        std::optional<LaneColor> lane;
+        ColorPresetPaint renderer;
+    };
+
+    LaneColorMenu(QMenu *menu, const ColorPalette &palette, const std::optional<LaneColor> &current,
+                  bool mixed, Commit commit)
+        : QWidget(menu), commit(std::move(commit)) {
+        auto fields = new QFormLayout(this);
+        fields->setContentsMargins(10, 8, 10, 8);
+        pill = new Pill(this);
+        fields->addRow(pill);
+        swatches = new QComboBox(this);
+        swatches->setObjectName("openGateLaneSwatch");
+        if (mixed) swatches->addItem("Mixed", -2);
+        swatches->addItem("None", -1);
+        definitions = palette.state().presets;
+        int selected = current ? definitions.indexOf(current->swatch) : -1;
+        if (current && selected < 0) {
+            // Preserve the saved appearance even when that swatch was removed
+            // locally or the receiving computer has a different definition.
+            selected = definitions.size();
+            definitions.append(current->swatch);
+        }
+        for (int i = 0; i < definitions.size(); ++i)
+            swatches->addItem(definitions[i].name, i);
+        if (!mixed) swatches->setCurrentIndex(swatches->findData(selected));
+        fields->addRow("Swatch", swatches);
+
+        opacity = new QSlider(Qt::Horizontal, this);
+        opacity->setObjectName("openGateLaneOpacity");
+        opacity->setRange(0, 100);
+        opacity->setValue(current ? current->opacity : 25);
+        percentage = new QLabel(this);
+        auto opacityRow = new QHBoxLayout;
+        opacityRow->addWidget(opacity);
+        opacityRow->addWidget(percentage);
+        fields->addRow("Opacity", opacityRow);
+
+        textures = new QComboBox(this);
+        textures->setObjectName("openGateLaneTexture");
+        textures->addItem("From swatch", QString());
+        const auto labels = ColorPreset::textureNames();
+        const auto ids = ColorPreset::textures();
+        for (int i = 0; i < ids.size(); ++i)
+            textures->addItem(labels[i], ids[i]);
+        if (current)
+            textures->setCurrentIndex(textures->findData(current->textureOverride));
+        fields->addRow("Texture", textures);
+
+        apply = new QPushButton("Apply", this);
+        apply->setObjectName("openGateApplyLaneColor");
+        fields->addRow(apply);
+        connect(swatches, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { refresh(); });
+        connect(textures, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { refresh(); });
+        connect(opacity, &QSlider::valueChanged, this, [this] { refresh(); });
+        connect(apply, &QPushButton::clicked, this, [this, menu] {
+            if (this->commit && this->commit(value())) {
+                menu->close();
+                if (auto parent = qobject_cast<QMenu *>(menu->parentWidget())) parent->close();
+            }
+        });
+        refresh();
+    }
+
+    Commit commit;
+    QVector<ColorPreset> definitions;
+    Pill *pill;
+    QComboBox *swatches, *textures;
+    QSlider *opacity;
+    QLabel *percentage;
+    QPushButton *apply;
+
+    std::optional<LaneColor> value() const {
+        const auto index = swatches->currentData().toInt();
+        if (index < 0) return {};
+        return LaneColor{definitions.at(index), opacity->value(), textures->currentData().toString()};
+    }
+    void refresh() {
+        const auto selection = value();
+        pill->setLane(selection);
+        opacity->setEnabled(bool(selection));
+        textures->setEnabled(bool(selection));
+        percentage->setText(QString::number(opacity->value()) + "%");
+        apply->setEnabled(bool(commit) && swatches->currentData().toInt() != -2);
+    }
+};
+} // namespace Unbound
