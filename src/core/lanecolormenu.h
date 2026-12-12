@@ -2,7 +2,7 @@
 #pragma once
 #include "colorpalette.h"
 #include "colorpresetpaint.h"
-#include "lanecolor.h"
+#include "lanecolormetadata.h"
 #include "lanetrackselection.h"
 #include <QComboBox>
 #include <QFormLayout>
@@ -21,21 +21,21 @@ namespace Unbound {
 // committing the edited assignment to the project.
 class LaneColorMenu : public QWidget {
   public:
-    using Commit = std::function<bool(const QStringList &, std::optional<LaneColor>)>;
     static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
-                              const LaneTrackSelection &selection, const std::optional<LaneColor> &current,
-                              bool mixed, Commit commit) {
+                              const LaneTrackSelection &selection, LaneColorMetadata metadata) {
         const auto siblings = parent.actions();
         const int index = siblings.indexOf(&trackColor);
         const auto keys = selection.keys();
-        if (index < 0 || keys.isEmpty() || !commit) return nullptr;
+        if (index < 0 || keys.isEmpty()) return nullptr;
+        const auto initial = metadata.inspect(keys);
+        if (!initial) return nullptr;
         auto submenu = new QMenu("Lane Color", &parent);
         submenu->setObjectName("openGateLaneColor");
         parent.insertMenu(siblings.value(index + 1), submenu);
         auto action = new QWidgetAction(submenu);
-        action->setDefaultWidget(new LaneColorMenu(submenu, palette, current, mixed,
-            [keys, commit = std::move(commit)](std::optional<LaneColor> value) {
-                return commit(keys, std::move(value));
+        action->setDefaultWidget(new LaneColorMenu(submenu, palette, initial->color, initial->mixed,
+            [keys, metadata = std::move(metadata)](std::optional<LaneColor> value) {
+                return metadata.apply(keys, value);
             }));
         submenu->addAction(action);
         return submenu;
