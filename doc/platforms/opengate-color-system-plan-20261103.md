@@ -258,7 +258,7 @@ establish every proposed inheritance/metadata rule above. See the
 [official manual](https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21_Reference_Manual.pdf)
 and [metadata investigation](macos-clip-color-metadata.md).
 
-## Track colors — later priority
+## Track colors and lane backgrounds
 
 December 12 macOS persistence probe used a disposable timeline in Resolve
 Studio 21.1.1. An explicit stock `Color` field in the audio
@@ -270,13 +270,17 @@ and a second DRP import. This establishes a portable timeline-level carrier.
 Track identity reconciliation through reorder and import, the native track
 write transaction, and live Fairlight rendering remain open.
 
-- [ ] Keep track color independent from explicit clip color. Provide a deliberate
-  track-header/subtle lane-tint operation that does not overwrite clip colors.
-- [ ] Extend tint beyond the pinned header into the empty lane while retaining
-  clear gaps, boundaries and clip contrast. A gap must not look like a filled clip.
-- [ ] Consider right-click and multi-track selection for audio/video track paint.
-  Solids should share the common palette; gradient support for lanes is undecided.
-  Automatic scene-color management is not part of this requirement.
+- [ ] Resolve Track Color keeps its existing inheritance behavior. An explicit
+  clip color takes precedence over track color.
+- [ ] Add an independent Lane Background control for visual organization, using
+  the shared Color Manager swatches and a separate opacity slider. Apply the
+  color and opacity to one or multiple selected audio or video tracks.
+- [ ] Save each lane's background and opacity with the timeline. Restore both on
+  reopen and show the same background wherever that track's lane appears, including
+  Edit and Fairlight. Validate DRP handoff and track reorder once identity is proven.
+- [ ] Draw the background behind clips and waveforms and across empty lane space.
+  Preserve grid and track boundaries, clip readability, explicit clip paint and
+  Resolve Track Color. Gradient and texture support for lane backgrounds is open.
 
 ## Module boundaries, performance and acceptance
 
