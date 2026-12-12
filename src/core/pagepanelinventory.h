@@ -46,11 +46,8 @@ public:
                 node["minimum"]=QJsonArray{minimum.width(),minimum.height()};node["maximum"]=QJsonArray{maximum.width(),maximum.height()};
                 node["layout_id"]=identity(widget->layout());
                 const auto name = widget->objectName();
-                if (name == "FL Timeline" || name == "m_pTimeLinePnl" || name == "vsrWidget") {
-                    const auto view = qobject_cast<QGraphicsView *>(widget);
-                    node["qt_graphics_view"] = bool(view);
-                    if (view) node["qt_graphics_scene"] = bool(view->scene());
-                }
+                if (name == "FL Timeline" || name == "m_pTimeLinePnl" || name == "vsrWidget")
+                    addGraphicsCapability(node, widget);
             }
             QJsonArray methods,properties;
             const auto meta=object->metaObject();
@@ -74,6 +71,7 @@ public:
             } else if(qobject_cast<QLayout *>(child))pending.append(child);
         }
         return {{"page_widget",page?page->objectName():QString()},{"nodes",nodes},{"truncated",!pending.isEmpty()},
+            {"clip_color_surfaces", clipColorSurfaces(page)},
             {"limit",maximum},{"read_only",true},{"qt",qVersion()},{"session",diagnosticSessionId()},{"build",UNBOUND_BUILD_ID}};
     }
 protected:
@@ -85,6 +83,34 @@ protected:
         return false;
     }
 private:
+    static void addGraphicsCapability(QJsonObject &node, QWidget *widget) {
+        const auto view = qobject_cast<QGraphicsView *>(widget);
+        node["qt_graphics_view"] = bool(view);
+        if (view) node["qt_graphics_scene"] = bool(view->scene());
+    }
+    static QJsonArray clipColorSurfaces(QWidget *page) {
+        if (!page) return {};
+        QStringList names;
+        if (page->objectName() == "WStackPage_Audio")
+            names = QStringList{"FL Timeline", "frameTimelineTrackControl"};
+        else if (page->objectName() == "WStackPage_Color")
+            names = QStringList{"m_pTimeLinePnl", "vsrWidget"};
+
+        QJsonArray surfaces;
+        for (const auto &name : names) {
+            const auto candidates = page->findChildren<QWidget *>(name);
+            for (auto widget : candidates) {
+                if (widget->window() != page->window()) continue;
+                QJsonObject node{{"id", identity(widget)}, {"parent_id", identity(widget->parent())},
+                                 {"name", name}, {"class", widget->metaObject()->className()},
+                                 {"visible", widget->isVisible()}};
+                addGraphicsCapability(node, widget);
+                surfaces.append(node);
+                if (surfaces.size() == 16) return surfaces;
+            }
+        }
+        return surfaces;
+    }
     bool matches(QWidget *widget) const {
         return scope==Scope::MainWindow?widget->objectName()=="UiMainWindow":widget->objectName().startsWith("WStackPage_");
     }

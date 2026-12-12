@@ -22,6 +22,15 @@ int main(int argc,char **argv) {
  bool ok=duplicates==2 && parents.size()==2 && !inventory["truncated"].toBool() && first->hints==0 && a->parentWidget()==before;
  ok &= !bytes.contains("PRIVATE") && !bytes.contains("other-page") && !bytes.contains("cross-page-window");
  const auto bounded=Unbound::PagePanelInventory::capture(&page,2);ok &= bounded["truncated"].toBool() && bounded["nodes"].toArray().size()==2;
+ QWidget fairlight;fairlight.setObjectName("WStackPage_Audio");
+ QWidget sibling(&fairlight);QWidget container(&fairlight);
+ QGraphicsView trackView(&container);trackView.setObjectName("FL Timeline");QGraphicsScene scene;trackView.setScene(&scene);
+ QWidget detached(&container,Qt::Window);detached.setObjectName("FL Timeline");
+ const auto narrow=Unbound::PagePanelInventory::capture(&fairlight,1);
+ const auto surfaces=narrow["clip_color_surfaces"].toArray();
+ ok &= narrow["truncated"].toBool() && surfaces.size()==1 &&
+       surfaces.at(0).toObject()["qt_graphics_scene"].toBool() &&
+       surfaces.at(0).toObject()["parent_id"].toString()==Unbound::PagePanelInventory::identity(&container);
  QTemporaryDir logs;qputenv("UNBOUND_DIAGNOSTICS_DIR",logs.path().toUtf8());
  QWidget main;main.setObjectName("UiMainWindow");main.setAttribute(Qt::WA_DontShowOnScreen);
  auto title=new QPushButton("PRIVATE TITLE",&main);title->setObjectName("UiProjectsMainBarImp");main.show();
