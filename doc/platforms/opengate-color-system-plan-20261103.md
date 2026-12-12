@@ -273,7 +273,8 @@ write transaction, and live Fairlight rendering remain open.
 - [ ] Resolve Track Color keeps its existing inheritance behavior. An explicit
   clip color takes precedence over track color.
 - [ ] Add **Lane Color** below **Change Track Color** in the track context menu.
-  Show a live swatch pill, texture choice and independent opacity slider.
+  Show live swatch and texture pills with an independent opacity slider. Start
+  new lane colors at 15% for subtle grouping and allow stronger tints.
   **None** restores the default lane background. Apply to one or multiple
   selected video, audio or subtitle tracks.
 - [ ] Save each lane's background and opacity with the timeline. Restore both on

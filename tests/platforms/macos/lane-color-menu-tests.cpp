@@ -28,6 +28,8 @@ int main(int argc, char **argv) {
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
     auto apply = lane->findChild<QPushButton *>("openGateApplyLaneColor");
     if (!swatch || !texture || !opacity || !apply || apply->isEnabled()) return 2;
+    if (!lane->findChild<QWidget *>("openGateLaneColorPill") ||
+        !lane->findChild<QWidget *>("openGateLaneTexturePill") || opacity->value() != 15) return 9;
     swatch->setCurrentIndex(swatch->findText("Red"));
     opacity->setValue(36);
     texture->setCurrentIndex(texture->findData("crosshatch"));

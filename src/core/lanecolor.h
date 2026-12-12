@@ -7,8 +7,9 @@ namespace Unbound {
 // Portable lane background, independent of Resolve's track and clip colors.
 // Absence of an assignment represents the stock lane background.
 struct LaneColor {
+    static constexpr int defaultOpacity = 15;
     ColorPreset swatch;
-    int opacity = 25;
+    int opacity = defaultOpacity;
     QString textureOverride;
 
     ColorPreset appearance() const {

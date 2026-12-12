@@ -39,9 +39,11 @@ class LaneColorMenu : public QWidget {
   private:
     class Pill : public QWidget {
       public:
-        explicit Pill(QWidget *owner) : QWidget(owner) {
+        enum class Sample { Color, Texture };
+        Pill(Sample sample, QWidget *owner) : QWidget(owner), sample(sample) {
             setFixedHeight(20);
-            setObjectName("openGateLaneColorPill");
+            setFixedWidth(40);
+            setObjectName(sample == Sample::Color ? "openGateLaneColorPill" : "openGateLaneTexturePill");
         }
         void setLane(std::optional<LaneColor> next) {
             lane = std::move(next);
@@ -61,7 +63,10 @@ class LaneColorMenu : public QWidget {
                 material.fill(Qt::transparent);
                 {
                     QPainter paint(&material);
-                    renderer.fill(paint, bounds, lane->appearance());
+                    if (sample == Sample::Color)
+                        renderer.fill(paint, bounds, lane->appearance(), {}, false);
+                    else
+                        renderer.texture(paint, bounds, lane->appearance(), bounds);
                 }
                 painter.save();
                 painter.setClipPath(outline);
@@ -73,6 +78,7 @@ class LaneColorMenu : public QWidget {
             painter.drawPath(outline);
         }
       private:
+        Sample sample;
         std::optional<LaneColor> lane;
         ColorPresetPaint renderer;
     };
@@ -82,8 +88,8 @@ class LaneColorMenu : public QWidget {
         : QWidget(menu), commit(std::move(commit)) {
         auto fields = new QFormLayout(this);
         fields->setContentsMargins(10, 8, 10, 8);
-        pill = new Pill(this);
-        fields->addRow(pill);
+        colorPill = new Pill(Pill::Sample::Color, this);
+        texturePill = new Pill(Pill::Sample::Texture, this);
         swatches = new QComboBox(this);
         swatches->setObjectName("openGateLaneSwatch");
         if (mixed) swatches->addItem("Mixed", -2);
@@ -99,12 +105,15 @@ class LaneColorMenu : public QWidget {
         for (int i = 0; i < definitions.size(); ++i)
             swatches->addItem(definitions[i].name, i);
         if (!mixed) swatches->setCurrentIndex(swatches->findData(selected));
-        fields->addRow("Swatch", swatches);
+        auto swatchRow = new QHBoxLayout;
+        swatchRow->addWidget(colorPill);
+        swatchRow->addWidget(swatches, 1);
+        fields->addRow("Swatch", swatchRow);
 
         opacity = new QSlider(Qt::Horizontal, this);
         opacity->setObjectName("openGateLaneOpacity");
         opacity->setRange(0, 100);
-        opacity->setValue(current ? current->opacity : 25);
+        opacity->setValue(current ? current->opacity : LaneColor::defaultOpacity);
         percentage = new QLabel(this);
         auto opacityRow = new QHBoxLayout;
         opacityRow->addWidget(opacity);
@@ -120,7 +129,10 @@ class LaneColorMenu : public QWidget {
             textures->addItem(labels[i], ids[i]);
         if (current)
             textures->setCurrentIndex(textures->findData(current->textureOverride));
-        fields->addRow("Texture", textures);
+        auto textureRow = new QHBoxLayout;
+        textureRow->addWidget(texturePill);
+        textureRow->addWidget(textures, 1);
+        fields->addRow("Texture", textureRow);
 
         apply = new QPushButton("Apply", this);
         apply->setObjectName("openGateApplyLaneColor");
@@ -139,7 +151,7 @@ class LaneColorMenu : public QWidget {
 
     Commit commit;
     QVector<ColorPreset> definitions;
-    Pill *pill;
+    Pill *colorPill, *texturePill;
     QComboBox *swatches, *textures;
     QSlider *opacity;
     QLabel *percentage;
@@ -152,7 +164,8 @@ class LaneColorMenu : public QWidget {
     }
     void refresh() {
         const auto selection = value();
-        pill->setLane(selection);
+        colorPill->setLane(selection);
+        texturePill->setLane(selection);
         opacity->setEnabled(bool(selection));
         textures->setEnabled(bool(selection));
         percentage->setText(QString::number(opacity->value()) + "%");
