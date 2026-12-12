@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QTimer>
 #include <optional>
+#include <utility>
 
 namespace Unbound {
 // Observe the native attribute dialog and destination records. Never intercept
@@ -26,7 +27,7 @@ class ClipColorAttributesProbe : public QObject {
 
   protected:
     bool eventFilter(QObject *object, QEvent *event) override {
-        if (event->type() != QEvent::Show || !timeline)
+        if (event->type() != QEvent::Show || !timeline || !timeline->isVisible())
             return false;
         auto dialog = qobject_cast<QDialog *>(object);
         if (!dialog || !dialog->inherits("UiTiAttributesDialogImp") ||
