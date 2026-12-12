@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "clipcolorattributesprobe.h"
 #include "clipcolorpresetcommands.h"
 #include "clipcolornativecommands.h"
 #include "isolatednativeaction.h"
@@ -46,6 +47,10 @@ class ClipColorPreviewCommands : public QObject {
                 this, commands, *palette, [this](QWidget *origin) { return timeline(origin); });
         if (palette)
             new NativeTimelineClipPaintDiscovery(this);
+        if (qEnvironmentVariableIntValue("OPENGATE_COLOR_ATTRIBUTES_PROBE") == 1)
+            new ClipColorAttributesProbe(this, [this] {
+                return this->document ? this->document.data() : platformClipColorAssignmentBackend();
+            });
         nativeAssignments = new ClipColorNativeCommands(this,
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(
