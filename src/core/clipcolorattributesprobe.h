@@ -6,7 +6,9 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QDialog>
+#include <QJsonArray>
 #include <QTimer>
+#include <optional>
 
 namespace Unbound {
 // Observe the native attribute dialog and destination records. Never intercept
@@ -28,7 +30,7 @@ class ClipColorAttributesProbe : public QObject {
             return false;
         auto dialog = qobject_cast<QDialog *>(object);
         if (!dialog || !dialog->inherits("UiTiAttributesDialogImp") ||
-            dialog->objectName() != "UiTiAttributesDialog" || observations.contains(dialog))
+            dialog->objectName() != "UiTiAttributesDialog" || observations.value(dialog))
             return false;
         QPointer<ClipColorAssignmentBackend> document = backend();
         if (!document || !document->isActive())
@@ -40,10 +42,30 @@ class ClipColorAttributesProbe : public QObject {
         QVector<Snapshot> before;
         for (const auto &clip : selection)
             before.append({clip.object, document->read(clip.object)});
-        observations.insert(dialog);
+        if (!observations.contains(dialog))
+            watch(dialog);
+        observations[dialog] = Observation{document, std::move(before)};
+        return false;
+    }
+
+  private:
+    struct Snapshot {
+        QPointer<QGraphicsObject> clip;
+        ClipColorAssignmentBackend::Read value;
+    };
+    struct Observation {
+        QPointer<ClipColorAssignmentBackend> document;
+        QVector<Snapshot> before;
+    };
+    Backend backend;
+    QPointer<QGraphicsView> timeline;
+    QHash<QDialog *, std::optional<Observation>> observations;
+
+    void watch(QDialog *dialog) {
         connect(dialog, &QObject::destroyed, this, [this, dialog] { observations.remove(dialog); });
-        connect(dialog, &QDialog::finished, this, [this, dialog, document, before](int result) {
-            if (!observations.remove(dialog)) return;
+        connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+            const auto observation = std::exchange(observations[dialog], std::nullopt);
+            if (!observation) return;
             const bool accepted = result == QDialog::Accepted;
             QJsonValue checked;
             for (auto box : dialog->findChildren<QCheckBox *>()) {
@@ -54,7 +76,8 @@ class ClipColorAttributesProbe : public QObject {
                     break;
                 }
             }
-            QTimer::singleShot(0, this, [document, before, accepted, checked] {
+            QTimer::singleShot(0, this, [document = observation->document,
+                                      before = observation->before, accepted, checked] {
                 if (!document || !document->isActive()) return;
                 QJsonArray destinations;
                 for (const auto &snapshot : before) {
@@ -76,17 +99,7 @@ class ClipColorAttributesProbe : public QObject {
                     {"clip_color_checked", checked}, {"destinations", destinations}, {"project_writes", false}});
             });
         });
-        return false;
     }
-
-  private:
-    struct Snapshot {
-        QPointer<QGraphicsObject> clip;
-        ClipColorAssignmentBackend::Read value;
-    };
-    Backend backend;
-    QPointer<QGraphicsView> timeline;
-    QSet<QDialog *> observations;
 
     void rememberTimeline(QWidget *widget) {
         for (auto current = widget; current; current = current->parentWidget())
