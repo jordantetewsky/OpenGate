@@ -282,9 +282,15 @@ write transaction, and live Fairlight rendering remain open.
   selects the contiguous range, and Command-Shift-click adds that range.
   Clearing selection leaves no batch target. Preserve native clip selection.
 - [ ] Save each lane's background and opacity with the timeline. Restore both on
-  reopen and show the same background on Edit, Fairlight and Cut. Verify which
-  Cut timeline rows expose individual tracks before choosing their presentation.
-  Validate DRP handoff and track reorder once identity is proven.
+  timeline close/reopen, project close/reopen and Resolve restart. Show the same
+  background on Edit, Fairlight and Cut. Verify which Cut timeline rows expose
+  individual tracks before choosing their presentation.
+- [ ] Export the disposable project as a DRP and import it into another library.
+  Verify that the exact saved swatch, lane texture override and opacity follow
+  the intended tracks even when Resolve remaps IDs or the recipient lacks the
+  original palette. Repeat after a track rename and reorder. If track matching
+  is ambiguous, retain the saved assignment without painting a different track.
+  Include an unpainted control track and preserve clip data throughout.
 - [ ] Draw solid, gradient or textured paint over the native lane gray, behind
   clips and waveforms and across empty lane space.
   Preserve grid and track boundaries, clip readability, explicit clip paint and
@@ -293,8 +299,9 @@ write transaction, and live Fairlight rendering remain open.
 The Lane Color menu prototype owns the swatch pill, texture and opacity controls.
 It stages edits until Apply, which hands one assignment to the track selection
 owner. The assignment codec preserves the swatch and lane-specific overrides.
-The menu fixture exercises placement and the commit boundary. The native track
-selection, timeline metadata writer and lane renderer are open integration work.
+The menu fixture exercises placement, standard multiselect and one metadata
+write per batch, including a fresh reader and clearing selected lanes. Native
+track selection, timeline metadata transport, and lane rendering remain open.
 
 ## Future marker levels
 
