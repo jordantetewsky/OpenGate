@@ -3,11 +3,41 @@
 #include "nativeimageverification.h"
 #include <QApplication>
 #include <QGraphicsObject>
+#include <QGraphicsSimpleTextItem>
+#include <QGraphicsTextItem>
+#include <QRegularExpression>
 #include <QPointer>
 #include <QThread>
 #include <QUuid>
 
 namespace Unbound::MacNativeEditTrackIdentity {
+// Read the short track number printed by the native header. This can correlate
+// two open views of the current timeline, but it is not a saved identity.
+inline QString displayedNumber(QGraphicsObject *header, const QString &prefix) {
+    if (!header || prefix.isEmpty()) return {};
+    const QRegularExpression designator(
+        QRegularExpression::anchoredPattern(QRegularExpression::escape(prefix) + "[1-9][0-9]*"));
+    auto items = header->childItems();
+    QString found;
+    int visited = 0;
+    while (!items.isEmpty() && ++visited <= 64) {
+        const auto item = items.takeLast();
+        items += item->childItems();
+        QString text;
+        if (const auto label = qgraphicsitem_cast<QGraphicsSimpleTextItem *>(item)) text = label->text();
+        else if (const auto label = qgraphicsitem_cast<QGraphicsTextItem *>(item)) text = label->toPlainText();
+        else if (const auto object = item->toGraphicsObject()) {
+            const auto property = object->metaObject()->indexOfProperty("text");
+            if (property >= 0) text = object->property("text").toString();
+        }
+        text = text.trimmed();
+        if (!designator.match(text).hasMatch()) continue;
+        if (!found.isEmpty() && found != text) return {};
+        found = text;
+    }
+    return items.isEmpty() ? found : QString{};
+}
+
 // Opt-in, exact-image read of the document track behind an Edit header.
 // Returns the local database row ID, whose behavior across DRP import must
 // be checked independently. The inspector never calls native model methods.

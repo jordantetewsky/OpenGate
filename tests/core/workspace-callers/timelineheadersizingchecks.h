@@ -60,10 +60,11 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
             grown.width = 180;
             grown.footer.setTop(200);
             auto &row = grown.nativeHeaderRows.first();
-            row.viewportBounds = QRectF(0, 0, map.nativeWidth, 20);
+            row.viewportBounds = row.unclippedBounds = QRectF(0, 0, map.nativeWidth, 20);
             check(Unbound::TimelineLaneHeaderSpace::available(grown, row.header, 1., {72, 24}).isEmpty(),
                   "compact headers reserve their space for Resolve's native controls");
             row.viewportBounds.setHeight(130);
+            row.unclippedBounds = row.viewportBounds;
             const auto area = Unbound::TimelineLaneHeaderSpace::available(grown, row.header, 1., {72, 24});
             check(!area.isEmpty() && area.top() > 16 && area.bottom() < 130,
                   "a grown header places lane controls below the native controls");

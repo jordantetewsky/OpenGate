@@ -15,22 +15,33 @@ struct LaneColor {
     int opacity = defaultOpacity;
     QString textureOverride;
     int textureScale = defaultTextureScale;
+    bool absoluteOpacity = false;
+
+    static LaneColor fromSwatch(const ColorPreset &swatch) {
+        return {swatch, qRound(swatch.opacity * 100), {}, defaultTextureScale, true};
+    }
 
     ColorPreset appearance() const {
         auto paint = swatch;
+        if (absoluteOpacity)
+            paint.opacity = 1;
         if (!textureOverride.isEmpty())
             paint.texture = textureOverride;
         return paint;
     }
     QJsonObject json() const {
-        return {{"schema", 1}, {"swatch", swatch.json()}, {"opacity", opacity},
-                {"textureOverride", textureOverride}, {"textureScale", textureScale}};
+        QJsonObject entry{{"schema", 1}, {"swatch", swatch.json()}, {"opacity", opacity},
+                          {"textureOverride", textureOverride}, {"textureScale", textureScale}};
+        if (absoluteOpacity)
+            entry.insert("absoluteOpacity", true);
+        return entry;
     }
     static std::optional<LaneColor> decode(const QJsonObject &json) {
         const auto opacity = json["opacity"].toDouble(-1);
         const auto scale = json.contains("textureScale") ?
             json["textureScale"].toDouble(-1) : defaultTextureScale;
         LaneColor lane;
+        lane.absoluteOpacity = json["absoluteOpacity"].toBool();
         lane.textureOverride = json["textureOverride"].toString();
         QString error;
         if (json["schema"] != 1 || opacity < 0 || opacity > 100 || opacity != int(opacity) ||

@@ -64,9 +64,8 @@ public:
         };
         updates=new TimelineSceneUpdates(view,this);
         if (lanes)
-            lanes->subscribe(this,[this] {
-                renderer.invalidateAll();
-                updates->schedulePaint(QRegion(layer->rect()));
+            lanes->subscribe(this, [this](const QList<QRectF> &damage) {
+                if (updates->damaged) updates->damaged(damage);
             });
         QPointer<TimelineClipColorPreview> colors=TimelineClipColorPreview::ensure(view);
         updates->suspended=[this]{if(!rendering)renderer.releasePixels();};
@@ -117,6 +116,15 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
+    QRect laneTrackBounds(QGraphicsObject *header) const {
+        return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);
+    }
+    QRect blankLaneHeaderSpace() const {
+        return TimelineLaneHeaderSpace::blankHeaderSpace(geometry, factor);
+    }
+    QRect laneSelectionSpace(QGraphicsObject *header) const {
+        return view ? TimelineLaneHeaderSpace::selectionSpace(geometry, *view, header, factor) : QRect{};
+    }
     QRect laneControlsSpace(QGraphicsObject *header, QSize controlsSize) const {
         return TimelineLaneHeaderSpace::available(geometry, header, factor, controlsSize);
     }

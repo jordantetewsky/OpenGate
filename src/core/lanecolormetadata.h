@@ -12,10 +12,13 @@ class LaneColorMetadata {
   public:
     using Read = std::function<std::optional<QByteArray>()>;
     using Replace = std::function<bool(const QByteArray &expected, const QByteArray &updated)>;
+    using Edit = std::function<std::optional<LaneColor>(std::optional<LaneColor>)>;
     using Assignments = QMap<QString, LaneColor>;
     struct Selection {
         std::optional<LaneColor> color;
         bool mixed = false;
+        bool hasPaint = false;
+        bool hasTexture = false;
     };
 
     LaneColorMetadata(Read read, Replace replace)
@@ -37,16 +40,23 @@ class LaneColorMetadata {
         if (first != assignments.cend()) result.color = first.value();
         for (const auto &key : keys) {
             const auto value = assignments.constFind(key);
-            if (bool(result.color) != (value != assignments.cend()) ||
-                (result.color && value != assignments.cend() && result.color->json() != value.value().json()))
-                return Selection{std::nullopt, true};
+            if (value != assignments.cend()) {
+                result.hasPaint = true;
+                result.hasTexture |= value->appearance().texture != "flat";
+            }
+            result.mixed |= bool(result.color) != (value != assignments.cend()) ||
+                (result.color && value != assignments.cend() && result.color->json() != value.value().json());
         }
+        if (result.mixed) result.color.reset();
         return result;
     }
 
     bool apply(const QStringList &keys, const std::optional<LaneColor> &color) const {
-        if (!replace || !validKeys(keys) || (color && !LaneColor::decode(color->json())))
-            return false;
+        return transform(keys, [color](auto) { return color; });
+    }
+
+    bool transform(const QStringList &keys, const Edit &edit) const {
+        if (!replace || !edit || !validKeys(keys)) return false;
         const auto raw = read ? read() : std::nullopt;
         if (!raw) return false;
         auto document = decode(*raw);
@@ -54,9 +64,12 @@ class LaneColorMetadata {
         const auto &assignments = document->assignments;
         auto rows = document->root["tracks"].toObject();
         bool modified = false;
-        const auto next = color ? color->json() : QJsonObject{};
         for (const auto &key : keys) {
             const auto previous = assignments.constFind(key);
+            const auto color = edit(previous == assignments.cend() ? std::nullopt
+                : std::optional<LaneColor>{previous.value()});
+            const auto next = color ? color->json() : QJsonObject{};
+            if (color && !LaneColor::decode(next)) return false;
             if (!color && previous != assignments.cend()) {
                 rows.remove(key);
                 modified = true;

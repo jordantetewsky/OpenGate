@@ -7,7 +7,11 @@
 #include "../../../src/core/nativetimelineclippaint.h"
 #include "../../../src/core/timelinecontentviewport.h"
 #include "../../../src/core/timelineeditlaneselection.h"
+#include "../../../src/core/timelineindexlanerows.h"
+#include "../../../src/core/timelinelaneselectionbutton.h"
+#include <QStandardItemModel>
 #include <QApplication>
+#include <QComboBox>
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -189,10 +193,18 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     selectedSwatch->trigger();
     const auto beforeDrag = saved;
     if (beforeDrag.isEmpty()) return reject(__LINE__);
+    QList<QRectF> laneDamage;
+    int publications = 0;
+    projection->subscribe(&view, [&](const QList<QRectF> &changed) {
+        laneDamage = changed;
+        ++publications;
+    });
+    if (!projection->publish(&scene, projection->current()) || publications) return reject(__LINE__);
     opacity->setSliderDown(true);
     opacity->setSliderPosition(27);
     if (saved != beforeDrag || projection->current().size() != 2 ||
-        projection->current().first().lane.opacity != 27) return reject(__LINE__);
+        projection->current().first().lane.opacity != 27 || laneDamage != QList<QRectF>{lane} ||
+        publications != 1) return reject(__LINE__);
     opacity->setSliderPosition(35);
     if (saved != beforeDrag || projection->current().first().lane.opacity != 35) return reject(__LINE__);
     opacity->setSliderDown(false);
@@ -204,7 +216,7 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     const auto afterDrag = saved;
     saved = beforeDrag;
     Unbound::TimelineLaneCommands::refresh(context);
-    if (projection->current().isEmpty() || projection->current().first().lane.opacity != 15)
+    if (projection->current().isEmpty() || projection->current().first().lane.opacity != qRound(swatch.opacity * 100))
         return reject(__LINE__);
     saved = afterDrag;
     Unbound::TimelineLaneCommands::refresh(context);
@@ -294,12 +306,12 @@ static bool canEditHandedOffSwatchWithoutLocalPreset(Unbound::ColorPalette &pale
                                                    selection, metadata);
     if (!lane) return false;
     auto swatchName = lane->findChild<QLabel *>("openGateLaneSwatchName");
-    auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
+    auto texture = lane->findChild<QAbstractButton *>("openGateLaneTexturePill");
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
     const auto initial = metadata.inspect(selection.keys());
     if (!swatchName || !texture || !opacity || !initial || !initial->color ||
         swatchName->text() != "Stock Handoff Gradient" || opacity->value() != 45 ||
-        texture->currentData() != "crosshatch") return false;
+        texture->toolTip() != "Medium crosshatch") return false;
     opacity->setValue(20);
     const auto updated = metadata.inspect(selection.keys());
     return updated && updated->color && updated->color->opacity == 20 &&
@@ -317,9 +329,110 @@ static bool trackContextRetainsSelectionBatch() {
         !selected.context("unknown").keys().isEmpty()) return false;
     selected.press("A1", Qt::ControlModifier);
     if (selected.context("A2").keys() != QStringList{"V1", "A2"}) return false;
-    if (selected.context("V2").keys() != QStringList{"V2"}) return false;
+    if (selected.context("V2").keys() != QStringList{"V2"} ||
+        selected.context("A2").keys() != QStringList{"V1", "A2"}) return false;
     selected.sync(&second, {"V2", "A1"});
     return selected.context("A1").keys() == QStringList{"A1"};
+}
+
+static bool selectorReadsPointerModifiers() {
+    QGraphicsScene scene;
+    Unbound::TimelineEditLaneSelection selection;
+    selection.sync(&scene, {"A1", "A2", "A3"});
+    Unbound::TimelineLaneSelectionButton button(nullptr);
+    button.resize(24, 24);
+    QObject::connect(&button, &QAbstractButton::clicked, &button,
+        [&] { selection.press("A3", button.selectionModifiers()); });
+    const auto click = [&](Qt::KeyboardModifiers modifiers) {
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(12, 12), Qt::LeftButton,
+                          Qt::LeftButton, modifiers);
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(12, 12), Qt::LeftButton,
+                            Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&button, &press);
+        QApplication::sendEvent(&button, &release);
+    };
+    selection.press("A1", Qt::NoModifier);
+    click(Qt::ShiftModifier);
+    if (selection.keys() != QStringList{"A1", "A2", "A3"}) return false;
+    click(Qt::ControlModifier);
+    return selection.keys() == QStringList{"A1", "A2"};
+}
+
+static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &palette) {
+    const QString first = "fc452e23-590a-4b01-8ecb-6c92dcb220c0";
+    const QString second = "f5aae5b1-092e-40fb-9d48-550a9d6b5c86";
+    QStandardItemModel model(3, 2);
+    for (int row = 0; row < model.rowCount(); ++row)
+        model.setData(model.index(row, 0), "Audio");
+    model.setData(model.index(0, 1), first, Qt::UserRole);
+    model.setData(model.index(1, 1), second, Qt::UserRole);
+    // An ID visible only as a name is not a track binding.
+    model.setData(model.index(2, 1), second);
+    QTreeView tree;
+    tree.setModel(&model);
+    auto &selection = *tree.selectionModel();
+    const Unbound::TimelineIndexLaneRows rows(tree, {first, second});
+    if (rows.keyFor(model.index(1, 0)) != second || !rows.keyFor(model.index(2, 0)).isEmpty())
+        return false;
+    rows.showSelection(selection, {first, second});
+    const auto selected = rows.selection(selection);
+    if (!selected || selected->size() != 2 || !selected->contains(first) || !selected->contains(second))
+        return false;
+
+    QGraphicsScene scene;
+    Unbound::TimelineEditLaneSelection timeline;
+    timeline.sync(&scene, {first, second});
+    timeline.replace(*selected, first);
+    if (!timeline.hasSelection() || !timeline.selected(second)) return false;
+    timeline.clear();
+    rows.showSelection(selection, timeline.keys());
+    if (selection.hasSelection() || timeline.hasSelection()) return false;
+
+    // Use the selection taken from the real Qt Index selection model as
+    // the target of the same context-menu route used by the host adapter.
+    QGraphicsView timelineView(&scene);
+    QByteArray paint;
+    int writes = 0;
+    Unbound::LaneColorMetadata metadata(
+        [&]() -> std::optional<QByteArray> { return paint; },
+        [&](const QByteArray &previous, const QByteArray &next) {
+            if (paint != previous) return false;
+            paint = next;
+            ++writes;
+            return true;
+        });
+    timeline.replace(*selected, first);
+    QMenu native;
+    const auto stock = native.addMenu("Change Track Color");
+    Unbound::TimelineLaneCommands::Context context{&timelineView, &scene,
+        timeline.context(second), metadata, [] { return true; }, {}};
+    Unbound::TimelineLaneCommands::prepare(native, *stock->menuAction(), palette, std::move(context));
+    const auto lane = native.findChild<QMenu *>("openGateLaneColor");
+    const auto swatch = lane ? laneChoice(*lane, "red") : nullptr;
+    if (!swatch) return false;
+    swatch->trigger();
+    const auto saved = metadata.snapshot();
+    if (writes != 1 || !saved || saved->size() != 2 || !saved->contains(first) || !saved->contains(second))
+        return false;
+
+    model.setData(model.index(2, 1), second, Qt::UserRole);
+    const Unbound::TimelineIndexLaneRows duplicate(tree, {first, second});
+    if (duplicate.keyFor(model.index(0, 0)) != first ||
+        !duplicate.keyFor(model.index(1, 0)).isEmpty() || !duplicate.keyFor(model.index(2, 0)).isEmpty())
+        return false;
+    model.setHeaderData(0, Qt::Horizontal, "#");
+    model.setData(model.index(0, 0), "A2");
+    model.setData(model.index(1, 0), "A1");
+    model.setData(model.index(2, 0), "Bus 1");
+    for (int row = 0; row < model.rowCount(); ++row)
+        model.setData(model.index(row, 1), QVariant{}, Qt::UserRole);
+    const QMap<QString, QString> numbers{{"A1", first}, {"A2", second}};
+    const Unbound::TimelineIndexLaneRows numbered(tree, {first, second}, numbers);
+    if (numbered.keyFor(model.index(0, 1)) != second || numbered.keyFor(model.index(1, 1)) != first ||
+        !numbered.keyFor(model.index(2, 1)).isEmpty()) return false;
+    model.setData(model.index(1, 1), second, Qt::UserRole);
+    const Unbound::TimelineIndexLaneRows conflicting(tree, {first, second}, numbers);
+    return conflicting.matchedTracks() == 0;
 }
 
 int main(int argc, char **argv) {
@@ -386,24 +499,38 @@ int main(int argc, char **argv) {
     if (!lane || menu.actions().indexOf(lane->menuAction()) != 2 ||
         menu.actions().value(3) != next) return 1;
     auto swatchName = lane->findChild<QLabel *>("openGateLaneSwatchName");
-    auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
+    auto texture = lane->findChild<QAbstractButton *>("openGateLaneTexturePill");
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
     auto textureScale = lane->findChild<QSlider *>("openGateLaneTextureScale");
-    if (!swatchName || !texture || !opacity || !textureScale || opacity->isEnabled() ||
+    if (!swatchName || !texture || !opacity || !textureScale || !opacity->isEnabled() ||
         textureScale->isEnabled() || textureScale->value() != 100) return 2;
     if (!lane->findChild<QWidget *>("openGateLaneColorPill") ||
         !lane->findChild<QWidget *>("openGateLaneTexturePill") || opacity->value() != 15) return 9;
     auto redAction = laneChoice(*lane, red->id);
     if (!redAction) return 3;
+    opacity->setValue(51);
+    const auto partial = metadata.snapshot();
+    if (commits != 1 || !partial || partial->value("S1").opacity != 51 ||
+        partial->contains("A1") || partial->value("V2").opacity != 70) return 29;
+    commits = 0;
     redAction->trigger();
-    if (commits != 1 || !opacity->isEnabled()) return 3;
+    if (commits != 1 || !opacity->isEnabled() ||
+        opacity->value() != qRound(red->opacity * 100)) return 3;
     opacity->setSliderDown(true);
     opacity->setSliderPosition(28);
     opacity->setSliderPosition(36);
     if (commits != 1) return 24;
     opacity->setSliderDown(false);
     if (commits != 2) return 25;
-    texture->setCurrentIndex(texture->findData("crosshatch"));
+    texture->click();
+    auto texturePicker = texture->findChild<QMenu *>("openGateLaneTexturePicker");
+    if (!texturePicker || lane->findChild<QComboBox *>("openGateLaneTexture")) return 26;
+    QAction *crosshatch = nullptr;
+    for (auto action : texturePicker->actions())
+        if (action->property("openGateLaneTextureId") == "crosshatch") crosshatch = action;
+    if (!crosshatch) return 26;
+    crosshatch->trigger();
+    texturePicker->close();
     if (commits != 3 || !textureScale->isEnabled()) return 26;
     textureScale->setSliderDown(true);
     textureScale->setSliderPosition(125);
@@ -441,5 +568,25 @@ int main(int argc, char **argv) {
     if (!editContextUpdatesLanePaintAcrossLayouts(palette, *red)) return 21;
     if (!canEditHandedOffSwatchWithoutLocalPreset(palette)) return 23;
     if (!trackContextRetainsSelectionBatch()) return 28;
+    int clearedSelection = 0;
+    QMenu collapsedTrack;
+    auto stock = collapsedTrack.addMenu("Change Track Color");
+    Unbound::LaneColorMenu::Hooks locked;
+    locked.editable = [](const QString &key) { return key == "A1"; };
+    locked.clearSelection = [&] { ++clearedSelection; };
+    auto collapsed = Unbound::LaneColorMenu::insertAfter(collapsedTrack, *stock->menuAction(),
+                                                        palette, selection, metadata, locked);
+    if (!collapsed) return 31;
+    const auto clearSelection = collapsedTrack.findChild<QAction *>("openGateClearTrackSelection");
+    const auto collapsedRed = laneChoice(*collapsed, red->id);
+    if (!clearSelection || !collapsedRed || !collapsedRed->isEnabled()) return 31;
+    collapsedRed->trigger();
+    const auto batchAfterLock = metadata.snapshot();
+    if (!batchAfterLock || !batchAfterLock->contains("A1") || batchAfterLock->contains("S1"))
+        return 32;
+    clearSelection->trigger();
+    if (clearedSelection != 1) return 33;
+    if (!indexSelectionRequiresTrackIdentity(palette)) return 30;
+    if (!selectorReadsPointerModifiers()) return 34;
     std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }

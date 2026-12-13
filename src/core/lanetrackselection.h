@@ -46,10 +46,21 @@ class LaneTrackSelection {
         return true;
     }
 
+    void replace(const QStringList &keys, const QString &current) {
+        selected = QSet<QString>(keys.cbegin(), keys.cend());
+        const QSet<QString> known(tracks.cbegin(), tracks.cend());
+        selected.intersect(known);
+        anchor = selected.contains(current) ? current : QString{};
+    }
+
+    QStringList order() const { return tracks; }
+
     void clear() {
         selected.clear();
         anchor.clear();
     }
+
+    bool contains(const QString &key) const { return selected.contains(key); }
 
     QStringList keys() const {
         QStringList result;

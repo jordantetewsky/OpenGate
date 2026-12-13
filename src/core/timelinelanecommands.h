@@ -23,6 +23,9 @@ class TimelineLaneCommands {
         LaneColorMetadata metadata;
         std::function<bool()> timelineIsCurrent;
         std::function<QVector<LaneBounds>()> visibleLanes;
+        QString headerTrack = {};
+        std::function<bool(const QString &)> editable = {};
+        std::function<void()> clearSelection = {};
     };
     using ResolveContext = std::function<std::optional<Context>(QWidget &, QPoint)>;
 
@@ -37,7 +40,7 @@ class TimelineLaneCommands {
                                         const Context &context, std::function<void()> openManager = {}) {
         if (!current(context)) return nullptr;
         return LaneColorMenu::createControls(parent, palette, context.selection,
-            context.metadata, hooks(context, std::move(openManager)));
+            context.metadata, hooks(context, std::move(openManager)), context.headerTrack);
     }
 
     static void refresh(const Context &context) { project(context, {}, nullptr); }
@@ -48,11 +51,21 @@ class TimelineLaneCommands {
         return {
             [context] { return current(context); },
             [context] { refresh(context); },
-            [context, selected](const LaneColor &paint) { project(context, selected, &paint); },
-            std::move(openManager)};
+            [context, selected](const LaneColorMetadata::Edit &edit) {
+                if (context.editable && !context.headerTrack.isEmpty() &&
+                    !context.editable(context.headerTrack)) return;
+                QStringList editable;
+                for (const auto &key : selected)
+                    if (!context.editable || context.editable(key)) editable.append(key);
+                project(context, editable, &edit);
+            },
+            std::move(openManager), context.editable,
+            context.clearSelection ? std::function<void()>{[context] {
+                if (current(context)) context.clearSelection();
+            }} : std::function<void()>{}};
     }
 
-    static void project(const Context &context, const QStringList &selected, const LaneColor *preview) {
+    static void project(const Context &context, const QStringList &selected, const LaneColorMetadata::Edit *preview) {
         if (!current(context)) return;
         const auto assignments = context.metadata.snapshot();
         if (!current(context)) return;
@@ -61,10 +74,10 @@ class TimelineLaneCommands {
         if (assignments && context.visibleLanes) {
             for (const auto &lane : context.visibleLanes()) {
                 const auto saved = assignments->constFind(lane.key);
-                if (preview && selected.contains(lane.key))
-                    underlays.append({lane.background, lane.bounds, lane.nativeColor, *preview});
-                else if (saved != assignments->cend())
-                    underlays.append({lane.background, lane.bounds, lane.nativeColor, saved.value()});
+                auto paint = saved != assignments->cend() ? std::optional<LaneColor>{saved.value()}
+                                                           : std::nullopt;
+                if (preview && selected.contains(lane.key)) paint = (*preview)(std::move(paint));
+                if (paint) underlays.append({lane.background, lane.bounds, lane.nativeColor, *paint});
             }
         }
         if (current(context))

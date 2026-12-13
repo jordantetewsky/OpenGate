@@ -14,10 +14,12 @@ class TimelineNativeTrackRows {
         QPointer<QGraphicsObject> header;
         QRectF viewportBounds;
         QPointer<QGraphicsProxyWidget> section;
+        QRectF unclippedBounds = {};
     };
 
     static QVector<Row> inSection(QGraphicsView &root, QGraphicsProxyWidget &proxy,
-                                  QGraphicsView &controls, const QRectF &sectionBounds) {
+                                  QGraphicsView &controls, const QRectF &sectionBounds,
+                                  bool clip = true) {
         QVector<Row> rows;
         if (!controls.scene()) return rows;
         for (auto item : controls.scene()->items()) {
@@ -26,9 +28,9 @@ class TimelineNativeTrackRows {
                 continue;
             auto local = controls.viewportTransform().mapRect(header->sceneBoundingRect());
             local.translate(controls.viewport()->pos());
-            const auto row = root.viewportTransform().mapRect(proxy.mapRectToScene(local))
-                                 .intersected(sectionBounds);
-            if (!row.isEmpty()) rows.append({header, row, &proxy});
+            const auto native = root.viewportTransform().mapRect(proxy.mapRectToScene(local));
+            const auto row = clip ? native.intersected(sectionBounds) : native;
+            if (!row.isEmpty()) rows.append({header, row, &proxy, native});
         }
         return rows;
     }

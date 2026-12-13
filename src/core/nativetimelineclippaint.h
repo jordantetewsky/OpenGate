@@ -26,13 +26,25 @@ class NativeTimelineClipPaint : public QWidget {
             connect(bar, &QScrollBar::valueChanged, this, [this] { schedule(); });
         if (auto activity = NativeCommandActivity::shared())
             activityToken = activity->subscribe(this, [this](const QString &) { schedule(); });
-        if (lanes) lanes->subscribe(this, [this] { schedule(); });
+        if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &bounds) {
+            if (!usesOriginalViewport(this->view)) return;
+            if (!pending.isActive()) {
+                fullUpdate = false;
+                pending.start(0);
+            }
+            if (!fullUpdate) {
+                for (const auto &rect : bounds)
+                    laneDamage += this->view->viewportTransform().mapRect(rect).toAlignedRect();
+            }
+        });
         schedule();
     }
     ~NativeTimelineClipPaint() override {
         if (auto activity = NativeCommandActivity::existing()) activity->unsubscribe(activityToken);
     }
     void schedule() {
+        fullUpdate = true;
+        laneDamage = {};
         if (!pending.isActive()) pending.start(0);
     }
     static bool usesOriginalViewport(QGraphicsView *view) {
@@ -81,10 +93,14 @@ class NativeTimelineClipPaint : public QWidget {
     QPointer<TimelineLanePresentation> lanes;
     QMetaObject::Connection damage;
     QTimer pending;
+    QRegion laneDamage;
+    bool fullUpdate = true;
     TimelineClipColorPaint paint;
     LaneBackgroundReplay laneBackground;
     quint64 activityToken = 0;
     void refresh() {
+        const auto damageThisFrame = std::exchange(laneDamage, {});
+        const bool repaintAll = std::exchange(fullUpdate, true);
         if (!usesOriginalViewport(view) || parentWidget() != view->viewport()) { hide(); return; }
         if (scene != view->scene()) {
             disconnect(damage);
@@ -101,10 +117,11 @@ class NativeTimelineClipPaint : public QWidget {
             affected += view->viewportTransform().mapRect(bounds).toAlignedRect();
         affected &= parentWidget()->rect();
         if (affected.isEmpty()) { hide(); return; }
+        const bool coverageChanged = geometry() != parentWidget()->rect() || mask() != affected || isHidden();
         if (geometry() != parentWidget()->rect()) setGeometry(parentWidget()->rect());
         if (mask() != affected) setMask(affected);
         if (isHidden()) { show(); raise(); }
-        update(affected);
+        update(repaintAll || coverageChanged ? affected : affected & damageThisFrame);
     }
 };
 

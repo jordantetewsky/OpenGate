@@ -2,6 +2,7 @@
 #pragma once
 #include "lanetrackselection.h"
 #include <QGraphicsScene>
+#include <QCoreApplication>
 #include <QPointer>
 
 namespace Unbound {
@@ -18,14 +19,31 @@ class TimelineEditLaneSelection {
     }
 
     void press(const QString &key, Qt::KeyboardModifiers modifiers) {
-        // Qt reports Command as ControlModifier on macOS.
-        selection.click(key, modifiers.testFlag(Qt::ControlModifier),
-                        modifiers.testFlag(Qt::ShiftModifier));
+        auto toggle = Qt::ControlModifier;
+#ifdef Q_OS_MAC
+        if (QCoreApplication::testAttribute(Qt::AA_MacDontSwapCtrlAndMeta))
+            toggle = Qt::MetaModifier;
+#endif
+        selection.click(key, modifiers.testFlag(toggle), modifiers.testFlag(Qt::ShiftModifier));
     }
 
-    LaneTrackSelection context(const QString &key) {
-        if (!scene || !selection.contextClick(key)) return {};
-        return selection;
+    void clear() { selection.clear(); }
+    QStringList keys() const { return selection.keys(); }
+    QStringList order() const { return selection.order(); }
+    void replace(const QStringList &keys, const QString &current) {
+        if (scene) selection.replace(keys, current);
+    }
+
+    bool hasSelection() const { return scene && !selection.keys().isEmpty(); }
+
+    bool selected(const QString &key) const {
+        return scene && selection.contains(key);
+    }
+
+    LaneTrackSelection context(const QString &key) const {
+        if (!scene) return {};
+        auto target = selection;
+        return target.contextClick(key) ? target : LaneTrackSelection{};
     }
 
   private:

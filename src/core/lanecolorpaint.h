@@ -28,6 +28,17 @@ class LaneColorPaint {
             return;
         }
 
+        if (target.compositionMode() == QPainter::CompositionMode_SourceOver &&
+            (material == Material::Texture || (lane.opacity == 100 && target.opacity() == 1.0))) {
+            target.save();
+            target.setOpacity(target.opacity() * lane.opacity / 100.0);
+            if (material == Material::Complete)
+                preset.fill(target, visible, style, laneBounds, false);
+            preset.texture(target, visible, style, laneBounds, {}, lane.textureScale / 100.0);
+            target.restore();
+            return;
+        }
+
         // Blend the finished texture and color once so the opacity slider
         // controls the whole background. Allocate only the damaged strip.
         const double scale = target.device()->devicePixelRatioF();

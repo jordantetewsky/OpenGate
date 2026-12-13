@@ -2,6 +2,7 @@
 #pragma once
 #include "panelancestry.h"
 #include "timelinetrackheaderlayout.h"
+#include <algorithm>
 #include <optional>
 
 namespace Unbound {
@@ -36,6 +37,27 @@ class TimelineEditLaneRows {
             return {};
         }
         return {};
+    }
+
+    static QVector<TimelineNativeTrackRows::Row> trackOrder(QGraphicsView &root) {
+        QVector<TimelineNativeTrackRows::Row> rows;
+        if (!root.scene()) return rows;
+        for (auto item : root.scene()->items()) {
+            auto section = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+            auto controls = section ? qobject_cast<QGraphicsView *>(section->widget()) : nullptr;
+            if (!controls || !controls->objectName().endsWith("TrackControlsView")) continue;
+            const auto bounds = root.viewportTransform().mapRect(section->sceneBoundingRect());
+            if (qAbs(bounds.left()) > 2 || bounds.width() < 40) continue;
+            auto next = TimelineNativeTrackRows::inSection(root, *section, *controls, bounds, false);
+            rows += next;
+        }
+        std::stable_sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
+            const auto leftSection = left.section->sceneBoundingRect().top();
+            const auto rightSection = right.section->sceneBoundingRect().top();
+            return leftSection == rightSection ? left.viewportBounds.top() < right.viewportBounds.top()
+                                               : leftSection < rightSection;
+        });
+        return rows;
     }
 
     static QVector<Lane> discover(QGraphicsView &root, const QVector<TimelineNativeTrackRows::Row> &rows) {
