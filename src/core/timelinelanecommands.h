@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "lanecolormenu.h"
-#include "timelinelanepresentation.h"
 
 namespace Unbound {
 // Bind a verified native track context to its metadata and the view's paint
-// presentation. A page adapter supplies identity, selection and paint bounds.
+// presentation. A page adapter supplies identity, selection and a paint sink.
 class TimelineLaneCommands {
   public:
-    struct LaneBounds {
-        QString key;
-        QRectF background;
-        QRectF bounds;
-        QColor nativeColor;
-    };
+    using Present = std::function<void(const LaneColorMetadata::Assignments &)>;
     struct Context {
-        QPointer<QGraphicsView> view;
-        QPointer<QGraphicsScene> scene;
         LaneTrackSelection selection;
         // A production replacement must submit one native history event for
         // the entire before/after manifest and refresh this view on Undo/Redo.
         LaneColorMetadata metadata;
         std::function<bool()> timelineIsCurrent;
-        std::function<QVector<LaneBounds>()> visibleLanes;
+        Present present;
         QString headerTrack = {};
         std::function<bool(const QString &)> editable = {};
         std::function<void()> clearSelection = {};
@@ -66,27 +58,23 @@ class TimelineLaneCommands {
     }
 
     static void project(const Context &context, const QStringList &selected, const LaneColorMetadata::Edit *preview) {
+        if (!context.present || !current(context)) return;
+        auto saved = context.metadata.snapshot();
         if (!current(context)) return;
-        const auto assignments = context.metadata.snapshot();
-        if (!current(context)) return;
-
-        LaneBackgroundReplay::Underlays underlays;
-        if (assignments && context.visibleLanes) {
-            for (const auto &lane : context.visibleLanes()) {
-                const auto saved = assignments->constFind(lane.key);
-                auto paint = saved != assignments->cend() ? std::optional<LaneColor>{saved.value()}
-                                                           : std::nullopt;
-                if (preview && selected.contains(lane.key)) paint = (*preview)(std::move(paint));
-                if (paint) underlays.append({lane.background, lane.bounds, lane.nativeColor, *paint});
+        if (saved && preview) {
+            for (const auto &key : selected) {
+                const auto it = saved->constFind(key);
+                const auto paint = (*preview)(it != saved->cend() ? std::optional<LaneColor>{it.value()}
+                                                                : std::nullopt);
+                if (paint) saved->insert(key, *paint);
+                else saved->remove(key);
             }
         }
-        if (current(context))
-            TimelineLanePresentation::ensure(context.view)->publish(context.scene, std::move(underlays));
+        if (current(context)) context.present(saved.value_or(LaneColorMetadata::Assignments{}));
     }
 
     static bool current(const Context &context) {
-        return context.timelineIsCurrent && context.timelineIsCurrent() &&
-            context.view && context.scene && context.view->scene() == context.scene;
+        return context.timelineIsCurrent && context.timelineIsCurrent();
     }
 };
 } // namespace Unbound

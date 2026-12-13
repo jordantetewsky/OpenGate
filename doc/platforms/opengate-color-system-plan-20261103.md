@@ -355,6 +355,22 @@ Fairlight's track controls and a native graphics viewport inside
 `UiFCTimelineWidget` on Cut. Neither observation verifies a background
 primitive or its position relative to clips on those pages.
 
+Fairlight needs the Lane Color controls as well as the same saved lane and
+clip paint used in OpenGate Edit and Original Edit. The shared lane commands
+now accept a page's paint callback. The Edit adapter maps track assignments
+to graphics scene fills, while both Edit layouts continue to consume the
+same presentation. The macOS menu fixture exercises a batch command
+without a graphics view and verifies Edit replay separately.
+
+Static inspection of Resolve 21.1.1 arm64 locates Fairlight's track and clip
+color menu descriptors and the grouped-track and playlist-clip drawing
+routines in `libFairlightPage.dylib`. A live Fairlight adapter still needs to
+tie native track and clip identities to the current project and timeline
+and prove both paint layers preserve native foregrounds. The disposable
+Edit lane writer uses process memory. The successful project export and
+import fixture does not yet establish persistence for changes made through
+the lane controls.
+
 The live Edit inventory showed separate pairs of native track header and
 body views by track type, including two video sections with different
 origins. The Edit geometry adapter uses those paired frames to resolve a

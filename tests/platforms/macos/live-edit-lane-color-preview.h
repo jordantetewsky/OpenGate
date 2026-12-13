@@ -1,5 +1,6 @@
 // Disposable, process-only verification of the native Edit Lane Color menu.
 #include "../../../src/core/timelineeditlaneselection.h"
+#include "../../../src/core/timelineeditlanepaint.h"
 #include "../../../src/core/timelinelaneselectionbutton.h"
 #include "../../../src/core/timelineindexlanerows.h"
 #include <QScopedValueRollback>
@@ -39,7 +40,7 @@ protected:
                 const auto state = scenes.value(view->scene());
                 if (disposableProject() && view->scene()) {
                     const auto active = state ? state : sceneState(*view);
-                    if (!active->refresh) active->refresh = makeContext(*view, active, {});
+                    bindRefresh(*view, active);
                     scheduleRefresh(active);
                 }
             }
@@ -57,6 +58,7 @@ private:
             QPointer<TimelineLaneSelectionButton> selector;
             QStringList targets;
         };
+        QPointer<QGraphicsView> view;
         std::optional<TimelineLaneCommands::Context> refresh;
         QHash<QString, Header> headers;
         bool refreshPending = false;
@@ -93,9 +95,9 @@ private:
         return {a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()};
     }
 
-    static QVector<TimelineLaneCommands::LaneBounds> verifiedLanes(QGraphicsView &view) {
+    static QVector<TimelineEditLanePaint::LaneBounds> verifiedLanes(QGraphicsView &view) {
         const auto layout = TimelineTrackHeaderLayout::discover(&view);
-        QVector<TimelineLaneCommands::LaneBounds> result;
+        QVector<TimelineEditLanePaint::LaneBounds> result;
         for (const auto &row : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
             if (!row.header) continue;
             const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
@@ -153,8 +155,14 @@ private:
         });
     }
 
+    void bindRefresh(QGraphicsView &view, const std::shared_ptr<SceneSession> &state) {
+        if (state->view) return;
+        state->view = &view;
+        state->refresh = makeContext(view, state, {});
+    }
+
     void placeHeaders(const std::shared_ptr<SceneSession> &state) {
-        const auto view = state->refresh->view;
+        const auto view = state->view;
         const auto host = view ? dynamic_cast<TimelineContentViewport *>(view->parentWidget()) : nullptr;
         if (!view || !menuCommands || !state->refresh->timelineIsCurrent()) {
             for (const auto &header : state->headers) {
@@ -256,7 +264,7 @@ private:
         if (event.button() != Qt::LeftButton) return;
         for (const auto &state : scenes) {
             if (!state->refresh || !state->selection.hasSelection()) continue;
-            const auto view = state->refresh->view;
+            const auto view = state->view;
             const auto host = view ? dynamic_cast<TimelineContentViewport *>(view->parentWidget()) : nullptr;
             if (!view || receiver != (host ? host->presentation() : view->viewport())) continue;
             // Forwarded native events must not cancel the presented press.
@@ -291,7 +299,7 @@ private:
         std::shared_ptr<SceneSession> found;
         for (const auto &state : scenes) {
             if (!state->refresh || !state->refresh->timelineIsCurrent()) continue;
-            const auto view = state->refresh->view;
+            const auto view = state->view;
             const auto host = view ? dynamic_cast<TimelineContentViewport *>(view->parentWidget()) : nullptr;
             if (!view || !(host ? host->presentation()->isVisible() : view->isVisible())) continue;
             if (found) return {};
@@ -301,8 +309,8 @@ private:
     }
 
     static QMap<QString, QString> timelineNumbers(const SceneSession &state) {
-        if (!state.refresh || !state.refresh->view) return {};
-        const auto rows = TimelineEditLaneRows::trackOrder(*state.refresh->view);
+        if (!state.view) return {};
+        const auto rows = TimelineEditLaneRows::trackOrder(*state.view);
         QMap<QString, QString> result;
         for (const QString &prefix : {QString("A"), QString("V")}) {
             const QString section = prefix == "A" ? "AudioTrackControlsView" : "VideoTrackControlsView";
@@ -385,7 +393,8 @@ private:
         if (!keys) return {};
         state->selection.replace(*keys, rows.keyFor(tree.currentIndex()));
         scheduleRefresh(state);
-        auto context = makeContext(*state->refresh->view, state, state->selection.context(key));
+        if (!state->view) return {};
+        auto context = makeContext(*state->view, state, state->selection.context(key));
         const auto current = context.timelineIsCurrent;
         const auto expected = timelineNumbers(*state);
         const std::weak_ptr<SceneSession> weak = state;
@@ -454,7 +463,7 @@ private:
         if (selection.keys().isEmpty()) return {};
         if (!view->viewport()->findChild<QWidget *>("openGateNativeClipPaint", Qt::FindDirectChildrenOnly))
             new NativeTimelineClipPaint(view);
-        if (!state->refresh) state->refresh = makeContext(*view, state, {});
+        bindRefresh(*view, state);
         scheduleRefresh(state);
         return makeContext(*view, state, std::move(selection));
     }
@@ -488,10 +497,10 @@ private:
                     });
             });
         const auto visible = [view, currentScene] {
-            return currentScene() ? verifiedLanes(*view) : QVector<TimelineLaneCommands::LaneBounds>{};
+            return currentScene() ? verifiedLanes(*view) : QVector<TimelineEditLanePaint::LaneBounds>{};
         };
         TimelineLaneCommands::Context context{
-            view, scene, std::move(selection), std::move(metadata), currentScene, visible};
+            std::move(selection), std::move(metadata), currentScene, TimelineEditLanePaint::bind(root, visible)};
         if (state->selection.hasSelection())
             context.clearSelection = [owner = QPointer<DisposableEditLanePreview>(this), weak] {
                 if (owner) owner->clearSelection(weak);

@@ -6,6 +6,7 @@
 #include "../../../src/core/nativeclipcolormenus.h"
 #include "../../../src/core/nativetimelineclippaint.h"
 #include "../../../src/core/timelinecontentviewport.h"
+#include "../../../src/core/timelineeditlanepaint.h"
 #include "../../../src/core/timelineeditlaneselection.h"
 #include "../../../src/core/timelineindexlanerows.h"
 #include "../../../src/core/timelinelaneselectionbutton.h"
@@ -144,12 +145,12 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     audio.name = "Audio Blue";
     audio.color = Qt::blue;
     if (!metadata.apply({"neighbor"}, Unbound::LaneColor{audio, 30, {}})) return reject(__LINE__);
-    Unbound::TimelineLaneCommands::Context context{&view, &scene, selection, metadata,
-        [&] { return activeTimeline; },
-        [&] {
-            return QVector<Unbound::TimelineLaneCommands::LaneBounds>{
+    Unbound::TimelineLaneCommands::Context context{selection, metadata,
+        [&] { return activeTimeline && view.scene() == &scene; },
+        Unbound::TimelineEditLanePaint::bind(view, [&] {
+            return QVector<Unbound::TimelineEditLanePaint::LaneBounds>{
                 {"clicked", lane, lane, gray}, {"neighbor", neighbor, neighbor, gray}};
-        }};
+        })};
     Unbound::PanelCommands commands(&window);
     QWidget header(&panel);
     header.setObjectName("laneFixtureHeader");
@@ -404,7 +405,6 @@ static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &pal
 
     // Use the selection taken from the real Qt Index selection model as
     // the target of the same context-menu route used by the host adapter.
-    QGraphicsView timelineView(&scene);
     QByteArray paint;
     int writes = 0;
     Unbound::LaneColorMetadata metadata(
@@ -418,7 +418,7 @@ static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &pal
     timeline.replace(*selected, first);
     QMenu native;
     const auto stock = native.addMenu("Change Track Color");
-    Unbound::TimelineLaneCommands::Context context{&timelineView, &scene,
+    Unbound::TimelineLaneCommands::Context context{
         timeline.context(second), metadata, [] { return true; }, {}};
     Unbound::TimelineLaneCommands::prepare(native, *stock->menuAction(), palette, std::move(context));
     const auto lane = native.findChild<QMenu *>("openGateLaneColor");
