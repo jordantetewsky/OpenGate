@@ -7,6 +7,7 @@
 #include "diagnostics.h"
 #include "lanebackgroundreplay.h"
 #include "timelineclipcolorbindings.h"
+#include "timelineeditlanebackgroundprobe.h"
 namespace Unbound {
 // Scope one native capture's rectangular fills using the existing root bindings.
 // The renderer retains pixels/damage; this adapter owns only report deduplication.
@@ -20,7 +21,8 @@ class TimelineClipColorPaint {
         bool invertible = false;
         const auto inverse = target->deviceTransform().inverted(&invertible);
         if (lanes && lanes->isEmpty()) lanes = nullptr;
-        if ((!lanes && regions.isEmpty()) || !invertible) {
+        const bool inspectLanes = invertible && laneProbe.begin(view, inverse);
+        if ((!lanes && !inspectLanes && regions.isEmpty()) || !invertible) {
             native(target);
             return;
         }
@@ -34,11 +36,12 @@ class TimelineClipColorPaint {
         const bool styled = std::any_of(regions.cbegin(), regions.cend(),
                                         [](const auto &r) { return bool(r.style); });
         ClipFillPaintDevice::PaintHooks hooks;
-        if (lanes) {
-            lanes->begin(inverse);
-            hooks.afterNativeRect = [lanes](QPainter &p, const QRectF &rect, QColor color,
-                                           const QTransform &device) {
-                lanes->afterNativeRect(p, rect, color, device);
+        if (lanes) lanes->begin(inverse);
+        if (lanes || inspectLanes) {
+            hooks.afterNativeRect = [this, lanes, inspectLanes](QPainter &p, const QRectF &rect, QColor color,
+                                                               const QTransform &device) {
+                if (inspectLanes) laneProbe.observe(p, rect, color, device);
+                if (lanes) lanes->afterNativeRect(p, rect, color, device);
             };
         }
         ClipFillPaintDevice::RasterObserver raster;
@@ -85,6 +88,7 @@ class TimelineClipColorPaint {
                 return styled && styles.owns(root) ? QPixmap() : skins.map(root, pixmap, source);
             },
             std::move(hooks));
+        if (inspectLanes) laneProbe.finish();
         if (skins.learned()) {
             QPointer<QGraphicsView> alive = view;
             QTimer::singleShot(0, view, [alive] {
@@ -118,5 +122,6 @@ class TimelineClipColorPaint {
     ClipSkinPaint skins;
     ClipStylePaint styles{skins};
     ClipPaintTrace trace;
+    TimelineEditLaneBackgroundProbe laneProbe;
 };
 } // namespace Unbound
