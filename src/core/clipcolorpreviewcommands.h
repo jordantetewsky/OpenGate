@@ -68,14 +68,13 @@ class ClipColorPreviewCommands : public QObject {
             if (!alive) return;
             auto context = resolve(origin, point);
             if (!alive || !context) return;
-            std::function<void()> open;
-            if (alive->openManager)
-                open = [alive] {
-                    if (alive) MenuTrackingCommand::queue(alive, alive->openManager);
-                };
             TimelineLaneCommands::prepare(menu, trackColor, *alive->sharedPalette,
-                                          std::move(*context), std::move(open));
+                                          std::move(*context), alive->openLaneManager());
         });
+    }
+    LaneColorMenu *createLaneHeader(QWidget &parent, const TimelineLaneCommands::Context &context) {
+        return sharedPalette ?
+            TimelineLaneCommands::headerControls(parent, *sharedPalette, context, openLaneManager()) : nullptr;
     }
     ~ClipColorPreviewCommands() override {
         for (const auto &entry : menus)
@@ -108,6 +107,13 @@ class ClipColorPreviewCommands : public QObject {
     ClipColorNativeCommands *nativeAssignments = nullptr;
     QHash<QGraphicsView *, QPointer<TimelineClipColorPreview>> timelines;
     QHash<QMenu *, Menu> menus;
+    std::function<void()> openLaneManager() {
+        if (!openManager) return {};
+        QPointer<ClipColorPreviewCommands> alive = this;
+        return [alive] {
+            if (alive) MenuTrackingCommand::queue(alive, alive->openManager);
+        };
+    }
     static QList<Surface> surfaces() {
         QList<Surface> result{{"timeline", "Timeline", "frameConformTimelines"}};
         if (qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_MEDIA_POOL_COLORS") == 1)

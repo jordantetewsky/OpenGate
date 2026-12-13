@@ -29,18 +29,29 @@ class TimelineLaneCommands {
     static void prepare(QMenu &parent, QAction &nativeTrackColor, const ColorPalette &palette,
                         Context context, std::function<void()> openManager = {}) {
         if (!current(context)) return;
-        auto reload = [context] { refresh(context); };
-        const auto selected = context.selection.keys();
         LaneColorMenu::insertAfter(parent, nativeTrackColor, palette, context.selection,
-            context.metadata, {
-                [context] { return current(context); }, std::move(reload),
-                [context, selected](const LaneColor &paint) { project(context, selected, &paint); },
-                std::move(openManager)});
+            context.metadata, hooks(context, std::move(openManager)));
+    }
+
+    static LaneColorMenu *headerControls(QWidget &parent, const ColorPalette &palette,
+                                        const Context &context, std::function<void()> openManager = {}) {
+        if (!current(context)) return nullptr;
+        return LaneColorMenu::createControls(parent, palette, context.selection,
+            context.metadata, hooks(context, std::move(openManager)));
     }
 
     static void refresh(const Context &context) { project(context, {}, nullptr); }
 
   private:
+    static LaneColorMenu::Hooks hooks(const Context &context, std::function<void()> openManager) {
+        const auto selected = context.selection.keys();
+        return {
+            [context] { return current(context); },
+            [context] { refresh(context); },
+            [context, selected](const LaneColor &paint) { project(context, selected, &paint); },
+            std::move(openManager)};
+    }
+
     static void project(const Context &context, const QStringList &selected, const LaneColor *preview) {
         if (!current(context)) return;
         const auto assignments = context.metadata.snapshot();

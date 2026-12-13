@@ -393,6 +393,20 @@ trial routes the context through the existing Color Manager palette owner
 and retains a selected track group on right-click. Native clip readback
 confirmed the synthetic Video 1 clip still spans frames 0–96.
 
+The exact-image macOS inspector reads the local database track ID through
+the document track referenced by each native Edit header. An isolated run
+returned separate IDs for Video 1 and Audio 1. Adding Audio 2 returned a third
+ID and retained the two existing IDs and the Video 1 trim. This establishes
+same-project identity through track insertion. The inspector has not yet
+validated the relation across a header rebuild, a DRP remap or another page.
+
+The revised control uses direct native swatch actions and gives a multi-track
+menu a selection count. Its clickable pill opens the same choices. The
+managed Edit viewport calculates an inline area below Resolve's track
+controls when the selected header has room. Rendering evidence refresh is
+independent of the diagnostic log limit, so resizing one row can refresh the
+other rows' paint geometry without reassigning their colors.
+
 A same-Mac stock round trip passed for the timeline metadata carrier. The test
 imported a disposable DRP into a Resolve 21.1.1 process whose sandbox blocked
 only the OpenGate plugin bundle. Using the native Edit menu, Resize → End to

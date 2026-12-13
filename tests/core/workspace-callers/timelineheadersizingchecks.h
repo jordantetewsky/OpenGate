@@ -55,6 +55,19 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
             check(map.nativeHeaderAt({map.width / 2., y}) == row.header,
                   "header hit follows its native row when header controls scale independently");
         }
+        if (!map.nativeHeaderRows.isEmpty()) {
+            auto grown = map;
+            grown.width = 180;
+            grown.footer.setTop(200);
+            auto &row = grown.nativeHeaderRows.first();
+            row.viewportBounds = QRectF(0, 0, map.nativeWidth, 20);
+            check(Unbound::TimelineLaneHeaderSpace::available(grown, row.header, 1., {72, 24}).isEmpty(),
+                  "compact headers reserve their space for Resolve's native controls");
+            row.viewportBounds.setHeight(130);
+            const auto area = Unbound::TimelineLaneHeaderSpace::available(grown, row.header, 1., {72, 24});
+            check(!area.isEmpty() && area.top() > 16 && area.bottom() < 130,
+                  "a grown header places lane controls below the native controls");
+        }
         check(!map.nativeHeaderAt({map.width + 5., map.firstTrackTop + 5.}) &&
               !map.nativeHeaderAt({map.width / 2., map.footer.top()}),
               "timeline body and footer are outside the header track targets");

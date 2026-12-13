@@ -22,24 +22,26 @@ class TimelineEditLaneBackgroundProbe {
             captures = 0;
         }
         root = view;
-        if (captures >= maximumCaptures) return false;
+        reported.erase(std::remove_if(reported.begin(), reported.end(),
+            [](const Sample &sample) { return sample.header.isNull(); }), reported.end());
 
         const auto layout = TimelineTrackHeaderLayout::discover(view);
         for (const auto &lane : TimelineEditLaneRows::discover(*view, layout.nativeHeaderRows)) {
-            if (captures >= maximumCaptures) break;
+            if (rows.size() >= maximumRowsPerCapture) break;
             const auto exposed = lane.sceneBounds.intersected(area);
             if (exposed.width() < 2.0 || exposed.height() < 2.0) continue;
             const auto previous = std::find_if(reported.begin(), reported.end(), [&](const Sample &sample) {
                 return sample.header == lane.header;
             });
             if (previous != reported.end()) {
-                if (previous->strip == lane.sceneBounds && previous->exposed.contains(exposed))
+                if (previous->strip == lane.sceneBounds &&
+                    previous->exposed.width() >= exposed.width() &&
+                    previous->exposed.height() >= exposed.height())
                     continue;
                 *previous = {lane.header, lane.sceneBounds, exposed};
             } else {
                 reported.append({lane.header, lane.sceneBounds, exposed});
             }
-            ++captures;
             rows.append({lane.sceneBounds, exposed, lane.body->objectName(), lane.header, {}});
         }
         if (rows.isEmpty()) return false;
@@ -73,10 +75,19 @@ class TimelineEditLaneBackgroundProbe {
             if (row.header) stored[objectKey(row.header)] = entry;
             report.append(entry);
         }
-        if (!report.isEmpty()) {
-            if (root && captured && root->scene() == captured)
+        if (!report.isEmpty() && root && captured && root->scene() == captured) {
+            QSet<QString> liveKeys;
+            liveKeys.insert("scene");
+            for (const auto &sample : reported)
+                if (sample.header) liveKeys.insert(objectKey(sample.header));
+            for (const auto &key : stored.keys())
+                if (!liveKeys.contains(key)) stored.remove(key);
+            if (stored != root->property(evidenceProperty).toJsonObject())
                 root->setProperty(evidenceProperty, stored);
-            logEvent("lane-color.edit-background-probe", {{"rows", report}, {"read_only", true}});
+            if (captures < maximumLoggedCaptures) {
+                ++captures;
+                logEvent("lane-color.edit-background-probe", {{"rows", report}, {"read_only", true}});
+            }
         }
         rows.clear();
     }
@@ -89,7 +100,8 @@ class TimelineEditLaneBackgroundProbe {
 
   private:
     static constexpr const char *evidenceProperty = "openGateLaneBackgroundEvidence";
-    static constexpr int maximumCaptures = 64;
+    static constexpr int maximumRowsPerCapture = 64;
+    static constexpr int maximumLoggedCaptures = 64;
     static constexpr int maximumCandidates = 8;
     struct Row {
         QRectF strip, exposed;

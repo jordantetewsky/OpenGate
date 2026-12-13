@@ -7,6 +7,7 @@
 #include "timelineclipcolorpaint.h"
 #include "timelineclipcolorpreview.h"
 #include "timelinelanepresentation.h"
+#include "timelinelaneheaderspace.h"
 #include "timelinetrackheaderlayout.h"
 #include "timelinetrackheadercontrols.h"
 #include "timelineinputrouter.h"
@@ -116,6 +117,9 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
+    QRect laneControlsSpace(QGraphicsObject *header, QSize controlsSize) const {
+        return TimelineLaneHeaderSpace::available(geometry, header, factor, controlsSize);
+    }
     bool dispatchPointerShortcut(QObject *receiver,QEvent *event) {
         return input->dispatchPointerShortcut(receiver,event);
     }

@@ -11,6 +11,12 @@
 #include <QTemporaryDir>
 #include <cstdio>
 
+static QAction *laneChoice(const QMenu &menu, const QString &id) {
+    for (auto action : menu.actions())
+        if (action->property("openGateLaneSwatchId") == id) return action;
+    return nullptr;
+}
+
 static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
     const QRect lane(0, 0, 120, 38);
     const QRect clip(24, 8, 26, 20);
@@ -129,6 +135,11 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
             saved = next;
             return true;
         });
+    auto audio = swatch;
+    audio.id = "audio-blue";
+    audio.name = "Audio Blue";
+    audio.color = Qt::blue;
+    if (!metadata.apply({"neighbor"}, Unbound::LaneColor{audio, 30, {}})) return reject(__LINE__);
     Unbound::TimelineLaneCommands::Context context{&view, &scene, selection, metadata,
         [&] { return activeTimeline; },
         [&] {
@@ -162,23 +173,33 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     const auto none = submenu->findChild<QAction *>("openGateLaneColorNone");
     if (!manager || !none || actions.value(0) != manager || actions.value(1) != none)
         return reject(__LINE__);
-    auto picker = submenu->findChild<QComboBox *>("openGateLaneSwatch");
+    const auto pill = submenu->findChild<QAbstractButton *>("openGateLaneColorPill");
     auto opacity = submenu->findChild<QSlider *>("openGateLaneOpacity");
-    if (!picker || !opacity || !saved.isEmpty() || !projection->current().isEmpty())
+    auto selectedSwatch = laneChoice(*submenu, swatch.id);
+    if (!pill || !opacity || !selectedSwatch ||
+        submenu->findChild<QComboBox *>("openGateLaneSwatch") || !projection->current().isEmpty())
         return reject(__LINE__);
-    picker->setCurrentIndex(picker->findText(swatch.name));
+    pill->click();
+    const auto pillMenu = pill->findChild<QMenu *>("openGateLanePillMenu", Qt::FindDirectChildrenOnly);
+    if (!pillMenu || pillMenu->actions().size() < 2 || !laneChoice(*pillMenu, swatch.id) ||
+        pillMenu->actions().value(0)->objectName() != "openGateLaneColorManager" ||
+        pillMenu->actions().value(1)->objectName() != "openGateLaneColorNone")
+        return reject(__LINE__);
+    pillMenu->close();
+    selectedSwatch->trigger();
     const auto beforeDrag = saved;
     if (beforeDrag.isEmpty()) return reject(__LINE__);
     opacity->setSliderDown(true);
     opacity->setSliderPosition(27);
-    if (saved != beforeDrag || projection->current().size() != 1 ||
+    if (saved != beforeDrag || projection->current().size() != 2 ||
         projection->current().first().lane.opacity != 27) return reject(__LINE__);
     opacity->setSliderPosition(35);
     if (saved != beforeDrag || projection->current().first().lane.opacity != 35) return reject(__LINE__);
     opacity->setSliderDown(false);
     const auto assignments = metadata.snapshot();
-    if (!assignments || assignments->size() != 1 || assignments->value("clicked").opacity != 35 ||
-        !assignments->contains("clicked")) return reject(__LINE__);
+    if (!assignments || assignments->size() != 2 || assignments->value("clicked").opacity != 35 ||
+        !(assignments->value("neighbor").swatch == audio) || assignments->value("neighbor").opacity != 30)
+        return reject(__LINE__);
     // A menu left open across a timeline switch must not write to either timeline.
     const auto afterDrag = saved;
     saved = beforeDrag;
@@ -209,6 +230,10 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
             pixel(clip.center()) == gray;
     };
     if (!checkPaint(overlay)) return reject(__LINE__);
+    const auto both = overlay.grab().toImage();
+    const auto audioPixel = (QPointF(view.mapFromScene(neighbor.center())) * both.devicePixelRatio()).toPoint();
+    if (!both.valid(audioPixel) || both.pixelColor(audioPixel).blue() <= gray.blue())
+        return reject(__LINE__);
     bool managedPainted = false;
     {
         Unbound::TimelineContentViewport managed(&view, &panel);
@@ -268,12 +293,12 @@ static bool canEditHandedOffSwatchWithoutLocalPreset(Unbound::ColorPalette &pale
     auto lane = Unbound::LaneColorMenu::insertAfter(menu, *trackColor->menuAction(), palette,
                                                    selection, metadata);
     if (!lane) return false;
-    auto swatch = lane->findChild<QComboBox *>("openGateLaneSwatch");
+    auto swatchName = lane->findChild<QLabel *>("openGateLaneSwatchName");
     auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
     const auto initial = metadata.inspect(selection.keys());
-    if (!swatch || !texture || !opacity || !initial || !initial->color ||
-        swatch->currentText() != "Stock Handoff Gradient" || opacity->value() != 45 ||
+    if (!swatchName || !texture || !opacity || !initial || !initial->color ||
+        swatchName->text() != "Stock Handoff Gradient" || opacity->value() != 45 ||
         texture->currentData() != "crosshatch") return false;
     opacity->setValue(20);
     const auto updated = metadata.inspect(selection.keys());
@@ -360,15 +385,17 @@ int main(int argc, char **argv) {
     auto lane = menu.findChild<QMenu *>("openGateLaneColor");
     if (!lane || menu.actions().indexOf(lane->menuAction()) != 2 ||
         menu.actions().value(3) != next) return 1;
-    auto swatch = lane->findChild<QComboBox *>("openGateLaneSwatch");
+    auto swatchName = lane->findChild<QLabel *>("openGateLaneSwatchName");
     auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
     auto textureScale = lane->findChild<QSlider *>("openGateLaneTextureScale");
-    if (!swatch || !texture || !opacity || !textureScale || opacity->isEnabled() ||
+    if (!swatchName || !texture || !opacity || !textureScale || opacity->isEnabled() ||
         textureScale->isEnabled() || textureScale->value() != 100) return 2;
     if (!lane->findChild<QWidget *>("openGateLaneColorPill") ||
         !lane->findChild<QWidget *>("openGateLaneTexturePill") || opacity->value() != 15) return 9;
-    swatch->setCurrentIndex(swatch->findText("Red"));
+    auto redAction = laneChoice(*lane, red->id);
+    if (!redAction) return 3;
+    redAction->trigger();
     if (commits != 1 || !opacity->isEnabled()) return 3;
     opacity->setSliderDown(true);
     opacity->setSliderPosition(28);
@@ -397,7 +424,7 @@ int main(int argc, char **argv) {
     auto none = lane->findChild<QAction *>("openGateLaneColorNone");
     if (!none || lane->actions().first() != none) return 7;
     none->trigger();
-    if (swatch->currentText() != "None" || opacity->isEnabled() || texture->isEnabled()) return 7;
+    if (swatchName->text() != "None" || opacity->isEnabled() || texture->isEnabled()) return 7;
     const auto cleared = reopened.inspect(batch);
     const auto unaffected = reopened.inspect({"V2"});
     if (commits != 5 || !cleared || cleared->mixed || cleared->color ||
