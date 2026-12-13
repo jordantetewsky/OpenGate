@@ -55,28 +55,40 @@ static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
 }
 
 static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &swatch) {
-    const QRect lane(0, 0, 120, 38), clip(24, 8, 26, 20);
+    const QRect section(0, 0, 120, 52), first(0, 0, 120, 18), second(0, 18, 120, 18);
+    const QRect clip(24, 8, 26, 20);
     const QColor gray(42, 42, 46);
-    Unbound::LaneBackgroundReplay replay;
-    replay.setUnderlays({{lane, lane, gray, {swatch, 35, {}}}});
-    QImage image(120, 60, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::black);
-    QPainter painter(&image);
-    painter.translate(0, 5);
-    replay.begin(painter.deviceTransform().inverted());
-    Unbound::ClipFillPaintDevice::PaintHooks hooks;
-    hooks.afterNativeRect = [&](QPainter &output, const QRectF &rect, QColor color, const QTransform &transform) {
-        replay.afterNativeRect(output, rect, color, transform);
+    auto blue = swatch;
+    blue.color = Qt::blue;
+    const auto capture = [&](const QRect &next) {
+        Unbound::LaneBackgroundReplay replay;
+        replay.setUnderlays({{section, first, gray, {swatch, 35, {}}},
+                             {section, next, gray, {blue, 35, {}}}});
+        QImage image(120, 60, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::black);
+        QPainter painter(&image);
+        painter.translate(0, 5);
+        replay.begin(painter.deviceTransform().inverted());
+        Unbound::ClipFillPaintDevice::PaintHooks hooks;
+        hooks.afterNativeRect = [&](QPainter &output, const QRectF &rect, QColor color, const QTransform &transform) {
+            replay.afterNativeRect(output, rect, color, transform);
+        };
+        Unbound::ClipFillPaintDevice::mapRectangularFills(&painter, {},
+            [&](QPainter *native) {
+                native->fillRect(section, gray);
+                native->fillRect(clip, gray);
+                native->fillRect(QRect(80, 0, 1, 52), Qt::white);
+            }, {}, {}, hooks);
+        painter.end();
+        return image;
     };
-    Unbound::ClipFillPaintDevice::mapRectangularFills(&painter, {},
-        [&](QPainter *native) {
-            native->fillRect(lane, gray);
-            native->fillRect(clip, gray);
-            native->fillRect(QRect(80, 0, 1, 38), Qt::white);
-        }, {}, {}, hooks);
-    painter.end();
-    return image.pixelColor(5, 10) != gray && image.pixelColor(35, 20) == gray &&
-           image.pixelColor(80, 15) == Qt::white && image.pixelColor(5, 3) == Qt::black;
+    const auto painted = capture(second);
+    const auto overlapped = capture(QRect(0, 15, 120, 18));
+    return painted.pixelColor(5, 10).red() > gray.red() &&
+        painted.pixelColor(5, 25).blue() > gray.blue() && painted.pixelColor(5, 45) == gray &&
+        painted.pixelColor(35, 20) == gray && painted.pixelColor(80, 15) == Qt::white &&
+        painted.pixelColor(5, 3) == Qt::black && overlapped.pixelColor(5, 10) == gray &&
+        overlapped.pixelColor(5, 25) == gray;
 }
 
 static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &palette,

@@ -367,6 +367,16 @@ each exposed strip from the existing Edit capture. It samples at most 32 rows
 per scene and reports up to eight candidate fills per row. The trace never
 publishes a candidate as Lane Color paint.
 
+The probe ran from a separate OpenFX directory on Resolve 21.1.1 with the
+installed OpenGate bundle excluded from that process. On the disposable
+project it observed a `#212126` rectangle spanning the timeline surface and a
+`#28282e` rectangle beginning at the body edge for both the Video and Audio
+sections. The latter covers the section rather than a single row. The
+compositor fixture verifies that one matching fill can receive separate
+tints for nonoverlapping rows while preserving the foreground, and suppresses
+ambiguous overlapping strips. There is no live mapping from persistent track
+keys to these strips yet.
+
 A same-Mac stock round trip passed for the timeline metadata carrier. The test
 imported a disposable DRP into a Resolve 21.1.1 process whose sandbox blocked
 only the OpenGate plugin bundle. Using the native Edit menu, Resize → End to

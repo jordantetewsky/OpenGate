@@ -38,20 +38,29 @@ class LaneBackgroundReplay {
         const auto sceneFromLocal = device * inverse;
         if (sceneFromLocal.type() > QTransform::TxScale) return;
         const auto bounds = sceneFromLocal.mapRect(rect);
-        int match = -1;
+        QVector<int> matches;
         for (int i = 0; i < underlays.size(); ++i) {
             const auto &entry = underlays.at(i);
-            if (entry.nativeColor != color || entry.nativeBackground != bounds) continue;
-            if (match >= 0) return;
-            match = i;
+            if (entry.nativeColor != color || entry.nativeBackground != bounds || painted.contains(i) ||
+                entry.lane.opacity <= 0)
+                continue;
+            const auto strip = entry.laneBounds.intersected(bounds);
+            if (strip.isEmpty()) continue;
+            // Edit paints a section background once for several rows. Reject
+            // overlapping assignments, since either could be the wrong row.
+            for (const int previous : matches)
+                if (underlays.at(previous).laneBounds.intersected(bounds).intersects(strip)) return;
+            matches.append(i);
         }
-        if (match < 0 || painted.contains(match)) return;
-        const auto &entry = underlays.at(match);
+        if (matches.isEmpty()) return;
         bool invertible = false;
         const auto localFromScene = sceneFromLocal.inverted(&invertible);
         if (!invertible) return;
-        painted.insert(match);
-        paint.draw(target, localFromScene.mapRect(entry.laneBounds), rect, entry.lane);
+        for (const int match : matches) {
+            const auto &entry = underlays.at(match);
+            painted.insert(match);
+            paint.draw(target, localFromScene.mapRect(entry.laneBounds), rect, entry.lane);
+        }
     }
 
   private:
