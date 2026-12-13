@@ -6,6 +6,7 @@
 #include "timelinescenerenderer.h"
 #include "timelineclipcolorpaint.h"
 #include "timelineclipcolorpreview.h"
+#include "timelinelanepresentation.h"
 #include "timelinetrackheaderlayout.h"
 #include "timelinetrackheadercontrols.h"
 #include "timelineinputrouter.h"
@@ -55,10 +56,17 @@ public:
             if(value!=0. && (!qIsFinite(value) || value<.7 || value>factor))return;
             requestedHeaderScale=value;arrange();notify();
         };
+        lanes=TimelineLanePresentation::ensure(view);
         renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native){
-            clipPaint.render(view,p,native,view && view->scene()==laneScene ? &laneBackground : nullptr);
+            laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
+            clipPaint.render(view,p,native,&laneBackground);
         };
         updates=new TimelineSceneUpdates(view,this);
+        if (lanes)
+            lanes->subscribe(this,[this] {
+                renderer.invalidateAll();
+                updates->schedulePaint(QRegion(layer->rect()));
+            });
         QPointer<TimelineClipColorPreview> colors=TimelineClipColorPreview::ensure(view);
         updates->suspended=[this]{if(!rendering)renderer.releasePixels();};
         updates->capturing=[this]{return rendering;};
@@ -108,12 +116,6 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
-    void setLaneUnderlays(LaneBackgroundReplay::Underlays underlays) {
-        laneScene = view ? view->scene() : nullptr;
-        laneBackground.setUnderlays(std::move(underlays));
-        renderer.invalidateAll();
-        updates->schedulePaint(QRegion(layer->rect()));
-    }
     bool dispatchPointerShortcut(QObject *receiver,QEvent *event) {
         return input->dispatchPointerShortcut(receiver,event);
     }
@@ -221,7 +223,7 @@ private:
     TimelineSceneRenderer renderer;
     TimelineClipColorPaint clipPaint;
     LaneBackgroundReplay laneBackground;
-    QPointer<QGraphicsScene> laneScene;
+    QPointer<TimelineLanePresentation> lanes;
     TimelineCommandPaintEvidence evidence;
     TimelinePaintTiming paintTiming;
     TimelineLayoutTiming layoutTiming;

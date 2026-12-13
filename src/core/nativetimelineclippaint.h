@@ -3,6 +3,7 @@
 #include "panelcommandcontext.h"
 #include "timelineclipcolorpaint.h"
 #include "timelineclipcolorpreview.h"
+#include "timelinelanepresentation.h"
 #include <QPaintEvent>
 #include <QScrollBar>
 
@@ -12,7 +13,7 @@ namespace Unbound {
 class NativeTimelineClipPaint : public QWidget {
   public:
     explicit NativeTimelineClipPaint(QGraphicsView *view)
-        : QWidget(view->viewport()), view(view) {
+        : QWidget(view->viewport()), view(view), lanes(TimelineLanePresentation::ensure(view)) {
         setObjectName("openGateNativeClipPaint");
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_OpaquePaintEvent);
@@ -25,6 +26,7 @@ class NativeTimelineClipPaint : public QWidget {
             connect(bar, &QScrollBar::valueChanged, this, [this] { schedule(); });
         if (auto activity = NativeCommandActivity::shared())
             activityToken = activity->subscribe(this, [this](const QString &) { schedule(); });
+        if (lanes) lanes->subscribe(this, [this] { schedule(); });
         schedule();
     }
     ~NativeTimelineClipPaint() override {
@@ -32,11 +34,6 @@ class NativeTimelineClipPaint : public QWidget {
     }
     void schedule() {
         if (!pending.isActive()) pending.start(0);
-    }
-    void setLaneUnderlays(LaneBackgroundReplay::Underlays underlays) {
-        laneScene = view ? view->scene() : nullptr;
-        laneBackground.setUnderlays(std::move(underlays));
-        schedule();
     }
     static bool usesOriginalViewport(QGraphicsView *view) {
         if (!view || !view->isVisible() || view->objectName() != "m_TiTimelineView" ||
@@ -71,16 +68,17 @@ class NativeTimelineClipPaint : public QWidget {
         painter.setRenderHints(view->renderHints());
         painter.setWorldTransform(view->viewportTransform());
         const auto area = event->rect();
+        laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
         paint.render(view, &painter, [this, area](QPainter *target) {
             target->setWorldTransform(QTransform());
             view->render(target, area, area, Qt::IgnoreAspectRatio);
-        }, scene == laneScene ? &laneBackground : nullptr);
+        }, &laneBackground);
     }
 
   private:
     QPointer<QGraphicsView> view;
     QPointer<QGraphicsScene> scene;
-    QPointer<QGraphicsScene> laneScene;
+    QPointer<TimelineLanePresentation> lanes;
     QMetaObject::Connection damage;
     QTimer pending;
     TimelineClipColorPaint paint;
@@ -98,9 +96,9 @@ class NativeTimelineClipPaint : public QWidget {
         if (bindings)
             for (const auto &region : bindings->regions())
                 affected += view->viewportTransform().mapRect(region.visible).toAlignedRect();
-        if (scene == laneScene)
-            for (const auto &bounds : laneBackground.visibleBounds())
-                affected += view->viewportTransform().mapRect(bounds).toAlignedRect();
+        laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
+        for (const auto &bounds : laneBackground.visibleBounds())
+            affected += view->viewportTransform().mapRect(bounds).toAlignedRect();
         affected &= parentWidget()->rect();
         if (affected.isEmpty()) { hide(); return; }
         if (geometry() != parentWidget()->rect()) setGeometry(parentWidget()->rect());

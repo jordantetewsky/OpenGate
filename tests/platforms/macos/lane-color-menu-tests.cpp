@@ -4,6 +4,7 @@
 #include "../../../src/core/lanebackgroundreplay.h"
 #include "../../../src/core/nativeclipcolormenus.h"
 #include "../../../src/core/nativetimelineclippaint.h"
+#include "../../../src/core/timelinecontentviewport.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -92,18 +93,40 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
     view.resize(150, 60);
     window.show();
     Unbound::NativeTimelineClipPaint overlay(&view);
-    overlay.setLaneUnderlays({{lane, lane, gray, {swatch, 35, {}}}});
+    auto projection = Unbound::TimelineLanePresentation::ensure(&view);
+    if (!projection->publish(&scene, {{lane, lane, gray, {swatch, 35, {}}}})) return false;
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (!overlay.isVisible() || !overlay.testAttribute(Qt::WA_TransparentForMouseEvents)) return false;
-    const auto image = overlay.grab().toImage();
-    const auto pixel = [&](QPointF at) {
-        return image.pixelColor((QPointF(view.mapFromScene(at)) * image.devicePixelRatio()).toPoint());
+    const auto checkPaint = [&](QWidget &surface) {
+        const auto image = surface.grab().toImage();
+        const auto pixel = [&](QPointF at) {
+            const auto point = (QPointF(view.mapFromScene(at)) * image.devicePixelRatio()).toPoint();
+            return image.valid(point) ? image.pixelColor(point) : QColor{};
+        };
+        return pixel({6., 5.}).red() > gray.red() && pixel(clip.center()) == gray;
     };
-    const bool painted = pixel({6., 5.}).red() > gray.red() && pixel(clip.center()) == gray;
+    if (!checkPaint(overlay)) return false;
+    bool managedPainted = false;
+    {
+        Unbound::TimelineContentViewport managed(&view, &panel);
+        managed.resize(150, 60);
+        managed.configure(1., 0., 0., false);
+        managed.show();
+        for (int i = 0; i < 8; ++i) QApplication::processEvents();
+        managedPainted = Unbound::TimelineLanePresentation::ensure(&view) == projection &&
+            !overlay.isVisible() && checkPaint(*managed.presentation());
+        view.setParent(&panel);
+    }
+    view.resize(150, 60);
+    view.show();
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (!managedPainted || !overlay.isVisible() || !checkPaint(overlay)) return false;
+
     QGraphicsScene other;
     view.setScene(&other);
+    if (projection->publish(&scene, {}) || !projection->current().isEmpty()) return false;
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
-    return painted && !overlay.isVisible();
+    return !overlay.isVisible();
 }
 
 int main(int argc, char **argv) {
