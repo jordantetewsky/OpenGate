@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/lanecolormenu.h"
+#include "../../../src/core/clipfillpaintdevice.h"
+#include "../../../src/core/lanebackgroundreplay.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -43,6 +45,31 @@ static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
         full.pixelColor(5, 5).red() > full.pixelColor(110, 5).red() &&
         zero.pixelColor(5, 5) == gray && full.pixelColor(5, 40) == gray &&
         full.pixelColor(clip.center()) == foreground && full.pixelColor(80, 15) == Qt::white;
+}
+
+static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &swatch) {
+    const QRect lane(0, 0, 120, 38), clip(24, 8, 26, 20);
+    const QColor gray(42, 42, 46);
+    Unbound::LaneBackgroundReplay replay;
+    replay.setUnderlays({{lane, lane, gray, {swatch, 35, {}}}});
+    QImage image(120, 60, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    painter.translate(0, 5);
+    replay.begin(painter.deviceTransform().inverted());
+    Unbound::ClipFillPaintDevice::PaintHooks hooks;
+    hooks.afterNativeRect = [&](QPainter &output, const QRectF &rect, QColor color, const QTransform &transform) {
+        replay.afterNativeRect(output, rect, color, transform);
+    };
+    Unbound::ClipFillPaintDevice::mapRectangularFills(&painter, {},
+        [&](QPainter *native) {
+            native->fillRect(lane, gray);
+            native->fillRect(clip, gray);
+            native->fillRect(QRect(80, 0, 1, 38), Qt::white);
+        }, {}, {}, hooks);
+    painter.end();
+    return image.pixelColor(5, 10) != gray && image.pixelColor(35, 20) == gray &&
+           image.pixelColor(80, 15) == Qt::white && image.pixelColor(5, 3) == Qt::black;
 }
 
 int main(int argc, char **argv) {
@@ -123,5 +150,6 @@ int main(int argc, char **argv) {
                                              compareAndReplace);
     if (corrupt.inspect(batch) || corrupt.apply(batch, saved) || commits != 2) return 18;
     if (!paintsOnlyLaneBackground(*red)) return 19;
-    std::puts("PASS: track multiselect, lane metadata round trip, and background-only paint");
+    if (!replaysNativeBackgroundBeforeForeground(*red)) return 20;
+    std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }

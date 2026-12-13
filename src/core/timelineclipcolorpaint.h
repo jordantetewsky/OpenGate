@@ -5,6 +5,7 @@
 #include "clipskinpaint.h"
 #include "clipstylepaint.h"
 #include "diagnostics.h"
+#include "lanebackgroundreplay.h"
 #include "timelineclipcolorbindings.h"
 namespace Unbound {
 // Scope one native capture's rectangular fills using the existing root bindings.
@@ -12,16 +13,18 @@ namespace Unbound {
 class TimelineClipColorPaint {
   public:
     void render(QGraphicsView *view, QPainter *target,
-                const std::function<void(QPainter *)> &native) {
+                const std::function<void(QPainter *)> &native,
+                LaneBackgroundReplay *lanes = nullptr) {
         auto bindings = TimelineClipColorBindings::find(view);
         const auto regions = bindings ? bindings->regions() : QVector<ClipFillRegion>();
         bool invertible = false;
         const auto inverse = target->deviceTransform().inverted(&invertible);
-        if (regions.isEmpty() || !invertible) {
+        if (lanes && lanes->isEmpty()) lanes = nullptr;
+        if ((!lanes && regions.isEmpty()) || !invertible) {
             native(target);
             return;
         }
-        trace.begin(regions, inverse, bindings->revision());
+        trace.begin(regions, inverse, bindings ? bindings->revision() : 0);
         skins.begin(regions, trace.active() ? ClipSkinPaint::RejectedSkin(
                                                  [this](QRectF clip, QColor center, QSize size,
                                                         qint64 key) {
@@ -31,6 +34,13 @@ class TimelineClipColorPaint {
         const bool styled = std::any_of(regions.cbegin(), regions.cend(),
                                         [](const auto &r) { return bool(r.style); });
         ClipFillPaintDevice::PaintHooks hooks;
+        if (lanes) {
+            lanes->begin(inverse);
+            hooks.afterNativeRect = [lanes](QPainter &p, const QRectF &rect, QColor color,
+                                           const QTransform &device) {
+                lanes->afterNativeRect(p, rect, color, device);
+            };
+        }
         ClipFillPaintDevice::RasterObserver raster;
         if (trace.active())
             raster = [this](const QRectF &r, const QTransform &device, const char *kind) {
@@ -84,6 +94,7 @@ class TimelineClipColorPaint {
                 }
             });
         }
+        if (!bindings || regions.isEmpty()) return;
         const bool first = reported != bindings || revision != bindings->revision();
         if (first)
             reportedRaster = false;
