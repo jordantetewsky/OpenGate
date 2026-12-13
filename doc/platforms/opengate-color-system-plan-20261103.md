@@ -270,6 +270,18 @@ and a second DRP import. This establishes a portable timeline-level carrier.
 Track identity reconciliation through reorder and import, the native track
 write transaction, and live Fairlight rendering remain open.
 
+On December 13, stock Resolve preserved a seeded audio track's
+`UniqueTrackId` in `Sm2TiTrack.FieldsBlob` through import, save/reopen, export
+and reimport while remapping the track database ID. Renaming the audio track
+preserved the value. Native Duplicate Timeline copied the value onto the
+corresponding track in the new timeline. Any lookup therefore must use the
+timeline identity as well as the track identity. A standalone XML tag for the
+same property was dropped. The macOS Edit diagnostic can read the native Qt
+property on an exact-image-verified track. The first live read matched the
+database ID of a video track whose portable field was empty. Live readback
+on the seeded audio track, track reordering, and native ID initialization
+remain to be verified.
+
 The full lane assignment schema survived a disposable native save, close,
 reopen and DRP import. Native Duplicate Timeline dropped the timeline
 metadata. The explicit duplicate copy function then restored the exact

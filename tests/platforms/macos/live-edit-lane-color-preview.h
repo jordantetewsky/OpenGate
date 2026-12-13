@@ -73,12 +73,15 @@ private:
     QPoint blankOrigin;
 
     static bool disposableProject() {
+        const auto allowed = [](const QString &title) {
+            return title == "OpenGate Disposable Lane Paint Stock Handoff Return" ||
+                   title == "OpenGate Disposable UniqueTrackId Reimport 20261213";
+        };
         for (auto widget : QApplication::topLevelWidgets()) {
             if (widget->objectName() != "UiMainWindow") continue;
             for (auto title : widget->findChildren<QAbstractButton *>("btnProjectsMainBarProjectList"))
-                if (title->text().trimmed() == "OpenGate Disposable Lane Paint Stock Handoff Return")
-                    return true;
-            return widget->windowTitle().trimmed() == "OpenGate Disposable Lane Paint Stock Handoff Return";
+                if (allowed(title->text().trimmed())) return true;
+            return allowed(widget->windowTitle().trimmed());
         }
         return false;
     }
@@ -456,8 +459,17 @@ private:
             logEvent("lane-color.visual-probe.context", {{"resolved", false}});
             return {};
         }
-        const auto row = key(target->lane.header);
         const QPointer<QGraphicsView> view = target->view;
+        const auto row = key(target->lane.header);
+        QJsonArray identities;
+        for (const auto &track : TimelineEditLaneRows::trackOrder(*view)) {
+            if (identities.size() >= 32) break;
+            if (!track.header) continue;
+            const auto identity = MacNativeEditTrackIdentity::inspect(track.header, true);
+            identities.append(QJsonObject{{"database_id", identity.databaseId},
+                                          {"portable_id", identity.portableId}});
+        }
+        logEvent("lane-color.track-identities", {{"clicked", row}, {"tracks", identities}});
         const auto state = sceneState(*view);
         auto selection = state->selection.context(row);
         if (selection.keys().isEmpty()) return {};

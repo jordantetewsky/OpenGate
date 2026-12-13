@@ -5,6 +5,7 @@
 #include <QGraphicsObject>
 #include <QGraphicsSimpleTextItem>
 #include <QGraphicsTextItem>
+#include <QMetaProperty>
 #include <QRegularExpression>
 #include <QPointer>
 #include <QThread>
@@ -38,10 +39,14 @@ inline QString displayedNumber(QGraphicsObject *header, const QString &prefix) {
     return items.isEmpty() ? found : QString{};
 }
 
-// Opt-in, exact-image read of the document track behind an Edit header.
-// Returns the local database row ID, whose behavior across DRP import must
-// be checked independently. The inspector never calls native model methods.
-inline QString localId(QGraphicsObject *header) {
+struct Identity {
+    QString databaseId;
+    QString portableId;
+};
+
+// Exact-image read of the document track behind an Edit header. Only explicit
+// identity probes invoke the native Qt property getter.
+inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
     if (!qApp || QThread::currentThread() != qApp->thread() || !header ||
         !header->inherits("UiTiTrackControlItem"))
         return {};
@@ -54,7 +59,7 @@ inline QString localId(QGraphicsObject *header) {
         return base && offset <= std::numeric_limits<std::uintptr_t>::max() - base &&
             MacNativeImageVerification::copyMemory(base + offset, &value, sizeof(value));
     };
-    QString matched;
+    Identity matched;
     int visited = 0;
     for (auto item : header->childItems()) {
         if (++visited > 32) return {};
@@ -83,10 +88,29 @@ inline QString localId(QGraphicsObject *header) {
             !read(track, 0, sameTable) || sameTable != modelTable ||
             !read(track, 0x18, sameData) || sameData != stringData)
             return {};
-        const auto id = parsed.toString(QUuid::WithoutBraces);
-        if (!matched.isEmpty() && matched != id) return {};
-        matched = id;
+        Identity candidate{parsed.toString(QUuid::WithoutBraces), {}};
+        if (includePortableId) {
+            QPointer<QObject> model = reinterpret_cast<QObject *>(track);
+            const auto meta = model->metaObject();
+            if (qstrcmp(meta->className(), "Sm2TiTrack") != 0) return {};
+            const int index = meta->indexOfProperty("UniqueTrackId");
+            if (index < 0) return {};
+            const auto property = meta->property(index);
+            if (!property.isReadable() || property.userType() != QMetaType::QString) return {};
+            const auto value = property.read(model).toString();
+            if (!model || !layer || !read(quintptr(layer.data()), 0x30, sameWeak) || sameWeak != weak ||
+                !read(weak, 0x20, flags) || (flags & 1) || !read(weak, 0, sameTrack) || sameTrack != track)
+                return {};
+            const QUuid portable(value);
+            if (!portable.isNull()) candidate.portableId = portable.toString(QUuid::WithoutBraces);
+        }
+        if (!matched.databaseId.isEmpty() &&
+            (matched.databaseId != candidate.databaseId || matched.portableId != candidate.portableId))
+            return {};
+        matched = std::move(candidate);
     }
     return matched;
 }
+
+inline QString localId(QGraphicsObject *header) { return inspect(header, false).databaseId; }
 } // namespace Unbound::MacNativeEditTrackIdentity
