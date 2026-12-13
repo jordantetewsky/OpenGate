@@ -277,10 +277,17 @@ preserved the value. Native Duplicate Timeline copied the value onto the
 corresponding track in the new timeline. Any lookup therefore must use the
 timeline identity as well as the track identity. A standalone XML tag for the
 same property was dropped. The macOS Edit diagnostic can read the native Qt
-property on an exact-image-verified track. The first live read matched the
-database ID of a video track whose portable field was empty. Live readback
-on the seeded audio track, track reordering, and native ID initialization
-remain to be verified.
+property on an exact-image-verified track. The live diagnostic matched the
+seeded audio ID on A1 after another timeline duplication. The video track
+returned its database ID with an empty portable field. Track reordering
+and native ID initialization remain to be verified.
+
+On the disposable Edit and Fairlight Paint Test timeline, the SDK read the
+same saved lane assignment keyed to the live A1 identity after Edit →
+Fairlight → Edit. It also returned the same audio clip, duration and stock
+fallback color on both pages. The live diagnostic observed custom clip
+paint in Original Edit after the return. The Fairlight renderer and the
+project-backed write path from Lane Color controls remain open.
 
 The full lane assignment schema survived a disposable native save, close,
 reopen and DRP import. Native Duplicate Timeline dropped the timeline
