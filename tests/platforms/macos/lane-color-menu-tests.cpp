@@ -70,6 +70,16 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
     const QRect section(0, 0, 120, 52), first(0, 0, 120, 18), second(0, 18, 120, 18);
     const QRect clip(24, 8, 26, 20);
     const QColor gray(42, 42, 46);
+    const QColor timelineGray("#28282e");
+    const QJsonArray editFills{
+        QJsonObject{{"rect", QJsonArray{260, 344, 724, 30}}, {"color", timelineGray.name()}},
+        QJsonObject{{"rect", QJsonArray{260, 347, 724, 427}}, {"color", timelineGray.name()}}
+    };
+    for (const int height : {27, 116}) {
+        const auto match = Unbound::TimelineEditLanePaint::lastBackgroundFill(
+            QRectF(260, 347, 724, height), editFills, timelineGray);
+        if (match != QRectF(260, 347, 724, 427)) return false;
+    }
     auto blue = swatch;
     blue.color = Qt::blue;
     const auto capture = [&](const QRect &next) {
@@ -87,6 +97,7 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
         };
         Unbound::ClipFillPaintDevice::mapRectangularFills(&painter, {},
             [&](QPainter *native) {
+                native->fillRect(section, gray);
                 native->fillRect(section, gray);
                 native->fillRect(clip, gray);
                 native->fillRect(QRect(80, 0, 1, 52), Qt::white);

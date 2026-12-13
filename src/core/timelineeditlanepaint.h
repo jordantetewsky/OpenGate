@@ -2,6 +2,7 @@
 #pragma once
 #include "lanecolormetadata.h"
 #include "timelinelanepresentation.h"
+#include <QJsonArray>
 
 namespace Unbound::TimelineEditLanePaint {
 
@@ -12,6 +13,25 @@ struct LaneBounds {
     QColor nativeColor;
 };
 using VisibleLanes = std::function<QVector<LaneBounds>()>;
+
+// A short first audio row can be wholly covered by the divider fill and
+// then by the actual section background. The last complete fill wins.
+inline QRectF lastBackgroundFill(const QRectF &lane, const QJsonArray &candidates, QColor color) {
+    const auto interior = lane.adjusted(.5, .5, -.5, -.5);
+    if (interior.isEmpty()) return {};
+    QRectF background;
+    const auto name = color.name();
+    for (const auto &candidate : candidates) {
+        const auto command = candidate.toObject();
+        const auto coordinates = command["rect"].toArray();
+        if (command["color"] != name || coordinates.size() != 4) continue;
+        const QRectF rect(coordinates[0].toDouble(), coordinates[1].toDouble(),
+                          coordinates[2].toDouble(), coordinates[3].toDouble());
+        if (qAbs(rect.left() - lane.left()) <= .5 && rect.contains(interior))
+            background = rect;
+    }
+    return background;
+}
 
 // Translate effective track assignments into the observed Edit scene fills.
 inline auto bind(QGraphicsView &root, VisibleLanes visibleLanes) {

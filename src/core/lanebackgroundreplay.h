@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "lanecolorpaint.h"
-#include <QSet>
 
 namespace Unbound {
 // Insert paint after an explicitly identified native background fill. A page
@@ -19,7 +18,7 @@ class LaneBackgroundReplay {
 
     void setUnderlays(Underlays next) { underlays = std::move(next); }
     bool isEmpty() const { return underlays.isEmpty(); }
-    bool drewPaint() const { return !painted.isEmpty(); }
+    bool drewPaint() const { return painted; }
     QVector<QRectF> visibleBounds() const {
         QVector<QRectF> bounds;
         for (const auto &entry : underlays)
@@ -29,7 +28,7 @@ class LaneBackgroundReplay {
     }
     void begin(const QTransform &sceneFromDevice) {
         inverse = sceneFromDevice;
-        painted.clear();
+        painted = false;
     }
     void afterNativeRect(QPainter &target, const QRectF &rect, QColor color,
                          const QTransform &device) {
@@ -42,7 +41,7 @@ class LaneBackgroundReplay {
         QVector<int> matches;
         for (int i = 0; i < underlays.size(); ++i) {
             const auto &entry = underlays.at(i);
-            if (entry.nativeColor != color || entry.nativeBackground != bounds || painted.contains(i) ||
+            if (entry.nativeColor != color || entry.nativeBackground != bounds ||
                 entry.lane.opacity <= 0)
                 continue;
             const auto strip = entry.laneBounds.intersected(bounds);
@@ -59,15 +58,15 @@ class LaneBackgroundReplay {
         if (!invertible) return;
         for (const int match : matches) {
             const auto &entry = underlays.at(match);
-            painted.insert(match);
             paint.draw(target, localFromScene.mapRect(entry.laneBounds), rect, entry.lane);
+            painted = true;
         }
     }
 
   private:
     Underlays underlays;
     QTransform inverse;
-    QSet<int> painted;
+    bool painted = false;
     LaneColorPaint paint;
 };
 } // namespace Unbound

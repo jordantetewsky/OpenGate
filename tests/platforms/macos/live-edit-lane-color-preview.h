@@ -92,33 +92,17 @@ private:
         return QString::number(quintptr(header), 16);
     }
 
-    static QRectF box(const QJsonValue &value) {
-        const auto a = value.toArray();
-        if (a.size() != 4) return {};
-        return {a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()};
-    }
-
     static QVector<TimelineEditLanePaint::LaneBounds> verifiedLanes(QGraphicsView &view) {
         const auto layout = TimelineTrackHeaderLayout::discover(&view);
         QVector<TimelineEditLanePaint::LaneBounds> result;
+        const QColor nativeColor("#28282e");
         for (const auto &row : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
             if (!row.header) continue;
             const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
-            QRectF match;
-            for (const auto &entry : evidence["opaque_fill_candidates"].toArray()) {
-                const auto command = entry.toObject();
-                const auto rect = box(command["rect"]);
-                if (command["color"] != "#28282e" || qAbs(rect.left() - row.sceneBounds.left()) > .5 ||
-                    !rect.contains(row.sceneBounds.adjusted(.5, .5, -.5, -.5)))
-                    continue;
-                if (!match.isEmpty() && match != rect) {
-                    match = {};
-                    break;
-                }
-                match = rect;
-            }
+            const auto match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
+                evidence["opaque_fill_candidates"].toArray(), nativeColor);
             if (!match.isEmpty())
-                result.append({key(row.header), match, row.sceneBounds, QColor("#28282e")});
+                result.append({key(row.header), match, row.sceneBounds, nativeColor});
         }
         return result;
     }
