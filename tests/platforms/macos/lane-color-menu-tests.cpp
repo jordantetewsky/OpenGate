@@ -246,6 +246,16 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     const auto audioPixel = (QPointF(view.mapFromScene(neighbor.center())) * both.devicePixelRatio()).toPoint();
     if (!both.valid(audioPixel) || both.pixelColor(audioPixel).blue() <= gray.blue())
         return reject(__LINE__);
+    const auto verified = projection->current();
+    auto unmatched = verified;
+    for (auto &underlay : unmatched) underlay.nativeColor = Qt::cyan;
+    if (!projection->publish(&scene, unmatched)) return reject(__LINE__);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (!checkPaint(*view.viewport(), false)) return reject(__LINE__);
+    if (!projection->publish(&scene, verified)) return reject(__LINE__);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (!checkPaint(overlay)) return reject(__LINE__);
+
     bool managedPainted = false;
     {
         Unbound::TimelineContentViewport managed(&view, &panel);

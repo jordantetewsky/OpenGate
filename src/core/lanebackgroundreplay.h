@@ -19,6 +19,7 @@ class LaneBackgroundReplay {
 
     void setUnderlays(Underlays next) { underlays = std::move(next); }
     bool isEmpty() const { return underlays.isEmpty(); }
+    bool drewPaint() const { return !painted.isEmpty(); }
     QVector<QRectF> visibleBounds() const {
         QVector<QRectF> bounds;
         for (const auto &entry : underlays)

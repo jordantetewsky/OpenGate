@@ -13,7 +13,7 @@ namespace Unbound {
 // The renderer retains pixels/damage; this adapter owns only report deduplication.
 class TimelineClipColorPaint {
   public:
-    void render(QGraphicsView *view, QPainter *target,
+    bool render(QGraphicsView *view, QPainter *target,
                 const std::function<void(QPainter *)> &native,
                 LaneBackgroundReplay *lanes = nullptr, const QRectF &probeArea = {}) {
         auto bindings = TimelineClipColorBindings::find(view);
@@ -24,7 +24,7 @@ class TimelineClipColorPaint {
         const bool inspectLanes = invertible && laneProbe.begin(view, probeArea, inverse);
         if ((!lanes && !inspectLanes && regions.isEmpty()) || !invertible) {
             native(target);
-            return;
+            return false;
         }
         trace.begin(regions, inverse, bindings ? bindings->revision() : 0);
         skins.begin(regions, trace.active() ? ClipSkinPaint::RejectedSkin(
@@ -98,7 +98,8 @@ class TimelineClipColorPaint {
                 }
             });
         }
-        if (!bindings || regions.isEmpty()) return;
+        const bool replaced = result.changed > 0 || result.changedPixmaps > 0 || (lanes && lanes->drewPaint());
+        if (!bindings || regions.isEmpty()) return replaced;
         const bool first = reported != bindings || revision != bindings->revision();
         if (first)
             reportedRaster = false;
@@ -113,6 +114,7 @@ class TimelineClipColorPaint {
                                                    {"regions", regions.size()},
                                                    {"project_writes", false}});
         }
+        return replaced;
     }
 
   private:
