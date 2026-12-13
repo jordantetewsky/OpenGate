@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpreset.h"
+#include "clipcolorstock.h"
 #include <optional>
 
 namespace Unbound {
@@ -18,7 +19,26 @@ struct LaneColor {
     bool absoluteOpacity = false;
 
     static LaneColor fromSwatch(const ColorPreset &swatch) {
-        return {swatch, qRound(swatch.opacity * 100), {}, defaultTextureScale, true};
+        const int opacity = swatch.category == resolveCategory ? defaultOpacity : qRound(swatch.opacity * 100);
+        return {swatch, opacity, {}, defaultTextureScale, true};
+    }
+
+    static inline const QString resolveCategory = QStringLiteral("stock");
+
+    static const QVector<ColorPreset> &resolveSwatches() {
+        static const auto swatches = [] {
+            QVector<ColorPreset> presets;
+            for (const auto &entry : clipColorStockReferences()) {
+                ColorPreset preset;
+                preset.id = "resolve-stock-" + entry.first.toLower();
+                preset.name = entry.first;
+                preset.category = resolveCategory;
+                preset.color = QColor(entry.second);
+                presets.append(std::move(preset));
+            }
+            return presets;
+        }();
+        return swatches;
     }
 
     ColorPreset appearance() const {

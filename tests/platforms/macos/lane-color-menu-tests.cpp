@@ -355,7 +355,11 @@ static bool selectorReadsPointerModifiers() {
     click(Qt::ShiftModifier);
     if (selection.keys() != QStringList{"A1", "A2", "A3"}) return false;
     click(Qt::ControlModifier);
-    return selection.keys() == QStringList{"A1", "A2"};
+    if (selection.keys() != QStringList{"A1", "A2"}) return false;
+    click(Qt::NoModifier);
+    if (selection.keys() != QStringList{"A3"}) return false;
+    click(Qt::NoModifier);
+    return !selection.hasSelection();
 }
 
 static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &palette) {
@@ -408,12 +412,20 @@ static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &pal
         timeline.context(second), metadata, [] { return true; }, {}};
     Unbound::TimelineLaneCommands::prepare(native, *stock->menuAction(), palette, std::move(context));
     const auto lane = native.findChild<QMenu *>("openGateLaneColor");
-    const auto swatch = lane ? laneChoice(*lane, "red") : nullptr;
-    if (!swatch) return false;
+    const auto stockSwatches = lane ? lane->findChildren<QMenu *>(QString(), Qt::FindDirectChildrenOnly)
+                                   : QList<QMenu *>{};
+    QAction *swatch = nullptr;
+    for (auto menu : stockSwatches)
+        if ((swatch = laneChoice(*menu, "resolve-stock-blue"))) break;
+    if (!swatch || palette.find("resolve-stock-blue")) return false;
     swatch->trigger();
     const auto saved = metadata.snapshot();
-    if (writes != 1 || !saved || saved->size() != 2 || !saved->contains(first) || !saved->contains(second))
-        return false;
+    if (writes != 1 || !saved || saved->size() != 2) return false;
+    for (const auto &key : {first, second}) {
+        const auto color = saved->value(key);
+        if (color.swatch.id != "resolve-stock-blue" || color.opacity != Unbound::LaneColor::defaultOpacity ||
+            color.swatch.color != QColor("#4376A1")) return false;
+    }
 
     model.setData(model.index(2, 1), second, Qt::UserRole);
     const Unbound::TimelineIndexLaneRows duplicate(tree, {first, second});

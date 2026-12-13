@@ -254,13 +254,18 @@ private:
 
     void observeBlankHeaderClick(QObject *receiver, const QMouseEvent &event) {
         if (event.button() != Qt::LeftButton) return;
-        if (event.type() == QEvent::MouseButtonPress) blankPress.reset();
         for (const auto &state : scenes) {
             if (!state->refresh || !state->selection.hasSelection()) continue;
             const auto view = state->refresh->view;
             const auto host = view ? dynamic_cast<TimelineContentViewport *>(view->parentWidget()) : nullptr;
             if (!view || receiver != (host ? host->presentation() : view->viewport())) continue;
-            if (!state->refresh->timelineIsCurrent()) return;
+            // Forwarded native events must not cancel the presented press.
+            if (!state->refresh->timelineIsCurrent()) {
+                blankPress.reset();
+                return;
+            }
+            const auto pressed = blankPress.lock();
+            blankPress.reset();
             QRect blank;
             if (host) {
                 blank = host->blankLaneHeaderSpace();
@@ -275,10 +280,9 @@ private:
                 blankOrigin = event.globalPos();
                 return;
             }
-            if (blankPress.lock() == state && (event.globalPos() - blankOrigin).manhattanLength()
+            if (pressed == state && (event.globalPos() - blankOrigin).manhattanLength()
                     < QApplication::startDragDistance())
                 clearSelection(state);
-            blankPress.reset();
             return;
         }
     }

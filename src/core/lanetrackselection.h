@@ -62,6 +62,10 @@ class LaneTrackSelection {
 
     bool contains(const QString &key) const { return selected.contains(key); }
 
+    bool onlyContains(const QString &key) const {
+        return selected.size() == 1 && contains(key);
+    }
+
     QStringList keys() const {
         QStringList result;
         for (const auto &key : tracks)

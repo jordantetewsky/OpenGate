@@ -24,7 +24,12 @@ class TimelineEditLaneSelection {
         if (QCoreApplication::testAttribute(Qt::AA_MacDontSwapCtrlAndMeta))
             toggle = Qt::MetaModifier;
 #endif
-        selection.click(key, modifiers.testFlag(toggle), modifiers.testFlag(Qt::ShiftModifier));
+        const bool toggling = modifiers.testFlag(toggle);
+        const bool extending = modifiers.testFlag(Qt::ShiftModifier);
+        if (!toggling && !extending && selection.onlyContains(key))
+            selection.clear();
+        else
+            selection.click(key, toggling, extending);
     }
 
     void clear() { selection.clear(); }

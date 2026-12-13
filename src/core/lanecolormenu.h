@@ -187,6 +187,7 @@ class LaneColorMenu : public QWidget {
         swatchName = new QLabel(this);
         swatchName->setObjectName("openGateLaneSwatchName");
         definitions = palette.state().presets;
+        definitions += LaneColor::resolveSwatches();
         categories = palette.state().categories;
         auto swatchRow = new QHBoxLayout;
         swatchRow->addWidget(colorPill);
@@ -319,17 +320,23 @@ class LaneColorMenu : public QWidget {
             menu.addSection(tr("%n selected tracks", nullptr, targetCount));
         else
             menu.addSeparator();
-        const auto addSwatch = [&](int index) {
+        const auto addSwatch = [&](QMenu &destination, int index) {
             const auto &definition = definitions.at(index);
-            auto swatch = menu.addAction(definition.name);
+            auto swatch = destination.addAction(definition.name);
             swatch->setProperty("openGateLaneSwatchId", definition.id);
             swatch->setCheckable(true);
             swatch->setChecked(selectedSwatch == index);
             swatch->setEnabled(editableCount > 0);
-            new MenuActionColorSwatch(&menu, swatch, definition);
+            new MenuActionColorSwatch(&destination, swatch, definition);
             connect(swatch, &QAction::triggered, this, [this, index] { select(index); });
         };
         QSet<int> grouped;
+        auto resolveColors = menu.addMenu(tr("Resolve Swatches"));
+        for (int index = 0; index < definitions.size(); ++index) {
+            if (definitions.at(index).category != LaneColor::resolveCategory) continue;
+            addSwatch(*resolveColors, index);
+            grouped.insert(index);
+        }
         for (const auto &category : categories) {
             bool opened = false;
             for (int index = 0; index < definitions.size(); ++index) {
@@ -338,12 +345,12 @@ class LaneColorMenu : public QWidget {
                     menu.addSection(category.name);
                     opened = true;
                 }
-                addSwatch(index);
+                addSwatch(menu, index);
                 grouped.insert(index);
             }
         }
         for (int index = 0; index < definitions.size(); ++index)
-            if (!grouped.contains(index)) addSwatch(index);
+            if (!grouped.contains(index)) addSwatch(menu, index);
     }
 
     void openTexturePicker() {
