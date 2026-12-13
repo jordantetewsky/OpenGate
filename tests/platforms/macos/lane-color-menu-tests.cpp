@@ -3,6 +3,7 @@
 #include "../../../src/core/clipfillpaintdevice.h"
 #include "../../../src/core/lanebackgroundreplay.h"
 #include "../../../src/core/nativeclipcolormenus.h"
+#include "../../../src/core/nativetimelineclippaint.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -71,6 +72,38 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
     painter.end();
     return image.pixelColor(5, 10) != gray && image.pixelColor(35, 20) == gray &&
            image.pixelColor(80, 15) == Qt::white && image.pixelColor(5, 3) == Qt::black;
+}
+
+static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch) {
+    const QRectF lane(0, 0, 120, 38), clip(24, 8, 26, 20);
+    const QColor gray(42, 42, 46);
+    QWidget window;
+    window.setObjectName("UiMainWindow");
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    QWidget panel(&window);
+    panel.setObjectName("frameConformTimelines");
+    QGraphicsView view(&panel);
+    view.setObjectName("m_TiTimelineView");
+    view.setSceneRect(0, 0, 140, 50);
+    QGraphicsScene scene;
+    scene.addRect(lane, Qt::NoPen, gray);
+    scene.addRect(clip, Qt::NoPen, gray)->setZValue(1.);
+    view.setScene(&scene);
+    view.resize(150, 60);
+    window.show();
+    Unbound::NativeTimelineClipPaint overlay(&view);
+    overlay.setLaneUnderlays({{lane, lane, gray, {swatch, 35, {}}}});
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (!overlay.isVisible() || !overlay.testAttribute(Qt::WA_TransparentForMouseEvents)) return false;
+    const auto image = overlay.grab().toImage();
+    const auto pixel = [&](QPointF at) {
+        return image.pixelColor((QPointF(view.mapFromScene(at)) * image.devicePixelRatio()).toPoint());
+    };
+    const bool painted = pixel({6., 5.}).red() > gray.red() && pixel(clip.center()) == gray;
+    QGraphicsScene other;
+    view.setScene(&other);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    return painted && !overlay.isVisible();
 }
 
 int main(int argc, char **argv) {
@@ -163,5 +196,6 @@ int main(int argc, char **argv) {
     if (corrupt.inspect(batch) || corrupt.apply(batch, saved) || commits != 2) return 18;
     if (!paintsOnlyLaneBackground(*red)) return 19;
     if (!replaysNativeBackgroundBeforeForeground(*red)) return 20;
+    if (!originalTimelineUsesSameLanePaint(*red)) return 21;
     std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }

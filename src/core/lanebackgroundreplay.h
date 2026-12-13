@@ -19,6 +19,13 @@ class LaneBackgroundReplay {
 
     void setUnderlays(Underlays next) { underlays = std::move(next); }
     bool isEmpty() const { return underlays.isEmpty(); }
+    QVector<QRectF> visibleBounds() const {
+        QVector<QRectF> bounds;
+        for (const auto &entry : underlays)
+            if (entry.lane.opacity > 0)
+                bounds.append(entry.nativeBackground.intersected(entry.laneBounds));
+        return bounds;
+    }
     void begin(const QTransform &sceneFromDevice) {
         inverse = sceneFromDevice;
         painted.clear();

@@ -33,6 +33,11 @@ class NativeTimelineClipPaint : public QWidget {
     void schedule() {
         if (!pending.isActive()) pending.start(0);
     }
+    void setLaneUnderlays(LaneBackgroundReplay::Underlays underlays) {
+        laneScene = view ? view->scene() : nullptr;
+        laneBackground.setUnderlays(std::move(underlays));
+        schedule();
+    }
     static bool usesOriginalViewport(QGraphicsView *view) {
         if (!view || !view->isVisible() || view->objectName() != "m_TiTimelineView" ||
             !view->scene() || !PanelCommandContext::capture(view, {"frameConformTimelines"}).surface)
@@ -69,15 +74,17 @@ class NativeTimelineClipPaint : public QWidget {
         paint.render(view, &painter, [this, area](QPainter *target) {
             target->setWorldTransform(QTransform());
             view->render(target, area, area, Qt::IgnoreAspectRatio);
-        });
+        }, scene == laneScene ? &laneBackground : nullptr);
     }
 
   private:
     QPointer<QGraphicsView> view;
     QPointer<QGraphicsScene> scene;
+    QPointer<QGraphicsScene> laneScene;
     QMetaObject::Connection damage;
     QTimer pending;
     TimelineClipColorPaint paint;
+    LaneBackgroundReplay laneBackground;
     quint64 activityToken = 0;
     void refresh() {
         if (!usesOriginalViewport(view) || parentWidget() != view->viewport()) { hide(); return; }
@@ -91,6 +98,9 @@ class NativeTimelineClipPaint : public QWidget {
         if (bindings)
             for (const auto &region : bindings->regions())
                 affected += view->viewportTransform().mapRect(region.visible).toAlignedRect();
+        if (scene == laneScene)
+            for (const auto &bounds : laneBackground.visibleBounds())
+                affected += view->viewportTransform().mapRect(bounds).toAlignedRect();
         affected &= parentWidget()->rect();
         if (affected.isEmpty()) { hide(); return; }
         if (geometry() != parentWidget()->rect()) setGeometry(parentWidget()->rect());

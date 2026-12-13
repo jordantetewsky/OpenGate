@@ -56,7 +56,7 @@ public:
             requestedHeaderScale=value;arrange();notify();
         };
         renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native){
-            clipPaint.render(view,p,native,&laneBackground);
+            clipPaint.render(view,p,native,view && view->scene()==laneScene ? &laneBackground : nullptr);
         };
         updates=new TimelineSceneUpdates(view,this);
         QPointer<TimelineClipColorPreview> colors=TimelineClipColorPreview::ensure(view);
@@ -109,6 +109,7 @@ public:
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
     void setLaneUnderlays(LaneBackgroundReplay::Underlays underlays) {
+        laneScene = view ? view->scene() : nullptr;
         laneBackground.setUnderlays(std::move(underlays));
         renderer.invalidateAll();
         updates->schedulePaint(QRegion(layer->rect()));
@@ -220,6 +221,7 @@ private:
     TimelineSceneRenderer renderer;
     TimelineClipColorPaint clipPaint;
     LaneBackgroundReplay laneBackground;
+    QPointer<QGraphicsScene> laneScene;
     TimelineCommandPaintEvidence evidence;
     TimelinePaintTiming paintTiming;
     TimelineLayoutTiming layoutTiming;

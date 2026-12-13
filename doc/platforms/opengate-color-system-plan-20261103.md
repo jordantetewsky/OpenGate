@@ -291,7 +291,8 @@ native duplicate action integration and cross-page rendering.
   Clearing selection leaves no batch target. Preserve native clip selection.
 - [ ] Save each lane's background and opacity with the timeline. Restore both on
   timeline close/reopen, project close/reopen and Resolve restart. Show the same
-  background on Edit, Fairlight and Cut. Verify which Cut timeline rows expose
+  background on Edit, Fairlight and Cut in both OpenGate layouts and Original
+  Resolve UI. Verify which Cut timeline rows expose
   individual tracks before choosing their presentation.
 - [ ] Export the disposable project as a DRP and import it into another library.
   Verify that the exact saved swatch, lane texture override and opacity follow
@@ -318,8 +319,10 @@ write per batch, including a fresh reader and clearing selected lanes. The
 background compositor shares swatch rendering with the menu pills and blends
 opacity after combining the color and texture. Its fixture checks partial
 repaint, the 0% background and pixel preservation for clips and grid lines.
-The Edit viewport can replay an explicitly verified background rectangle
-before native foreground painting. The native Track Color menu observer
+The managed Edit viewport and Original Resolve UI overlay share replay of
+explicitly verified background rectangles before native foreground painting.
+The Original UI fixture preserves the foreground and drops old lane paint
+when the view changes scenes. The native Track Color menu observer
 can pass the original context point to the Lane Color menu builder. The
 public scripting API exposes track names, types and indices but no track
 IDs. Two consecutive native DRT exports of the same unchanged timeline
