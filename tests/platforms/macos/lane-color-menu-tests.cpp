@@ -137,6 +137,52 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
     return !overlay.isVisible();
 }
 
+static bool canEditHandedOffSwatchWithoutLocalPreset(Unbound::ColorPalette &palette) {
+    const QByteArray imported = R"({
+        "schema":1,"tracks":{"disposable-audio-1":{
+            "schema":1,"opacity":45,"textureOverride":"crosshatch","swatch":{
+                "id":"stock-round-trip-sw","name":"Stock Handoff Gradient","category":"disposable",
+                "hex":"#d31759","end":"#27a5b5","opacity":100,"finish":"grain",
+                "finishStrength":45,"angle":90,"stops":[
+                    {"id":"left","hex":"#d31759","position":0,"opacity":100},
+                    {"id":"right","hex":"#27a5b5","position":100,"opacity":80}
+                ]
+            }
+        }}
+    })";
+    if (palette.find("stock-round-trip-sw")) return false;
+    QByteArray saved = imported;
+    Unbound::LaneColorMetadata metadata(
+        [&] { return std::optional<QByteArray>{saved}; },
+        [&](const QByteArray &expected, const QByteArray &next) {
+            if (expected != saved) return false;
+            saved = next;
+            return true;
+        });
+    Unbound::LaneTrackSelection selection;
+    selection.setTrackOrder({"disposable-audio-1"});
+    selection.click("disposable-audio-1");
+    QMenu menu;
+    auto trackColor = menu.addMenu("Change Track Color");
+    auto lane = Unbound::LaneColorMenu::insertAfter(menu, *trackColor->menuAction(), palette,
+                                                   selection, metadata);
+    if (!lane) return false;
+    auto swatch = lane->findChild<QComboBox *>("openGateLaneSwatch");
+    auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
+    auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
+    auto apply = lane->findChild<QPushButton *>("openGateApplyLaneColor");
+    const auto initial = metadata.inspect(selection.keys());
+    if (!swatch || !texture || !opacity || !apply || !initial || !initial->color ||
+        swatch->currentText() != "Stock Handoff Gradient" || opacity->value() != 45 ||
+        texture->currentData() != "crosshatch") return false;
+    opacity->setValue(20);
+    apply->click();
+    const auto updated = metadata.inspect(selection.keys());
+    return updated && updated->color && updated->color->opacity == 20 &&
+        updated->color->swatch == initial->color->swatch &&
+        updated->color->textureOverride == initial->color->textureOverride;
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir files;
@@ -239,5 +285,6 @@ int main(int argc, char **argv) {
     if (!paintsOnlyLaneBackground(*red)) return 19;
     if (!replaysNativeBackgroundBeforeForeground(*red)) return 20;
     if (!originalTimelineUsesSameLanePaint(*red)) return 21;
+    if (!canEditHandedOffSwatchWithoutLocalPreset(palette)) return 23;
     std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }
