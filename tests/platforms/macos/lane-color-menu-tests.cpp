@@ -198,9 +198,13 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     pill->click();
     const auto pillMenu = pill->findChild<QMenu *>("openGateLanePillMenu", Qt::FindDirectChildrenOnly);
     if (!pillMenu || pillMenu->actions().size() < 2 || !laneChoice(*pillMenu, swatch.id) ||
+        Unbound::NativeClipColorMenus::matches(pillMenu) ||
         pillMenu->actions().value(0)->objectName() != "openGateLaneColorManager" ||
         pillMenu->actions().value(1)->objectName() != "openGateLaneColorNone")
         return reject(__LINE__);
+    for (const auto &stock : Unbound::LaneColor::resolveSwatches())
+        if (!laneChoice(*pillMenu, stock.id) || !laneChoice(*submenu, stock.id))
+            return reject(__LINE__);
     pillMenu->close();
     selectedSwatch->trigger();
     const auto beforeDrag = saved;
@@ -433,12 +437,8 @@ static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &pal
         timeline.context(second), metadata, [] { return true; }, {}};
     Unbound::TimelineLaneCommands::prepare(native, *stock->menuAction(), palette, std::move(context));
     const auto lane = native.findChild<QMenu *>("openGateLaneColor");
-    const auto stockSwatches = lane ? lane->findChildren<QMenu *>(QString(), Qt::FindDirectChildrenOnly)
-                                   : QList<QMenu *>{};
-    QAction *swatch = nullptr;
-    for (auto menu : stockSwatches)
-        if ((swatch = laneChoice(*menu, "resolve-stock-blue"))) break;
-    if (!swatch || palette.find("resolve-stock-blue")) return false;
+    auto swatch = lane ? laneChoice(*lane, "resolve-stock-blue") : nullptr;
+    if (!swatch || Unbound::NativeClipColorMenus::matches(lane) || palette.find("resolve-stock-blue")) return false;
     swatch->trigger();
     const auto saved = metadata.snapshot();
     if (writes != 1 || !saved || saved->size() != 2) return false;

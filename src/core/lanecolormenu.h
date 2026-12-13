@@ -53,6 +53,7 @@ class LaneColorMenu : public QWidget {
             return nullptr;
         }
         submenu->setObjectName("openGateLaneColor");
+        submenu->setProperty("openGateLanePicker", true);
         parent.insertMenu(siblings.value(index + 1), submenu);
         if (hooks.clearSelection) {
             auto clear = new QAction(tr("Clear Track Selection"), &parent);
@@ -107,6 +108,7 @@ class LaneColorMenu : public QWidget {
                 auto picker = new QMenu(controls->colorPill);
                 connect(picker, &QMenu::aboutToHide, picker, &QObject::deleteLater);
                 picker->setObjectName("openGateLanePillMenu");
+                picker->setProperty("openGateLanePicker", true);
                 controls->addChoices(*picker, openManager);
                 picker->popup(controls->colorPill->mapToGlobal(QPoint(0, controls->colorPill->height())));
             });
@@ -331,10 +333,10 @@ class LaneColorMenu : public QWidget {
             connect(swatch, &QAction::triggered, this, [this, index] { select(index); });
         };
         QSet<int> grouped;
-        auto resolveColors = menu.addMenu(tr("Resolve Swatches"));
+        menu.addSection(tr("Resolve Swatches"));
         for (int index = 0; index < definitions.size(); ++index) {
             if (definitions.at(index).category != LaneColor::resolveCategory) continue;
-            addSwatch(*resolveColors, index);
+            addSwatch(menu, index);
             grouped.insert(index);
         }
         for (const auto &category : categories) {

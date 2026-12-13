@@ -37,7 +37,7 @@ class NativeClipColorMenus : public QObject {
         trackContextAge.invalidate();
     }
     static bool matches(QMenu *menu) {
-        if (!menu)
+        if (!menu || menu->property("openGateLanePicker").toBool())
             return false;
         const auto purpose = menuPurpose(menu);
         if (isTrackMenu(menu, purpose))
@@ -124,6 +124,10 @@ class NativeClipColorMenus : public QObject {
                purpose == "change track color";
     }
     void refresh(QMenu *menu) {
+        if (menu->property("openGateLanePicker").toBool()) {
+            MenuOverflowScroll::refresh(menu);
+            return;
+        }
         if (prepareTrackContext && trackOrigin && !trackContextAge.hasExpired(1000)) {
             QAction *track = nullptr;
             for (auto action : menu->actions()) {
