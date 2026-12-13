@@ -33,6 +33,17 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
               "compact track rows limit effective control size without overwriting the preferred header scale");
         bar->setValue(0);TimelineViewportFixture::settle();
         const auto map=geometry();
+        check(map.nativeHeaderRows.size() >= 2,
+              "the header map exposes actual row objects for track actions");
+        for (const auto &row : map.nativeHeaderRows) {
+            const auto y = row.viewportBounds.center().y();
+            if (y >= map.footer.top()) continue;
+            check(map.nativeHeaderAt({map.width / 2., y}) == row.header,
+                  "header hit follows its native row when header controls scale independently");
+        }
+        check(!map.nativeHeaderAt({map.width + 5., map.firstTrackTop + 5.}) &&
+              !map.nativeHeaderAt({map.width / 2., map.footer.top()}),
+              "timeline body and footer are outside the header track targets");
         for(const auto &row:map.headerRows)for(const auto &part:map.slices()) {
             if(part.background || part.source.top()<row.top()-.001 || part.source.bottom()>row.bottom()+.001)continue;
             check(part.target.top()>=row.top()-.001 && part.target.bottom()<=row.bottom()+.001,

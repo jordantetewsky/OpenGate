@@ -299,7 +299,8 @@ write transaction, and live Fairlight rendering remain open.
 - [ ] Draw solid, gradient or textured paint over the native lane gray, behind
   clips and waveforms and across empty lane space.
   Preserve grid and track boundaries, clip readability, explicit clip paint and
-  Resolve Track Color.
+  Resolve Track Color. Verify the tint stays below playheads, selection outlines,
+  drag handles and tooltips. It must not intercept pointer events.
 
 The Lane Color menu prototype owns the swatch pill, texture and opacity controls.
 It stages edits until Apply, which hands one assignment to the track selection
