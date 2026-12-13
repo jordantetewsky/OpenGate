@@ -40,6 +40,12 @@ class LaneTrackSelection {
         anchor = key;
     }
 
+    bool contextClick(const QString &key) {
+        if (!tracks.contains(key)) return false;
+        if (!selected.contains(key)) click(key);
+        return true;
+    }
+
     void clear() {
         selected.clear();
         anchor.clear();

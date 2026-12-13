@@ -31,6 +31,11 @@ class NativeClipColorMenus : public QObject {
         if (qApp)
             qApp->removeEventFilter(this);
     }
+    void setTrackContext(PrepareTrackContext context) {
+        prepareTrackContext = std::move(context);
+        trackOrigin.clear();
+        trackContextAge.invalidate();
+    }
     static bool matches(QMenu *menu) {
         if (!menu)
             return false;

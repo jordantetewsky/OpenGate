@@ -6,6 +6,7 @@
 #include "../../../src/core/nativeclipcolormenus.h"
 #include "../../../src/core/nativetimelineclippaint.h"
 #include "../../../src/core/timelinecontentviewport.h"
+#include "../../../src/core/timelineeditlaneselection.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -281,6 +282,21 @@ static bool canEditHandedOffSwatchWithoutLocalPreset(Unbound::ColorPalette &pale
         updated->color->textureOverride == initial->color->textureOverride;
 }
 
+static bool trackContextRetainsSelectionBatch() {
+    QGraphicsScene first, second;
+    Unbound::TimelineEditLaneSelection selected;
+    selected.sync(&first, {"V2", "V1", "A1", "A2"});
+    selected.press("V1", Qt::NoModifier);
+    selected.press("A2", Qt::ShiftModifier);
+    if (selected.context("A1").keys() != QStringList{"V1", "A1", "A2"} ||
+        !selected.context("unknown").keys().isEmpty()) return false;
+    selected.press("A1", Qt::ControlModifier);
+    if (selected.context("A2").keys() != QStringList{"V1", "A2"}) return false;
+    if (selected.context("V2").keys() != QStringList{"V2"}) return false;
+    selected.sync(&second, {"V2", "A1"});
+    return selected.context("A1").keys() == QStringList{"A1"};
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir files;
@@ -397,5 +413,6 @@ int main(int argc, char **argv) {
     if (!replaysNativeBackgroundBeforeForeground(*red)) return 20;
     if (!editContextUpdatesLanePaintAcrossLayouts(palette, *red)) return 21;
     if (!canEditHandedOffSwatchWithoutLocalPreset(palette)) return 23;
+    if (!trackContextRetainsSelectionBatch()) return 28;
     std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }

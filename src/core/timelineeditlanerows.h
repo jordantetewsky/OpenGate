@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "timelinenativetrackrows.h"
+#include "panelancestry.h"
+#include "timelinetrackheaderlayout.h"
+#include <optional>
 
 namespace Unbound {
 // Match each live Edit header to its visible body strip. This supplies
@@ -12,6 +14,29 @@ class TimelineEditLaneRows {
         QPointer<QGraphicsView> body;
         QRectF sceneBounds;
     };
+
+    struct Hit {
+        QPointer<QGraphicsView> view;
+        Lane lane;
+    };
+
+    static std::optional<Hit> hit(QWidget &origin, QPoint global) {
+        QSet<QWidget *> visited;
+        for (auto widget = &origin; widget && !visited.contains(widget); widget = panelParent(widget)) {
+            visited.insert(widget);
+            if (widget->objectName() != "m_TiTimelineView") continue;
+            const auto view = qobject_cast<QGraphicsView *>(widget);
+            if (!view || !view->isVisible()) return {};
+            const auto layout = TimelineTrackHeaderLayout::discover(view);
+            const auto point = view->viewport()->mapFromGlobal(global);
+            const auto header = TimelineNativeTrackRows::hit(layout.nativeHeaderRows, point);
+            if (!header) return {};
+            for (const auto &lane : discover(*view, layout.nativeHeaderRows))
+                if (lane.header == header) return Hit{view, lane};
+            return {};
+        }
+        return {};
+    }
 
     static QVector<Lane> discover(QGraphicsView &root, const QVector<TimelineNativeTrackRows::Row> &rows) {
         QVector<Lane> lanes;

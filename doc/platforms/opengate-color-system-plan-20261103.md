@@ -377,6 +377,22 @@ tints for nonoverlapping rows while preserving the foreground, and suppresses
 ambiguous overlapping strips. There is no live mapping from persistent track
 keys to these strips yet.
 
+The disposable Edit visual trial connected the live Qt header context to its
+row and the background fill observed for that row. After the timeline
+finished changing layout, the diagnostic logged successful native menu
+resolutions with two visible rows, the Lane Color submenu opening, and
+multiple changes from its controls. The trial kept its assignments in
+process memory and did not call the project metadata writer. A subsequent
+layout change also exposed a stale fill sample. The diagnostic now refreshes
+samples when the strip or exposed area changes. The refreshed trial build
+compiled, while the running trial still uses the earlier capture behavior.
+The running scratch session also showed Resolve replacing both native header
+objects while keeping the same graphics scene. The session-only header
+pointers cannot carry lane assignments through that rebuild. The updated
+trial routes the context through the existing Color Manager palette owner
+and retains a selected track group on right-click. Native clip readback
+confirmed the synthetic Video 1 clip still spans frames 0–96.
+
 A same-Mac stock round trip passed for the timeline metadata carrier. The test
 imported a disposable DRP into a Resolve 21.1.1 process whose sandbox blocked
 only the OpenGate plugin bundle. Using the native Edit menu, Resize → End to

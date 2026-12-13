@@ -52,22 +52,30 @@ class ClipColorPreviewCommands : public QObject {
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(
             this, [this](QAction *action) { nativeColorTriggered(action); });
-        NativeClipColorMenus::PrepareTrackContext prepareLane;
-        if (palette && laneContext)
-            prepareLane = [alive, palette, resolve = std::move(laneContext)](
-                              QMenu &menu, QAction &trackColor, QWidget &origin, QPoint point) {
-                auto context = resolve(origin, point);
-                if (!context) return;
-                std::function<void()> open;
-                if (alive && alive->openManager)
-                    open = [alive] {
-                        if (alive) MenuTrackingCommand::queue(alive, alive->openManager);
-                    };
-                TimelineLaneCommands::prepare(menu, trackColor, *palette, std::move(*context), std::move(open));
-            };
-        new NativeClipColorMenus(this,
+        nativeMenus = new NativeClipColorMenus(this,
             [this](QMenu *menu, QWidget *origin) { prepare(menu, origin); },
-            [this](QMenu *menu, QWidget *origin) { prepareTrack(menu, origin); }, std::move(prepareLane));
+            [this](QMenu *menu, QWidget *origin) { prepareTrack(menu, origin); });
+        setLaneContext(std::move(laneContext));
+    }
+    void setLaneContext(TimelineLaneCommands::ResolveContext resolve) {
+        if (!sharedPalette || !resolve) {
+            nativeMenus->setTrackContext({});
+            return;
+        }
+        QPointer<ClipColorPreviewCommands> alive = this;
+        nativeMenus->setTrackContext([alive, resolve = std::move(resolve)](
+                                         QMenu &menu, QAction &trackColor, QWidget &origin, QPoint point) {
+            if (!alive) return;
+            auto context = resolve(origin, point);
+            if (!alive || !context) return;
+            std::function<void()> open;
+            if (alive->openManager)
+                open = [alive] {
+                    if (alive) MenuTrackingCommand::queue(alive, alive->openManager);
+                };
+            TimelineLaneCommands::prepare(menu, trackColor, *alive->sharedPalette,
+                                          std::move(*context), std::move(open));
+        });
     }
     ~ClipColorPreviewCommands() override {
         for (const auto &entry : menus)
@@ -96,6 +104,7 @@ class ClipColorPreviewCommands : public QObject {
     QPointer<ClipColorAssignmentBackend> document;
     ClipColorPresetCommands *presets = nullptr;
     NativeClipColorActions *nativeColors = nullptr;
+    NativeClipColorMenus *nativeMenus = nullptr;
     ClipColorNativeCommands *nativeAssignments = nullptr;
     QHash<QGraphicsView *, QPointer<TimelineClipColorPreview>> timelines;
     QHash<QMenu *, Menu> menus;

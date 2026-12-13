@@ -3,6 +3,7 @@
 #include "diagnostics.h"
 #include "timelineeditlanerows.h"
 #include "timelinetrackheaderlayout.h"
+#include <algorithm>
 
 namespace Unbound {
 // A bounded trace of opaque rectangle commands from existing Edit captures.
@@ -18,17 +19,28 @@ class TimelineEditLaneBackgroundProbe {
         if (captured != view->scene()) {
             captured = view->scene();
             reported.clear();
+            captures = 0;
         }
-        if (reported.size() >= maximumRows) return false;
+        root = view;
+        if (captures >= maximumCaptures) return false;
 
         const auto layout = TimelineTrackHeaderLayout::discover(view);
         for (const auto &lane : TimelineEditLaneRows::discover(*view, layout.nativeHeaderRows)) {
-            if (reported.size() >= maximumRows) break;
+            if (captures >= maximumCaptures) break;
             const auto exposed = lane.sceneBounds.intersected(area);
-            if (exposed.width() < 2.0 || exposed.height() < 2.0 || reported.contains(lane.header))
-                continue;
-            reported.append(lane.header);
-            rows.append({lane.sceneBounds, exposed, lane.body->objectName(), {}});
+            if (exposed.width() < 2.0 || exposed.height() < 2.0) continue;
+            const auto previous = std::find_if(reported.begin(), reported.end(), [&](const Sample &sample) {
+                return sample.header == lane.header;
+            });
+            if (previous != reported.end()) {
+                if (previous->strip == lane.sceneBounds && previous->exposed.contains(exposed))
+                    continue;
+                *previous = {lane.header, lane.sceneBounds, exposed};
+            } else {
+                reported.append({lane.header, lane.sceneBounds, exposed});
+            }
+            ++captures;
+            rows.append({lane.sceneBounds, exposed, lane.body->objectName(), lane.header, {}});
         }
         if (rows.isEmpty()) return false;
         inverse = sceneFromDevice;
@@ -52,28 +64,52 @@ class TimelineEditLaneBackgroundProbe {
 
     void finish() {
         QJsonArray report;
-        for (const auto &row : rows)
-            report.append(QJsonObject{{"body", row.body}, {"strip", bounds(row.strip)},
-                                      {"exposed", bounds(row.exposed)}, {"opaque_fill_candidates", row.candidates},
-                                      {"candidate_limit_reached", row.candidates.size() == maximumCandidates}});
-        if (!report.isEmpty())
+        auto stored = root ? root->property(evidenceProperty).toJsonObject() : QJsonObject{};
+        if (stored["scene"] != sceneKey(captured)) stored = {{"scene", sceneKey(captured)}};
+        for (const auto &row : rows) {
+            const QJsonObject entry{{"body", row.body}, {"strip", bounds(row.strip)},
+                {"exposed", bounds(row.exposed)}, {"opaque_fill_candidates", row.candidates},
+                {"candidate_limit_reached", row.candidates.size() == maximumCandidates}};
+            if (row.header) stored[objectKey(row.header)] = entry;
+            report.append(entry);
+        }
+        if (!report.isEmpty()) {
+            if (root && captured && root->scene() == captured)
+                root->setProperty(evidenceProperty, stored);
             logEvent("lane-color.edit-background-probe", {{"rows", report}, {"read_only", true}});
+        }
         rows.clear();
     }
 
+    static QJsonObject evidence(QGraphicsView &view, QGraphicsObject &header) {
+        const auto stored = view.property(evidenceProperty).toJsonObject();
+        return stored["scene"] == sceneKey(view.scene()) ? stored[objectKey(&header)].toObject()
+                                                        : QJsonObject{};
+    }
+
   private:
-    static constexpr int maximumRows = 32;
+    static constexpr const char *evidenceProperty = "openGateLaneBackgroundEvidence";
+    static constexpr int maximumCaptures = 64;
     static constexpr int maximumCandidates = 8;
     struct Row {
         QRectF strip, exposed;
         QString body;
+        QPointer<QGraphicsObject> header;
         QJsonArray candidates;
     };
+    struct Sample {
+        QPointer<QGraphicsObject> header;
+        QRectF strip, exposed;
+    };
+    QPointer<QGraphicsView> root;
     QPointer<QGraphicsScene> captured;
-    QVector<QPointer<QGraphicsObject>> reported;
+    QVector<Sample> reported;
+    int captures = 0;
     QTransform inverse;
     QVector<Row> rows;
 
+    static QString objectKey(const QObject *object) { return QString::number(quintptr(object), 16); }
+    static QString sceneKey(const QGraphicsScene *scene) { return objectKey(scene); }
     static QJsonArray bounds(QRectF rect) {
         return {rect.x(), rect.y(), rect.width(), rect.height()};
     }

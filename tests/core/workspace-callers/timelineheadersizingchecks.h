@@ -39,10 +39,13 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
               "each visible native header maps to one matching timeline body strip");
         for (const auto &lane : lanes) {
             const auto bounds = fixture.view->viewportTransform().mapRect(lane.sceneBounds);
+            const QPoint point(qRound(map.nativeWidth / 2.), qRound(bounds.center().y()));
+            auto controls = fixture.view->controlsProxy->widget();
+            const auto hit = Unbound::TimelineEditLaneRows::hit(
+                *controls, fixture.view->viewport()->mapToGlobal(point));
             check(lane.body == fixture.view->tracksProxy->widget() && bounds.left() >= map.nativeWidth &&
-                  Unbound::TimelineNativeTrackRows::hit(map.nativeHeaderRows,
-                      {map.nativeWidth / 2., bounds.center().y()}) == lane.header,
-                  "the body strip starts after the header and stays on the same native row");
+                  hit && hit->view == fixture.view && hit->lane.header == lane.header,
+                  "a context point forwarded from the embedded header identifies its corresponding lane");
         }
         check(map.nativeHeaderRows.size() >= 2,
               "the header map exposes actual row objects for track actions");
