@@ -176,6 +176,14 @@ int main(int argc, char **argv) {
     const auto batch = selection.keys();
     const auto red = palette.find("red");
     if (!red || !metadata.apply({"S1", "V2"}, Unbound::LaneColor{*red, 70, {}})) return 16;
+    auto incoming = QJsonDocument::fromJson(savedDocument).object();
+    auto incomingRows = incoming["tracks"].toObject();
+    auto otherLane = incomingRows["V2"].toObject();
+    otherLane["futureLaneField"] = true;
+    incomingRows["V2"] = otherLane;
+    incoming["tracks"] = incomingRows;
+    incoming["futureManifestField"] = "round-tripped";
+    savedDocument = QJsonDocument(incoming).toJson(QJsonDocument::Compact);
     commits = 0;
     QWidget header;
     const QPoint contextPoint(29, 42);
@@ -222,6 +230,9 @@ int main(int argc, char **argv) {
     const auto unaffected = reopened.inspect({"V2"});
     if (commits != 2 || !cleared || cleared->mixed || cleared->color ||
         !unaffected || !unaffected->color || unaffected->color->opacity != 70) return 8;
+    const auto exported = QJsonDocument::fromJson(savedDocument).object();
+    if (exported["futureManifestField"] != incoming["futureManifestField"] ||
+        exported["tracks"].toObject()["V2"].toObject() != otherLane) return 22;
     const Unbound::LaneColorMetadata corrupt([] { return std::optional<QByteArray>{"{"}; },
                                              compareAndReplace);
     if (corrupt.inspect(batch) || corrupt.apply(batch, saved) || commits != 2) return 18;

@@ -24,15 +24,16 @@ class LaneColorMetadata {
         if (!validKeys(keys)) return {};
         const auto raw = read ? read() : std::nullopt;
         if (!raw) return {};
-        const auto assignments = decode(*raw);
-        if (!assignments) return {};
+        const auto document = decode(*raw);
+        if (!document) return {};
+        const auto &assignments = document->assignments;
         Selection result;
-        const auto first = assignments->constFind(keys.first());
-        if (first != assignments->cend()) result.color = first.value();
+        const auto first = assignments.constFind(keys.first());
+        if (first != assignments.cend()) result.color = first.value();
         for (const auto &key : keys) {
-            const auto value = assignments->constFind(key);
-            if (bool(result.color) != (value != assignments->cend()) ||
-                (result.color && value != assignments->cend() && result.color->json() != value.value().json()))
+            const auto value = assignments.constFind(key);
+            if (bool(result.color) != (value != assignments.cend()) ||
+                (result.color && value != assignments.cend() && result.color->json() != value.value().json()))
                 return Selection{std::nullopt, true};
         }
         return result;
@@ -43,32 +44,34 @@ class LaneColorMetadata {
             return false;
         const auto raw = read ? read() : std::nullopt;
         if (!raw) return false;
-        auto assignments = decode(*raw);
-        if (!assignments) return false;
+        auto document = decode(*raw);
+        if (!document) return false;
+        const auto &assignments = document->assignments;
+        auto rows = document->root["tracks"].toObject();
         bool modified = false;
+        const auto next = color ? color->json() : QJsonObject{};
         for (const auto &key : keys) {
-            if (!color) {
-                modified |= assignments->remove(key) != 0;
-                continue;
-            }
-            const auto previous = assignments->constFind(key);
-            if (previous == assignments->cend() || previous.value().json() != color->json()) {
-                assignments->insert(key, *color);
+            const auto previous = assignments.constFind(key);
+            if (!color && previous != assignments.cend()) {
+                rows.remove(key);
+                modified = true;
+            } else if (color && (previous == assignments.cend() || previous.value().json() != next)) {
+                rows.insert(key, next);
                 modified = true;
             }
         }
         if (!modified) return true;
-        if (assignments->size() > maximumTracks) return false;
-        QJsonObject rows;
-        for (auto it = assignments->cbegin(); it != assignments->cend(); ++it)
-            rows[it.key()] = it.value().json();
-        const auto encoded = QJsonDocument(QJsonObject{{"schema", 1}, {"tracks", rows}})
-                                 .toJson(QJsonDocument::Compact);
+        if (rows.size() > maximumTracks) return false;
+        document->root["tracks"] = rows;
+        const auto encoded = QJsonDocument(document->root).toJson(QJsonDocument::Compact);
         return encoded.size() <= maximumBytes && replace(*raw, encoded);
     }
 
   private:
-    using Assignments = QMap<QString, LaneColor>;
+    struct Document {
+        QJsonObject root;
+        QMap<QString, LaneColor> assignments;
+    };
     static constexpr int maximumTracks = 512;
     static constexpr int maximumBytes = 256 * 1024;
     Read read;
@@ -86,18 +89,18 @@ class LaneColorMetadata {
         }
         return true;
     }
-    static std::optional<Assignments> decode(const QByteArray &raw) {
-        Assignments result;
-        if (raw.isEmpty()) return result;
+    static std::optional<Document> decode(const QByteArray &raw) {
         if (raw.size() > maximumBytes) return {};
-        const auto root = QJsonDocument::fromJson(raw).object();
-        if (root["schema"] != 1 || !root["tracks"].isObject()) return {};
-        const auto rows = root["tracks"].toObject();
+        Document result;
+        result.root = raw.isEmpty() ? QJsonObject{{"schema", 1}, {"tracks", QJsonObject{}}}
+                                    : QJsonDocument::fromJson(raw).object();
+        if (result.root["schema"] != 1 || !result.root["tracks"].isObject()) return {};
+        const auto rows = result.root["tracks"].toObject();
         if (rows.size() > maximumTracks) return {};
         for (auto it = rows.constBegin(); it != rows.constEnd(); ++it) {
             const auto lane = LaneColor::decode(it.value().toObject());
             if (!validKey(it.key()) || !lane) return {};
-            result.insert(it.key(), *lane);
+            result.assignments.insert(it.key(), *lane);
         }
         return result;
     }

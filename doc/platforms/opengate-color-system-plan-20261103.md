@@ -347,6 +347,18 @@ Fairlight's track controls and a native graphics viewport inside
 `UiFCTimelineWidget` on Cut. Neither observation verifies a background
 primitive or its position relative to clips on those pages.
 
+A same-Mac stock round trip passed for the timeline metadata carrier. The test
+imported a disposable DRP into a Resolve 21.1.1 process whose sandbox blocked
+only the OpenGate plugin bundle. Using the native Edit menu, Resize → End to
+Playhead moved the synthetic clip's end from frame 190 to 96. After saving and
+exporting in that process, an import under the installed OpenGate build retained
+frame 96 and the exact metadata SHA-256
+`c7ad0f9ef9df43524a724dfe0c7aff75e2e92401a45c46411c45682ed43d1a95`.
+The payload held two gradient stops with different opacity, crosshatch texture,
+and 45% lane opacity. This verifies transport through a stock edit and export.
+The fixture used a synthetic track key. Automatic reassociation, visual
+restoration, and a second-computer acceptance run remain open.
+
 ## Future marker levels
 
 - [ ] Let video and audio tracks own optional thin marker rows. For example,
