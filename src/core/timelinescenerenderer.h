@@ -20,7 +20,7 @@ namespace Unbound {
 // Scene/model ownership stays native; exposure flags are reversible leases.
 class TimelineSceneRenderer {
 public:
-    std::function<void(QPainter *,const std::function<void(QPainter *)> &)> paintNative;
+    std::function<void(QPainter *,const std::function<void(QPainter *)> &,const QRectF &)> paintNative;
     TimelineSceneRenderer()=default;
     TimelineSceneRenderer(const TimelineSceneRenderer &)=delete;
     TimelineSceneRenderer &operator=(const TimelineSceneRenderer &)=delete;
@@ -98,7 +98,7 @@ public:
                     const auto area=hit.adjusted(-2,-2,2,2)
                         .intersected(band.rect).translated(source.topLeft());
                     const auto capture=[this,area](QPainter *target){scene->render(target,area,area,Qt::IgnoreAspectRatio);};
-                    if(paintNative)paintNative(&native,capture);else capture(&native);
+                    if(paintNative)paintNative(&native,capture,area);else capture(&native);
                     }
                     engine->setSystemClip(previous);
                 }

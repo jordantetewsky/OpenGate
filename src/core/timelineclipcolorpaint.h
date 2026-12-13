@@ -15,13 +15,13 @@ class TimelineClipColorPaint {
   public:
     void render(QGraphicsView *view, QPainter *target,
                 const std::function<void(QPainter *)> &native,
-                LaneBackgroundReplay *lanes = nullptr) {
+                LaneBackgroundReplay *lanes = nullptr, const QRectF &probeArea = {}) {
         auto bindings = TimelineClipColorBindings::find(view);
         const auto regions = bindings ? bindings->regions() : QVector<ClipFillRegion>();
         bool invertible = false;
         const auto inverse = target->deviceTransform().inverted(&invertible);
         if (lanes && lanes->isEmpty()) lanes = nullptr;
-        const bool inspectLanes = invertible && laneProbe.begin(view, inverse);
+        const bool inspectLanes = invertible && laneProbe.begin(view, probeArea, inverse);
         if ((!lanes && !inspectLanes && regions.isEmpty()) || !invertible) {
             native(target);
             return;

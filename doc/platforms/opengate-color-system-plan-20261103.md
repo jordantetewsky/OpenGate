@@ -361,7 +361,11 @@ origins. The Edit geometry adapter uses those paired frames to resolve a
 visible lane strip for each header and rejects overlapping candidate
 sections. A viewport fixture verifies that header scaling preserves the
 pairing. The strip identifies geometry and still needs an observed native
-background fill before it can supply an underlay.
+background fill before it can supply an underlay. A diagnostic launch with
+`OPENGATE_LANE_BACKGROUND_PROBE=1` records opaque rectangle commands covering
+each exposed strip from the existing Edit capture. It samples at most 32 rows
+per scene and reports up to eight candidate fills per row. The trace never
+publishes a candidate as Lane Color paint.
 
 A same-Mac stock round trip passed for the timeline metadata carrier. The test
 imported a disposable DRP into a Resolve 21.1.1 process whose sandbox blocked

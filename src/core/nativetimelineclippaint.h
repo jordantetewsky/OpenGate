@@ -72,7 +72,7 @@ class NativeTimelineClipPaint : public QWidget {
         paint.render(view, &painter, [this, area](QPainter *target) {
             target->setWorldTransform(QTransform());
             view->render(target, area, area, Qt::IgnoreAspectRatio);
-        }, &laneBackground);
+        }, &laneBackground, view->mapToScene(area).boundingRect());
     }
 
   private:

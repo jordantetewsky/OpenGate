@@ -57,9 +57,9 @@ public:
             requestedHeaderScale=value;arrange();notify();
         };
         lanes=TimelineLanePresentation::ensure(view);
-        renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native){
+        renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native,const QRectF &area){
             laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
-            clipPaint.render(view,p,native,&laneBackground);
+            clipPaint.render(view,p,native,&laneBackground,area);
         };
         updates=new TimelineSceneUpdates(view,this);
         if (lanes)
