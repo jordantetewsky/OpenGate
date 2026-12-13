@@ -270,6 +270,14 @@ and a second DRP import. This establishes a portable timeline-level carrier.
 Track identity reconciliation through reorder and import, the native track
 write transaction, and live Fairlight rendering remain open.
 
+The full lane assignment schema survived a disposable native save, close,
+reopen and DRP import. Native Duplicate Timeline dropped the timeline
+metadata. The explicit duplicate copy function then restored the exact
+gradient, texture and opacity using a supplied track remap. Reopening both
+timelines preserved a subsequent opacity edit only on the duplicate. The test
+supplied synthetic track keys. Production still needs native track identity,
+native duplicate action integration and cross-page rendering.
+
 - [ ] Resolve Track Color keeps its existing inheritance behavior. An explicit
   clip color takes precedence over track color.
 - [ ] Add **Lane Color** below **Change Track Color** in the track context menu.

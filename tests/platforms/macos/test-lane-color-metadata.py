@@ -10,6 +10,7 @@ adapter = runpy.run_path(str(Path(__file__).resolve().parents[3]
 KEY = adapter["KEY"]
 read = adapter["read_lane_color_metadata"]
 replace = adapter["replace_lane_color_metadata"]
+copy_to_duplicate = adapter["copy_lane_color_to_duplicate"]
 
 
 class ResolveFixture:
@@ -74,6 +75,28 @@ class LaneColorMetadataTests(unittest.TestCase):
         self.assertFalse(replace(resolve, "project-a", "timeline-a", payload, payload))
         self.assertFalse(replace(resolve, "project-a", "other", payload, '{"schema":2}'))
         self.assertEqual(resolve.writes, 0)
+
+    def test_duplicate_requires_unique_remap_and_leaves_source_independent(self):
+        source = ResolveFixture()
+        duplicate = ResolveFixture()
+        duplicate.timeline_id = "timeline-b"
+        payload = '{"schema":1,"tracks":{"audio-old":{"opacity":15},"video-old":{"opacity":45}}}'
+        source.metadata[KEY] = payload
+        self.assertFalse(copy_to_duplicate(source.GetCurrentTimeline(), duplicate.GetCurrentTimeline(),
+                                           {"audio-old": "audio-new"}))
+        self.assertFalse(copy_to_duplicate(source.GetCurrentTimeline(), duplicate.GetCurrentTimeline(),
+                                           {"audio-old": "same", "video-old": "same"}))
+        self.assertEqual(duplicate.writes, 0)
+        remap = {"audio-old": "audio-new", "video-old": "video-new"}
+        self.assertTrue(copy_to_duplicate(source.GetCurrentTimeline(), duplicate.GetCurrentTimeline(), remap))
+        self.assertTrue(copy_to_duplicate(source.GetCurrentTimeline(), duplicate.GetCurrentTimeline(), remap))
+        original_copy = duplicate.metadata[KEY]
+        self.assertEqual(json.loads(original_copy)["tracks"],
+                         {"audio-new": {"opacity": 15}, "video-new": {"opacity": 45}})
+        self.assertTrue(replace(duplicate, "project-a", "timeline-b", original_copy,
+                                '{"schema":1,"tracks":{}}'))
+        self.assertEqual(source.metadata[KEY], payload)
+        self.assertFalse(copy_to_duplicate(source.GetCurrentTimeline(), duplicate.GetCurrentTimeline(), remap))
 
 
 if __name__ == "__main__":
