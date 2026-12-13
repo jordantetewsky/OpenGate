@@ -319,10 +319,11 @@ write per batch, including a fresh reader and clearing selected lanes. The
 background compositor shares swatch rendering with the menu pills and blends
 opacity after combining the color and texture. Its fixture checks partial
 repaint, the 0% background and pixel preservation for clips and grid lines.
-The managed Edit viewport and Original Resolve UI overlay share replay of
-explicitly verified background rectangles before native foreground painting.
-The Original UI fixture preserves the foreground and drops old lane paint
-when the view changes scenes. The native Track Color menu observer
+The managed Edit viewport and Original Resolve UI overlay read the same
+scene-scoped lane presentation from the native timeline view. The fixture
+reparents that view into OpenGate and back, observes an immediate clear and
+reapply in OpenGate, preserves foreground pixels in both layouts and drops
+paint when the view changes scenes. The native Track Color menu observer
 can pass the original context point to the Lane Color menu builder. The
 public scripting API exposes track names, types and indices but no track
 IDs. Two consecutive native DRT exports of the same unchanged timeline

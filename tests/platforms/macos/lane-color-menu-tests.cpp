@@ -97,13 +97,15 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
     if (!projection->publish(&scene, {{lane, lane, gray, {swatch, 35, {}}}})) return false;
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (!overlay.isVisible() || !overlay.testAttribute(Qt::WA_TransparentForMouseEvents)) return false;
-    const auto checkPaint = [&](QWidget &surface) {
+    const auto checkPaint = [&](QWidget &surface, bool tinted = true) {
         const auto image = surface.grab().toImage();
         const auto pixel = [&](QPointF at) {
             const auto point = (QPointF(view.mapFromScene(at)) * image.devicePixelRatio()).toPoint();
             return image.valid(point) ? image.pixelColor(point) : QColor{};
         };
-        return pixel({6., 5.}).red() > gray.red() && pixel(clip.center()) == gray;
+        const auto background = pixel({6., 5.});
+        return (tinted ? background.red() > gray.red() : background == gray) &&
+            pixel(clip.center()) == gray;
     };
     if (!checkPaint(overlay)) return false;
     bool managedPainted = false;
@@ -115,6 +117,12 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
         for (int i = 0; i < 8; ++i) QApplication::processEvents();
         managedPainted = Unbound::TimelineLanePresentation::ensure(&view) == projection &&
             !overlay.isVisible() && checkPaint(*managed.presentation());
+        const bool cleared = projection->publish(&scene, {});
+        for (int i = 0; i < 8; ++i) QApplication::processEvents();
+        managedPainted = managedPainted && cleared && checkPaint(*managed.presentation(), false);
+        const bool repainted = projection->publish(&scene, {{lane, lane, gray, {swatch, 15, {}}}});
+        for (int i = 0; i < 8; ++i) QApplication::processEvents();
+        managedPainted = managedPainted && repainted && checkPaint(*managed.presentation());
         view.setParent(&panel);
     }
     view.resize(150, 60);
