@@ -12,6 +12,7 @@ class LaneColorMetadata {
   public:
     using Read = std::function<std::optional<QByteArray>()>;
     using Replace = std::function<bool(const QByteArray &expected, const QByteArray &updated)>;
+    using Assignments = QMap<QString, LaneColor>;
     struct Selection {
         std::optional<LaneColor> color;
         bool mixed = false;
@@ -20,11 +21,15 @@ class LaneColorMetadata {
     LaneColorMetadata(Read read, Replace replace)
         : read(std::move(read)), replace(std::move(replace)) {}
 
+    std::optional<Assignments> snapshot() const {
+        auto document = load();
+        if (!document) return {};
+        return std::move(document->assignments);
+    }
+
     std::optional<Selection> inspect(const QStringList &keys) const {
         if (!validKeys(keys)) return {};
-        const auto raw = read ? read() : std::nullopt;
-        if (!raw) return {};
-        const auto document = decode(*raw);
+        const auto document = load();
         if (!document) return {};
         const auto &assignments = document->assignments;
         Selection result;
@@ -70,7 +75,7 @@ class LaneColorMetadata {
   private:
     struct Document {
         QJsonObject root;
-        QMap<QString, LaneColor> assignments;
+        Assignments assignments;
     };
     static constexpr int maximumTracks = 512;
     static constexpr int maximumBytes = 256 * 1024;
@@ -88,6 +93,10 @@ class LaneColorMetadata {
             seen.insert(key);
         }
         return true;
+    }
+    std::optional<Document> load() const {
+        const auto raw = read ? read() : std::nullopt;
+        return raw ? decode(*raw) : std::nullopt;
     }
     static std::optional<Document> decode(const QByteArray &raw) {
         if (raw.size() > maximumBytes) return {};

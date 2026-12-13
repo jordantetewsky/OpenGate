@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/lanecolormenu.h"
 #include "../../../src/core/clipfillpaintdevice.h"
+#include "../../../src/core/clipcolorpreviewcommands.h"
 #include "../../../src/core/lanebackgroundreplay.h"
 #include "../../../src/core/nativeclipcolormenus.h"
 #include "../../../src/core/nativetimelineclippaint.h"
@@ -16,9 +17,10 @@ static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
     Unbound::LaneColor assignment{swatch, 15, "crosshatch"};
     assignment.swatch.stops = {{"left", Qt::red, 0., 1.}, {"right", Qt::blue, 1., 1.}};
     Unbound::LaneColorPaint paint;
-    const auto capture = [&](bool partial, int opacity) {
+    const auto capture = [&](bool partial, int opacity, int textureScale = 100) {
         auto next = assignment;
         next.opacity = opacity;
+        next.textureScale = textureScale;
         QImage image(120, 50, QImage::Format_ARGB32_Premultiplied);
         image.fill(gray);
         QPainter painter(&image);
@@ -36,6 +38,7 @@ static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
     const auto full = capture(false, 15);
     const auto zero = capture(false, 0);
     const auto partial = capture(true, 15);
+    const auto largerPattern = capture(false, 15, 200);
     int maximumDifference = 0;
     for (int y = 0; y < full.height(); ++y)
         for (int x = 0; x < full.width(); ++x) {
@@ -46,6 +49,7 @@ static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
     // Independently rasterized gradient spans may round an 8-bit channel by one.
     return maximumDifference <= 1 && full.pixelColor(5, 5) != gray &&
         full.pixelColor(5, 5).red() > full.pixelColor(110, 5).red() &&
+        largerPattern != full && largerPattern.pixelColor(clip.center()) == foreground &&
         zero.pixelColor(5, 5) == gray && full.pixelColor(5, 40) == gray &&
         full.pixelColor(clip.center()) == foreground && full.pixelColor(80, 15) == Qt::white;
 }
@@ -75,9 +79,14 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
            image.pixelColor(80, 15) == Qt::white && image.pixelColor(5, 3) == Qt::black;
 }
 
-static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch) {
-    const QRectF lane(0, 0, 120, 38), clip(24, 8, 26, 20);
+static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &palette,
+                                                     const Unbound::ColorPreset &swatch) {
+    const QRectF lane(0, 0, 120, 38), clip(24, 8, 26, 20), neighbor(0, 38, 120, 12);
     const QColor gray(42, 42, 46);
+    const auto reject = [](int line) {
+        std::fprintf(stderr, "Edit lane context fixture failed at line %d\n", line);
+        return false;
+    };
     QWidget window;
     window.setObjectName("UiMainWindow");
     window.setAttribute(Qt::WA_DontShowOnScreen);
@@ -88,15 +97,85 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
     view.setSceneRect(0, 0, 140, 50);
     QGraphicsScene scene;
     scene.addRect(lane, Qt::NoPen, gray);
+    scene.addRect(neighbor, Qt::NoPen, gray);
     scene.addRect(clip, Qt::NoPen, gray)->setZValue(1.);
     view.setScene(&scene);
     view.resize(150, 60);
     window.show();
     Unbound::NativeTimelineClipPaint overlay(&view);
     auto projection = Unbound::TimelineLanePresentation::ensure(&view);
-    if (!projection->publish(&scene, {{lane, lane, gray, {swatch, 35, {}}}})) return false;
+    QByteArray saved;
+    bool activeTimeline = true;
+    Unbound::LaneTrackSelection selection;
+    selection.setTrackOrder({"clicked", "neighbor"});
+    selection.click("clicked");
+    Unbound::LaneColorMetadata metadata(
+        [&] { return std::optional<QByteArray>{saved}; },
+        [&](const QByteArray &previous, const QByteArray &next) {
+            if (previous != saved) return false;
+            saved = next;
+            return true;
+        });
+    Unbound::TimelineLaneCommands::Context context{&view, &scene, selection, metadata,
+        [&] { return activeTimeline; },
+        [&] {
+            return QVector<Unbound::TimelineLaneCommands::LaneBounds>{
+                {"clicked", lane, lane, gray}, {"neighbor", neighbor, neighbor, gray}};
+        }};
+    Unbound::PanelCommands commands(&window);
+    QWidget header(&panel);
+    header.setObjectName("laneFixtureHeader");
+    const QPoint hit(6, 5);
+    const QPoint global = header.mapToGlobal(hit);
+    Unbound::ClipColorPreviewCommands colors(&window, &commands, {}, false, &palette, nullptr,
+        [&](QWidget &origin, QPoint point) -> std::optional<Unbound::TimelineLaneCommands::Context> {
+            if (&origin == &header && point == global) return context;
+            return {};
+        });
+    QMenu nativeTrackMenu;
+    nativeTrackMenu.setAttribute(Qt::WA_DontShowOnScreen);
+    auto nativeTrackColor = nativeTrackMenu.addMenu("Change Track Color");
+    QContextMenuEvent click(QContextMenuEvent::Mouse, hit, global);
+    QApplication::sendEvent(&header, &click);
+    nativeTrackMenu.popup(global);
+    QApplication::processEvents();
+    auto submenu = nativeTrackMenu.findChild<QMenu *>("openGateLaneColor");
+    if (!submenu || nativeTrackMenu.actions().indexOf(submenu->menuAction()) !=
+        nativeTrackMenu.actions().indexOf(nativeTrackColor->menuAction()) + 1) return reject(__LINE__);
+    auto picker = submenu->findChild<QComboBox *>("openGateLaneSwatch");
+    auto opacity = submenu->findChild<QSlider *>("openGateLaneOpacity");
+    if (!picker || !opacity || !saved.isEmpty() || !projection->current().isEmpty())
+        return reject(__LINE__);
+    picker->setCurrentIndex(picker->findText(swatch.name));
+    const auto beforeDrag = saved;
+    if (beforeDrag.isEmpty()) return reject(__LINE__);
+    opacity->setSliderDown(true);
+    opacity->setSliderPosition(27);
+    if (saved != beforeDrag || projection->current().size() != 1 ||
+        projection->current().first().lane.opacity != 27) return reject(__LINE__);
+    opacity->setSliderPosition(35);
+    if (saved != beforeDrag || projection->current().first().lane.opacity != 35) return reject(__LINE__);
+    opacity->setSliderDown(false);
+    const auto assignments = metadata.snapshot();
+    if (!assignments || assignments->size() != 1 || assignments->value("clicked").opacity != 35 ||
+        !assignments->contains("clicked")) return reject(__LINE__);
+    // A menu left open across a timeline switch must not write to either timeline.
+    const auto afterDrag = saved;
+    saved = beforeDrag;
+    Unbound::TimelineLaneCommands::refresh(context);
+    if (projection->current().isEmpty() || projection->current().first().lane.opacity != 15)
+        return reject(__LINE__);
+    saved = afterDrag;
+    Unbound::TimelineLaneCommands::refresh(context);
+    if (projection->current().isEmpty() || projection->current().first().lane.opacity != 35)
+        return reject(__LINE__);
+    activeTimeline = false;
+    opacity->setValue(70);
+    if (saved != afterDrag) return reject(__LINE__);
+    activeTimeline = true;
+    nativeTrackMenu.close();
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
-    if (!overlay.isVisible() || !overlay.testAttribute(Qt::WA_TransparentForMouseEvents)) return false;
+    if (!overlay.isVisible() || !overlay.testAttribute(Qt::WA_TransparentForMouseEvents)) return reject(__LINE__);
     const auto checkPaint = [&](QWidget &surface, bool tinted = true) {
         const auto image = surface.grab().toImage();
         const auto pixel = [&](QPointF at) {
@@ -107,7 +186,7 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
         return (tinted ? background.red() > gray.red() : background == gray) &&
             pixel(clip.center()) == gray;
     };
-    if (!checkPaint(overlay)) return false;
+    if (!checkPaint(overlay)) return reject(__LINE__);
     bool managedPainted = false;
     {
         Unbound::TimelineContentViewport managed(&view, &panel);
@@ -128,11 +207,11 @@ static bool originalTimelineUsesSameLanePaint(const Unbound::ColorPreset &swatch
     view.resize(150, 60);
     view.show();
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
-    if (!managedPainted || !overlay.isVisible() || !checkPaint(overlay)) return false;
+    if (!managedPainted || !overlay.isVisible() || !checkPaint(overlay)) return reject(__LINE__);
 
     QGraphicsScene other;
     view.setScene(&other);
-    if (projection->publish(&scene, {}) || !projection->current().isEmpty()) return false;
+    if (projection->publish(&scene, {}) || !projection->current().isEmpty()) return reject(__LINE__);
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     return !overlay.isVisible();
 }
@@ -170,13 +249,11 @@ static bool canEditHandedOffSwatchWithoutLocalPreset(Unbound::ColorPalette &pale
     auto swatch = lane->findChild<QComboBox *>("openGateLaneSwatch");
     auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
-    auto apply = lane->findChild<QPushButton *>("openGateApplyLaneColor");
     const auto initial = metadata.inspect(selection.keys());
-    if (!swatch || !texture || !opacity || !apply || !initial || !initial->color ||
+    if (!swatch || !texture || !opacity || !initial || !initial->color ||
         swatch->currentText() != "Stock Handoff Gradient" || opacity->value() != 45 ||
         texture->currentData() != "crosshatch") return false;
     opacity->setValue(20);
-    apply->click();
     const auto updated = metadata.inspect(selection.keys());
     return updated && updated->color && updated->color->opacity == 20 &&
         updated->color->swatch == initial->color->swatch &&
@@ -249,20 +326,31 @@ int main(int argc, char **argv) {
     auto swatch = lane->findChild<QComboBox *>("openGateLaneSwatch");
     auto texture = lane->findChild<QComboBox *>("openGateLaneTexture");
     auto opacity = lane->findChild<QSlider *>("openGateLaneOpacity");
-    auto apply = lane->findChild<QPushButton *>("openGateApplyLaneColor");
-    if (!swatch || !texture || !opacity || !apply || apply->isEnabled()) return 2;
+    auto textureScale = lane->findChild<QSlider *>("openGateLaneTextureScale");
+    if (!swatch || !texture || !opacity || !textureScale || opacity->isEnabled() ||
+        textureScale->isEnabled() || textureScale->value() != 100) return 2;
     if (!lane->findChild<QWidget *>("openGateLaneColorPill") ||
         !lane->findChild<QWidget *>("openGateLaneTexturePill") || opacity->value() != 15) return 9;
     swatch->setCurrentIndex(swatch->findText("Red"));
-    opacity->setValue(36);
+    if (commits != 1 || !opacity->isEnabled()) return 3;
+    opacity->setSliderDown(true);
+    opacity->setSliderPosition(28);
+    opacity->setSliderPosition(36);
+    if (commits != 1) return 24;
+    opacity->setSliderDown(false);
+    if (commits != 2) return 25;
     texture->setCurrentIndex(texture->findData("crosshatch"));
-    if (commits || !apply->isEnabled()) return 3;
-    apply->click();
+    if (commits != 3 || !textureScale->isEnabled()) return 26;
+    textureScale->setSliderDown(true);
+    textureScale->setSliderPosition(125);
+    textureScale->setSliderPosition(160);
+    if (commits != 3) return 27;
+    textureScale->setSliderDown(false);
     const Unbound::LaneColorMetadata reopened(read, {});
     const auto loaded = reopened.inspect(batch);
     if (!loaded || loaded->mixed) return 17;
     const auto saved = loaded->color;
-    if (commits != 1 || !saved || saved->opacity != 36 ||
+    if (commits != 4 || !saved || saved->opacity != 36 || saved->textureScale != 160 ||
         saved->appearance().texture != "crosshatch" || saved->swatch.id != "red") return 4;
     const auto decoded = Unbound::LaneColor::decode(saved->json());
     if (!decoded || decoded->json() != saved->json()) return 5;
@@ -271,20 +359,20 @@ int main(int argc, char **argv) {
     if (Unbound::LaneColor::decode(invalid)) return 6;
     swatch->setCurrentIndex(swatch->findText("None"));
     if (opacity->isEnabled() || texture->isEnabled()) return 7;
-    apply->click();
     const auto cleared = reopened.inspect(batch);
     const auto unaffected = reopened.inspect({"V2"});
-    if (commits != 2 || !cleared || cleared->mixed || cleared->color ||
+    if (commits != 5 || !cleared || cleared->mixed || cleared->color ||
         !unaffected || !unaffected->color || unaffected->color->opacity != 70) return 8;
     const auto exported = QJsonDocument::fromJson(savedDocument).object();
     if (exported["futureManifestField"] != incoming["futureManifestField"] ||
         exported["tracks"].toObject()["V2"].toObject() != otherLane) return 22;
     const Unbound::LaneColorMetadata corrupt([] { return std::optional<QByteArray>{"{"}; },
                                              compareAndReplace);
-    if (corrupt.inspect(batch) || corrupt.apply(batch, saved) || commits != 2) return 18;
+    if (corrupt.inspect(batch) || corrupt.apply(batch, saved) || commits != 5) return 18;
+    menu.close();
     if (!paintsOnlyLaneBackground(*red)) return 19;
     if (!replaysNativeBackgroundBeforeForeground(*red)) return 20;
-    if (!originalTimelineUsesSameLanePaint(*red)) return 21;
+    if (!editContextUpdatesLanePaintAcrossLayouts(palette, *red)) return 21;
     if (!canEditHandedOffSwatchWithoutLocalPreset(palette)) return 23;
     std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }

@@ -8,9 +8,13 @@ namespace Unbound {
 // Absence of an assignment represents the stock lane background.
 struct LaneColor {
     static constexpr int defaultOpacity = 15;
+    static constexpr int minimumTextureScale = 25;
+    static constexpr int defaultTextureScale = 100;
+    static constexpr int maximumTextureScale = 400;
     ColorPreset swatch;
     int opacity = defaultOpacity;
     QString textureOverride;
+    int textureScale = defaultTextureScale;
 
     ColorPreset appearance() const {
         auto paint = swatch;
@@ -20,19 +24,23 @@ struct LaneColor {
     }
     QJsonObject json() const {
         return {{"schema", 1}, {"swatch", swatch.json()}, {"opacity", opacity},
-                {"textureOverride", textureOverride}};
+                {"textureOverride", textureOverride}, {"textureScale", textureScale}};
     }
     static std::optional<LaneColor> decode(const QJsonObject &json) {
         const auto opacity = json["opacity"].toDouble(-1);
+        const auto scale = json.contains("textureScale") ?
+            json["textureScale"].toDouble(-1) : defaultTextureScale;
         LaneColor lane;
         lane.textureOverride = json["textureOverride"].toString();
         QString error;
         if (json["schema"] != 1 || opacity < 0 || opacity > 100 || opacity != int(opacity) ||
+            scale < minimumTextureScale || scale > maximumTextureScale || scale != int(scale) ||
             !json["textureOverride"].isString() ||
             (!lane.textureOverride.isEmpty() && !ColorPreset::textures().contains(lane.textureOverride)) ||
             !ColorPreset::parse(json["swatch"].toObject(), lane.swatch, error))
             return {};
         lane.opacity = int(opacity);
+        lane.textureScale = int(scale);
         return lane;
     }
 };

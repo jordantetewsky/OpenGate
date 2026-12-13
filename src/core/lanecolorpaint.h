@@ -42,10 +42,9 @@ class LaneColorPaint {
         {
             QPainter painter(&layer);
             painter.translate(-origin);
-            if (material == Material::Texture)
-                preset.texture(painter, visible, style, laneBounds);
-            else
-                preset.fill(painter, visible, style, laneBounds);
+            if (material == Material::Complete)
+                preset.fill(painter, visible, style, laneBounds, false);
+            preset.texture(painter, visible, style, laneBounds, {}, lane.textureScale / 100.0);
         }
         target.save();
         target.setClipRect(visible, Qt::IntersectClip);

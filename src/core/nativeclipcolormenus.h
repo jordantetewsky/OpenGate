@@ -54,17 +54,24 @@ class NativeClipColorMenus : public QObject {
         if (event->type() == QEvent::ContextMenu)
             if (auto widget = qobject_cast<QWidget *>(object))
                 if (!qobject_cast<QMenu *>(widget) && contextEvent != event) {
-                    // One context event may bubble through the native view's
-                    // ancestors. Preserve its first receiver, not the last parent.
-                    contextEvent = event;
-                    origin = widget;
-                    if (prepareTrackContext) {
-                        const auto context = static_cast<QContextMenuEvent *>(event);
-                        trackOrigin = context->reason() == QContextMenuEvent::Mouse ? widget : nullptr;
-                        trackPoint = context->globalPos();
-                        trackContextAge.start();
+                    const auto context = static_cast<QContextMenuEvent *>(event);
+                    // Qt can clone a context event as it bubbles. A parent
+                    // receiving that same mouse position is not a new track hit.
+                    const bool bubbled = contextEvent && trackOrigin &&
+                        context->reason() == QContextMenuEvent::Mouse &&
+                        context->globalPos() == trackPoint && widget->isAncestorOf(trackOrigin);
+                    if (!bubbled) {
+                        contextEvent = event;
+                        origin = widget;
+                        if (prepareTrackContext) {
+                            trackOrigin = context->reason() == QContextMenuEvent::Mouse ? widget : nullptr;
+                            trackPoint = context->globalPos();
+                            trackContextAge.start();
+                        }
+                        QTimer::singleShot(0, this, [this, event] {
+                            if (contextEvent == event) contextEvent = nullptr;
+                        });
                     }
-                    QTimer::singleShot(0, this, [this] { contextEvent = nullptr; });
                 }
         if (event->type() != QEvent::Show)
             return false;

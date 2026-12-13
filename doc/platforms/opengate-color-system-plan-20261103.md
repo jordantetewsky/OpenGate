@@ -281,10 +281,12 @@ native duplicate action integration and cross-page rendering.
 - [ ] Resolve Track Color keeps its existing inheritance behavior. An explicit
   clip color takes precedence over track color.
 - [ ] Add **Lane Color** below **Change Track Color** in the track context menu.
-  Show live swatch and texture pills with an independent opacity slider. Start
-  new lane colors at 15% for subtle grouping and allow stronger tints.
-  **None** restores the default lane background. Apply to one or multiple
-  selected video, audio or subtitle tracks.
+  Show the swatch pill, opacity, texture pill and texture scale in the expanded
+  track header when there is room. Keep them synchronized with the menu.
+  Start new lane colors at 15% opacity. **None** restores the default lane
+  background. Preview slider changes as the pointer moves and save on release.
+  A swatch or texture choice saves immediately. One gesture is one native
+  Undo/Redo step even across multiple selected video, audio or subtitle tracks.
 - [ ] Follow standard track-header selection. Click selects one, Command-click
   on macOS (Ctrl-click on Windows) toggles an individual track, Shift-click
   selects the contiguous range, and Command-Shift-click adds that range.
@@ -315,9 +317,11 @@ native duplicate action integration and cross-page rendering.
   Resolve Track Color. Verify the tint stays below playheads, selection outlines,
   drag handles and tooltips. It must not intercept pointer events.
 
-The Lane Color menu prototype owns the swatch pill, texture and opacity controls.
-It stages edits until Apply, which hands one assignment to the track selection
-owner. The assignment codec preserves the swatch and lane-specific overrides.
+The Lane Color menu owns the swatch and texture pills and the opacity and
+texture scale sliders. A slider drag previews each position and commits the
+batch once on release. The assignment codec preserves the swatch and its
+lane-specific overrides. Existing assignments default to 100% texture scale.
+The native Undo adapter and expanded header controls remain open.
 The menu fixture exercises placement, standard multiselect and one metadata
 write per batch, including a fresh reader and clearing selected lanes. The
 background compositor shares swatch rendering with the menu pills and blends
@@ -327,9 +331,12 @@ The managed Edit viewport and Original Resolve UI overlay read the same
 scene-scoped lane presentation from the native timeline view. The fixture
 reparents that view into OpenGate and back, observes an immediate clear and
 reapply in OpenGate, preserves foreground pixels in both layouts and drops
-paint when the view changes scenes. The native Track Color menu observer
-can pass the original context point to the Lane Color menu builder. The
-public scripting API exposes track names, types and indices but no track
+paint when the view changes scenes. The assembled Edit fixture routes the
+original track-header context event through the clip-color menu coordinator,
+previews and saves paint for the clicked lane, and rejects writes from a menu
+left open after the timeline changes. A separate batch exercise verifies one
+metadata replacement per drag. The public scripting API exposes track names,
+types and indices but no track
 IDs. Two consecutive native DRT exports of the same unchanged timeline
 produced different IDs for each track. The Resolve 21.1.1 arm64 Qt metadata
 declares a `QString UniqueTrackId` property on `Sm2TiTrack`, and the Edit

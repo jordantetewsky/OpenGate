@@ -11,6 +11,7 @@
 #include "nativetimelineclippaint.h"
 #include "panelcommands.h"
 #include "timelineclipcolorpreview.h"
+#include "timelinelanecommands.h"
 #include <QScopedValueRollback>
 namespace Unbound {
 // Wire the existing command registry and native menus to surface adapters.
@@ -20,7 +21,8 @@ class ClipColorPreviewCommands : public QObject {
     ClipColorPreviewCommands(QObject *owner, PanelCommands *commands,
                              std::function<void()> manager = {}, bool preview = true,
                              ColorPalette *palette = nullptr,
-                             ClipColorAssignmentBackend *document = nullptr)
+                             ClipColorAssignmentBackend *document = nullptr,
+                             TimelineLaneCommands::ResolveContext laneContext = {})
         : QObject(owner), commands(commands), pool(this), openManager(std::move(manager)),
           previewEnabled(preview), sharedPalette(palette), document(document) {
         QPointer<ClipColorPreviewCommands> alive = this;
@@ -50,9 +52,16 @@ class ClipColorPreviewCommands : public QObject {
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(
             this, [this](QAction *action) { nativeColorTriggered(action); });
+        NativeClipColorMenus::PrepareTrackContext prepareLane;
+        if (palette && laneContext)
+            prepareLane = [palette, resolve = std::move(laneContext)](
+                              QMenu &menu, QAction &trackColor, QWidget &origin, QPoint point) {
+                if (auto context = resolve(origin, point))
+                    TimelineLaneCommands::prepare(menu, trackColor, *palette, std::move(*context));
+            };
         new NativeClipColorMenus(this,
             [this](QMenu *menu, QWidget *origin) { prepare(menu, origin); },
-            [this](QMenu *menu, QWidget *origin) { prepareTrack(menu, origin); });
+            [this](QMenu *menu, QWidget *origin) { prepareTrack(menu, origin); }, std::move(prepareLane));
     }
     ~ClipColorPreviewCommands() override {
         for (const auto &entry : menus)

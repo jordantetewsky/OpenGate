@@ -10,7 +10,6 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPainterPath>
-#include <QPushButton>
 #include <QSlider>
 #include <QWidgetAction>
 #include <functional>
@@ -22,7 +21,9 @@ namespace Unbound {
 class LaneColorMenu : public QWidget {
   public:
     static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
-                              const LaneTrackSelection &selection, LaneColorMetadata metadata) {
+                              const LaneTrackSelection &selection, LaneColorMetadata metadata,
+                              std::function<bool()> current = {}, std::function<void()> changed = {},
+                              std::function<void(const LaneColor &)> preview = {}) {
         for (auto menu : parent.findChildren<QMenu *>("openGateLaneColor", Qt::FindDirectChildrenOnly)) {
             parent.removeAction(menu->menuAction());
             menu->hide();
@@ -39,9 +40,13 @@ class LaneColorMenu : public QWidget {
         parent.insertMenu(siblings.value(index + 1), submenu);
         auto action = new QWidgetAction(submenu);
         action->setDefaultWidget(new LaneColorMenu(submenu, palette, initial->color, initial->mixed,
-            [keys, metadata = std::move(metadata)](std::optional<LaneColor> value) {
-                return metadata.apply(keys, value);
-            }));
+            [keys, metadata = std::move(metadata), current = std::move(current),
+             changed](std::optional<LaneColor> value) {
+                if (current && !current()) return false;
+                const bool saved = metadata.apply(keys, value);
+                if (changed) changed();
+                return saved;
+            }, std::move(preview), changed));
         submenu->addAction(action);
         return submenu;
     }
@@ -85,7 +90,8 @@ class LaneColorMenu : public QWidget {
 
     using Apply = std::function<bool(std::optional<LaneColor>)>;
     LaneColorMenu(QMenu *menu, const ColorPalette &palette, const std::optional<LaneColor> &current,
-                  bool mixed, Apply commit)
+                  bool mixed, Apply commit, std::function<void(const LaneColor &)> preview,
+                  std::function<void()> restore)
         : QWidget(menu), commit(std::move(commit)) {
         auto fields = new QFormLayout(this);
         fields->setContentsMargins(10, 8, 10, 8);
@@ -135,16 +141,42 @@ class LaneColorMenu : public QWidget {
         textureRow->addWidget(textures, 1);
         fields->addRow("Texture", textureRow);
 
-        apply = new QPushButton("Apply", this);
-        apply->setObjectName("openGateApplyLaneColor");
-        fields->addRow(apply);
-        connect(swatches, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { refresh(); });
-        connect(textures, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { refresh(); });
-        connect(opacity, &QSlider::valueChanged, this, [this] { refresh(); });
-        connect(apply, &QPushButton::clicked, this, [this, menu] {
-            if (this->commit && this->commit(value())) {
-                menu->close();
-                if (auto parent = qobject_cast<QMenu *>(menu->parentWidget())) parent->close();
+        textureScale = new QSlider(Qt::Horizontal, this);
+        textureScale->setObjectName("openGateLaneTextureScale");
+        textureScale->setRange(LaneColor::minimumTextureScale, LaneColor::maximumTextureScale);
+        textureScale->setValue(current ? current->textureScale : LaneColor::defaultTextureScale);
+        scalePercentage = new QLabel(this);
+        auto scaleRow = new QHBoxLayout;
+        scaleRow->addWidget(textureScale, 1);
+        scaleRow->addWidget(scalePercentage);
+        fields->addRow("Texture scale", scaleRow);
+
+        status = new QLabel(this);
+        status->hide();
+        fields->addRow(status);
+        connect(swatches, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { save(); });
+        connect(textures, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { save(); });
+        for (auto slider : {opacity, textureScale}) {
+            slider->setTracking(false);
+            connect(slider, &QSlider::valueChanged, this, [this] { save(); });
+            connect(slider, &QSlider::sliderMoved, this, [this, preview](int) {
+                const auto paint = refresh();
+                if (paint && preview) {
+                    previewing = true;
+                    preview(*paint);
+                }
+            });
+            connect(slider, &QSlider::sliderReleased, this, [this, restore, slider] {
+                if (previewing && slider->sliderPosition() == slider->value()) {
+                    previewing = false;
+                    if (restore) restore();
+                }
+            });
+        }
+        connect(menu, &QMenu::aboutToHide, this, [this, restore] {
+            if (previewing) {
+                previewing = false;
+                if (restore) restore();
             }
         });
         refresh();
@@ -154,23 +186,33 @@ class LaneColorMenu : public QWidget {
     QVector<ColorPreset> definitions;
     Pill *colorPill, *texturePill;
     QComboBox *swatches, *textures;
-    QSlider *opacity;
-    QLabel *percentage;
-    QPushButton *apply;
+    QSlider *opacity, *textureScale;
+    QLabel *percentage, *scalePercentage, *status;
+    bool previewing = false;
 
     std::optional<LaneColor> value() const {
         const auto index = swatches->currentData().toInt();
         if (index < 0) return {};
-        return LaneColor{definitions.at(index), opacity->value(), textures->currentData().toString()};
+        return LaneColor{definitions.at(index), opacity->sliderPosition(),
+            textures->currentData().toString(), textureScale->sliderPosition()};
     }
-    void refresh() {
+    void save() {
+        previewing = false;
+        const auto selection = refresh();
+        if (swatches->currentData().toInt() == -2) return;
+        status->setText(tr("Couldn’t save lane color"));
+        status->setVisible(!commit || !commit(selection));
+    }
+    std::optional<LaneColor> refresh() {
         const auto selection = value();
         colorPill->setLane(selection);
         texturePill->setLane(selection);
         opacity->setEnabled(bool(selection));
         textures->setEnabled(bool(selection));
-        percentage->setText(QString::number(opacity->value()) + "%");
-        apply->setEnabled(bool(commit) && swatches->currentData().toInt() != -2);
+        textureScale->setEnabled(selection && selection->appearance().texture != "flat");
+        percentage->setText(QString::number(opacity->sliderPosition()) + "%");
+        scalePercentage->setText(QString::number(textureScale->sliderPosition()) + "%");
+        return selection;
     }
 };
 } // namespace Unbound
