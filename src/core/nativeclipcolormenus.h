@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "menuoverflowscroll.h"
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QElapsedTimer>
 #include <QMenu>
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
 #include <functional>
+#include "menuoverflowscroll.h"
 namespace Unbound {
 // Integrate native clip-color menus, retaining the originating widget across
 // nested popup focus changes. No clip lookup, painting or command execution.
 class NativeClipColorMenus : public QObject {
   public:
     using Prepare = std::function<void(QMenu *, QWidget *)>;
-    NativeClipColorMenus(QObject *owner, Prepare prepare, Prepare prepareTrack = {})
-        : QObject(owner), prepare(std::move(prepare)), prepareTrack(std::move(prepareTrack)) {
+    using PrepareTrackContext = std::function<void(QMenu &, QAction &, QWidget &, QPoint)>;
+    NativeClipColorMenus(QObject *owner, Prepare prepare, Prepare prepareTrack = {},
+                         PrepareTrackContext prepareTrackContext = {})
+        : QObject(owner), prepare(std::move(prepare)), prepareTrack(std::move(prepareTrack)),
+          prepareTrackContext(std::move(prepareTrackContext)) {
         origin = QApplication::focusWidget();
         qApp->installEventFilter(this);
         connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *next) {
@@ -53,6 +58,12 @@ class NativeClipColorMenus : public QObject {
                     // ancestors. Preserve its first receiver, not the last parent.
                     contextEvent = event;
                     origin = widget;
+                    if (prepareTrackContext) {
+                        const auto context = static_cast<QContextMenuEvent *>(event);
+                        trackOrigin = context->reason() == QContextMenuEvent::Mouse ? widget : nullptr;
+                        trackPoint = context->globalPos();
+                        trackContextAge.start();
+                    }
                     QTimer::singleShot(0, this, [this] { contextEvent = nullptr; });
                 }
         if (event->type() != QEvent::Show)
@@ -79,6 +90,10 @@ class NativeClipColorMenus : public QObject {
     QPointer<QWidget> origin;
     QSet<QMenu *> watched;
     Prepare prepare, prepareTrack;
+    PrepareTrackContext prepareTrackContext;
+    QPointer<QWidget> trackOrigin;
+    QPoint trackPoint;
+    QElapsedTimer trackContextAge;
     const QEvent *contextEvent = nullptr;
     static QString label(QString text) {
         text.remove('&');
@@ -97,6 +112,23 @@ class NativeClipColorMenus : public QObject {
                purpose == "change track color";
     }
     void refresh(QMenu *menu) {
+        if (prepareTrackContext && trackOrigin && !trackContextAge.hasExpired(1000)) {
+            QAction *track = nullptr;
+            for (auto action : menu->actions()) {
+                if (!action->menu() || !isTrackMenu(action->menu(), label(action->text())))
+                    continue;
+                if (track) {
+                    track = nullptr;
+                    break;
+                }
+                track = action;
+            }
+            if (track) {
+                const auto source = trackOrigin;
+                trackOrigin.clear();
+                prepareTrackContext(*menu, *track, *source, trackPoint);
+            }
+        }
         if (prepareTrack && isTrackMenu(menu, menuPurpose(menu))) {
             prepareTrack(menu, origin);
             MenuOverflowScroll::refresh(menu);

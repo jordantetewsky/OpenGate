@@ -318,8 +318,13 @@ write per batch, including a fresh reader and clearing selected lanes. The
 background compositor shares swatch rendering with the menu pills and blends
 opacity after combining the color and texture. Its fixture checks partial
 repaint, the 0% background and pixel preservation for clips and grid lines.
-Native track selection, timeline metadata transport, and the background paint
-entry point for each Resolve page remain open.
+The Edit viewport can replay an explicitly verified background rectangle
+before native foreground painting. The native Track Color menu observer
+can pass the original context point to the Lane Color menu builder. The
+public scripting API exposes track names, types and indices but no track
+IDs. Two consecutive native DRT exports of the same unchanged timeline
+produced different IDs for each track. A live native track identity
+provider and verified per-page background primitives remain open.
 
 ## Future marker levels
 

@@ -2,6 +2,7 @@
 #include "../../../src/core/lanecolormenu.h"
 #include "../../../src/core/clipfillpaintdevice.h"
 #include "../../../src/core/lanebackgroundreplay.h"
+#include "../../../src/core/nativeclipcolormenus.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -112,8 +113,19 @@ int main(int argc, char **argv) {
     const auto red = palette.find("red");
     if (!red || !metadata.apply({"S1", "V2"}, Unbound::LaneColor{*red, 70, {}})) return 16;
     commits = 0;
-    auto lane = Unbound::LaneColorMenu::insertAfter(
-        menu, *trackColor->menuAction(), palette, selection, metadata);
+    QWidget header;
+    const QPoint contextPoint(29, 42);
+    Unbound::NativeClipColorMenus nativeMenus(&header, {}, {},
+        [&](QMenu &root, QAction &nativeTrackColor, QWidget &origin, QPoint point) {
+            if (&origin == &header && point == contextPoint)
+                Unbound::LaneColorMenu::insertAfter(root, nativeTrackColor, palette, selection, metadata);
+        });
+    menu.setAttribute(Qt::WA_DontShowOnScreen);
+    QContextMenuEvent context(QContextMenuEvent::Mouse, QPoint(4, 5), contextPoint);
+    QApplication::sendEvent(&header, &context);
+    menu.popup(contextPoint);
+    QApplication::processEvents();
+    auto lane = menu.findChild<QMenu *>("openGateLaneColor");
     if (!lane || menu.actions().indexOf(lane->menuAction()) != 2 ||
         menu.actions().value(3) != next) return 1;
     auto swatch = lane->findChild<QComboBox *>("openGateLaneSwatch");

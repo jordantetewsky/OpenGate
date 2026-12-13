@@ -23,6 +23,11 @@ class LaneColorMenu : public QWidget {
   public:
     static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
                               const LaneTrackSelection &selection, LaneColorMetadata metadata) {
+        for (auto menu : parent.findChildren<QMenu *>("openGateLaneColor", Qt::FindDirectChildrenOnly)) {
+            parent.removeAction(menu->menuAction());
+            menu->hide();
+            menu->deleteLater();
+        }
         const auto siblings = parent.actions();
         const int index = siblings.indexOf(&trackColor);
         const auto keys = selection.keys();
