@@ -327,8 +327,21 @@ paint when the view changes scenes. The native Track Color menu observer
 can pass the original context point to the Lane Color menu builder. The
 public scripting API exposes track names, types and indices but no track
 IDs. Two consecutive native DRT exports of the same unchanged timeline
-produced different IDs for each track. A live native track identity
-provider and verified per-page background primitives remain open.
+produced different IDs for each track. The Resolve 21.1.1 arm64 Qt metadata
+declares a `QString UniqueTrackId` property on `Sm2TiTrack`, and the Edit
+track layer reports a `Sm2TiTrackHandle` in its context-menu signal. These
+are separate static observations. A read-only scan of the disposable
+exports and a project database copy found no populated `UniqueTrackId`
+field on the scanned tracks. Production still needs a reliable track
+identifier and a way to reconcile it after a handoff.
+
+A new Resolve process reopened the previously imported disposable DRP.
+The same timeline returned the saved 45% lane assignment on Edit,
+Fairlight and Cut. This was an SDK metadata read using the synthetic key.
+The live widget inventory shows a native paint-on-screen adapter for
+Fairlight's track controls and a native graphics viewport inside
+`UiFCTimelineWidget` on Cut. Neither observation verifies a background
+primitive or its position relative to clips on those pages.
 
 ## Future marker levels
 
