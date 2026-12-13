@@ -127,7 +127,9 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     header.setObjectName("laneFixtureHeader");
     const QPoint hit(6, 5);
     const QPoint global = header.mapToGlobal(hit);
-    Unbound::ClipColorPreviewCommands colors(&window, &commands, {}, false, &palette, nullptr,
+    int managerOpens = 0;
+    Unbound::ClipColorPreviewCommands colors(&window, &commands, [&] { ++managerOpens; },
+        false, &palette, nullptr,
         [&](QWidget &origin, QPoint point) -> std::optional<Unbound::TimelineLaneCommands::Context> {
             if (&origin == &header && point == global) return context;
             return {};
@@ -142,6 +144,11 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     auto submenu = nativeTrackMenu.findChild<QMenu *>("openGateLaneColor");
     if (!submenu || nativeTrackMenu.actions().indexOf(submenu->menuAction()) !=
         nativeTrackMenu.actions().indexOf(nativeTrackColor->menuAction()) + 1) return reject(__LINE__);
+    const auto actions = submenu->actions();
+    const auto manager = submenu->findChild<QAction *>("openGateLaneColorManager");
+    const auto none = submenu->findChild<QAction *>("openGateLaneColorNone");
+    if (!manager || !none || actions.value(0) != manager || actions.value(1) != none)
+        return reject(__LINE__);
     auto picker = submenu->findChild<QComboBox *>("openGateLaneSwatch");
     auto opacity = submenu->findChild<QSlider *>("openGateLaneOpacity");
     if (!picker || !opacity || !saved.isEmpty() || !projection->current().isEmpty())
@@ -174,7 +181,9 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     if (saved != afterDrag) return reject(__LINE__);
     activeTimeline = true;
     nativeTrackMenu.close();
+    manager->trigger();
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (managerOpens != 1) return reject(__LINE__);
     if (!overlay.isVisible() || !overlay.testAttribute(Qt::WA_TransparentForMouseEvents)) return reject(__LINE__);
     const auto checkPaint = [&](QWidget &surface, bool tinted = true) {
         const auto image = surface.grab().toImage();
@@ -357,8 +366,10 @@ int main(int argc, char **argv) {
     auto invalid = saved->json();
     invalid["opacity"] = 36.5;
     if (Unbound::LaneColor::decode(invalid)) return 6;
-    swatch->setCurrentIndex(swatch->findText("None"));
-    if (opacity->isEnabled() || texture->isEnabled()) return 7;
+    auto none = lane->findChild<QAction *>("openGateLaneColorNone");
+    if (!none || lane->actions().first() != none) return 7;
+    none->trigger();
+    if (swatch->currentText() != "None" || opacity->isEnabled() || texture->isEnabled()) return 7;
     const auto cleared = reopened.inspect(batch);
     const auto unaffected = reopened.inspect({"V2"});
     if (commits != 5 || !cleared || cleared->mixed || cleared->color ||

@@ -27,13 +27,15 @@ class TimelineLaneCommands {
     using ResolveContext = std::function<std::optional<Context>(QWidget &, QPoint)>;
 
     static void prepare(QMenu &parent, QAction &nativeTrackColor, const ColorPalette &palette,
-                        Context context) {
+                        Context context, std::function<void()> openManager = {}) {
         if (!current(context)) return;
         auto reload = [context] { refresh(context); };
         const auto selected = context.selection.keys();
         LaneColorMenu::insertAfter(parent, nativeTrackColor, palette, context.selection,
-            context.metadata, [context] { return current(context); }, std::move(reload),
-            [context, selected](const LaneColor &paint) { project(context, selected, &paint); });
+            context.metadata, {
+                [context] { return current(context); }, std::move(reload),
+                [context, selected](const LaneColor &paint) { project(context, selected, &paint); },
+                std::move(openManager)});
     }
 
     static void refresh(const Context &context) { project(context, {}, nullptr); }

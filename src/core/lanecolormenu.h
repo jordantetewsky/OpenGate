@@ -20,10 +20,16 @@ namespace Unbound {
 // committing the edited assignment to the project.
 class LaneColorMenu : public QWidget {
   public:
+    struct Hooks {
+        std::function<bool()> current;
+        std::function<void()> changed;
+        std::function<void(const LaneColor &)> preview;
+        std::function<void()> openManager;
+    };
+
     static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
                               const LaneTrackSelection &selection, LaneColorMetadata metadata,
-                              std::function<bool()> current = {}, std::function<void()> changed = {},
-                              std::function<void(const LaneColor &)> preview = {}) {
+                              Hooks hooks = {}) {
         for (auto menu : parent.findChildren<QMenu *>("openGateLaneColor", Qt::FindDirectChildrenOnly)) {
             parent.removeAction(menu->menuAction());
             menu->hide();
@@ -38,15 +44,25 @@ class LaneColorMenu : public QWidget {
         auto submenu = new QMenu("Lane Color", &parent);
         submenu->setObjectName("openGateLaneColor");
         parent.insertMenu(siblings.value(index + 1), submenu);
-        auto action = new QWidgetAction(submenu);
-        action->setDefaultWidget(new LaneColorMenu(submenu, palette, initial->color, initial->mixed,
-            [keys, metadata = std::move(metadata), current = std::move(current),
-             changed](std::optional<LaneColor> value) {
+        if (hooks.openManager) {
+            auto manager = submenu->addAction(tr("Color Manager…"));
+            manager->setObjectName("openGateLaneColorManager");
+            connect(manager, &QAction::triggered, submenu, std::move(hooks.openManager));
+        }
+        auto clear = submenu->addAction(tr("None"));
+        clear->setObjectName("openGateLaneColorNone");
+        submenu->addSeparator();
+        auto controls = new LaneColorMenu(submenu, palette, initial->color, initial->mixed,
+            [keys, metadata = std::move(metadata), current = std::move(hooks.current),
+             changed = hooks.changed](std::optional<LaneColor> value) {
                 if (current && !current()) return false;
                 const bool saved = metadata.apply(keys, value);
                 if (changed) changed();
                 return saved;
-            }, std::move(preview), changed));
+            }, std::move(hooks.preview), hooks.changed);
+        connect(clear, &QAction::triggered, controls, [controls] { controls->clearColor(); });
+        auto action = new QWidgetAction(submenu);
+        action->setDefaultWidget(controls);
         submenu->addAction(action);
         return submenu;
     }
@@ -195,6 +211,13 @@ class LaneColorMenu : public QWidget {
         if (index < 0) return {};
         return LaneColor{definitions.at(index), opacity->sliderPosition(),
             textures->currentData().toString(), textureScale->sliderPosition()};
+    }
+    void clearColor() {
+        const auto none = swatches->findData(-1);
+        if (swatches->currentIndex() == none)
+            save();
+        else
+            swatches->setCurrentIndex(none);
     }
     void save() {
         previewing = false;

@@ -281,6 +281,7 @@ native duplicate action integration and cross-page rendering.
 - [ ] Resolve Track Color keeps its existing inheritance behavior. An explicit
   clip color takes precedence over track color.
 - [ ] Add **Lane Color** below **Change Track Color** in the track context menu.
+  Pin **Color Manager…** first in its submenu and **None** immediately below it.
   Show the swatch pill, opacity, texture pill and texture scale in the expanded
   track header when there is room. Keep them synchronized with the menu.
   Start new lane colors at 15% opacity. **None** restores the default lane
