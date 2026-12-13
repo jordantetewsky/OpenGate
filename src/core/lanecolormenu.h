@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpalette.h"
-#include "colorpresetpaint.h"
 #include "lanecolormetadata.h"
+#include "lanecolorpaint.h"
 #include "lanetrackselection.h"
 #include <QComboBox>
 #include <QFormLayout>
@@ -62,21 +62,11 @@ class LaneColorMenu : public QWidget {
             QPainterPath outline;
             outline.addRoundedRect(bounds, bounds.height() / 2, bounds.height() / 2);
             painter.fillPath(outline, palette().brush(QPalette::Base));
-            if (lane && lane->opacity > 0) {
-                QPixmap material(size() * devicePixelRatioF());
-                material.setDevicePixelRatio(devicePixelRatioF());
-                material.fill(Qt::transparent);
-                {
-                    QPainter paint(&material);
-                    if (sample == Sample::Color)
-                        renderer.fill(paint, bounds, lane->appearance(), {}, false);
-                    else
-                        renderer.texture(paint, bounds, lane->appearance(), bounds);
-                }
+            if (lane) {
                 painter.save();
                 painter.setClipPath(outline);
-                painter.setOpacity(lane->opacity / 100.0);
-                painter.drawPixmap(0, 0, material);
+                renderer.draw(painter, bounds, bounds, *lane,
+                    sample == Sample::Color ? LaneColorPaint::Material::Color : LaneColorPaint::Material::Texture);
                 painter.restore();
             }
             painter.setPen(palette().color(QPalette::Mid));
@@ -85,7 +75,7 @@ class LaneColorMenu : public QWidget {
       private:
         Sample sample;
         std::optional<LaneColor> lane;
-        ColorPresetPaint renderer;
+        LaneColorPaint renderer;
     };
 
     using Apply = std::function<bool(std::optional<LaneColor>)>;

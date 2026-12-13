@@ -4,6 +4,47 @@
 #include <QTemporaryDir>
 #include <cstdio>
 
+static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
+    const QRect lane(0, 0, 120, 38);
+    const QRect clip(24, 8, 26, 20);
+    const QColor gray(42, 42, 46), foreground(75, 173, 207);
+    Unbound::LaneColor assignment{swatch, 15, "crosshatch"};
+    assignment.swatch.stops = {{"left", Qt::red, 0., 1.}, {"right", Qt::blue, 1., 1.}};
+    Unbound::LaneColorPaint paint;
+    const auto capture = [&](bool partial, int opacity) {
+        auto next = assignment;
+        next.opacity = opacity;
+        QImage image(120, 50, QImage::Format_ARGB32_Premultiplied);
+        image.fill(gray);
+        QPainter painter(&image);
+        if (partial) {
+            paint.draw(painter, lane, QRect(0, 0, 60, 38), next);
+            paint.draw(painter, lane, QRect(60, 0, 60, 38), next);
+        } else {
+            paint.draw(painter, lane, lane, next);
+        }
+        painter.fillRect(clip, foreground);
+        painter.fillRect(QRect(80, 0, 1, 38), Qt::white);
+        painter.end();
+        return image;
+    };
+    const auto full = capture(false, 15);
+    const auto zero = capture(false, 0);
+    const auto partial = capture(true, 15);
+    int maximumDifference = 0;
+    for (int y = 0; y < full.height(); ++y)
+        for (int x = 0; x < full.width(); ++x) {
+            const auto a = full.pixelColor(x, y), b = partial.pixelColor(x, y);
+            maximumDifference = qMax(maximumDifference, qMax(qAbs(a.red() - b.red()),
+                qMax(qAbs(a.green() - b.green()), qAbs(a.blue() - b.blue()))));
+        }
+    // Independently rasterized gradient spans may round an 8-bit channel by one.
+    return maximumDifference <= 1 && full.pixelColor(5, 5) != gray &&
+        full.pixelColor(5, 5).red() > full.pixelColor(110, 5).red() &&
+        zero.pixelColor(5, 5) == gray && full.pixelColor(5, 40) == gray &&
+        full.pixelColor(clip.center()) == foreground && full.pixelColor(80, 15) == Qt::white;
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir files;
@@ -81,5 +122,6 @@ int main(int argc, char **argv) {
     const Unbound::LaneColorMetadata corrupt([] { return std::optional<QByteArray>{"{"}; },
                                              compareAndReplace);
     if (corrupt.inspect(batch) || corrupt.apply(batch, saved) || commits != 2) return 18;
-    std::puts("PASS: native submenu order, track multiselect, one metadata write per batch, reopen and None");
+    if (!paintsOnlyLaneBackground(*red)) return 19;
+    std::puts("PASS: track multiselect, lane metadata round trip, and background-only paint");
 }

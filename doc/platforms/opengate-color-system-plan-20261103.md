@@ -300,8 +300,12 @@ The Lane Color menu prototype owns the swatch pill, texture and opacity controls
 It stages edits until Apply, which hands one assignment to the track selection
 owner. The assignment codec preserves the swatch and lane-specific overrides.
 The menu fixture exercises placement, standard multiselect and one metadata
-write per batch, including a fresh reader and clearing selected lanes. Native
-track selection, timeline metadata transport, and lane rendering remain open.
+write per batch, including a fresh reader and clearing selected lanes. The
+background compositor shares swatch rendering with the menu pills and blends
+opacity after combining the color and texture. Its fixture checks partial
+repaint, the 0% background and pixel preservation for clips and grid lines.
+Native track selection, timeline metadata transport, and the background paint
+entry point for each Resolve page remain open.
 
 ## Future marker levels
 
