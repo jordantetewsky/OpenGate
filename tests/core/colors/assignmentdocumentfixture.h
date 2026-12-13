@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QSet>
 #include <QUndoCommand>
 #include <QUndoStack>
 
@@ -16,6 +17,7 @@ class AssignmentDocumentFixture : public Unbound::ClipColorAssignmentBackend {
   public:
     QUndoStack history;
     QHash<QString, Read> records;
+    QSet<QString> clipsWithoutRecords;
     bool rejectNext = false;
     explicit AssignmentDocumentFixture(QString path) : path(std::move(path)) {
         QFile file(this->path);
@@ -30,14 +32,20 @@ class AssignmentDocumentFixture : public Unbound::ClipColorAssignmentBackend {
     }
     Read read(QGraphicsObject *clip) override {
         const auto id = clip ? clip->property("fixtureNativeId").toString() : QString();
-        return id.isEmpty() ? Read{} : records.value(id, Read{true, false, {}, "ClipColorBlue"});
+        if (id.isEmpty()) return {};
+        const auto fallback = clipsWithoutRecords.contains(id)
+            ? Read{false, false, {}, {}, true} : Read{true, false, {}, "ClipColorBlue"};
+        return records.value(id, fallback);
     }
     bool commit(const QVector<Edit> &edits, const QString &label) override {
         if (rejectNext) { rejectNext = false; return false; }
         auto before = records, after = records;
         for (const auto &edit : edits) {
             const auto actual = read(edit.clip);
-            if (!actual.available || actual.present != edit.before.present || actual.bytes != edit.before.bytes ||
+            if ((!actual.available && !(edit.present && actual.needsNativeRecord)) ||
+                actual.available != edit.before.available ||
+                actual.needsNativeRecord != edit.before.needsNativeRecord ||
+                actual.present != edit.before.present || actual.bytes != edit.before.bytes ||
                 actual.nativeColor != edit.before.nativeColor) return false;
             const auto id = edit.clip->property("fixtureNativeId").toString();
             after.insert(id, {true, edit.present, edit.bytes,
