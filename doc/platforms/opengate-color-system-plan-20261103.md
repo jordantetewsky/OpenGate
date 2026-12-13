@@ -294,12 +294,16 @@ native duplicate action integration and cross-page rendering.
   background on Edit, Fairlight and Cut in both OpenGate layouts and Original
   Resolve UI. Verify which Cut timeline rows expose
   individual tracks before choosing their presentation.
-- [ ] Export the disposable project as a DRP and import it into another library.
-  Verify that the exact saved swatch, lane texture override and opacity follow
-  the intended tracks even when Resolve remaps IDs or the recipient lacks the
-  original palette. Repeat after a track rename and reorder. If track matching
-  is ambiguous, retain the saved assignment without painting a different track.
-  Include an unpainted control track and preserve clip data throughout.
+- [ ] Export a disposable DRP from OpenGate and open it in a stock Resolve
+  installation without OpenGate. Confirm that the timeline opens with its
+  ordinary lane backgrounds, then trim a clip, save and export from stock
+  Resolve. Import that new DRP into OpenGate with a fresh palette. Verify that
+  the exact saved swatch, lane texture override and opacity return to the
+  intended tracks, including when Resolve remaps IDs. Repeat with an OpenGate
+  recipient and after a track rename and reorder. If track matching is
+  ambiguous, retain the saved assignment without painting a different track.
+  Include an unpainted control track, verify the user's trim survives, and
+  verify that lane paint changes introduce no clip edits.
 - [ ] Duplicate a timeline with Resolve's native Duplicate Timeline action.
   Copy each assigned lane's swatch, texture and opacity to its corresponding
   track in the duplicate, even if the duplicate has new track IDs. Preserve
