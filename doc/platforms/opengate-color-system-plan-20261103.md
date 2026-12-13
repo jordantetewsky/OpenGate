@@ -291,6 +291,11 @@ write transaction, and live Fairlight rendering remain open.
   original palette. Repeat after a track rename and reorder. If track matching
   is ambiguous, retain the saved assignment without painting a different track.
   Include an unpainted control track and preserve clip data throughout.
+- [ ] Duplicate a timeline with Resolve's native Duplicate Timeline action.
+  Copy each assigned lane's swatch, texture and opacity to its corresponding
+  track in the duplicate, even if the duplicate has new track IDs. Preserve
+  untouched gray lanes. Change a background in the duplicate, reopen both
+  timelines and confirm that the source keeps its prior appearance.
 - [ ] Draw solid, gradient or textured paint over the native lane gray, behind
   clips and waveforms and across empty lane space.
   Preserve grid and track boundaries, clip readability, explicit clip paint and
