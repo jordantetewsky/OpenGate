@@ -13,6 +13,7 @@ class TimelineNativeTrackRows {
     struct Row {
         QPointer<QGraphicsObject> header;
         QRectF viewportBounds;
+        QPointer<QGraphicsProxyWidget> section;
     };
 
     static QVector<Row> inSection(QGraphicsView &root, QGraphicsProxyWidget &proxy,
@@ -27,7 +28,7 @@ class TimelineNativeTrackRows {
             local.translate(controls.viewport()->pos());
             const auto row = root.viewportTransform().mapRect(proxy.mapRectToScene(local))
                                  .intersected(sectionBounds);
-            if (!row.isEmpty()) rows.append({header, row});
+            if (!row.isEmpty()) rows.append({header, row, &proxy});
         }
         return rows;
     }

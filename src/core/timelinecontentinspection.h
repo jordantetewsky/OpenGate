@@ -11,6 +11,8 @@
 #include <QApplication>
 #include <QThread>
 #include "diagnostics.h"
+#include "timelineeditlanerows.h"
+#include "timelinetrackheaderlayout.h"
 #include "../platform/timelineclipidentityinspection.h"
 namespace Unbound {
 // Bounded graphics topology with an opt-in platform identity diagnostic.
@@ -129,17 +131,31 @@ public:
                 items.append(state);
             }
             const auto matrix=view->transform();auto viewport=view->viewport();
-            views.append(QJsonObject{{"interface",interface(view)},{"scene",scene?interface(scene):QJsonObject{}},
+            QJsonObject snapshot{{"interface",interface(view)},{"scene",scene?interface(scene):QJsonObject{}},
                 {"geometry",rectangle(view->geometry())},{"scene_rect",rectangle(view->sceneRect())},
                 {"transform",QJsonArray{matrix.m11(),matrix.m12(),matrix.m21(),matrix.m22(),matrix.dx(),matrix.dy()}},
                 {"viewport_class",viewport?viewport->metaObject()->className():""},
                 {"native_viewport",viewport&&viewport->testAttribute(Qt::WA_NativeWindow)},
                 {"paint_on_screen",viewport&&viewport->testAttribute(Qt::WA_PaintOnScreen)},
-                {"items",items}});
+                {"items",items}};
+            if (view->objectName() == "m_TiTimelineView")
+                snapshot["edit_lane_rows"] = editLaneRows(*view);
+            views.append(snapshot);
         }
         return {{"views",views},{"truncated",!pending.isEmpty()||itemsLeft==0},{"read_only",true}};
     }
 private:
+    static QJsonArray editLaneRows(QGraphicsView &view) {
+        const auto layout = TimelineTrackHeaderLayout::discover(&view);
+        QJsonArray rows;
+        for (const auto &lane : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
+            if (rows.size() >= 64) break;
+            rows.append(QJsonObject{{"header", QString::number(quintptr(lane.header.data()), 16)},
+                                    {"body", lane.body ? lane.body->objectName() : QString()},
+                                    {"bounds", rectangle(lane.sceneBounds)}});
+        }
+        return rows;
+    }
     static QJsonObject effectState(QGraphicsEffect *effect) {
         return effect ? QJsonObject{{"present",true},{"class",effect->metaObject()->className()},
                                     {"enabled",effect->isEnabled()}}

@@ -354,6 +354,14 @@ Fairlight's track controls and a native graphics viewport inside
 `UiFCTimelineWidget` on Cut. Neither observation verifies a background
 primitive or its position relative to clips on those pages.
 
+The live Edit inventory showed separate pairs of native track header and
+body views by track type, including two video sections with different
+origins. The Edit geometry adapter uses those paired frames to resolve a
+visible lane strip for each header and rejects overlapping candidate
+sections. A viewport fixture verifies that header scaling preserves the
+pairing. The strip identifies geometry and still needs an observed native
+background fill before it can supply an underlay.
+
 A same-Mac stock round trip passed for the timeline metadata carrier. The test
 imported a disposable DRP into a Resolve 21.1.1 process whose sandbox blocked
 only the OpenGate plugin bundle. Using the native Edit menu, Resize → End to
