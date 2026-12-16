@@ -1,11 +1,17 @@
-// Disposable, process-only verification of the native Edit Lane Color menu.
+// Candidate integration for the native Edit Lane Color menu.
 #include "../../../src/core/timelineeditlaneselection.h"
 #include "../../../src/core/timelineeditlanepaint.h"
 #include "../../../src/core/timelinelaneselectionbutton.h"
 #include "../../../src/core/timelineindexlanerows.h"
 #include <QScopedValueRollback>
 #include "../../../src/platforms/macos/nativeedittrackidentity.h"
-#include "../../../src/platforms/macos/nativelanehistory.h"
+#include "../../../src/platforms/macos/nativefairlightlaneheaders.h"
+#include "../../../src/platforms/macos/nativefairlightlanepaint.h"
+#include "../../../src/platforms/macos/nativetimelinelanerecord.h"
+#include "fairlight-paint-probe.h"
+#include "fairlight-graphics-paint-probe.h"
+#include "fairlight-color-context-probe.h"
+#include "../../../src/platforms/macos/nativelanedocument.h"
 #include <QDynamicPropertyChangeEvent>
 #include <QShortcut>
 #include <QMouseEvent>
@@ -14,11 +20,23 @@ namespace Unbound {
 class DisposableEditLanePreview : public QObject {
 public:
     explicit DisposableEditLanePreview(QObject *owner) : QObject(owner) {
+        if (qEnvironmentVariableIntValue("OPENGATE_FAIRLIGHT_PAINT_PROBE") == 1) {
+            new FairlightPaintProbe(this, disposableProject);
+            if (qEnvironmentVariableIntValue("OPENGATE_FAIRLIGHT_NATIVE_LANE_PAINT") != 1)
+                new FairlightGraphicsPaintProbe(this, disposableProject);
+            new FairlightColorContextProbe(this, disposableProject);
+        }
+        if (qEnvironmentVariableIntValue("OPENGATE_FAIRLIGHT_NATIVE_LANE_PAINT") == 1)
+            fairlightPaint = new MacNativeFairlightLanePaint(this, disposableProject);
         for (auto widget : QApplication::topLevelWidgets()) {
             if (!dynamic_cast<PanelControls *>(widget)) continue;
             for (auto child : widget->findChildren<QObject *>())
                 if (auto commands = dynamic_cast<ClipColorPreviewCommands *>(child)) {
                     menuCommands = commands;
+                    fairlightHeaders = new MacNativeFairlightLaneHeaders(this,
+                        [commands](QWidget &parent, const TimelineLaneCommands::Context &context) {
+                            return commands->createLaneHeader(parent, context);
+                        }, laneProjectEnabled, [this] { refreshEditLanes(); });
                     commands->setLaneContext([this](QWidget &origin, QPoint point) { return resolve(origin, point); });
                     qApp->installEventFilter(this);
                     return;
@@ -31,14 +49,27 @@ protected:
         if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)
             observeBlankHeaderClick(object, *static_cast<QMouseEvent *>(event));
         if (event->type() == QEvent::Show) {
-            if (auto widget = qobject_cast<QWidget *>(object))
+            if (auto widget = qobject_cast<QWidget *>(object)) {
                 if (auto tree = TimelineIndexLaneRows::viewFor(*widget)) bindIndex(tree);
+                if (auto view = qobject_cast<QGraphicsView *>(widget);
+                    view && view->objectName() == "m_TiTimelineView") {
+                    QTimer::singleShot(0, this, [this, view = QPointer<QGraphicsView>(view)] {
+                        if (!view || !view->scene() || !laneProjectEnabled()) return;
+                        enablePaint(*view);
+                        if (const auto state = scenes.value(view->scene())) {
+                            bindRefresh(*view, state);
+                            state->reloadControls = true;
+                            scheduleRefresh(state);
+                        }
+                    });
+                }
+            }
         }
         if (event->type() == QEvent::DynamicPropertyChange &&
             static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "openGateLaneBackgroundEvidence") {
             if (auto view = qobject_cast<QGraphicsView *>(object)) {
                 const auto state = scenes.value(view->scene());
-                if (disposableProject() && view->scene()) {
+                if (laneProjectEnabled() && view->scene()) {
                     const auto active = state ? state : sceneState(*view);
                     bindRefresh(*view, active);
                     scheduleRefresh(active);
@@ -50,7 +81,6 @@ protected:
 
 private:
     struct SceneSession {
-        QByteArray paint;
         TimelineEditLaneSelection selection;
         struct Header {
             QPointer<LaneColorMenu> controls;
@@ -66,6 +96,8 @@ private:
     };
     QHash<QGraphicsScene *, std::shared_ptr<SceneSession>> scenes;
     QPointer<ClipColorPreviewCommands> menuCommands;
+    QPointer<MacNativeFairlightLaneHeaders> fairlightHeaders;
+    QPointer<MacNativeFairlightLanePaint> fairlightPaint;
     QPointer<QTreeView> index;
     QMetaObject::Connection indexSelection;
     bool syncingIndex = false;
@@ -75,6 +107,7 @@ private:
     static bool disposableProject() {
         const auto allowed = [](const QString &title) {
             return title == "OpenGate Disposable Lane Paint Stock Handoff Return" ||
+                   title == "OpenGate Disposable UniqueTrackId Probe 20261213" ||
                    title == "OpenGate Disposable UniqueTrackId Reimport 20261213";
         };
         for (auto widget : QApplication::topLevelWidgets()) {
@@ -86,10 +119,17 @@ private:
         return false;
     }
 
+    static bool laneProjectEnabled() {
+#ifdef OPENGATE_LANE_COLOR_ALL_PROJECTS
+        return MacNativeImageVerification::supportedImage().valid;
+#else
+        return disposableProject();
+#endif
+    }
+
     static QString key(QGraphicsObject *header) {
-        const auto nativeId = MacNativeEditTrackIdentity::localId(header);
-        if (!nativeId.isEmpty()) return nativeId;
-        return QString::number(quintptr(header), 16);
+        const auto id = MacNativeEditTrackIdentity::inspect(header, true);
+        return id.portableId.isEmpty() ? id.databaseId : id.portableId;
     }
 
     static QVector<TimelineEditLanePaint::LaneBounds> verifiedLanes(QGraphicsView &view) {
@@ -101,8 +141,9 @@ private:
             const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
             const auto match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
                 evidence["opaque_fill_candidates"].toArray(), nativeColor);
-            if (!match.isEmpty())
-                result.append({key(row.header), match, row.sceneBounds, nativeColor});
+            if (match.isEmpty()) continue;
+            const auto id = key(row.header);
+            if (!id.isEmpty()) result.append({id, match, row.sceneBounds, nativeColor});
         }
         return result;
     }
@@ -125,8 +166,10 @@ private:
         }
         const auto rows = TimelineEditLaneRows::trackOrder(view);
         QStringList keys;
-        for (const auto &row : rows)
-            if (row.header) keys.append(key(row.header));
+        for (const auto &row : rows) {
+            const auto id = key(row.header);
+            if (!id.isEmpty()) keys.append(id);
+        }
         state->selection.sync(scene, std::move(keys));
         return state;
     }
@@ -142,10 +185,28 @@ private:
         });
     }
 
+    void refreshEditLanes() {
+        if (fairlightPaint) fairlightPaint->refresh(true);
+        for (const auto &state : scenes) {
+            state->reloadControls = true;
+            if (state->view && state->view->isVisible()) scheduleRefresh(state);
+        }
+    }
+
     void bindRefresh(QGraphicsView &view, const std::shared_ptr<SceneSession> &state) {
-        if (state->view) return;
+        if (state->view == &view && state->refresh && state->refresh->timelineIsCurrent()) return;
         state->view = &view;
         state->refresh = makeContext(view, state, {});
+    }
+
+    static void enablePaint(QGraphicsView &view) {
+        if (!view.property("openGateLaneProbeEnabled").toBool()) {
+            view.setProperty("openGateLaneProbeEnabled", true);
+            view.viewport()->update();
+        }
+        if (NativeTimelineClipPaint::usesOriginalViewport(&view) &&
+            !view.viewport()->findChild<QWidget *>("openGateNativeClipPaint", Qt::FindDirectChildrenOnly))
+            new NativeTimelineClipPaint(&view);
     }
 
     void placeHeaders(const std::shared_ptr<SceneSession> &state) {
@@ -310,7 +371,7 @@ private:
             QSet<QString> seen;
             for (int i = 0; i < group.size(); ++i) {
                 const auto number = prefix + QString::number(i + 1);
-                const auto identity = MacNativeEditTrackIdentity::localId(group.at(i));
+                const auto identity = key(group.at(i));
                 const auto rendered = MacNativeEditTrackIdentity::displayedNumber(group.at(i), prefix);
                 if (identity.isEmpty() || seen.contains(identity) ||
                     (!rendered.isEmpty() && rendered != number)) {
@@ -436,7 +497,12 @@ private:
     }
 
     std::optional<TimelineLaneCommands::Context> resolve(QWidget &origin, QPoint point) {
-        if (!disposableProject()) return {};
+        if (!laneProjectEnabled()) return {};
+        if (MacNativeFairlightTrackSelection::controlView(origin))
+            return MacNativeFairlightLaneContext::resolve(origin, point,
+                [headers = fairlightHeaders] {
+                    if (headers) headers->documentChanged();
+                });
         if (const auto tree = TimelineIndexLaneRows::viewFor(origin)) return resolveIndex(*tree, point);
         const auto target = TimelineEditLaneRows::hit(origin, point);
         if (!target || !target->view || !target->lane.header || !target->view->scene()) {
@@ -444,53 +510,78 @@ private:
             return {};
         }
         const QPointer<QGraphicsView> view = target->view;
+        enablePaint(*view);
         const auto row = key(target->lane.header);
         QJsonArray identities;
         for (const auto &track : TimelineEditLaneRows::trackOrder(*view)) {
             if (identities.size() >= 32) break;
             if (!track.header) continue;
             const auto identity = MacNativeEditTrackIdentity::inspect(track.header, true);
+            QString ownerStatus;
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(identity.model, ownerStatus);
+            const auto manifestHash = owner && owner->manifest ? QString::fromLatin1(
+                QCryptographicHash::hash(*owner->manifest, QCryptographicHash::Sha256).toHex()) : QString{};
             identities.append(QJsonObject{{"database_id", identity.databaseId},
-                                          {"portable_id", identity.portableId}});
+                                          {"portable_id", identity.portableId},
+                                          {"timeline_owner_status", ownerStatus},
+                                          {"sequence_id", owner ? owner->sequenceId : QString{}},
+                                          {"media_pool_item_id", owner ? owner->mediaPoolItemId : QString{}},
+                                          {"manifest_sha256", manifestHash}});
         }
         logEvent("lane-color.track-identities", {{"clicked", row}, {"tracks", identities}});
         const auto state = sceneState(*view);
         auto selection = state->selection.context(row);
         if (selection.keys().isEmpty()) return {};
-        if (!view->viewport()->findChild<QWidget *>("openGateNativeClipPaint", Qt::FindDirectChildrenOnly))
-            new NativeTimelineClipPaint(view);
         bindRefresh(*view, state);
         scheduleRefresh(state);
-        return makeContext(*view, state, std::move(selection));
+        auto context = makeContext(*view, state, std::move(selection));
+        if (!context.timelineIsCurrent()) return {};
+        return context;
     }
 
     TimelineLaneCommands::Context makeContext(QGraphicsView &root,
             const std::shared_ptr<SceneSession> &state, LaneTrackSelection selection) {
         const QPointer<QGraphicsView> view = &root;
         const QPointer<QGraphicsScene> scene = root.scene();
-        const auto currentScene = [scene, view] {
-            return scene && view && view->scene() == scene && disposableProject();
+        TimelineNativeTrackRows::Row ownerRow;
+        QPointer<QObject> ownerTrack;
+        QString timelineId;
+        for (const auto &row : TimelineEditLaneRows::trackOrder(root)) {
+            const auto track = MacNativeEditTrackIdentity::inspect(row.header, true).model;
+            QString status;
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(track, status);
+            if (!owner || !owner->manifest) continue;
+            ownerRow = row;
+            ownerTrack = track;
+            timelineId = owner->mediaPoolItemId;
+            break;
+        }
+        const auto currentScene = [scene, view, ownerRow, ownerTrack] {
+            return view && scene && view->scene() == scene && ownerTrack &&
+                TimelineEditLaneRows::controlsFor(scene, ownerRow) && laneProjectEnabled();
         };
         const std::weak_ptr<SceneSession> weak = state;
-        LaneColorMetadata metadata(
-            [weak, currentScene]() -> std::optional<QByteArray> {
-                const auto active = weak.lock();
-                if (!active || !currentScene()) return {};
-                return active->paint;
+        auto metadata = MacNativeLaneDocument::bind(
+            MacNativeTimelineLaneRecord::sequenceForTrack(ownerTrack), timelineId, currentScene,
+            [view](const QSet<QString> &needed) {
+                MacNativeLaneDocument::Tracks result;
+                if (!view) return result;
+                for (const auto &row : TimelineEditLaneRows::trackOrder(*view)) {
+                    const auto identity = MacNativeEditTrackIdentity::inspect(row.header, true);
+                    const auto id = identity.key();
+                    if (needed.contains(id)) result.insert(id, identity.model);
+                    if (result.size() == needed.size()) break;
+                }
+                return result;
             },
-            [owner = QPointer<DisposableEditLanePreview>(this), weak, currentScene](
-                    const QByteArray &expected, const QByteArray &updated) {
-                return MacNativeLaneHistory::submit(expected, updated,
-                    [owner, weak, currentScene](const QByteArray &previous, const QByteArray &next) {
-                        if (!owner) return false;
-                        const auto active = weak.lock();
-                        if (!active || !currentScene() || active->paint != previous) return false;
-                        active->paint = next;
+            [owner = QPointer<DisposableEditLanePreview>(this), weak] {
+                if (owner) {
+                    if (owner->fairlightHeaders) owner->fairlightHeaders->documentChanged();
+                    if (const auto active = weak.lock()) {
                         active->reloadControls = true;
                         owner->scheduleRefresh(active);
-                        logEvent("lane-color.visual-probe.changed", {{"project_writes", false}});
-                        return true;
-                    });
+                    }
+                }
             });
         const auto visible = [view, currentScene] {
             return currentScene() ? verifiedLanes(*view) : QVector<TimelineEditLanePaint::LaneBounds>{};

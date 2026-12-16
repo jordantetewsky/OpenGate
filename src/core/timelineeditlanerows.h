@@ -21,6 +21,13 @@ class TimelineEditLaneRows {
         Lane lane;
     };
 
+    static QGraphicsView *controlsFor(QGraphicsScene *scene, const TimelineNativeTrackRows::Row &row) {
+        if (!scene || !row.header || !row.section || row.section->scene() != scene) return nullptr;
+        const auto controls = qobject_cast<QGraphicsView *>(row.section->widget());
+        return controls && controls->scene() && row.header->scene() == controls->scene()
+            ? controls : nullptr;
+    }
+
     static std::optional<Hit> hit(QWidget &origin, QPoint global) {
         QSet<QWidget *> visited;
         for (auto widget = &origin; widget && !visited.contains(widget); widget = panelParent(widget)) {
@@ -83,9 +90,8 @@ class TimelineEditLaneRows {
                 bodies.append({view, name, rootToViewport.mapRect(proxy->sceneBoundingRect()), bounds});
         }
         for (const auto &row : rows) {
-            const auto controls = row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr;
-            if (!row.header || !controls || row.section->scene() != scene ||
-                row.header->scene() != controls->scene()) continue;
+            const auto controls = controlsFor(scene, row);
+            if (!controls) continue;
             const auto name = controls->objectName();
             if (!name.endsWith("TrackControlsView")) continue;
             const QString expected = name.chopped(QStringLiteral("TrackControlsView").size()) + "TracksView";

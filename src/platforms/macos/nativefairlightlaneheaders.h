@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "nativefairlightlanecontext.h"
+#include <QTimer>
+
+namespace Unbound {
+// Position the shared controls in the free area of Fairlight audio headers.
+// Resolve owns the row layout and selection.
+class MacNativeFairlightLaneHeaders : public QObject {
+  public:
+    using CreateControls = std::function<LaneColorMenu *(QWidget &, const TimelineLaneCommands::Context &)>;
+    MacNativeFairlightLaneHeaders(QObject *parent, CreateControls create,
+                                 std::function<bool()> enabled, std::function<void()> refreshPaint)
+        : QObject(parent), create(std::move(create)), enabled(std::move(enabled)),
+          refreshPaint(std::move(refreshPaint)) {
+        qApp->installEventFilter(this);
+        for (auto window : QApplication::topLevelWidgets())
+            for (auto widget : window->findChildren<QWidget *>("FL TrackControls"))
+                if (widget->isVisible()) observe(widget);
+    }
+
+    void documentChanged() {
+        if (refreshPaint) refreshPaint();
+        reload = true;
+        schedule();
+    }
+
+  protected:
+    bool eventFilter(QObject *object, QEvent *event) override {
+        switch (event->type()) {
+        case QEvent::Show:
+        case QEvent::Resize: {
+            const auto widget = qobject_cast<QWidget *>(object);
+            if (widget && widget->objectName() == "FL TrackControls" &&
+                widget->inherits("UiFLGLViewAdaptor")) observe(widget);
+            break;
+        }
+        case QEvent::MouseButtonRelease:
+        case QEvent::Wheel:
+        case QEvent::KeyRelease:
+            if (surface && surface->isVisible() && page) {
+                const auto widget = qobject_cast<QWidget *>(object);
+                if (widget && (widget == page || page->isAncestorOf(widget))) schedule();
+            }
+            break;
+        default: break;
+        }
+        return false;
+    }
+
+  private:
+    struct Header {
+        QPointer<LaneColorMenu> control;
+        QVector<int> selected;
+        std::uintptr_t track = 0;
+    };
+    CreateControls create;
+    std::function<bool()> enabled;
+    std::function<void()> refreshPaint;
+    QPointer<QWidget> surface, page;
+    QPointer<QObject> sequence;
+    QHash<int, Header> headers;
+    bool pending = false, reload = true;
+
+    static void remove(Header &header) {
+        if (header.control) {
+            header.control->hide();
+            header.control->deleteLater();
+        }
+        header = {};
+    }
+
+    void clear() {
+        for (auto &header : headers) remove(header);
+        headers.clear();
+    }
+
+    void observe(QWidget *widget) {
+        if (surface != widget) {
+            clear();
+            surface = widget;
+            auto ancestor = widget->parentWidget();
+            while (ancestor && ancestor->objectName() != "WStackPage_Audio") ancestor = ancestor->parentWidget();
+            page = ancestor;
+        }
+        schedule();
+    }
+
+    void schedule() {
+        if (pending || !surface || !surface->isVisible()) return;
+        pending = true;
+        QTimer::singleShot(0, this, [this] {
+            pending = false;
+            update();
+        });
+    }
+
+    void update() {
+        const auto activeSequence = MacNativeActiveTimeline::sequence();
+        const auto rows = enabled() ? MacNativeFairlightTrackSelection::read(surface) : std::nullopt;
+        if (sequence != activeSequence || !rows) clear();
+        sequence = activeSequence;
+        if (!surface || !rows || !sequence) return;
+
+        QSet<int> visible;
+        for (const auto &row : *rows) {
+            if (row.audioIndex < 0 || row.bounds.isEmpty()) continue;
+            // At expanded height the clip count sits above this area. Keep the
+            // native left color strip and the right-side meter clear.
+            const auto free = row.bounds.adjusted(26, 108, -43, -6);
+            if (free.width() < 128 || free.height() < 48 || !surface->rect().contains(free))
+                continue;
+            const auto targets = MacNativeFairlightLaneContext::targetIndices(*rows, row);
+            auto &header = headers[row.audioIndex];
+            if (header.selected != targets || header.track != row.track) remove(header);
+            if (!header.control) {
+                auto context = MacNativeFairlightLaneContext::forTrack(surface, sequence, targets,
+                    row.audioIndex, [self = QPointer<MacNativeFairlightLaneHeaders>(this)] {
+                        if (self) self->documentChanged();
+                    }, true);
+                if (!context) continue;
+                header = {create(*surface, *context), targets, row.track};
+            }
+            if (!header.control) continue;
+            const auto minimum = header.control->minimumSizeHint();
+            if (minimum.width() > free.width() || minimum.height() > free.height()) continue;
+            visible.insert(row.audioIndex);
+            if (reload) header.control->reload();
+            header.control->setGeometry(QRect(free.topLeft(), QSize(free.width(), minimum.height())));
+            if (header.control->isHidden()) {
+                header.control->raise();
+                header.control->show();
+            }
+        }
+        for (auto it = headers.begin(); it != headers.end();) {
+            if (visible.contains(it.key())) ++it;
+            else {
+                remove(it.value());
+                it = headers.erase(it);
+            }
+        }
+        reload = false;
+    }
+};
+} // namespace Unbound

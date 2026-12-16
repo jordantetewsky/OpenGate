@@ -6,7 +6,9 @@
 #include <QString>
 #include <QVector>
 #include <functional>
+#include <optional>
 
+class QWidget;
 namespace Unbound {
 // Native document boundary, not another assignment store or Undo stack. A read
 // copies the current native record; commit must submit one host history event.
@@ -27,6 +29,12 @@ class ClipColorAssignmentBackend : public QObject {
         QByteArray bytes;
         QString nativeColor;
     };
+    struct Selection {
+        using Apply = std::function<bool(const QByteArray &, const QString &, const QString &)>;
+        QVector<Read> records;
+        Apply apply;
+    };
+    virtual std::optional<Selection> documentSelection(QWidget *) { return {}; }
     virtual bool isActive() const { return true; }
     virtual Read read(QGraphicsObject *clip) = 0;
     virtual bool commit(const QVector<Edit> &edits, const QString &label) = 0;

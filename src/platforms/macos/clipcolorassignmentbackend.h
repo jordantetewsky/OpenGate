@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeclipcolorhistory.h"
+#include "nativefairlightclipidentity.h"
 #include "../../core/clipcolorassignmentbackend.h"
 #include "../../core/clipcolorstock.h"
 #include "../../core/diagnostics.h"
 #include <QSet>
+#include <algorithm>
 
 namespace Unbound {
 // Exact-image candidate native document adapter. Capability is explicit; Intel,
 // Windows and other Resolve images never enter these private calls.
 class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
+    struct DocumentEdit { MacClipColor::Target target; Edit edit; };
   public:
     using ClipColorAssignmentBackend::ClipColorAssignmentBackend;
     Read read(QGraphicsObject *clip) override {
@@ -17,28 +20,84 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
             QString reason;
             const auto target = MacClipColor::Target::capture(clip, &reason);
             if (!target) return {false, false, {}, {}, false, reason};
-            MacClipColor::Record record(*target);
-            if (!record.open()) {
-                const bool missing = record.backingMissing();
-                return {false, false, {}, {}, missing,
-                        missing ? "native-clip-record-missing" : "native-clip-record-unreadable"};
-            }
-            const auto value = record.get();
-            return {value.valid, value.present, value.bytes, record.nativeColor()};
+            return readTarget(*target);
         } catch (...) { return {}; }
     }
     bool commit(const QVector<Edit> &edits, const QString &label) override {
+        if (edits.isEmpty() || edits.size() > 256) return false;
+        try {
+            QVector<DocumentEdit> resolved;
+            for (const auto &edit : edits) {
+                const auto target = MacClipColor::Target::capture(edit.clip);
+                if (!target) return false;
+                resolved.append({*target, edit});
+            }
+            return commitTargets(resolved, label);
+        } catch (...) { return false; }
+    }
+    std::optional<Selection> documentSelection(QWidget *origin) override {
+        QPointer<QWidget> page;
+        bool timeline = false;
+        for (auto widget = origin; widget; widget = widget->parentWidget()) {
+            timeline |= widget->objectName() == "FL Timeline" && widget->inherits("UiFLTimelineView");
+            if (widget->objectName() == "WStackPage_Audio") {
+                page = widget;
+                break;
+            }
+        }
+        if (!timeline || !page) return {};
+        const auto targets = MacNativeFairlightClipIdentity::selectedClips(page);
+        if (!targets || targets->isEmpty()) return {};
+        Selection selection;
+        for (const auto &target : *targets) selection.records.append(readTarget(target));
+        selection.apply = [alive = QPointer<MacClipColorAssignmentBackend>(this), page,
+                           targets = *targets, before = selection.records](
+                              const QByteArray &bytes, const QString &native, const QString &label) {
+            if (!alive || !page) return false;
+            const auto current = MacNativeFairlightClipIdentity::selectedClips(page);
+            if (!current || current->size() != targets.size()) return false;
+            const bool same = std::is_permutation(targets.cbegin(), targets.cend(), current->cbegin(),
+                [](const auto &left, const auto &right) {
+                    return left.model == right.model && left.id == right.id && left.weak == right.weak;
+                });
+            if (!same) return false;
+            QVector<DocumentEdit> edits;
+            for (int i = 0; i < targets.size(); ++i)
+                edits.append({targets.at(i), {nullptr, before.at(i), !bytes.isEmpty(), bytes, native}});
+            const bool committed = alive->commitTargets(edits, label, [page] {
+                if (page) page->setProperty("openGateFairlightClipPaintRevision",
+                    page->property("openGateFairlightClipPaintRevision").toULongLong() + 1);
+            });
+            logEvent("clip-color.fairlight.assignment", {{"clips", edits.size()}, {"committed", committed}});
+            return committed;
+        };
+        return selection;
+    }
+  private:
+    static Read readTarget(const MacClipColor::Target &target) {
+        MacClipColor::Record record(target);
+        if (!record.open()) {
+            const bool missing = record.backingMissing();
+            return {false, false, {}, {}, missing,
+                    missing ? "native-clip-record-missing" : "native-clip-record-unreadable"};
+        }
+        const auto value = record.get();
+        return {value.valid, value.present, value.bytes, record.nativeColor()};
+    }
+    static bool commitTargets(const QVector<DocumentEdit> &edits, const QString &label,
+                              const std::function<void()> &refresh = {}) {
         if (edits.isEmpty() || edits.size() > 256) return false;
         auto state = std::make_shared<MacClipColor::HistoryState>();
         QSet<QObject *> models;
         QSet<int> missingRecords;
         try {
-            for (const auto &edit : edits) {
-                const auto target = MacClipColor::Target::capture(edit.clip);
-                if (!target || models.contains(target->model.data())) return false;
-                models.insert(target->model.data());
-                MacClipColor::Record record(*target);
-                const auto value = nativeEnum(*target, edit.nativeColor);
+            for (const auto &resolved : edits) {
+                const auto &edit = resolved.edit;
+                const auto &target = resolved.target;
+                if (!target.current() || models.contains(target.model.data())) return false;
+                models.insert(target.model.data());
+                MacClipColor::Record record(target);
+                const auto value = nativeEnum(target, edit.nativeColor);
                 if (!value) return false;
                 MacClipColor::Value before;
                 if (edit.before.available) {
@@ -51,7 +110,7 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                         !record.backingMissing()) return false;
                     missingRecords.insert(state->changes.size());
                 }
-                state->changes.append({*target, before, {true, edit.present, edit.bytes}, *value});
+                state->changes.append({target, before, {true, edit.present, edit.bytes}, *value});
             }
             const auto slide = state->changes.front().target.slide;
             const QString historyId = "OpenGateClipPaint";
@@ -81,8 +140,9 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                 change.expected = before;
             }
             MacNativeHistory::HistoryAction action(slide);
-            if (!action.create(historyId, label, [state](MacNativeHistory::UiActUpdates &updates) noexcept {
+            if (!action.create(historyId, label, [state, refresh](MacNativeHistory::UiActUpdates &updates) noexcept {
                     state->swap(updates);
+                    if (!state->failure && refresh) refresh();
                 })) return false;
             bool good = action.submit(scope.nativeStack()) && !state->failure && state->swaps == 1;
             for (int i = 0; i < state->changes.size(); ++i) {
@@ -100,7 +160,6 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
             return committed;
         } catch (...) { return false; }
     }
-  private:
     static std::optional<int> nativeEnum(const MacClipColor::Target &target, QString requested) {
         if (requested.isEmpty()) return -1; // Native Clear, not an inherited RGB copy.
         if (requested.startsWith("ClipColor")) requested.remove(0, 9);

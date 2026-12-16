@@ -10,7 +10,9 @@ namespace Unbound {
 // The adapter supplies the compare-and-replace operation and refreshes its views.
 class MacNativeLaneHistory {
   public:
-    static bool submit(QByteArray before, QByteArray after, LaneColorMetadata::Replace replace) {
+    using Prepare = std::function<bool(void *)>;
+    static bool submit(QByteArray before, QByteArray after, LaneColorMetadata::Replace replace,
+                       const Prepare &prepare) {
         const auto &image = MacTimelineClipIdentity::verifiedImage();
         if (!image.valid || !replace || !qApp || QThread::currentThread() != qApp->thread()) return false;
         auto state = std::make_shared<Change>(
@@ -19,6 +21,7 @@ class MacNativeLaneHistory {
         const QString label = QObject::tr("Lane Color");
         MacNativeHistory::HistoryCompound scope(image.slide);
         if (!scope.begin(identifier, label)) return false;
+        if (!prepare(scope.nativeStack())) return false;
         MacNativeHistory::HistoryAction action(image.slide);
         if (!action.create(identifier, label, [state](MacNativeHistory::UiActUpdates &) noexcept {
                 state->apply();

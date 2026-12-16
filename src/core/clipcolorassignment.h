@@ -10,6 +10,10 @@ namespace Unbound {
 struct ClipColorAssignment {
     ColorPreset paint;
     QString fallback;
+    bool matchesNative(QString color) const {
+        if (color.startsWith("ClipColor")) color.remove(0, 9);
+        return color == fallback;
+    }
     QByteArray encode() const {
         return QJsonDocument(QJsonObject{{"schema", 1}, {"scope", "explicit-clip"},
                                         {"paint", paint.json()}, {"fallback", fallback}})

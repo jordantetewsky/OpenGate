@@ -12,6 +12,8 @@
 #include <limits>
 
 namespace Unbound::MacNativeImageVerification {
+inline constexpr std::uintptr_t documentTrackVtable = 0x11d2d9218ULL;
+inline constexpr std::uintptr_t documentSequenceVtable = 0x11d2d7080ULL;
 // Exact-image validation and bounded current-task reads for an explicit inspector.
 inline bool copyMemory(std::uintptr_t address, void *target, std::size_t size) {
     if (!address || !target || !size || size > 65536 ||
@@ -27,13 +29,13 @@ struct Image {
     const char *status = "unsupported-native-image";
     std::uintptr_t slide = 0;
 };
-inline Image verifyImage(const char *expectedHash, quint64 expectedSize) {
+inline Image verifyImage(const char *expectedHash, quint64 expectedSize, uint32_t imageIndex = 0) {
     mach_header_64 loaded{};
-    const auto header = _dyld_get_image_header(0);
+    const auto header = _dyld_get_image_header(imageIndex);
     if (!copyMemory(std::uintptr_t(header), &loaded, sizeof(loaded)) ||
         loaded.magic != MH_MAGIC_64 || loaded.cputype != CPU_TYPE_ARM64)
         return {};
-    const auto name = _dyld_get_image_name(0);
+    const auto name = _dyld_get_image_name(imageIndex);
     QFile file(name ? QString::fromUtf8(name) : QString());
     if (!file.open(QIODevice::ReadOnly))
         return {false, "native-image-unreadable", 0};
@@ -91,12 +93,23 @@ inline Image verifyImage(const char *expectedHash, quint64 expectedSize) {
     }
     if (hash.result().toHex() != expectedHash)
         return {};
-    return {true, "exact-image-verified", std::uintptr_t(_dyld_get_image_vmaddr_slide(0))};
+    return {true, "exact-image-verified", std::uintptr_t(_dyld_get_image_vmaddr_slide(imageIndex))};
 }
 // Shared immutable identity cache for all adapters targeting this exact image.
 inline const Image &supportedImage() {
     static const Image verified=verifyImage(
         "801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9",511507696);
     return verified;
+}
+inline Image supportedFairlightImage() {
+    for (uint32_t index = 0; index < _dyld_image_count(); ++index) {
+        const auto path = QString::fromUtf8(_dyld_get_image_name(index));
+        if (path.endsWith("/Contents/Libraries/libFairlightPage.dylib")) {
+            static const auto verified = verifyImage(
+                "a4ad42c46ddc6a6e0ebba382cf039c81fbb3945e6a8e9c36b8c0abef8f84c720", 32353584, index);
+            return verified;
+        }
+    }
+    return {};
 }
 } // namespace Unbound::MacNativeImageVerification

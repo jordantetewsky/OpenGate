@@ -11,6 +11,22 @@ namespace Unbound {
 class ColorPresetMenu : public QObject {
   public:
     explicit ColorPresetMenu(QObject *owner) : QObject(owner) {}
+    template <typename Heading, typename Swatch>
+    static void addCategoryRows(const QVector<ColorPalette::Category> &categories,
+                                const QVector<ColorPreset> &presets, int count,
+                                Heading heading, Swatch swatch) {
+        for (const auto &category : categories) {
+            bool populated = false;
+            for (int index = 0; index < count; ++index) {
+                if (presets.at(index).category != category.id) continue;
+                if (!populated) {
+                    heading(category.name);
+                    populated = true;
+                }
+                swatch(index);
+            }
+        }
+    }
     ~ColorPresetMenu() override {
         for (const auto &entry : menus)
             dispose(entry);
@@ -34,14 +50,11 @@ class ColorPresetMenu : public QObject {
             entry.colors.clear();
             entry.revision = palette.revision();
             entry.actions.append(menu->addSeparator());
-            for (const auto &category : palette.state().categories) {
-                bool populated = false;
-                for (const auto &preset : palette.state().presets)
-                    if (preset.category == category.id) {
-                        if (!populated) {
-                            entry.actions.append(menu->addSection(category.name));
-                            populated = true;
-                        }
+            const auto &presets = palette.state().presets;
+            addCategoryRows(palette.state().categories, presets, presets.size(),
+                [&](const QString &name) { entry.actions.append(menu->addSection(name)); },
+                [&](int index) {
+                        const auto &preset = presets.at(index);
                         const auto id = preset.id;
                         auto action =
                             IsolatedNativeAction::create(preset.name, this, [this, menu, id] {
@@ -62,8 +75,7 @@ class ColorPresetMenu : public QObject {
                         new MenuActionColorSwatch(menu, action, preset);
                         entry.actions.append(action);
                         entry.colors.insert(id, action);
-                    }
-            }
+                });
         }
         for (auto action : entry.actions)
             if (action)
