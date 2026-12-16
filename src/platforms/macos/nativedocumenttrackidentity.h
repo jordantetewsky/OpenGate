@@ -16,24 +16,30 @@ struct Identity {
     QString key() const { return portableId.isEmpty() ? databaseId : portableId; }
 };
 
-inline Identity inspect(std::uintptr_t track, bool includePortableId = true) {
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!track || !image.valid || !qApp || QThread::currentThread() != qApp->thread()) return {};
+inline QString databaseUuid(std::uintptr_t address) {
     using MacNativeImageVerification::copyMemory;
-    std::uintptr_t vtable = 0, stringData = 0;
+    std::uintptr_t stringData = 0;
     qint32 length = 0;
     qint64 dataOffset = 0;
-    if (!copyMemory(track, &vtable, sizeof(vtable)) ||
-        vtable != image.slide + MacNativeImageVerification::documentTrackVtable ||
-        !copyMemory(track + 0x18, &stringData, sizeof(stringData)) || !stringData ||
+    if (!address || !copyMemory(address + 0x18, &stringData, sizeof(stringData)) || !stringData ||
         !copyMemory(stringData + 4, &length, sizeof(length)) || length != 36 ||
         !copyMemory(stringData + 16, &dataOffset, sizeof(dataOffset)) ||
         dataOffset < 24 || dataOffset > 4096) return {};
     ushort data[36]{};
     if (!copyMemory(stringData + dataOffset, data, sizeof(data))) return {};
     const QUuid database(QString::fromUtf16(data, length));
-    if (database.isNull()) return {};
-    Identity result{database.toString(QUuid::WithoutBraces), {}, {}};
+    return database.isNull() ? QString{} : database.toString(QUuid::WithoutBraces);
+}
+
+inline Identity inspect(std::uintptr_t track, bool includePortableId = true) {
+    const auto &image = MacNativeImageVerification::supportedImage();
+    if (!track || !image.valid || !qApp || QThread::currentThread() != qApp->thread()) return {};
+    std::uintptr_t vtable = 0;
+    if (!MacNativeImageVerification::copyMemory(track, &vtable, sizeof(vtable)) ||
+        vtable != image.slide + MacNativeImageVerification::documentTrackVtable) return {};
+    const auto id = databaseUuid(track);
+    if (id.isEmpty()) return {};
+    Identity result{id, {}, {}};
     if (!includePortableId) return result;
 
     const QPointer<QObject> model = reinterpret_cast<QObject *>(track);

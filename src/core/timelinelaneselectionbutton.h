@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QAbstractButton>
+#include <QApplication>
 #include <QPainter>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <functional>
+#include <optional>
 
 namespace Unbound {
 // Dedicated track selection control. The owning surface supplies the track key
@@ -19,15 +22,50 @@ class TimelineLaneSelectionButton final : public QAbstractButton {
         setAttribute(Qt::WA_Hover);
     }
 
+    enum class SweepPhase { Begin, Move, End };
+    using SweepHandler = std::function<void(QPoint, SweepPhase)>;
+    void setSweepHandler(SweepHandler handler) { sweep = std::move(handler); }
+
     Qt::KeyboardModifiers selectionModifiers() const { return modifiers; }
 
   protected:
     void mousePressEvent(QMouseEvent *event) override {
         modifiers = event->modifiers();
+        if (event->button() == Qt::LeftButton && modifiers == Qt::NoModifier) {
+            origin = event->globalPos();
+            sweeping = false;
+        }
         QAbstractButton::mousePressEvent(event);
     }
 
+    void mouseMoveEvent(QMouseEvent *event) override {
+        if (origin && sweep && event->buttons().testFlag(Qt::LeftButton)) {
+            const auto delta = event->globalPos() - *origin;
+            if (!sweeping && qAbs(delta.y()) >= QApplication::startDragDistance()) {
+                sweeping = true;
+                setDown(false);
+                sweep(*origin, SweepPhase::Begin);
+            }
+            if (sweeping) {
+                sweep(event->globalPos(), SweepPhase::Move);
+                event->accept();
+                return;
+            }
+        }
+        QAbstractButton::mouseMoveEvent(event);
+    }
+
     void mouseReleaseEvent(QMouseEvent *event) override {
+        if (event->button() == Qt::LeftButton) {
+            origin.reset();
+            if (sweeping) {
+                sweeping = false;
+                setDown(false);
+                sweep(event->globalPos(), SweepPhase::End);
+                event->accept();
+                return;
+            }
+        }
         QAbstractButton::mouseReleaseEvent(event);
         modifiers = Qt::NoModifier;
     }
@@ -64,6 +102,9 @@ class TimelineLaneSelectionButton final : public QAbstractButton {
     }
 
   private:
+    SweepHandler sweep;
+    std::optional<QPoint> origin;
+    bool sweeping = false;
     Qt::KeyboardModifiers modifiers = Qt::NoModifier;
 };
 } // namespace Unbound

@@ -12,6 +12,7 @@
 #include "../../../src/core/timelineeditlaneselection.h"
 #include "../../../src/core/timelineindexlanerows.h"
 #include "../../../src/core/timelinelaneselectionbutton.h"
+#include "../../core/colors/lanehandoffchecks.h"
 #include <QStandardItemModel>
 #include <QApplication>
 #include <QComboBox>
@@ -475,7 +476,39 @@ static bool selectorReadsPointerModifiers() {
     click(Qt::NoModifier);
     if (selection.keys() != QStringList{"A3"}) return false;
     click(Qt::NoModifier);
-    return !selection.hasSelection();
+    if (selection.hasSelection()) return false;
+
+    selection.sync(&scene, {"A1", "A2", "A3", "A4"});
+    using Phase = Unbound::TimelineLaneSelectionButton::SweepPhase;
+    button.setSweepHandler([&](QPoint global, Phase phase) {
+        if (phase == Phase::Begin) selection.beginSweep("A3");
+        const auto row = global.y() < 30 ? "A1" : global.y() < 60 ? "A2" :
+            global.y() < 90 ? "A3" : "A4";
+        selection.sweepTo(row);
+        if (phase == Phase::End) selection.endSweep();
+    });
+    const auto pointer = [&](QEvent::Type type, int x, int y) {
+        const auto changed = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
+        const auto held = type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
+        QMouseEvent event(type, QPointF(x, y - 60), QPointF(x, y), changed, held, Qt::NoModifier);
+        QApplication::sendEvent(&button, &event);
+    };
+    pointer(QEvent::MouseButtonPress, 12, 72);
+    pointer(QEvent::MouseMove, 300, 17);
+    if (selection.keys() != QStringList{"A1", "A2", "A3"}) return false;
+    pointer(QEvent::MouseMove, 260, 45);
+    if (selection.keys() != QStringList{"A2", "A3"}) return false;
+    pointer(QEvent::MouseButtonRelease, 260, 45);
+    if (selection.keys() != QStringList{"A2", "A3"}) return false;
+    pointer(QEvent::MouseButtonPress, 12, 72);
+    pointer(QEvent::MouseMove, 300, 45);
+    pointer(QEvent::MouseButtonRelease, 300, 45);
+    if (selection.hasSelection()) return false;
+
+    pointer(QEvent::MouseButtonPress, 12, 72);
+    pointer(QEvent::MouseMove, 320, 108);
+    pointer(QEvent::MouseButtonRelease, 320, 108);
+    return selection.keys() == QStringList{"A3", "A4"};
 }
 
 static bool indexSelectionRequiresTrackIdentity(const Unbound::ColorPalette &palette) {
@@ -599,8 +632,21 @@ static bool surfaceTintKeepsFixedOpacity() {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     if (!surfaceTintKeepsFixedOpacity()) return 99;
+    Unbound::ColorPreset handoffSwatch;
+    handoffSwatch.id = "handoff-swatch";
+    handoffSwatch.name = "Handoff Swatch";
+    handoffSwatch.category = "custom";
+    if (!OpenGateTest::laneHandoffKeepsTrackIdentity(handoffSwatch)) {
+        std::fputs("Lane handoff fixture failed\n", stderr);
+        return 97;
+    }
     QTemporaryDir files;
     Unbound::ColorPalette palette(files.path() + "/Colors.json");
+    Unbound::ColorPreset flatRed;
+    flatRed.id = "red";
+    flatRed.name = "Red";
+    flatRed.category = "custom";
+    if (!palette.replace({{{"custom", "Your Presets"}}, {flatRed}}).isEmpty()) return 98;
     QMenu menu;
     menu.addAction("Change Track Type");
     auto trackColor = menu.addMenu("Change Track Color");

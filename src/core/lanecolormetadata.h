@@ -3,6 +3,7 @@
 #include "lanecolor.h"
 #include <QJsonDocument>
 #include <QMap>
+#include <QUuid>
 #include <functional>
 
 namespace Unbound {
@@ -14,6 +15,11 @@ class LaneColorMetadata {
     using Replace = std::function<bool(const QByteArray &expected, const QByteArray &updated)>;
     using Edit = std::function<std::optional<LaneColor>(std::optional<LaneColor>)>;
     using Assignments = QMap<QString, LaneColor>;
+    using LiveTrackKeys = std::function<QSet<QString>()>;
+    struct UnmatchedTint {
+        QString key, label;
+        LaneColor color;
+    };
     struct Selection {
         std::optional<LaneColor> color;
         bool mixed = false;
@@ -21,8 +27,38 @@ class LaneColorMetadata {
         bool hasTexture = false;
     };
 
-    LaneColorMetadata(Read read, Replace replace)
-        : read(std::move(read)), replace(std::move(replace)) {}
+    LaneColorMetadata(Read read, Replace replace, LiveTrackKeys liveTrackKeys = {})
+        : read(std::move(read)), replace(std::move(replace)), liveTrackKeys(std::move(liveTrackKeys)) {}
+
+    QVector<UnmatchedTint> unmatchedTints() const {
+        const auto document = load();
+        const auto live = liveTrackKeys ? liveTrackKeys() : QSet<QString>{};
+        if (!document || live.isEmpty()) return {};
+        QVector<UnmatchedTint> result;
+        const auto bindings = document->root["trackBindings"].toObject();
+        for (auto it = document->assignments.cbegin(); it != document->assignments.cend(); ++it)
+            if (!QUuid(it.key()).isNull() && !live.contains(it.key())) {
+                const auto label = bindings[it.key()].toObject()["label"].toString();
+                result.append({it.key(), label.isEmpty() ? it.key().left(8) : label, it.value()});
+            }
+        return result;
+    }
+
+    bool restoreUnmatched(const QString &source, const QString &target) const {
+        if (!replace || !liveTrackKeys || QUuid(source).isNull() || QUuid(target).isNull()) return false;
+        const auto raw = read ? read() : std::nullopt;
+        auto document = raw ? decode(*raw) : std::nullopt;
+        const auto live = liveTrackKeys();
+        if (!document || !live.contains(target) || live.contains(source) ||
+            !document->assignments.contains(source) || document->assignments.contains(target)) return false;
+        auto rows = document->root["tracks"].toObject();
+        const auto tint = rows.value(source).toObject();
+        rows.remove(source);
+        rows.insert(target, tint);
+        document->root["tracks"] = rows;
+        const auto encoded = QJsonDocument(document->root).toJson(QJsonDocument::Compact);
+        return encoded.size() <= maximumBytes && replace(*raw, encoded);
+    }
 
     std::optional<Assignments> snapshot() const {
         auto document = load();
@@ -94,6 +130,7 @@ class LaneColorMetadata {
     static constexpr int maximumBytes = 256 * 1024;
     Read read;
     Replace replace;
+    LiveTrackKeys liveTrackKeys;
 
     static bool validKey(const QString &key) {
         return !key.isEmpty() && key.size() <= 128 && key == key.trimmed();

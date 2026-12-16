@@ -8,7 +8,7 @@
 #include <QScopedValueRollback>
 #include "nativeedittrackidentity.h"
 #include "nativeeditlaneowner.h"
-#include "nativelanehistory.h"
+#include "nativelanedocument.h"
 #include <QDynamicPropertyChangeEvent>
 #include <QShortcut>
 #include <QMouseEvent>
@@ -447,6 +447,18 @@ private:
                 refreshIndex(active);
                 placeHeaders(active);
             });
+            header.selector->setSweepHandler([this, weak, key](QPoint global, auto phase) {
+                const auto active = weak.lock();
+                if (!active || !active->refresh || !active->refresh->timelineIsCurrent()) return;
+                using Phase = TimelineLaneSelectionButton::SweepPhase;
+                if (phase == Phase::Begin) active->selection.beginSweep(key);
+                active->selection.previewSweep(global, active->headers);
+                if (phase == Phase::End) {
+                    active->selection.endSweep();
+                    refreshIndex(active);
+                    placeHeaders(active);
+                }
+            });
             auto clear = new QShortcut(QKeySequence(Qt::Key_Escape), header.selector);
             clear->setContext(Qt::WidgetShortcut);
             connect(clear, &QShortcut::activated, this, [this, weak] { clearSelection(weak); });
@@ -502,23 +514,6 @@ private:
         return context;
     }
 
-    static bool preparePortableIds(QGraphicsView &view, const QByteArray &expected,
-                                   const QByteArray &updated) {
-        const auto previous = QJsonDocument::fromJson(expected).object()["tracks"].toObject();
-        const auto next = QJsonDocument::fromJson(updated).object()["tracks"].toObject();
-        QSet<QString> needed;
-        for (auto it = next.begin(); it != next.end(); ++it)
-            if (previous[it.key()] != it.value()) needed.insert(it.key());
-        if (needed.isEmpty()) return true;
-        for (const auto &row : TimelineEditLaneRows::trackOrder(view)) {
-            const auto id = key(row.header);
-            if (!needed.contains(id)) continue;
-            if (!MacNativeEditTrackIdentity::initializePortableId(row.header, id)) return false;
-            needed.remove(id);
-        }
-        return needed.isEmpty();
-    }
-
     TimelineLaneCommands::Context makeContext(QGraphicsView &root,
             const std::shared_ptr<SceneSession> &state, LaneTrackSelection selection) {
         const QPointer<QGraphicsView> view = &root;
@@ -536,47 +531,29 @@ private:
             timelineId = owner->mediaPoolItemId;
             break;
         }
-        const auto currentScene = [scene, view, ownerRow, ownerTrack] {
+        const auto sequence = MacNativeTimelineLaneRecord::sequenceForTrack(ownerTrack);
+        const auto currentScene = [scene, view, ownerRow, ownerTrack, sequence] {
             return view && scene && view->scene() == scene && ownerTrack &&
+                sequence && MacNativeTimelineLaneRecord::sequenceForTrack(ownerTrack) == sequence &&
                 TimelineEditLaneRows::controlsFor(scene, ownerRow) && laneProjectEnabled();
         };
         const std::weak_ptr<SceneSession> weak = state;
-        LaneColorMetadata metadata(
-            [ownerTrack, timelineId, currentScene]() -> std::optional<QByteArray> {
-                if (!currentScene()) return {};
-                QString status;
-                const auto owner = MacNativeEditLaneOwner::inspect(ownerTrack, status);
-                return owner && owner->mediaPoolItemId == timelineId
-                    ? owner->manifest : std::nullopt;
+        auto metadata = MacNativeLaneDocument::bind(sequence, timelineId, currentScene,
+            [view](const QSet<QString> &needed) {
+                MacNativeLaneDocument::Tracks tracks;
+                if (!view) return tracks;
+                for (const auto &row : TimelineEditLaneRows::trackOrder(*view)) {
+                    const auto identity = MacNativeEditTrackIdentity::inspect(row.header, true);
+                    if (needed.contains(identity.key())) tracks.insert(identity.key(), identity.model);
+                }
+                return tracks;
             },
-            [owner = QPointer<NativeEditLaneColors>(this), weak, ownerTrack, timelineId, currentScene, view](
-                    const QByteArray &expected, const QByteArray &updated) {
-                if (!currentScene() || !preparePortableIds(*view, expected, updated) || !currentScene())
-                    return false;
-                return MacNativeLaneHistory::submit(expected, updated,
-                    [owner, weak, ownerTrack, timelineId](const QByteArray &previous, const QByteArray &next) {
-                        if (!owner || !laneProjectEnabled()) return false;
-                        QString status;
-                        MacNativeEditLaneOwner::Change change{timelineId, previous, next};
-                        MacNativeEditLaneOwner::inspect(ownerTrack, status, &change);
-                        if (change.applied) {
-                            if (const auto active = weak.lock()) {
-                                active->reloadControls = true;
-                                owner->scheduleRefresh(active);
-                            }
-                        }
-                        logEvent("lane-color.timeline-write", {{"applied", change.applied},
-                                                               {"owner_status", status}});
-                        return change.applied;
-                    },
-                    [&ownerTrack, &timelineId, &expected, &updated](void *stack) {
-                        QString status;
-                        MacNativeEditLaneOwner::Change request{timelineId, expected, updated};
-                        const auto owner = MacNativeEditLaneOwner::inspect(ownerTrack, status, &request, stack);
-                        return owner && owner->mediaPoolItemId == timelineId &&
-                            owner->manifest && *owner->manifest == expected &&
-                            status != "media-pool-metadata-uninitialized";
-                    });
+            [owner = QPointer<NativeEditLaneColors>(this), weak] {
+                if (!owner) return;
+                if (const auto active = weak.lock()) {
+                    active->reloadControls = true;
+                    owner->scheduleRefresh(active);
+                }
             });
         const auto visible = [view, currentScene] {
             return currentScene() ? verifiedLanes(*view) : QVector<TimelineEditLanePaint::LaneBounds>{};

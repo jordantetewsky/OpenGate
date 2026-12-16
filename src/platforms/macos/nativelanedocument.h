@@ -2,6 +2,7 @@
 #pragma once
 #include "nativedocumenttrackidentity.h"
 #include "nativelanehistory.h"
+#include "nativelanehandoff.h"
 #include "nativetimelinelanerecord.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -19,7 +20,8 @@ inline LaneColorMetadata bind(QPointer<QObject> sequence, QString timelineId,
         if (!isCurrent()) return {};
         QString status;
         const auto owner = MacNativeTimelineLaneRecord::inspect(sequence, status, isCurrent);
-        return owner && owner->mediaPoolItemId == timelineId ? owner->manifest : std::nullopt;
+        return owner && owner->mediaPoolItemId == timelineId
+            ? MacNativeLaneHandoff::read(sequence, *owner, isCurrent) : std::nullopt;
     };
     return LaneColorMetadata(read,
         [sequence, timelineId, isCurrent, findTracks, refreshed, validateNonTrack](
@@ -35,7 +37,7 @@ inline LaneColorMetadata bind(QPointer<QObject> sequence, QString timelineId,
                 if (!changedTracks.value(key) && (!validateNonTrack || !validateNonTrack(key)))
                     return false;
             if (!isCurrent()) return false;
-            return MacNativeLaneHistory::submit(expected, updated,
+            return MacNativeLaneHistory::submit(expected, MacNativeLaneHandoff::bindTracks(sequence, updated),
                 [sequence, timelineId, refreshed](const QByteArray &before, const QByteArray &after) {
                     QString status;
                     MacNativeTimelineLaneRecord::Change change{timelineId, before, after};
@@ -58,6 +60,8 @@ inline LaneColorMetadata bind(QPointer<QObject> sequence, QString timelineId,
                         if (!MacNativeDocumentTrackIdentity::initializePortableId(it.value(), it.key())) return false;
                     return true;
                 });
+        }, [sequence, isCurrent] {
+            return isCurrent() ? MacNativeLaneHandoff::liveKeys(sequence) : QSet<QString>{};
         });
 }
 } // namespace Unbound::MacNativeLaneDocument
