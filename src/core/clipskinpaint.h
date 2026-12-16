@@ -21,9 +21,12 @@ class ClipSkinPaint {
         pending.clear();
         bodyColors.fill({}, regions.size());
         discovered = false;
+        evicted = false;
     }
-    bool learned() const {
-        return discovered;
+    bool needsReplay() const {
+        // When the working set exceeds the cache budget, replaying the same
+        // frame immediately would evict and relearn the same skins again.
+        return discovered && !evicted;
     }
     QColor mapBodyFill(QRectF target, QColor source) const {
         const int selected = regionIndex(target);
@@ -33,15 +36,14 @@ class ClipSkinPaint {
         return regions[selected].color;
     }
     QPainterPath opaqueMask(const QPixmap &native) {
-        auto found = skins.find(native.cacheKey());
-        if (found == skins.end())
+        auto skin = skins.object(native.cacheKey());
+        if (!skin)
             return {};
-        auto &skin = found.value();
-        if (!skin.maskReady) {
-            skin.mask = clipOpaqueMask(skin.original);
-            skin.maskReady = true;
+        if (!skin->maskReady) {
+            skin->mask = clipOpaqueMask(skin->original);
+            skin->maskReady = true;
         }
-        return skin.mask;
+        return skin->mask;
     }
     QPixmap map(QRectF target, const QPixmap &native, QRectF source) {
         if (native.width() > 512 || native.height() > 512)
@@ -53,7 +55,8 @@ class ClipSkinPaint {
         const auto color = regions[selected].color;
         if (!color.isValid())
             return {};
-        if (!skins.contains(key)) {
+        auto skin = skins.object(key);
+        if (!skin) {
             auto &tiles = pending[{key, selected}];
             if (tiles.size() >= 9)
                 return {};
@@ -74,26 +77,25 @@ class ClipSkinPaint {
                 reportRejected(selected, native, center);
                 return {};
             }
-            if (skins.size() >= 8)
-                skins.clear();
-            Skin skin;
-            skin.original = image;
-            skin.bodyColor = image.pixelColor(image.width() / 2, image.height() / 2);
-            skin.colors.insert(color.rgba(), QPixmap::fromImage(recolored));
-            skins.insert(key, std::move(skin));
+            const int cost = qMax(minimumSkinCost, image.width() * image.height());
+            evicted |= skins.totalCost() + cost > skins.maxCost();
+            skin = new Skin;
+            skin->original = image;
+            skin->bodyColor = image.pixelColor(image.width() / 2, image.height() / 2);
+            skin->colors.insert(color.rgba(), QPixmap::fromImage(recolored));
+            skins.insert(key, skin, cost);
             discovered = true;
         }
-        auto &skin = skins[key];
-        bodyColors[selected] = skin.bodyColor;
-        if (!skin.colors.contains(color.rgba())) {
-            auto image = clipSkinPalette(skin.original, color);
+        bodyColors[selected] = skin->bodyColor;
+        if (!skin->colors.contains(color.rgba())) {
+            auto image = clipSkinPalette(skin->original, color);
             if (image.isNull())
                 return {};
-            if (skin.colors.size() >= 4)
-                skin.colors.clear();
-            skin.colors.insert(color.rgba(), QPixmap::fromImage(image));
+            if (skin->colors.size() >= 4)
+                skin->colors.clear();
+            skin->colors.insert(color.rgba(), QPixmap::fromImage(image));
         }
-        return skin.colors.value(color.rgba());
+        return skin->colors.value(color.rgba());
     }
 
   private:
@@ -122,7 +124,10 @@ class ClipSkinPaint {
         QPainterPath mask;
         bool maskReady = false;
     };
-    QHash<qint64, Skin> skins;
+    // Four recolors and the original per skin. A minimum cost also bounds
+    // the number of small pixmaps and masks to 32.
+    static constexpr int minimumSkinCost = 64 * 1024;
+    QCache<qint64, Skin> skins{2 * 1024 * 1024};
     // Rejections depend only on unchanged source pixels once target validity
     // and this capture's complete nine-piece ownership have been established.
     QCache<qint64, QColor> invalidSkins{16};
@@ -134,5 +139,6 @@ class ClipSkinPaint {
     RejectedSkin rejectedSkin;
     QSet<qint64> rejectedKeys;
     bool discovered = false;
+    bool evicted = false;
 };
 } // namespace Unbound

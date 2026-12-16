@@ -26,7 +26,7 @@ template<class Check> void clipSkinPaintChecks(Check check) {
             {{674,174,138,5},{8,0,228,10}},{{674,242,138,4},{8,156,228,8}},
             {{670,179,4,63},{0,10,8,146}},{{812,179,4,63},{236,10,8,146}},{{674,179,138,63},{8,10,228,146}}};
         QPixmap result;for(const auto &tile:tiles)result=paint.map(tile.target,bitmap,tile.source);
-        check(paint.learned() && !result.isNull() && result.toImage().pixelColor(122,82)==QColor(Qt::red),
+        check(paint.needsReplay() && !result.isNull() && result.toImage().pixelColor(122,82)==QColor(Qt::red),
             "observed native DPR-2 skin and adjacent shadow fragments identify only the selected background");
     }
     {
@@ -35,10 +35,10 @@ template<class Check> void clipSkinPaintChecks(Check check) {
         paint.begin({{bounds,Qt::red}});check(paint.map(bounds,pixmap,QRectF(QPointF(),pixmap.size())).isNull(),"a single image covering a clip is not a nine-piece skin");
         paint.begin({{bounds,Qt::red}});QPixmap result;
         for(const auto &tile:tiles)result=paint.map(tile.first,pixmap,tile.second);
-        check(paint.learned() && !result.isNull() && result.toImage().pixelColor(6,6)==QColor(Qt::red),"a complete nine-piece native background becomes a verified recolored skin");
+        check(paint.needsReplay() && !result.isNull() && result.toImage().pixelColor(6,6)==QColor(Qt::red),"a complete nine-piece native background becomes a verified recolored skin");
         check(paint.mapBodyFill(bounds,skinImage.pixelColor(6,6))==QColor(Qt::red),"complete native skin establishes its source palette for this capture");
         paint.begin({{bounds,Qt::red}});const auto cached=paint.map(tiles.front().first,pixmap,tiles.front().second);
-        check(!paint.learned() && cached.cacheKey()==result.cacheKey(),"later frames reuse recolored bitmap pixels without another palette transform");
+        check(!paint.needsReplay() && cached.cacheKey()==result.cacheKey(),"later frames reuse recolored bitmap pixels without another palette transform");
         paint.begin({{bounds,Qt::red}});
         check(!paint.mapBodyFill(bounds,skinImage.pixelColor(6,6)).isValid(),"new capture discards prior clip-to-palette association");
         paint.map(tiles.front().first,pixmap,tiles.front().second);
@@ -95,6 +95,34 @@ template<class Check> void clipSkinPaintChecks(Check check) {
         check(receipt["complete_nine_patch_verified"].toBool() && receipt["read_only"].toBool() &&
                   !receipt["pixel_content_captured"].toBool() && receipt["source_color"]=="#ffa0a0a4",
               "palette rejection trace preserves its read-only metadata boundary");
+    }
+    {
+        const auto verifyWorkingSet = [&](int count, bool fits) {
+            QVector<QPixmap> sources;
+            QVector<Unbound::ClipFillRegion> regions;
+            for (int i = 0; i < count; ++i) {
+                sources.append(QPixmap::fromImage(skinImage));
+                regions.append({QRectF(i * 100, 0, 90, 60), Qt::red});
+            }
+            Unbound::ClipSkinPaint paint;
+            const auto capture = [&] {
+                int unmapped = 0;
+                paint.begin(regions);
+                for (int i = 0; i < count; ++i) {
+                    const auto &source = sources.at(i);
+                    for (const auto &tile : BatchedClipSceneView::skinTiles(regions.at(i).rect, source.size()))
+                        if (paint.map(tile.first, source, tile.second).isNull()) ++unmapped;
+                }
+                return unmapped;
+            };
+            check(capture() > 0 && paint.needsReplay() == fits,
+                  "first discovery requests replay only while the working set fits");
+            const auto second = capture();
+            check((second == 0) == fits && !paint.needsReplay(),
+                  "cached skin tiles stay mapped and an over-budget capture cannot queue endless replays");
+        };
+        verifyWorkingSet(9, true);
+        verifyWorkingSet(33, false);
     }
     for(double factor:{.7,1.,1.47,2.13,3.}) {
         TimelineViewportFixture fixture;fixture.view->clip->hide();auto tracks=dynamic_cast<BatchedClipSceneView *>(fixture.view->tracksProxy->widget());

@@ -38,7 +38,7 @@ protected:
                 if(inspectPixmap && !reported)inspectPixmap(mapped,pixmap,source);
                 return skins.map(mapped,pixmap,source);
             });
-        if(skins.learned()){QPointer<QGraphicsProxyWidget> alive=proxy;QPointer<QGraphicsView> view=root;
+        if(skins.needsReplay()){QPointer<QGraphicsProxyWidget> alive=proxy;QPointer<QGraphicsView> view=root;
             QTimer::singleShot(0,root,[alive,view]{if(alive)alive->update();if(view){view->scene()->invalidate();view->viewport()->update();}});}
         if(report && (!reported || (!reportedRaster && result.changedPixmaps>0))){reported=true;reportedRaster=result.changedPixmaps>0;report(result);}
     }

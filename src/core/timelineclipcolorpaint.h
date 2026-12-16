@@ -89,7 +89,7 @@ class TimelineClipColorPaint {
             },
             std::move(hooks));
         if (inspectLanes) laneProbe.finish();
-        if (skins.learned()) {
+        if (skins.needsReplay()) {
             QPointer<QGraphicsView> alive = view;
             QTimer::singleShot(0, view, [alive] {
                 if (alive) {
