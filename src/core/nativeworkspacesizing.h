@@ -10,13 +10,13 @@
 #include "cinemaviewer.h"
 #include "nativevacancycollapse.h"
 namespace Unbound {
-// Scoped to a native page with managed panels. Never changes content constraints
-// or floating group sizes, and never raises/activates the native window.
+// Owns native gaps and the managed layout's outer resize floor.
 class NativeWorkspaceSizing : public QObject {
 public:
     explicit NativeWorkspaceSizing(QObject *owner) : QObject(owner) {
         settle.setSingleShot(true);
         connect(&settle,&QTimer::timeout,this,[this] { apply(); });
+        collapse.blocked=[this] { return (blocked && blocked()) || visibleCinemaViewer(); };
     }
     ~NativeWorkspaceSizing() override { restore(); }
     void abandonForQuit() {
@@ -38,13 +38,21 @@ public:
         }
     }
     void setPanels(QWidget *window,QWidget *nativePage,const QSet<QString> &ids,const QList<QWidget *> &vacancies={}) {
-        if (ids.isEmpty()) { restore(); return; }
+        if (ids.isEmpty()) { restore();return; }
+        collapse.stopObserving();
         const bool unchanged=window==main && nativePage==page && ids==managedPanels;
         prepare(window,nativePage);
         collapse.update(nativePage,vacancies);
         if (unchanged && applied) return;
         managedPanels=ids; settle.start(0);
     }
+    void setNativePanels(QWidget *nativePage,const QList<QWidget *> &panels,const QSet<QString> &names) {
+        if (page || main) restore();
+        collapse.observe(nativePage,panels,names);
+    }
+    void leaveNativeVisibility() { collapse.stopObserving(); }
+    void revealNativePanel(QWidget *panel) { collapse.reveal(panel); }
+    void observeNativePanel(QWidget *panel) { collapse.discover(panel); }
     void restore() {
         settle.stop(); collapse.restore(); restoreConstraints(true);
         if (page) page->removeEventFilter(this);

@@ -6,22 +6,131 @@
 #include <QStackedWidget>
 #include <QPointer>
 #include <QSet>
+#include <QTimer>
 #include <functional>
+#include <memory>
+#include <utility>
 #include "diagnostics.h"
 namespace Unbound {
-// Collapse only native container branches made empty by leased panel slots.
-// Do not relax the surviving controls, hide the whole main window, or transplant
-// a second copy of Resolve's UI. Direct user-hidden state is never overridden.
-class NativeVacancyCollapse {
+// Collapse empty native container branches and restore only branches we hid.
+class NativeVacancyCollapse : public QObject {
 public:
+    NativeVacancyCollapse() {
+        refresh.setSingleShot(true);
+        connect(&refresh,&QTimer::timeout,this,[this] { updateObserved(); });
+    }
     ~NativeVacancyCollapse() { restore(); }
-    void abandonForQuit() { collapsed.clear(); }
+    std::function<bool()> blocked;
+    void observe(QWidget *page,const QList<QWidget *> &panels,const QSet<QString> &names) {
+        if (!page || names.isEmpty()) { stopObserving();return; }
+        if (observedPage && observedPage!=page) stopObserving();
+        QList<QPointer<QWidget>> next;
+        for (auto panel:panels) if (panel && page->isAncestorOf(panel) && !next.contains(panel))
+            next.append(panel);
+        if (observedPage!=page || observedPanels!=next) {
+            unwatch();
+            observedPage=page;
+            observedPanels=next;
+            for (auto panel:observedPanels) if (panel) panel->installEventFilter(this);
+        }
+        observedNames=names;
+        updateObserved();
+    }
+    void discover(QWidget *panel) {
+        if (!observedPage || !panel || !observedNames.contains(panel->objectName()) ||
+            !observedPage->isAncestorOf(panel) || observedPanels.contains(panel)) return;
+        observedPanels.append(panel);
+        panel->installEventFilter(this);
+        if (!refresh.isActive()) refresh.start(0);
+    }
+    void stopObserving() {
+        if (!observedPanels.isEmpty() || observedPage) restore();
+    }
+    void reveal(QWidget *panel) {
+        if (!observedPage || !panel || !observedPage->isAncestorOf(panel)) return;
+        for (int i=collapsed.size()-1;i>=0;--i) {
+            const auto &branch=collapsed[i].widget;
+            if (branch && branch->isAncestorOf(panel)) restoreBranch(collapsed.takeAt(i));
+        }
+    }
+    void abandonForQuit() { unwatch();collapsed.clear(); }
     void update(QWidget *page,const QList<QWidget *> &vacancies) {
+        update(page,vacancies,{});
+    }
+    void restore() {
+        unwatch();
+        const auto branches=std::exchange(collapsed,{});
+        for (const auto &branch:branches) restoreBranch(branch);
+    }
+protected:
+    bool eventFilter(QObject *,QEvent *event) override {
+        const auto type=event->type();
+        if ((type==QEvent::ShowToParent || type==QEvent::HideToParent || type==QEvent::ParentChange) &&
+            !refresh.isActive()) refresh.start(0);
+        return false;
+    }
+private:
+    struct SplitterSizes {
+        QPointer<QSplitter> splitter;
+        QList<QPointer<QWidget>> children;
+        QList<int> sizes;
+        bool ownsCurrentChildren() const {
+            if (!splitter || children.size()!=splitter->count()) return false;
+            for (int i=0;i<children.size();++i) if (children[i]!=splitter->widget(i)) return false;
+            return true;
+        }
+        bool canRestore() const {
+            if (!ownsCurrentChildren()) return false;
+            // setSizes with zero can change a hidden sibling's native collapse state.
+            for (int i=0;i<children.size();++i) if (children[i]->isHidden() || sizes.value(i)<=0) return false;
+            return true;
+        }
+    };
+    struct Branch {
+        QPointer<QWidget> widget;
+        std::shared_ptr<SplitterSizes> sizes;
+    };
+    std::shared_ptr<SplitterSizes> captureSizes(QWidget *widget) const {
+        if (!observedPage) return {};
+        auto splitter=qobject_cast<QSplitter *>(widget->parentWidget());
+        if (!splitter || splitter->indexOf(widget)<0) return {};
+        for (const auto &branch:collapsed) if (branch.sizes && branch.sizes->splitter==splitter &&
+            branch.sizes->ownsCurrentChildren()) return branch.sizes;
+        auto saved=std::make_shared<SplitterSizes>();
+        saved->splitter=splitter;
+        saved->sizes=splitter->sizes();
+        for (int i=0;i<splitter->count();++i) saved->children.append(splitter->widget(i));
+        return saved;
+    }
+    static void restoreBranch(const Branch &branch) {
+        if (!branch.widget) return;
+        branch.widget->show();
+        if (branch.sizes && branch.sizes->canRestore())
+            branch.sizes->splitter->setSizes(branch.sizes->sizes);
+        logEvent("workspace.native-branch.restored",{{"widget",branch.widget->objectName()}});
+    }
+    void unwatch() {
+        refresh.stop();
+        for (auto panel:observedPanels) if (panel) panel->removeEventFilter(this);
+        observedPanels.clear();observedNames.clear();observedPage=nullptr;
+    }
+    void updateObserved() {
+        if (!observedPage || !observedPage->isVisible() || (blocked && blocked())) return;
+        QList<QWidget *> vacancies;
+        QSet<QWidget *> panels;
+        for (auto panel:observedPanels) if (panel && observedPage->isAncestorOf(panel)) {
+            panels.insert(panel);
+            if (panel->isHidden()) vacancies.append(panel);
+        }
+        update(observedPage,vacancies,panels);
+    }
+    void update(QWidget *page,const QList<QWidget *> &vacancies,const QSet<QWidget *> &panels) {
         QSet<QWidget *> candidates,vacated,empty;
         for (auto slot:vacancies) {
             if (!slot || !page || !page->isAncestorOf(slot) || !slot->isHidden()) continue;
             vacated.insert(slot);
-            for (auto parent=slot->parentWidget();parent && parent!=page && page->isAncestorOf(parent) && supported(parent);parent=parent->parentWidget())
+            for (auto parent=slot->parentWidget();parent && parent!=page && page->isAncestorOf(parent) &&
+                !panels.contains(parent) && supported(parent);parent=parent->parentWidget())
                 candidates.insert(parent);
         }
         std::function<bool(QWidget *)> occupied=[&](QWidget *container) {
@@ -37,25 +146,21 @@ public:
         // A previously collapsed branch may now contain a newly shown native
         // panel. Re-evaluate without treating that branch itself as evidence.
         for (int i=collapsed.size()-1;i>=0;--i) {
-            auto widget=collapsed[i];
-            if (!widget || !empty.contains(widget)) {
-                if (widget) { widget->show(); logEvent("workspace.native-branch.restored",{{"widget",widget->objectName()}}); }
-                collapsed.removeAt(i);
-            }
+            const auto &widget=collapsed[i].widget;
+            if (!widget || !empty.contains(widget)) restoreBranch(collapsed.takeAt(i));
         }
         for (auto widget:empty) if (!widget->isHidden()) {
-            collapsed.append(widget); widget->hide();
+            collapsed.append({widget,captureSizes(widget)}); widget->hide();
             logEvent("workspace.native-branch.collapsed",{{"widget",widget->objectName()}});
         }
     }
-    void restore() {
-        for (auto widget:collapsed) if (widget) widget->show();
-        collapsed.clear();
-    }
-private:
-    QList<QPointer<QWidget>> collapsed;
+    QList<Branch> collapsed;
+    QPointer<QWidget> observedPage;
+    QList<QPointer<QWidget>> observedPanels;
+    QSet<QString> observedNames;
+    QTimer refresh;
     bool retained(QWidget *widget) const {
-        for (auto entry:collapsed) if (entry==widget) return true;
+        for (const auto &entry:collapsed) if (entry.widget==widget) return true;
         return false;
     }
     static bool supported(QWidget *widget) {

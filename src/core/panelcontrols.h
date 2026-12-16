@@ -495,6 +495,7 @@ public:
                     return;
                 }
                 syncNativeToggles(true);
+                updateNativeSizing();
                 Unbound::logEvent("workspace.native-return.complete",{{"page",activePage}});
             } else footer->refreshSurfaces();
             if (auto main = Unbound::resolveMainWindow()) {
@@ -631,6 +632,8 @@ protected:
             Unbound::setNativePin(this, pin->isChecked(), [alive](bool value) { if (alive) alive->pin->setChecked(value); });
         });
         if (object == this && (event->type() == QEvent::Move || event->type() == QEvent::Resize)) saveTimer.start();
+        if (event->type()==QEvent::ShowToParent && layoutMode=="native")
+            nativeSizing->observeNativePanel(qobject_cast<QWidget *>(object));
         if (event->type() == QEvent::Show) {
             auto widget = qobject_cast<QWidget *>(object);
             if (widget && widget->objectName()==QLatin1String("WStackPage_Conform")) editPageCache=widget;
@@ -683,6 +686,7 @@ private:
         if (visible) if (auto group=groupFor(i)) if (group->windowHidden()) group->setWindowHidden(false,activate);
         if (!panels[i].session->active()) {
             auto parked=Unbound::panelSurface(page(),panels[i].name);
+            if (visible && nativeSizing) nativeSizing->revealNativePanel(parked);
             if(visible && nativeWorkspace->active() && Unbound::NativeRootLayout::ownsParkedWidget(parked,page())) {
                 // Reuse the existing panel lease and add operation. The parked
                 // native page never becomes a visible second workspace.
@@ -741,6 +745,7 @@ private:
     void enterManagedFromGesture(const QString &panel) {
         if(layoutMode=="managed")return;
         layoutMode="managed";
+        nativeSizing->leaveNativeVisibility();
         if(presets){const QSignalBlocker block(presets);presets->setCurrentIndex(qMax(0,presets->findData(QString())));}
         Unbound::logEvent("workspace.mode.enter",{{"page","edit"},{"mode","managed"},{"origin","panel-gesture"},{"panel",panel},{"default_loaded",false}});
     }

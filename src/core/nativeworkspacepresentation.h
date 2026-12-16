@@ -2,6 +2,7 @@
 #pragma once
 #include <QPointer>
 #include "../platform/nativewindowcontract.h"
+#include "../platform/workspaceuiconventions.h"
 #include "nativeworkspacesizing.h"
 #include "panelsession.h"
 #include "diagnostics.h"
@@ -28,16 +29,33 @@ public:
     struct Surface { QString id; QWidget *native=nullptr; ManagedPanelSession *session=nullptr; bool toolbar=false; };
     void reconcile(QWidget *main,QWidget *page,NativeWorkspaceSizing *sizing,bool nativeArrangement,
                    const QList<Surface> &surfaces,bool manualHide,bool keepPrimary=false) {
-        QList<QWidget *> floating,vacancies; QSet<QString> managed; bool timelineKnown=false;
+        QList<QWidget *> floating,vacancies,nativePanels; QSet<QString> managed,nativeNames; bool timelineKnown=false;
         for (const auto &surface:surfaces) {
             auto session=surface.session; if (!session) continue;
             if (surface.id=="frameConformTimelines") timelineKnown=session->active() || surface.native;
-            if (!session->active()) continue;
+            if (!session->active()) {
+                if (!keepPrimary && !surface.toolbar) {
+                    nativeNames.insert(surface.id);
+                    const auto alias=nativeWorkspacePanelAlias(surface.id);
+                    if (!alias.isEmpty()) nativeNames.insert(alias);
+                    if (surface.native) nativePanels.append(surface.native);
+                    if (surface.id=="widgetEditSourcePlayer") {
+                        const auto stack=QStringLiteral("stackedEditSourceOfflinePlayers");
+                        nativeNames.insert(stack);
+                        auto parent=surface.native ? surface.native->parentWidget() : nullptr;
+                        if (parent && parent->objectName()==stack) nativePanels.append(parent);
+                    }
+                }
+                continue;
+            }
             managed.insert(surface.id); vacancies.append(session->nativeVacancy());
             auto window=session->window();
             if (window && window->isVisible() && window->window()!=main && !floating.contains(window->window())) floating.append(window->window());
         }
-        if (sizing && page && !nativeArrangement) sizing->setPanels(main,page,managed,vacancies);
+        if (sizing && page && !nativeArrangement) {
+            if (managed.isEmpty() && !keepPrimary) sizing->setNativePanels(page,nativePanels,nativeNames);
+            else sizing->setPanels(main,page,managed,vacancies);
+        }
         // Collapse/reopen native ancestors before determining whether any real
         // native panel remains. A native toggle must restore its shell in the
         // same transaction, not depend on a second mouse event.
