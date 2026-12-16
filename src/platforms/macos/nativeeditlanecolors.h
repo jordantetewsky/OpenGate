@@ -447,6 +447,18 @@ private:
                 refreshIndex(active);
                 placeHeaders(active);
             });
+            header.selector->setSweepHandler([this, weak, key](QPoint global, auto phase) {
+                const auto active = weak.lock();
+                if (!active || !active->refresh || !active->refresh->timelineIsCurrent()) return;
+                using Phase = TimelineLaneSelectionButton::SweepPhase;
+                if (phase == Phase::Begin) active->selection.beginSweep(key);
+                active->selection.previewSweep(global, active->headers);
+                if (phase == Phase::End) {
+                    active->selection.endSweep();
+                    refreshIndex(active);
+                    placeHeaders(active);
+                }
+            });
             auto clear = new QShortcut(QKeySequence(Qt::Key_Escape), header.selector);
             clear->setContext(Qt::WidgetShortcut);
             connect(clear, &QShortcut::activated, this, [this, weak] { clearSelection(weak); });
