@@ -245,7 +245,7 @@ public:
         nativeWorkspace->changed = [this] {
             for (int i=0;i<panels.size();++i) updateRow(i);
             syncNativeToggles();
-            if (nativeWorkspace->scoped()) updateNativeSizing();
+            if (nativeWorkspace->scoped() || !nativeWorkspace->active()) updateNativeSizing();
             nativeWorkspace->refreshNativeTargets(page());
             if (!quitting) {
                 saveTimer.start();

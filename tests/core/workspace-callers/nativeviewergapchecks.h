@@ -53,8 +53,21 @@ void checkNativeViewerGap(PanelControls &controls,QWidget *page,QWidget *program
     settle(500);
     check(binding->scoped() && binding->contains("widgetEditTimelinePlayer") && fillsGap(),
           "scoped docking beside Inspector keeps the old viewer rectangle filled");
-    check(drag() && !binding->contains("widgetEditTimelinePlayer") && fillsGap(),
-          "floating Program Monitor again leaves the scoped native row filled");
+    check(drag() && !binding->active() && inspector->parentWidget()==&inspectorHolder &&
+          binding->ownsTarget(inspector) && fillsGap(),
+          "floating the last guest restores the original native anchor and keeps the row filled");
+    const auto timeline=page->findChild<QWidget *>("frameConformTimelines");
+    const auto drop=timeline ? Unbound::windowDockDestination(page->window(),timeline->mapToGlobal(timeline->rect().center()),
+        nullptr,Unbound::DropPlacement::None) : Unbound::DockDestination{};
+    check(timeline && drop.surface==timeline && drop.drop.placement==Unbound::DropPlacement::Tab &&
+          binding->ownsTarget(timeline),"the timeline tab zone is available again after the last guest leaves");
+    floated=dynamic_cast<Unbound::WorkspaceFloatingHost *>(program->window());
+    if (floated && floated->attachRequested && drop.surface==timeline && timeline)
+        floated->attachRequested(drop.surface,Qt::Edge(0));
+    settle(500);
+    check(binding->contains("frameConformTimelines") && binding->contains("widgetEditTimelinePlayer") && fillsGap(),
+          "the restored timeline zone accepts the Program Monitor tab");
+    check(drag(),"Program Monitor can be floated after using the restored zone");
     floated=dynamic_cast<Unbound::WorkspaceFloatingHost *>(program->window());
     if (floated) floated->close();
     settle(400);

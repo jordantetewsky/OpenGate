@@ -179,7 +179,14 @@ public:
         const auto next=removeGroupLeaf(snapshot(),id);
         removeHeader(id);session->releaseGroup={}; session->detachFromGroup(deferHostShow); sessions.remove(id); cells.remove(id);
         cell->hide(); cell->deleteLater();
-        const bool result=sessions.isEmpty() ? restoreOwned(false) : rebuild(next);
+        bool result=false;
+        if (sessions.isEmpty()) result=restoreOwned(false);
+        else if (anchorSession && sessions.size()==1 && sessions.value(anchorId)==anchorSession &&
+                 !anchorSession->hiddenByUser() && qFuzzyCompare(anchorSession->interfaceScale(),1.0)) {
+            // A plain native anchor on its own does not need a retained group.
+            result=restoreOwned(true);
+            if (!result && active() && !sessions.isEmpty()) result=rebuild(next);
+        } else result=rebuild(next);
         logEvent("workspace.native-arrangement.detach",{{"panel",id},{"success",result}});
         return result;
     }

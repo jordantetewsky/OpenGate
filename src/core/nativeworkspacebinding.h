@@ -16,13 +16,15 @@ public:
         arrangement.detachRequested=[this](const QString &id){detach(id);};
         arrangement.tearOff=[this](const QString &id,QRect frame,QPoint pointer) {
             if(busy)return;
-            QScopedValueRollback<bool> guard(busy,true);
             QPointer<ManagedPanelSession> session=registry.value(id);
             if(!session || session->hiddenByUser())return;
-            if (!arrangement.detach(id,true) || !session || !session->floating()) return;
-            auto floating=static_cast<WorkspaceFloatingHost *>(session->window());
-            floating->beginTearOff(frame,pointer);
+            {
+                QScopedValueRollback<bool> guard(busy,true);
+                if (!arrangement.detach(id,true) || !session || !session->floating()) return;
+            }
+            QPointer<WorkspaceFloatingHost> floating=static_cast<WorkspaceFloatingHost *>(session->window());
             if(changed)changed();
+            if(floating)floating->beginTearOff(frame,pointer);
         };
         arrangement.tearOffSection=[this](const QJsonObject &tree,QRect frame,QPoint pointer) {
             const auto error=detachSection(tree,frame,pointer);
@@ -278,10 +280,15 @@ public:
         const bool result=arrangement.setPanelVisible(id,visible); if (result && changed) changed(); return result;
     }
     bool detach(const QString &id) {
-        if (busy) return false; QScopedValueRollback<bool> guard(busy,true);
-        const bool result=arrangement.detach(id);
-        if (result) if (auto session=registry.value(id)) if (session->floating()) session->setHiddenByUser(false);
-        if (result && changed) changed(); return result;
+        if (busy) return false;
+        bool result=false;
+        {
+            QScopedValueRollback<bool> guard(busy,true);
+            result=arrangement.detach(id);
+            if (result) if (auto session=registry.value(id)) if (session->floating()) session->setHiddenByUser(false);
+        }
+        if (result && changed) changed();
+        return result;
     }
     bool release(bool dockPanels = false) {
         if (busy) return false; QScopedValueRollback<bool> guard(busy,true);
