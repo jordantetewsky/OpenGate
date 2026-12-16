@@ -601,6 +601,11 @@ int main(int argc, char **argv) {
     if (!surfaceTintKeepsFixedOpacity()) return 99;
     QTemporaryDir files;
     Unbound::ColorPalette palette(files.path() + "/Colors.json");
+    Unbound::ColorPreset flatRed;
+    flatRed.id = "red";
+    flatRed.name = "Red";
+    flatRed.category = "custom";
+    if (!palette.replace({{{"custom", "Your Presets"}}, {flatRed}}).isEmpty()) return 98;
     QMenu menu;
     menu.addAction("Change Track Type");
     auto trackColor = menu.addMenu("Change Track Color");
