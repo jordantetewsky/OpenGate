@@ -24,13 +24,17 @@ inline std::optional<qint32> fromKey(const QString &value) {
 
 inline std::optional<qint32> fromTrack(std::uintptr_t track, std::uintptr_t slide) {
     using MacNativeImageVerification::copyMemory;
-    std::uintptr_t table = 0;
-    quint8 flexBus = 0;
-    qint32 channel = -1;
-    // The checked FlexBus row getter returns member 0xa4 directly.
+    std::uintptr_t table = 0, kindGetter = 0, channelGetter = 0;
+    // The native wrapper getters also follow a linked bus object when the row
+    // does not itself own the FlexBus channel fields.
     if (!copyMemory(track, &table, sizeof(table)) || table != slide + 0x1bf46f0 ||
-        !copyMemory(track + 0x1e0, &flexBus, sizeof(flexBus)) || flexBus != 1 ||
-        !copyMemory(track + 0xa4, &channel, sizeof(channel)) || channel < 0) return {};
+        !copyMemory(table + 0x1c0, &kindGetter, sizeof(kindGetter)) || kindGetter != slide + 0xc6186c ||
+        !copyMemory(table + 0x398, &channelGetter, sizeof(channelGetter)) || channelGetter != slide + 0xc61628)
+        return {};
+    const auto nativeKind = reinterpret_cast<int (*)(std::uintptr_t)>(kindGetter)(track);
+    if (nativeKind != 9) return {};
+    const auto channel = reinterpret_cast<int (*)(std::uintptr_t)>(channelGetter)(track);
+    if (channel < 0) return {};
     return channel;
 }
 } // namespace Unbound::MacNativeFairlightBusIdentity

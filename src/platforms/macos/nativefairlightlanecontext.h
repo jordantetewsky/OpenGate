@@ -124,6 +124,13 @@ inline std::optional<TimelineLaneCommands::Context> resolve(
         return row.bounds.contains(point);
     });
     if (clicked == rows->cend()) return {};
+    if (clicked->audioIndex < 0 && !clicked->busChannel) {
+        const auto image = MacNativeImageVerification::supportedFairlightImage();
+        const auto type = MacNativeActiveTimeline::pointerAt(clicked->track);
+        if (image.valid && type >= image.slide)
+            logEvent("lane-color.fairlight.unsupported-track",
+                     {{"type", QString::number(type - image.slide, 16)}});
+    }
     if (clicked->busChannel)
         return forBus(controls, sequence, *rows, *clicked, std::move(refresh), std::move(present));
     return forTrack(controls, sequence, targetIndices(*rows, *clicked), clicked->audioIndex,
