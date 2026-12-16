@@ -7,6 +7,7 @@
 #include "../../../src/core/nativetimelineclippaint.h"
 #include "../../../src/core/timelinecontentviewport.h"
 #include "../../../src/core/timelineeditlanepaint.h"
+#include "../../../src/core/timelineeditlanebackgroundprobe.h"
 #include "../../../src/core/timelineeditlanerows.h"
 #include "../../../src/core/timelineeditlaneselection.h"
 #include "../../../src/core/timelineindexlanerows.h"
@@ -143,6 +144,23 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
             QRectF(260, 347, 724, height), editFills, timelineGray);
         if (match != QRectF(260, 347, 724, 427)) return false;
     }
+    // Replay the native audio-section fill recorded above A5 before A5 has a
+    // sample of its own. A different body or scene must not inherit the fill.
+    QGraphicsScene editScene, otherScene;
+    QGraphicsView editView(&editScene), audioBody, otherBody;
+    const auto objectKey = [](const QObject &object) { return QString::number(quintptr(&object), 16); };
+    editView.setProperty("openGateLaneBackgroundEvidence", QJsonObject{
+        {"scene", objectKey(editScene)},
+        {"sibling", QJsonObject{{"section", objectKey(audioBody)}, {"opaque_fill_candidates", editFills}}}
+    });
+    const auto sectionFills = Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, audioBody);
+    if (Unbound::TimelineEditLanePaint::lastBackgroundFill(QRectF(260, 610, 724, 44),
+            sectionFills, timelineGray) != QRectF(260, 347, 724, 427) ||
+        !Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, otherBody).isEmpty())
+        return false;
+    editView.setScene(&otherScene);
+    if (!Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, audioBody).isEmpty())
+        return false;
     auto blue = swatch;
     blue.color = Qt::blue;
     const auto capture = [&](const QRect &next) {

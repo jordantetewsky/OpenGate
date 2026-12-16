@@ -28,7 +28,7 @@ class TimelineEditLaneBackgroundProbe {
 
         const auto layout = TimelineTrackHeaderLayout::discover(view);
         for (const auto &lane : TimelineEditLaneRows::discover(*view, layout.nativeHeaderRows)) {
-            sample(lane.sceneBounds, area, lane.body->objectName(), lane.header, false);
+            sample(lane.sceneBounds, area, lane.body->objectName(), lane.header, false, lane.body);
         }
         bool invertible = false;
         const auto sceneFromViewport = view->viewportTransform().inverted(&invertible);
@@ -69,7 +69,12 @@ class TimelineEditLaneBackgroundProbe {
             const QJsonObject entry{{"body", row.body}, {"strip", bounds(row.strip)},
                 {"exposed", bounds(row.exposed)}, {"opaque_fill_candidates", row.candidates},
                 {"candidate_limit_reached", row.candidates.size() == maximumCandidates}};
-            if (row.header) stored[objectKey(row.header, row.trackHeader)] = entry;
+            if (row.header && !row.candidates.isEmpty()) {
+                auto evidence = entry;
+                if (row.section) evidence["section"] = objectKey(row.section);
+                stored[objectKey(row.header, row.trackHeader)] = evidence;
+                remember(row);
+            }
             report.append(entry);
         }
         if (!report.isEmpty() && root && captured && root->scene() == captured) {
@@ -95,6 +100,20 @@ class TimelineEditLaneBackgroundProbe {
                                                         : QJsonObject{};
     }
 
+    static QJsonArray sectionCandidates(QGraphicsView &view, const QGraphicsView &body) {
+        const auto stored = view.property(evidenceProperty).toJsonObject();
+        QJsonArray candidates;
+        if (stored["scene"] != sceneKey(view.scene())) return candidates;
+        const auto section = objectKey(&body);
+        for (auto it = stored.constBegin(); it != stored.constEnd(); ++it) {
+            const auto entry = it.value().toObject();
+            if (entry["section"] != section) continue;
+            for (const auto &candidate : entry["opaque_fill_candidates"].toArray())
+                if (!candidates.contains(candidate)) candidates.append(candidate);
+        }
+        return candidates;
+    }
+
   private:
     static constexpr const char *evidenceProperty = "openGateLaneBackgroundEvidence";
     static constexpr int maximumRowsPerCapture = 64;
@@ -106,6 +125,7 @@ class TimelineEditLaneBackgroundProbe {
         QPointer<QGraphicsObject> header;
         QJsonArray candidates;
         bool trackHeader;
+        QPointer<QGraphicsView> section;
     };
     struct Sample {
         QPointer<QGraphicsObject> header;
@@ -119,21 +139,28 @@ class TimelineEditLaneBackgroundProbe {
     QTransform inverse;
     QVector<Row> rows;
 
+    QVector<Sample>::iterator reportedRow(QGraphicsObject *header, bool trackHeader) {
+        return std::find_if(reported.begin(), reported.end(), [&](const Sample &candidate) {
+            return candidate.header == header && candidate.trackHeader == trackHeader;
+        });
+    }
+
+    void remember(const Row &row) {
+        const auto previous = reportedRow(row.header, row.trackHeader);
+        const Sample sample{row.header, row.strip, row.exposed, row.trackHeader};
+        if (previous != reported.end()) *previous = sample;
+        else reported.append(sample);
+    }
+
     void sample(const QRectF &strip, const QRectF &area, const QString &body,
-                QGraphicsObject *header, bool trackHeader) {
+                QGraphicsObject *header, bool trackHeader, QGraphicsView *section = nullptr) {
         if (!header || rows.size() >= maximumRowsPerCapture) return;
         const auto exposed = strip.intersected(area);
         if (exposed.width() < 2.0 || exposed.height() < 2.0) return;
-        const auto previous = std::find_if(reported.begin(), reported.end(), [&](const Sample &candidate) {
-            return candidate.header == header && candidate.trackHeader == trackHeader;
-        });
-        if (previous != reported.end()) {
-            if (previous->strip == strip && previous->exposed.contains(exposed)) return;
-            *previous = {header, strip, exposed, trackHeader};
-        } else {
-            reported.append({header, strip, exposed, trackHeader});
-        }
-        rows.append({strip, exposed, body, header, {}, trackHeader});
+        const auto previous = reportedRow(header, trackHeader);
+        if (previous != reported.end() && previous->strip == strip &&
+            previous->exposed.contains(exposed)) return;
+        rows.append({strip, exposed, body, header, {}, trackHeader, section});
     }
 
     static QString objectKey(const QObject *object, bool trackHeader = false) {

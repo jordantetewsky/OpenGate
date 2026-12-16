@@ -141,11 +141,19 @@ private:
         const auto layout = TimelineTrackHeaderLayout::discover(&view);
         QVector<TimelineEditLanePaint::LaneBounds> result;
         const QColor nativeColor("#28282e");
+        QHash<QGraphicsView *, QJsonArray> capturedSections;
         for (const auto &row : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
             if (!row.header) continue;
             const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
-            const auto match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
+            auto match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
                 evidence["opaque_fill_candidates"].toArray(), nativeColor);
+            if (match.isEmpty() && row.body) {
+                const auto body = row.body.data();
+                if (!capturedSections.contains(body))
+                    capturedSections.insert(body, TimelineEditLaneBackgroundProbe::sectionCandidates(view, *body));
+                match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
+                    capturedSections.value(body), nativeColor);
+            }
             if (match.isEmpty()) continue;
             const auto id = key(row.header);
             if (!id.isEmpty()) result.append({id, match, row.sceneBounds, nativeColor});
