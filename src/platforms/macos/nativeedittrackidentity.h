@@ -42,7 +42,10 @@ inline QString displayedNumber(QGraphicsObject *header, const QString &prefix) {
 struct Identity {
     QString databaseId;
     QString portableId;
+    QPointer<QObject> model;
 };
+
+inline constexpr std::uintptr_t trackVtable = 0x11d2d9218ULL;
 
 // Exact-image read of the document track behind an Edit header. Only explicit
 // identity probes invoke the native Qt property getter.
@@ -54,7 +57,6 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
     if (!image.valid) return {};
 
     constexpr std::uintptr_t layerVtable = 0x11d4779b0ULL;
-    constexpr std::uintptr_t trackVtable = 0x11d2d9218ULL;
     const auto read = [](std::uintptr_t base, std::size_t offset, auto &value) {
         return base && offset <= std::numeric_limits<std::uintptr_t>::max() - base &&
             MacNativeImageVerification::copyMemory(base + offset, &value, sizeof(value));
@@ -88,7 +90,7 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
             !read(track, 0, sameTable) || sameTable != modelTable ||
             !read(track, 0x18, sameData) || sameData != stringData)
             return {};
-        Identity candidate{parsed.toString(QUuid::WithoutBraces), {}};
+        Identity candidate{parsed.toString(QUuid::WithoutBraces), {}, {}};
         if (includePortableId) {
             QPointer<QObject> model = reinterpret_cast<QObject *>(track);
             const auto meta = model->metaObject();
@@ -103,9 +105,11 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
                 return {};
             const QUuid portable(value);
             if (!portable.isNull()) candidate.portableId = portable.toString(QUuid::WithoutBraces);
+            candidate.model = model;
         }
         if (!matched.databaseId.isEmpty() &&
-            (matched.databaseId != candidate.databaseId || matched.portableId != candidate.portableId))
+            (matched.databaseId != candidate.databaseId || matched.portableId != candidate.portableId ||
+             matched.model != candidate.model))
             return {};
         matched = std::move(candidate);
     }
@@ -113,4 +117,22 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
 }
 
 inline QString localId(QGraphicsObject *header) { return inspect(header, false).databaseId; }
+
+// Initialize a missing portable ID only when committing paint. Reuse the
+// verified database UUID as the initial value so the open selection stays valid.
+inline bool initializePortableId(QGraphicsObject *header, const QString &id) {
+    QPointer<QGraphicsObject> alive = header;
+    const auto before = inspect(header, true);
+    if (!before.model || id.isEmpty()) return false;
+    if (!before.portableId.isEmpty()) return before.portableId == id;
+    if (before.databaseId != id) return false;
+    const auto meta = before.model->metaObject();
+    const int propertyIndex = meta->indexOfProperty("UniqueTrackId");
+    if (propertyIndex < 0) return false;
+    const auto property = meta->property(propertyIndex);
+    if (property.userType() != QMetaType::QString || !property.isWritable() ||
+        !property.write(before.model, id)) return false;
+    const auto after = inspect(alive, true);
+    return after.model == before.model && after.portableId == id;
+}
 } // namespace Unbound::MacNativeEditTrackIdentity

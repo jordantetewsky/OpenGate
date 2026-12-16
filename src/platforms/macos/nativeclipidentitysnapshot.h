@@ -45,18 +45,17 @@ bool read(const Reader &reader, std::uintptr_t base, std::size_t offset, T &valu
         return false;
     return reader(base + offset, &value, sizeof(value));
 }
-inline Snapshot inspect(const Reader &reader, std::uintptr_t object, std::uintptr_t slide,
-                        const std::function<bool()> &alive, bool requireSdkProxy = true) {
+// The weak document handle is shared by native views. Validate its owner before
+// any page-specific adapter reads clip metadata.
+inline Snapshot inspectHandle(const Reader &reader, std::uintptr_t weak, std::uintptr_t slide,
+                              const std::function<bool()> &alive, bool requireSdkProxy) {
     auto fail = [](const char *status) { return Snapshot{{}, status, 0, false}; };
     if (!reader || !alive || !alive())
         return fail("expired-ui-object");
-    std::uintptr_t uiV = 0, weak = 0, owner = 0, ownerV = 0, proxy = 0, proxyV = 0;
+    std::uintptr_t owner = 0, ownerV = 0, proxy = 0, proxyV = 0;
     std::uintptr_t proxyWeak = 0;
     std::uint8_t flags = 1;
-    if (!read(reader, object, 0, uiV) || !isSupportedUiVtable(uiV, slide))
-        return fail("unsupported-ui-vtable");
-    if (!read(reader, object, 0xc0, weak) || !read(reader, weak, 0x20, flags) ||
-        (flags & 1) || !read(reader, weak, 0, owner) || !owner)
+    if (!read(reader, weak, 0x20, flags) || (flags & 1) || !read(reader, weak, 0, owner) || !owner)
         return fail("expired-ui-owner");
     if (!read(reader, owner, 0, ownerV) ||
         (ownerV != slide + 0x11d2d78f0ULL && ownerV != slide + 0x11d2d9908ULL &&
@@ -85,14 +84,12 @@ inline Snapshot inspect(const Reader &reader, std::uintptr_t object, std::uintpt
             return fail("non-ascii-id");
         id.push_back(char(chars[i]));
     }
-    std::uintptr_t uiV2 = 0, weak2 = 0, owner2 = 0, proxy2 = 0, proxyV2 = 0;
+    std::uintptr_t owner2 = 0, proxy2 = 0, proxyV2 = 0;
     std::uintptr_t proxyWeak2 = 0, data2 = 0, ownerV2 = 0;
     std::uint8_t flags2 = 1;
     std::int32_t count2 = 0;
     std::int64_t offset2 = 0;
-    if (!alive() || !read(reader, object, 0, uiV2) || uiV2 != uiV ||
-        !read(reader, object, 0xc0, weak2) || weak2 != weak ||
-        !read(reader, weak, 0x20, flags2) || (flags2 & 1) ||
+    if (!alive() || !read(reader, weak, 0x20, flags2) || (flags2 & 1) ||
         !read(reader, weak, 0, owner2) || owner2 != owner ||
         !read(reader, owner, 0, ownerV2) || ownerV2 != ownerV ||
         !read(reader, owner, 0x100, proxy2) || proxy2 != proxy ||
@@ -103,5 +100,21 @@ inline Snapshot inspect(const Reader &reader, std::uintptr_t object, std::uintpt
         !read(reader, data, 16, offset2) || offset2 != offset)
         return fail("identity-changed-during-read");
     return {id, "identity-chain-read", owner, true};
+}
+
+inline Snapshot inspect(const Reader &reader, std::uintptr_t object, std::uintptr_t slide,
+                        const std::function<bool()> &alive, bool requireSdkProxy = true) {
+    if (!reader || !alive || !alive()) return {{}, "expired-ui-object", 0, false};
+    std::uintptr_t uiV = 0, weak = 0;
+    if (!read(reader, object, 0, uiV) || !isSupportedUiVtable(uiV, slide))
+        return {{}, "unsupported-ui-vtable", 0, false};
+    if (!read(reader, object, 0xc0, weak)) return {{}, "expired-ui-owner", 0, false};
+    const auto result = inspectHandle(reader, weak, slide, alive, requireSdkProxy);
+    if (!result.valid) return result;
+    std::uintptr_t uiV2 = 0, weak2 = 0;
+    if (!alive() || !read(reader, object, 0, uiV2) || uiV2 != uiV ||
+        !read(reader, object, 0xc0, weak2) || weak2 != weak)
+        return {{}, "identity-changed-during-read", 0, false};
+    return result;
 }
 } // namespace Unbound::NativeClipIdentity

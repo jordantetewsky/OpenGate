@@ -13,7 +13,8 @@ class TimelineEditLaneBackgroundProbe {
     bool begin(QGraphicsView *view, const QRectF &area, const QTransform &sceneFromDevice) {
         static const bool enabled = qEnvironmentVariableIntValue("OPENGATE_LANE_BACKGROUND_PROBE") == 1;
         rows.clear();
-        if (!enabled || !view || !view->scene() || area.isEmpty() ||
+        if (!view || (!enabled && !view->property("openGateLaneProbeEnabled").toBool()) ||
+            !view->scene() || area.isEmpty() ||
             view->objectName() != "m_TiTimelineView")
             return false;
         if (captured != view->scene()) {
