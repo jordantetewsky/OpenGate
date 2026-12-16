@@ -105,6 +105,11 @@ int main(int argc, char **argv) {
     };
     auto valid = inspect(reader, ui, slide, [] { return true; });
     assert(valid.valid && valid.id == expected && reads <= 32);
+    put(owner+0x100, std::uintptr_t(0));
+    const auto documentClip = inspectHandle(reader, weak, slide, [] { return true; }, false);
+    assert(documentClip.valid && documentClip.id == valid.id && documentClip.model == valid.model);
+    assert(!inspectHandle(reader, weak, slide, [] { return false; }, false).valid);
+    put(owner+0x100, proxy);
     // The two actual derived native classes keep the same zero-offset QObject
     // and inherited+0xc0 owner weak handle. Other/secondary vtables still reject.
     for (const auto &layout : uiLayouts) {

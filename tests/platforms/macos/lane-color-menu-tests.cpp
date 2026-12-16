@@ -7,12 +7,14 @@
 #include "../../../src/core/nativetimelineclippaint.h"
 #include "../../../src/core/timelinecontentviewport.h"
 #include "../../../src/core/timelineeditlanepaint.h"
+#include "../../../src/core/timelineeditlanerows.h"
 #include "../../../src/core/timelineeditlaneselection.h"
 #include "../../../src/core/timelineindexlanerows.h"
 #include "../../../src/core/timelinelaneselectionbutton.h"
 #include <QStandardItemModel>
 #include <QApplication>
 #include <QComboBox>
+#include <QGraphicsWidget>
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -20,6 +22,41 @@ static QAction *laneChoice(const QMenu &menu, const QString &id) {
     for (auto action : menu.actions())
         if (action->property("openGateLaneSwatchId") == id) return action;
     return nullptr;
+}
+
+static QAction *presetLaneChoice(const QMenu &menu, const QString &id) {
+    for (auto action : menu.actions())
+        if (auto category = action->menu())
+            if (auto swatch = laneChoice(*category, id)) return swatch;
+    return laneChoice(menu, id);
+}
+
+static bool reopenedPillUsesCurrentPalette(Unbound::ColorPalette &palette) {
+    QWidget header;
+    Unbound::LaneTrackSelection selection;
+    selection.setTrackOrder({"A1"});
+    selection.click("A1");
+    Unbound::LaneColorMetadata metadata([] { return std::optional<QByteArray>{QByteArray{}}; }, {});
+    const auto controls = Unbound::LaneColorMenu::createControls(header, palette, selection, metadata);
+    if (!controls) return false;
+    const auto pill = controls->findChild<QAbstractButton *>("openGateLaneColorPill");
+    if (!pill) return false;
+    auto renamed = palette.state();
+    renamed.categories.first().name = "Renamed Category";
+    renamed.presets.first().name = "Renamed Swatch";
+    const auto id = renamed.presets.first().id;
+    if (!palette.replace(renamed).isEmpty()) return false;
+    pill->click();
+    const auto picker = pill->findChild<QMenu *>("openGateLanePillMenu", Qt::FindDirectChildrenOnly);
+    if (!picker || !laneChoice(*picker, "resolve-stock-blue") || laneChoice(*picker, id)) return false;
+    const auto swatch = presetLaneChoice(*picker, id);
+    const auto category = swatch ? qobject_cast<QMenu *>(swatch->parent()) : nullptr;
+    const bool updated = swatch && swatch->text() == "Renamed Swatch" && category &&
+        category->title() == "Renamed Category" &&
+        picker->actions().indexOf(laneChoice(*picker, "resolve-stock-blue")) <
+            picker->actions().indexOf(category->menuAction());
+    picker->close();
+    return updated;
 }
 
 static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
@@ -130,7 +167,14 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     QGraphicsView view(&panel);
     view.setObjectName("m_TiTimelineView");
     view.setSceneRect(0, 0, 140, 50);
+    QGraphicsScene controlsScene;
     QGraphicsScene scene;
+    auto controls = new QGraphicsView(&controlsScene);
+    auto section = scene.addWidget(controls);
+    section->setPos(300, 0);
+    auto headerItem = new QGraphicsWidget;
+    controlsScene.addItem(headerItem);
+    const Unbound::TimelineNativeTrackRows::Row ownerRow{headerItem, {}, section};
     scene.addRect(lane, Qt::NoPen, gray);
     scene.addRect(neighbor, Qt::NoPen, gray);
     scene.addRect(clip, Qt::NoPen, gray)->setZValue(1.);
@@ -140,7 +184,6 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     Unbound::NativeTimelineClipPaint overlay(&view);
     auto projection = Unbound::TimelineLanePresentation::ensure(&view);
     QByteArray saved;
-    bool activeTimeline = true;
     Unbound::LaneTrackSelection selection;
     selection.setTrackOrder({"clicked", "neighbor"});
     selection.click("clicked");
@@ -157,7 +200,7 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     audio.color = Qt::blue;
     if (!metadata.apply({"neighbor"}, Unbound::LaneColor{audio, 30, {}})) return reject(__LINE__);
     Unbound::TimelineLaneCommands::Context context{selection, metadata,
-        [&] { return activeTimeline && view.scene() == &scene; },
+        [&] { return Unbound::TimelineEditLaneRows::controlsFor(view.scene(), ownerRow); },
         Unbound::TimelineEditLanePaint::bind(view, [&] {
             return QVector<Unbound::TimelineEditLanePaint::LaneBounds>{
                 {"clicked", lane, lane, gray}, {"neighbor", neighbor, neighbor, gray}};
@@ -191,13 +234,13 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
         return reject(__LINE__);
     const auto pill = submenu->findChild<QAbstractButton *>("openGateLaneColorPill");
     auto opacity = submenu->findChild<QSlider *>("openGateLaneOpacity");
-    auto selectedSwatch = laneChoice(*submenu, swatch.id);
+    auto selectedSwatch = presetLaneChoice(*submenu, swatch.id);
     if (!pill || !opacity || !selectedSwatch ||
         submenu->findChild<QComboBox *>("openGateLaneSwatch") || !projection->current().isEmpty())
         return reject(__LINE__);
     pill->click();
     const auto pillMenu = pill->findChild<QMenu *>("openGateLanePillMenu", Qt::FindDirectChildrenOnly);
-    if (!pillMenu || pillMenu->actions().size() < 2 || !laneChoice(*pillMenu, swatch.id) ||
+    if (!pillMenu || pillMenu->actions().size() < 2 || !presetLaneChoice(*pillMenu, swatch.id) ||
         Unbound::NativeClipColorMenus::matches(pillMenu) ||
         pillMenu->actions().value(0)->objectName() != "openGateLaneColorManager" ||
         pillMenu->actions().value(1)->objectName() != "openGateLaneColorNone")
@@ -228,7 +271,7 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     if (!assignments || assignments->size() != 2 || assignments->value("clicked").opacity != 35 ||
         !(assignments->value("neighbor").swatch == audio) || assignments->value("neighbor").opacity != 30)
         return reject(__LINE__);
-    // A menu left open across a timeline switch must not write to either timeline.
+    // The controls can switch scenes while the timeline view and menu still exist.
     const auto afterDrag = saved;
     saved = beforeDrag;
     Unbound::TimelineLaneCommands::refresh(context);
@@ -238,10 +281,10 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     Unbound::TimelineLaneCommands::refresh(context);
     if (projection->current().isEmpty() || projection->current().first().lane.opacity != 35)
         return reject(__LINE__);
-    activeTimeline = false;
+    controls->setScene(nullptr);
     opacity->setValue(70);
     if (saved != afterDrag) return reject(__LINE__);
-    activeTimeline = true;
+    controls->setScene(&controlsScene);
     nativeTrackMenu.close();
     manager->trigger();
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
@@ -539,7 +582,7 @@ int main(int argc, char **argv) {
         textureScale->isEnabled() || textureScale->value() != 100) return 2;
     if (!lane->findChild<QWidget *>("openGateLaneColorPill") ||
         !lane->findChild<QWidget *>("openGateLaneTexturePill") || opacity->value() != 15) return 9;
-    auto redAction = laneChoice(*lane, red->id);
+    auto redAction = presetLaneChoice(*lane, red->id);
     if (!redAction) return 3;
     opacity->setValue(51);
     const auto partial = metadata.snapshot();
@@ -611,7 +654,7 @@ int main(int argc, char **argv) {
                                                         palette, selection, metadata, locked);
     if (!collapsed) return 31;
     const auto clearSelection = collapsedTrack.findChild<QAction *>("openGateClearTrackSelection");
-    const auto collapsedRed = laneChoice(*collapsed, red->id);
+    const auto collapsedRed = presetLaneChoice(*collapsed, red->id);
     if (!clearSelection || !collapsedRed || !collapsedRed->isEnabled()) return 31;
     collapsedRed->trigger();
     const auto batchAfterLock = metadata.snapshot();
@@ -621,5 +664,6 @@ int main(int argc, char **argv) {
     if (clearedSelection != 1) return 33;
     if (!indexSelectionRequiresTrackIdentity(palette)) return 30;
     if (!selectorReadsPointerModifiers()) return 34;
+    if (!reopenedPillUsesCurrentPalette(palette)) return 35;
     std::puts("PASS: track multiselect, lane metadata round trip, and native background-only replay");
 }

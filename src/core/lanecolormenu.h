@@ -14,6 +14,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QWidgetAction>
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -105,6 +106,7 @@ class LaneColorMenu : public QWidget {
         controls->inspect = inspect;
         connect(controls->colorPill, &QAbstractButton::clicked, controls,
             [controls, openManager = std::move(hooks.openManager)] {
+                controls->reload();
                 auto picker = new QMenu(controls->colorPill);
                 connect(picker, &QMenu::aboutToHide, picker, &QObject::deleteLater);
                 picker->setObjectName("openGateLanePillMenu");
@@ -175,7 +177,8 @@ class LaneColorMenu : public QWidget {
     LaneColorMenu(QWidget *parent, const ColorPalette &palette, const LaneColorMetadata::Selection &initial,
                   int targetCount, int editableCount, Apply commit, std::function<void(const LaneColorMetadata::Edit &)> preview,
                   std::function<void()> restore)
-        : QWidget(parent), commit(std::move(commit)), restore(std::move(restore)), targetCount(targetCount), editableCount(editableCount),
+        : QWidget(parent), commit(std::move(commit)), restore(std::move(restore)),
+          paletteModel(&palette), paletteLifetime(palette.lifetime()), targetCount(targetCount), editableCount(editableCount),
           hasPaint(initial.hasPaint), hasTexture(initial.hasTexture) {
         const auto &current = initial.color;
         const bool inlineHeader = !qobject_cast<QMenu *>(parent);
@@ -188,9 +191,6 @@ class LaneColorMenu : public QWidget {
         texturePill = new Pill(Pill::Sample::Texture, this);
         swatchName = new QLabel(this);
         swatchName->setObjectName("openGateLaneSwatchName");
-        definitions = palette.state().presets;
-        definitions += LaneColor::resolveSwatches();
-        categories = palette.state().categories;
         auto swatchRow = new QHBoxLayout;
         swatchRow->addWidget(colorPill);
         if (inlineHeader) swatchName->hide();
@@ -270,10 +270,14 @@ class LaneColorMenu : public QWidget {
     Apply commit;
     std::function<std::optional<LaneColorMetadata::Selection>()> inspect;
     std::function<void()> restore;
+    const ColorPalette *paletteModel;
+    std::weak_ptr<const int> paletteLifetime;
+    quint64 paletteRevision = ~quint64(0);
     int targetCount = 0, editableCount = 0;
     bool hasPaint = false, hasTexture = false;
     QVector<ColorPreset> definitions;
     QVector<ColorPalette::Category> categories;
+    int catalogSize = 0;
     Pill *colorPill, *texturePill;
     QString textureOverride;
     bool absoluteOpacity = false;
@@ -284,6 +288,14 @@ class LaneColorMenu : public QWidget {
     bool previewing = false;
 
     void readAppearance(const LaneColorMetadata::Selection &state) {
+        if (!paletteLifetime.expired() && paletteRevision != paletteModel->revision()) {
+            definitions = paletteModel->state().presets;
+            definitions += LaneColor::resolveSwatches();
+            categories = paletteModel->state().categories;
+            catalogSize = definitions.size();
+            paletteRevision = paletteModel->revision();
+        }
+        definitions.resize(catalogSize);
         const auto &current = state.color;
         selectedSwatch = current ? definitions.indexOf(current->swatch) : -1;
         if (current && selectedSwatch < 0) {
@@ -327,31 +339,36 @@ class LaneColorMenu : public QWidget {
             auto swatch = destination.addAction(definition.name);
             swatch->setProperty("openGateLaneSwatchId", definition.id);
             swatch->setCheckable(true);
-            swatch->setChecked(selectedSwatch == index);
+            swatch->setChecked(selectedSwatch >= 0 && definitions.at(selectedSwatch).id == definition.id);
             swatch->setEnabled(editableCount > 0);
             new MenuActionColorSwatch(&destination, swatch, definition);
             connect(swatch, &QAction::triggered, this, [this, index] { select(index); });
         };
         QSet<int> grouped;
+        const bool hasOrphan = definitions.size() > catalogSize &&
+            std::none_of(definitions.cbegin(), definitions.cbegin() + catalogSize, [&](const ColorPreset &entry) {
+                return entry.id == definitions.last().id;
+            });
+        const int choices = catalogSize + (hasOrphan ? 1 : 0);
         menu.addSection(tr("Resolve Swatches"));
-        for (int index = 0; index < definitions.size(); ++index) {
+        for (int index = 0; index < choices; ++index) {
             if (definitions.at(index).category != LaneColor::resolveCategory) continue;
             addSwatch(menu, index);
             grouped.insert(index);
         }
         for (const auto &category : categories) {
-            bool opened = false;
-            for (int index = 0; index < definitions.size(); ++index) {
+            QMenu *categoryMenu = nullptr;
+            for (int index = 0; index < choices; ++index) {
                 if (definitions.at(index).category != category.id) continue;
-                if (!opened) {
-                    menu.addSection(category.name);
-                    opened = true;
+                if (!categoryMenu) {
+                    categoryMenu = menu.addMenu(category.name);
+                    categoryMenu->setProperty("openGateLanePicker", true);
                 }
-                addSwatch(menu, index);
+                addSwatch(*categoryMenu, index);
                 grouped.insert(index);
             }
         }
-        for (int index = 0; index < definitions.size(); ++index)
+        for (int index = 0; index < choices; ++index)
             if (!grouped.contains(index)) addSwatch(menu, index);
     }
 
@@ -420,7 +437,9 @@ class LaneColorMenu : public QWidget {
     }
     std::optional<LaneColor> refresh() {
         const auto selection = value();
-        swatchName->setText(selection ? selection->swatch.name :
+        const auto definition = selection && !paletteLifetime.expired()
+            ? paletteModel->find(selection->swatch.id) : nullptr;
+        swatchName->setText(definition ? definition->name : selection ? selection->swatch.name :
                             selectedSwatch == -2 ? tr("Mixed") : tr("None"));
         colorPill->setToolTip(swatchName->text());
         colorPill->setLane(selection);

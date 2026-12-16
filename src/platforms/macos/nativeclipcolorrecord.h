@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "timelineclipidentityprobe.h"
+#include "nativecolormetadata.h"
 #include <QGraphicsObject>
 #include <QMetaType>
 #include <QPointer>
@@ -8,10 +9,8 @@
 
 namespace Unbound::MacClipColor {
 inline constexpr char assignmentKey[] = "com.cinewaltz.opengate.clip-paint.v1";
-struct Value { bool valid = false, present = false; QByteArray bytes; };
-inline bool operator==(const Value &a, const Value &b) {
-    return a.valid && b.valid && a.present == b.present && a.bytes == b.bytes;
-}
+using MacNativeColorMetadata::String;
+using MacNativeColorMetadata::Value;
 // Captured model identity is independent of the originating view and SDK proxy.
 // QPointer is checked before reading its native weak handle on the GUI thread.
 struct Target {
@@ -82,27 +81,6 @@ struct Target {
     }
 };
 
-// One bounded native BtString temporary. Allocation/constructor/destructor ABI
-// comes from the retained exact-image canonical carrier, not a Qt shadow field.
-class String {
-  public:
-    explicit String(std::uintptr_t slide) : slide(slide) {}
-    bool initialize(const QByteArray &bytes) {
-        if (initialized) return false;
-        using Constructor = void *(*)(void *, const char *, int, bool);
-        const auto result = reinterpret_cast<Constructor>(slide+0x100158a38ULL)(storage, bytes.constData(), bytes.size(), false);
-        initialized = true;
-        return result == storage;
-    }
-    ~String() { if (initialized) reinterpret_cast<void (*)(void *)>(slide+0x100158c50ULL)(storage); }
-    const void *data() const { return storage; }
-  private:
-    Q_DISABLE_COPY(String)
-    std::uintptr_t slide;
-    alignas(16) unsigned char storage[56]{};
-    bool initialized = false;
-};
-
 // Read/compare/write only OpenGate's fixed key. Foreign native metadata stays in
 // its existing map and is neither decoded nor replaced by this adapter.
 class Record {
@@ -141,51 +119,12 @@ class Record {
         return current() ? QString::fromUtf16(reinterpret_cast<const ushort *>(characters), length) : QString();
     }
     Value get() const {
-        if (!current()) return {};
-        String key(target.slide);
-        if (!key.initialize(assignmentKey) || !current()) return {};
-        using Lookup = const void *(*)(void *, const void *);
-        const auto borrowed = reinterpret_cast<std::uintptr_t>(reinterpret_cast<Lookup>(target.slide+0x10012649cULL)(
-            reinterpret_cast<void *>(metadata), key.data()));
-        if (!borrowed || !current()) return {};
-        Value value;
-        value.present = borrowed != target.slide+0x11d8a4af0ULL;
-        using NativeClipIdentity::read;
-        std::uintptr_t data = 0, afterData = 0;
-        qint32 length = 0, afterLength = 0;
-        if (!read(reader, borrowed, 0, data) || !read(reader, borrowed, 0x2c, length) ||
-            length < 0 || length > 4096 || (length && !data)) return {};
-        value.bytes.resize(length);
-        for (int at = 0; at < length; at += 256) {
-            if (std::uintptr_t(at) > std::numeric_limits<std::uintptr_t>::max()-data ||
-                !reader(data+std::uintptr_t(at), value.bytes.data()+at, std::size_t(qMin(256, length-at)))) return {};
-        }
-        if (!current() || !read(reader, borrowed, 0, afterData) || afterData != data ||
-            !read(reader, borrowed, 0x2c, afterLength) || afterLength != length ||
-            (!value.present && length)) return {};
-        value.valid = true;
-        return value;
+        return MacNativeColorMetadata::get(target.slide, metadata, assignmentKey, 4096, reader,
+                                           [this] { return current(); });
     }
     bool assign(const Value &next, const Value &expected) {
-        if (!next.valid || next.bytes.size() > 4096 || next.bytes.contains('\0') ||
-            (!next.present && !next.bytes.isEmpty()) || !(get() == expected)) return false;
-        if (next == expected) return true;
-        String key(target.slide);
-        if (!key.initialize(assignmentKey) || !current()) return false;
-        if (next.present) {
-            String bytes(target.slide);
-            if (!bytes.initialize(next.bytes) || !current()) return false;
-            using Writer = void (*)(void *, const void *, const void *);
-            reinterpret_cast<Writer>(target.slide+0x10012658cULL)(reinterpret_cast<void *>(metadata), key.data(), bytes.data());
-        } else {
-            using MapGetter = void *(*)(void *);
-            const auto map = reinterpret_cast<std::uintptr_t>(reinterpret_cast<MapGetter>(target.slide+0x100126394ULL)(reinterpret_cast<void *>(metadata)));
-            if (map != metadata+8 || !current()) return false;
-            using Erase = std::uint64_t (*)(void *, const void *);
-            if (reinterpret_cast<Erase>(target.slide+0x100e73360ULL)(reinterpret_cast<void *>(map+8), key.data()) != 1 || !current()) return false;
-            reinterpret_cast<void (*)(void *)>(target.slide+0x1001260bcULL)(reinterpret_cast<void *>(metadata));
-        }
-        return get() == next;
+        return MacNativeColorMetadata::replace(target.slide, metadata, assignmentKey, 4096, reader,
+                                               [this] { return current(); }, expected, next);
     }
   private:
     const Target &target;
