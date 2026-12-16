@@ -62,8 +62,9 @@ public:
         const auto token=++generation;
         const auto error=binding->preparePending(root);
         if (!error.isEmpty()) return {error,false};
-        const auto anchor=binding->pendingFloatingAnchor();
-        if (!anchor.isEmpty()) for (const auto &panel:panels) if (panel.name==anchor && panel.session->active()) {
+        if (!binding->pendingPositionsReady()) return {{},true};
+        const auto anchors=binding->pendingFloatingAnchors();
+        for (const auto &panel:panels) if (anchors.contains(panel.name) && panel.session->active()) {
             const auto geometry=WorkspaceSettings::rectangle(panel.saved);
             if (geometry.isValid()) panel.session->setFloatingGeometry(geometry);
             panel.session->setPinned(panel.saved["pinned"].toBool());

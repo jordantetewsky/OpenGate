@@ -235,6 +235,9 @@ public:
         pendingGroups = settings.data["groups"].toArray();
         nativeMenus = new Unbound::PanelMenus(this);
         nativeWorkspace = new Unbound::NativeWorkspaceBinding(this);
+        nativeWorkspace->revealAnchor=[this](const QString &id) {
+            for (int i=0;i<panels.size();++i) if (panels[i].name==id) { showPanel(i,true,false);return; }
+        };
         titleDrags=new Unbound::NativePanelTitleDrags(this);
         nativeWorkspace->sectionDetached=[this](Unbound::PanelGroup *group) { configureGroup(group); };
         nativeWorkspace->prepareMount=[this]() -> QString {return workspaceHeader && !workspaceHeader->release() ? QStringLiteral("Workspace header restoration needs recovery.") : QString();};
@@ -774,7 +777,7 @@ private:
         restoreExpanded(); auto group=groupFor(i);
         const auto direction=edge==Qt::Edge(0) ? Qt::Orientation(0) : edge==Qt::TopEdge || edge==Qt::BottomEdge ? Qt::Vertical : Qt::Horizontal;
         const auto error=nativeWorkspace->dockSelection(page(),panels[i].name,group,
-            target ? nativeWorkspace->targetName(target) : nativeWorkspace->defaultDockTarget(),direction,edge==Qt::LeftEdge || edge==Qt::TopEdge);
+            target ? nativeWorkspace->targetName(target) : nativeWorkspace->defaultDockTarget(),direction,edge==Qt::LeftEdge || edge==Qt::TopEdge,target);
         if (!error.isEmpty() && group && group->active()) {
             group->setChrome(static_cast<Unbound::WindowChrome>(style->currentIndex())); group->setSnapping(snap->isChecked());
         }
@@ -1072,8 +1075,7 @@ private:
         }
         if (error.isEmpty() && p.name=="frameConformTimelines" && footer) footer->refreshSurfaces();
         if(pendingPrimaryPanels.remove(i) && error.isEmpty() && nativeWorkspace->active()) {
-            const auto current=nativeWorkspace->saved()["panels"].toObject();
-            const auto target=current.contains("widgetEditInspector")?QStringLiteral("widgetEditInspector"):current.keys().value(0);
+            const auto target=nativeWorkspace->parkedPanelTarget();
             const auto attached=nativeWorkspace->dock(root,{{p.name,p.session}},{{"panel",p.name}},target,Qt::Vertical,false);
             Unbound::logEvent("workspace.panel.reveal-from-parked",{{"panel",p.name},{"success",attached.isEmpty()},{"error",attached}});
             if(!attached.isEmpty())status->setText(attached);
@@ -1365,7 +1367,7 @@ private:
         QList<Unbound::NativeWorkspacePresentation::Surface> surfaces;
         for (const auto &panel:panels) if(!panel.layoutIndependent)surfaces.append({panel.name,Unbound::panelSurface(root,panel.name),panel.session,panel.label.endsWith("Toolbar")});
         nativePresentation.reconcile(Unbound::resolveMainWindow(),root,nativeSizing,nativeWorkspace && nativeWorkspace->active(),
-            surfaces,background->isChecked(),layoutMode=="managed",nativeWorkspace && nativeWorkspace->scoped());
+            surfaces,background->isChecked(),layoutMode=="managed",nativeWorkspace && nativeWorkspace->retainsNativePositions());
     }
     void shutdown(bool applicationQuit=false)
     {

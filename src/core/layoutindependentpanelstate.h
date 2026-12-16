@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "panelgroup.h"
-#include "nativearrangementplan.h"
+#include "nativeworkspacelayoutplan.h"
 
 namespace Unbound {
 // Projects an incoming workspace around panels whose live placement is independent
@@ -17,21 +17,21 @@ public:
             if(tree==original){groups.append(group);continue;}
             retainGroup(group,tree,panels,groups);
         }
-        auto native=workspace["native_arrangement"].toObject();
-        if(!native.isEmpty()) {
+        QList<QJsonObject> regions;
+        for (auto native:NativeWorkspaceLayoutPlan::layouts(workspace["native_arrangement"].toObject())) {
             const auto tree=without(native["tree"].toObject(),retained);
             auto states=native["panels"].toObject();
             for(auto it=retained.begin();it!=retained.end();++it)states.remove(it.key());
-            if(states.isEmpty())native={};
-            else if(retained.contains(native.value("anchor").toString())) {
+            if(states.isEmpty()) continue;
+            if(retained.contains(native.value("anchor").toString())) {
                 // A scoped arrangement cannot retain an independent panel as
                 // its native anchor. Keep the other members together floating.
-                retainGroup({},tree,panels,groups);native={};
-            } else {native["tree"]=tree;native["panels"]=states;}
+                retainGroup({},tree,panels,groups);
+            } else {native["tree"]=tree;native["panels"]=states;regions.append(native);}
         }
         for(auto it=retained.begin();it!=retained.end();++it)panels[it.key()]=it.value();
         workspace["panels"]=panels;workspace["groups"]=groups;
-        workspace["native_arrangement"]=native;
+        workspace["native_arrangement"]=NativeWorkspaceLayoutPlan::encode(regions);
         return workspace;
     }
 private:

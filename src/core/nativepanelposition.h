@@ -7,6 +7,7 @@
 #include <QStackedWidget>
 #include <functional>
 #include "nativegroupslot.h"
+#include "nativerootlayout.h"
 namespace Unbound {
 // Lease one native layout position, not the entire Edit page. The position owns
 // its marker independently of panel sessions, so removing one member cannot
@@ -33,13 +34,22 @@ public:
     void abandonForQuit() { clear(); }
     bool active() const { return marker && original && parent; }
     QWidget *surface() const { return marker; }
+    static bool usesNativeShell(QWidget *panel) {
+        if (!panel || !panel->layout() || !panel->parentWidget() || panel->parentWidget()->layout() ||
+            panel->parentWidget()->objectName()!="frameEditPageWidgetsContainer") return false;
+        const auto &name=panel->objectName();
+        return name=="frameEditPageEditIndex" || name=="frameEditPageKeyframeEditor" ||
+            name=="frameEditPageMediaPool" || name=="frameEditPageEffectsLibrary" ||
+            name=="frameEditPageSoundLibrary" || name=="frameEditPageMetadata";
+    }
     static bool supported(QWidget *panel,QWidget *page) {
         if (!panel || !page || panel==page || !page->isAncestorOf(panel) || panel->isWindow() || !panel->isVisible()) return false;
         auto owner=panel->parentWidget();
         if (auto split=qobject_cast<QSplitter *>(owner)) return split->indexOf(panel)>=0;
         if (auto stack=qobject_cast<QStackedWidget *>(owner)) return stack->indexOf(panel)>=0;
         auto layout=owner->layout();
-        return layout && (qobject_cast<QBoxLayout *>(layout) || qobject_cast<QGridLayout *>(layout)) && layout->indexOf(panel)>=0;
+        return usesNativeShell(panel) ||
+            (layout && (qobject_cast<QBoxLayout *>(layout) || qobject_cast<QGridLayout *>(layout)) && layout->indexOf(panel)>=0);
     }
     QString acquire(QWidget *panel,QWidget *page,bool allowParked=false,bool allowCovered=false) {
         bool parked=false;
@@ -55,7 +65,7 @@ public:
             return QStringLiteral("This native panel position is not supported.");
         logEvent("workspace.native-position.acquire.request",{{"panel",panel->objectName()},{"parent",owner->objectName()},
             {"layout",candidate ? candidate->metaObject()->className() : owner->metaObject()->className()}});
-        original=panel; parent=owner; nativePage=page; layout=candidate; splitter=split; stacked=stack;
+        original=panel; parent=NativeRootLayout::logicalParent(page,owner); nativePage=page; layout=candidate; splitter=split; stacked=stack;
         hidden=panel->isHidden(); geometry=panel->geometry(); flags=panel->windowFlags();
         if (splitter) sizes=splitter->sizes();
         if (stacked) { index=stacked->indexOf(panel); selected=stacked->currentWidget(); }
@@ -82,6 +92,7 @@ public:
     bool restore() {
         if (!marker && !original) { clear(); return true; }
         if (!active() || !parking || original->parentWidget()!=parking || marker->layout()) return rejected();
+        auto owner=NativeRootLayout::restorationParent(nativePage,parent,layout);
         bool restored=false;
         if (stacked && marker->parentWidget()==stacked && stacked->indexOf(marker)>=0) {
             const bool wasSelected=stacked->currentWidget()==marker;
@@ -91,10 +102,10 @@ public:
             restored=true;
         } else if (splitter && marker->parentWidget()==splitter && splitter->indexOf(marker)>=0)
             restored=splitter->replaceWidget(splitter->indexOf(marker),original)==marker;
-        else if (layout && parent->layout()==layout && layout->indexOf(marker)>=0)
+        else if (layout && owner->layout()==layout && layout->indexOf(marker)>=0)
             if (auto item=layout->replaceWidget(marker,original,Qt::FindDirectChildrenOnly)) { delete item; restored=true; }
         if (!restored) return rejected();
-        original->setParent(parent,flags); original->setGeometry(geometry); original->setVisible(!hidden && (!stacked || stacked->currentWidget()==original));
+        original->setParent(owner,flags); original->setGeometry(geometry); original->setVisible(!hidden && (!stacked || stacked->currentWidget()==original));
         if (splitter) splitter->setSizes(sizes);
         logEvent("workspace.native-position.restore",{{"panel",original->objectName()}});
         delete marker.data(); delete parking.data(); clear(); return true;
@@ -107,6 +118,7 @@ public:
         if (!active() || !parking || !replacement || replacement==original || !rebind || marker->layout() ||
             replacement->parentWidget()!=parking || !replacement->property("unboundNativeRestorationSlot").toBool() ||
             parking->isAncestorOf(original)) return rejected();
+        auto owner=NativeRootLayout::restorationParent(nativePage,parent,layout);
         bool replaced=false;
         if (stacked && marker->parentWidget()==stacked && stacked->indexOf(marker)>=0) {
             const bool current=stacked->currentWidget()==marker; index=stacked->indexOf(marker);
@@ -115,10 +127,10 @@ public:
             replaced=true;
         } else if (splitter && marker->parentWidget()==splitter && splitter->indexOf(marker)>=0)
             replaced=splitter->replaceWidget(splitter->indexOf(marker),replacement)==marker;
-        else if (layout && parent->layout()==layout && layout->indexOf(marker)>=0)
+        else if (layout && owner->layout()==layout && layout->indexOf(marker)>=0)
             if (auto item=layout->replaceWidget(marker,replacement,Qt::FindDirectChildrenOnly)) { delete item; replaced=true; }
         if (!replaced) return rejected();
-        replacement->setParent(parent);
+        replacement->setParent(owner);
         rebind({parent,layout,splitter,stacked,sizes,geometry,flags,index,hidden});
         replacement->hide();
         logEvent("workspace.native-position.handoff",{{"panel",original->objectName()},{"parent",parent->objectName()}});

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativearrangementplan.h"
+#include "nativeworkspacelayoutplan.h"
 #include "pageworkspacestate.h"
 
 namespace Unbound {
@@ -12,14 +12,19 @@ struct WorkspaceRetention {
         if(PageWorkspaceState::mode(current)!=PageWorkspaceState::mode(next) ||
            !current["groups"].toArray().isEmpty() || !next["groups"].toArray().isEmpty())return false;
         const auto from=current["native_arrangement"].toObject(),to=next["native_arrangement"].toObject();
-        const auto names=from["panels"].toObject().keys();
-        if(names.isEmpty() || names!=to["panels"].toObject().keys() ||
-           from["kind"]!=to["kind"] || from["anchor"]!=to["anchor"] || from["page"]!=to["page"])return false;
-        QSet<QString> available(names.begin(),names.end());
-        if(from.contains("anchor"))available.insert(from["anchor"].toString());
-        NativeArrangementPlan a,b;
-        if(!NativeArrangementPlan::parse(from,"edit",available,a).isEmpty() ||
-           !NativeArrangementPlan::parse(to,"edit",available,b).isEmpty())return false;
+        const auto before=NativeWorkspaceLayoutPlan::layouts(from),after=NativeWorkspaceLayoutPlan::layouts(to);
+        if (before.isEmpty() || before.size()!=after.size()) return false;
+        QSet<QString> available;
+        for (const auto &region:before) {
+            const auto matches=std::find_if(after.begin(),after.end(),[&](const QJsonObject &entry) {
+                return entry["anchor"]==region["anchor"] && entry["kind"]==region["kind"] &&
+                    entry["panels"].toObject().keys()==region["panels"].toObject().keys();
+            });
+            if (matches==after.end()) return false;
+            available.unite(NativeWorkspaceLayoutPlan::members(region));
+        }
+        if (!NativeWorkspaceLayoutPlan::validate(from,available).isEmpty() ||
+            !NativeWorkspaceLayoutPlan::validate(to,available).isEmpty()) return false;
         for(const auto &name:independent)if(available.contains(name))return false;
         // Other sessions must keep their placement. Independent tools are
         // already preserved by the shared workspace application policy.

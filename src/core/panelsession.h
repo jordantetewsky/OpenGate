@@ -344,6 +344,28 @@ public:
         return {};
     }
 
+    QWidget *openNativeContentPosition()
+    {
+        if (!transferredLayout || !originalParent || originalParent->layout()!=placeholderLayout || !placeholder)
+            return nullptr;
+        auto marker=new NativePanelSlot;
+        marker->setObjectName("unboundNativePanelPosition_"+originalParent->objectName());
+        placeholder->hide();
+        placeholderLayout->addWidget(marker);
+        vacatedContents.restore();
+        marker->show();
+        return marker;
+    }
+
+    bool closeNativeContentPosition(QWidget *marker)
+    {
+        if (!transferredLayout || !originalParent || originalParent->layout()!=placeholderLayout ||
+            !marker || marker->parentWidget()!=originalParent || marker->layout()) return false;
+        delete marker;
+        vacatedContents.hide(originalParent);
+        return true;
+    }
+
     QString undock(QWidget *widget, QWidget *page, const QString &title, bool retainHiddenSurface = false,bool deferHostShow = false,QWidget *managedOwner=nullptr)
     {
         logEvent(QStringLiteral("panel.undock.request"), {{"panel", title}, {"widget", widgetState(widget)}});

@@ -23,6 +23,7 @@ template<class T>T *component(QObject *owner){for(auto child:owner->children())i
 #include "../../core/workspace-callers/retainedpresetchecks.h"
 #include "../../core/workspace-callers/originaluigapchecks.h"
 #include "../../core/workspace-callers/nativeviewergapchecks.h"
+#include "../../core/workspace-callers/nativedockparitychecks.h"
 int main(int argc,char **argv) {
  QApplication app(argc,argv);HiddenDialogs hiddenDialogs;app.installEventFilter(&hiddenDialogs);app.setQuitOnLastWindowClosed(false);qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
  const bool restart=app.arguments().contains("--restart-check");QTemporaryDir files(OpenGateTest::evidenceTemplate("native-entry-flow-tests"));OpenGateTest::retainEvidence(files);
@@ -38,6 +39,18 @@ int main(int argc,char **argv) {
  auto page=new QWidget(&main);page->setObjectName("WStackPage_Conform");outer->addWidget(page,1);auto native=new QHBoxLayout(page);
  auto surface=[&](const char *name){auto widget=new QWidget(page);widget->setObjectName(name);auto box=new QVBoxLayout(widget);auto header=new QWidget(widget);auto headerRow=new QHBoxLayout(header);auto options=new QToolButton(header);options->setObjectName("tbtnPlayerOptions");headerRow->addWidget(options);box->addWidget(header);box->addWidget(new QPushButton(name,widget),1);native->addWidget(widget);return widget;};
  auto timeline=surface("frameConformTimelines");auto source=surface("widgetEditSourcePlayer");auto program=surface("widgetEditTimelinePlayer");
+ const bool dockParity=qEnvironmentVariableIntValue("OPENGATE_TEST_DOCK_PARITY")==1;
+ if(dockParity) {
+  surface("widgetEditInspector");surface("frameEditAudioMeter");
+  auto row=new QWidget(page);row->setObjectName("frameEditPageWidgetsContainer");row->setMinimumSize(170,320);native->addWidget(row);
+  auto index=new QFrame(row);index->setObjectName("frameEditPageEditIndex");index->setGeometry(0,0,170,320);
+  auto indexLayout=new QVBoxLayout(index);auto indexContent=new QPushButton("Native Index",index);
+  indexContent->setObjectName("fixtureNativeIndex"); indexLayout->addWidget(indexContent);
+  auto indexDoor=new QPushButton("Index",left);indexDoor->setObjectName("btnEditToggleEditIndexInSSM");
+  indexDoor->setCheckable(true);indexDoor->setChecked(!restart);leftRow->addWidget(indexDoor);
+  QObject::connect(indexDoor,&QPushButton::toggled,index,&QWidget::setVisible);
+  if(restart)index->hide();
+ }
  timeline->findChild<QToolButton *>("tbtnPlayerOptions")->parentWidget()->setObjectName("frameEditToolbarTop");
  if(qEnvironmentVariableIntValue("OPENGATE_TEST_RETAINED_PRESETS")) {
   // Resolve's Mixer is nested in Timeline, rather than a sibling panel.
@@ -67,6 +80,16 @@ int main(int argc,char **argv) {
  auto headerOwner=component<Unbound::PinnedWorkspaceHeader>(&controls);auto footerOwner=component<Unbound::FooterPanel>(&controls);
  auto ui=bar->findChild<QMenu *>("unboundWorkspaceUI");check(ui&&registry&&headers&&headerOwner&&footerOwner,"assembled native entry exposes menu and band owners");
  if(!ui||!registry||!headers||!headerOwner||!footerOwner)return 1;
+ if(dockParity) {
+  OpenGateTest::checkNativeDockParity(controls,page,ui->findChild<QAction *>("unboundRestoreNativeWorkspace"),restart,check,settle);
+  if(!restart && !errors) {
+   QProcess child;child.setProgram(app.applicationFilePath());child.setArguments({"--restart-check"});child.start();
+   check(child.waitForFinished(30000),"fresh-process dock parity fixture completes");
+   std::fprintf(stderr,"%s",child.readAllStandardError().constData());
+   check(child.exitStatus()==QProcess::NormalExit&&child.exitCode()==0,"all native dock regions survive actual process restart");
+  }
+  std::printf("native dock parity failures=%d\n",errors);return errors?1:0;
+ }
  if(restart){check(source->isHidden(),"fresh process restores unsaved native visibility");check(!headerOwner->shown(),"fresh process restores hidden header choice");check(!navigation->isChecked(),"fresh process restores hidden footer choice through native command");std::printf("restart flow failures=%d\n",errors);return errors?1:0;}
  if(qEnvironmentVariableIntValue("OPENGATE_TEST_UNIFIED_NATIVE")) {
   checkUnifiedNativeWorkspace(controls,main,page,source,timeline,ui,check);

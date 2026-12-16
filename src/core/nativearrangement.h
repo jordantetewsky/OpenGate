@@ -32,19 +32,29 @@ public:
         for(auto session:sessions)if(session)session->abandonForQuit();
         if(anchorSession)anchorSession->abandonForQuit();
         lease.abandonForQuit(); scopedLease.abandonForQuit(); position.abandonForQuit();
-        sessions.clear(); cells.clear(); headers.clear(); anchorSession=nullptr; anchorId.clear();
+        sessions.clear(); cells.clear(); headers.clear(); anchorSession=nullptr; anchorId.clear(); nativeContentPosition=nullptr;
         host=nullptr; root=nullptr; pageOwner=nullptr; visibility.reset();
     }
     static QString nativeLeaf() { return nativeRemainderId(); }
     bool active() const { return lease.active() || scopedLease.active(); }
     bool scoped() const { return scopedLease.active(); }
-    bool positionPrepared() const { return position.active(); }
+    bool positionPrepared() const { return position.active() || nativeContentPosition; }
     QString preparePosition(QWidget *panel,QWidget *page,ManagedPanelSession *session,const QString &id,const QString &title) {
-        if (changing || host || position.active() || !session || session->active() || session->releaseOriginalPosition)
+        if (changing || host || positionPrepared() || !session || session->active() || session->releaseOriginalPosition)
             return QStringLiteral("The native panel position is already in use.");
-        auto error=position.acquire(panel,page); if (!error.isEmpty()) return error;
-        error=session->undock(panel,page,title,true,true);
-        if (!error.isEmpty()) { position.restore(); return error; }
+        if (NativePanelPosition::usesNativeShell(panel)) {
+            const auto error=session->undockContents(panel,page,title,nullptr,true);
+            if (!error.isEmpty()) return error;
+            nativeContentPosition=session->openNativeContentPosition();
+            if (!nativeContentPosition) {
+                const auto recovery=session->dock();
+                return QStringLiteral("Could not reuse the native panel shell. ")+recovery;
+            }
+        } else {
+            auto error=position.acquire(panel,page); if (!error.isEmpty()) return error;
+            error=session->undock(panel,page,title,true,true);
+            if (!error.isEmpty()) { position.restore(); return error; }
+        }
         anchorSession=session; anchorId=id;
         session->releaseOriginalPosition=[this] {
             const bool recovered=restore(false);
@@ -54,6 +64,10 @@ public:
         return {};
     }
     QWidget *surface() const { return host; }
+    QWidget *positionSurface() const { return nativeContentPosition ? nativeContentPosition.data() : position.surface(); }
+    QWidget *nativeRemainder() const { return cells.value(nativeLeaf()); }
+    bool hasTarget(const QString &key) const { return active() && groupTreeHasTarget(snapshot(),key); }
+    QString outerTarget() const { return root ? dockTargetKey(root) : QString(); }
     std::function<void(const QString &,QRect,QPoint)> tearOff;
     std::function<void(const QString &)> detachRequested;
     std::function<void()> restored;
@@ -124,7 +138,7 @@ public:
     }
     QString initialize(QWidget *page,const QHash<QString,ManagedPanelSession *> &panels,const QJsonObject &tree) {
         QStringList names;
-        const bool scoped=position.active();
+        const bool scoped=positionPrepared();
         if (changing || host || !page || !page->isVisible() || panels.isEmpty() || panels.size()>31 ||
             !groupTreeNames(tree,names) || names.size()!=panels.size()+(names.contains(nativeLeaf()) ? 1 : 0) || (scoped && names.contains(nativeLeaf())))
             return QStringLiteral("Invalid native arrangement.");
@@ -146,7 +160,7 @@ public:
             cells[name]=cell;
         }
         if (!rebuild(tree)) { retire(); return QStringLiteral("Could not render the native arrangement."); }
-        auto error=scoped ? scopedLease.mount(position.surface(),host,page->window()) : lease.mount(page,host);
+        auto error=scoped ? scopedLease.mount(positionSurface(),host,page->window()) : lease.mount(page,host);
         if (!error.isEmpty()) { if (!lease.active() && !scopedLease.active()) retire(); return error; }
         pageOwner=page;
         ownerDestroyed=connect(page,&QObject::destroyed,this,[this] {
@@ -154,7 +168,7 @@ public:
             for (auto session : sessions) if (session) session->releaseGroup={};
             sessions.clear(); cells.clear(); host=nullptr; root=nullptr; pageOwner=nullptr; visibility.reset();
             if (anchorSession) anchorSession->releaseOriginalPosition={};
-            anchorSession=nullptr; anchorId.clear();
+            anchorSession=nullptr; anchorId.clear();nativeContentPosition=nullptr;
             logEvent("workspace.native-arrangement.owner-destroyed");
         });
         if (!scoped && cells.contains(nativeLeaf())) error=lease.retainNativeRemainder(cells.value(nativeLeaf()));
@@ -252,10 +266,14 @@ private:
         bool result=true;
         auto current=sessions.values();
         for (auto session : current) if (session) session->releaseGroup={};
-        if (position.active()) {
+        if (positionPrepared()) {
             for (auto session : current) if (session) session->detachFromGroup(dockPanels);
             scopedLease.release();
-            if (!anchorSession || !anchorSession->adoptOriginalPosition(position)) return false;
+            if (!anchorSession) return false;
+            if (nativeContentPosition) {
+                if (!anchorSession->closeNativeContentPosition(nativeContentPosition)) return false;
+                nativeContentPosition=nullptr;
+            } else if (!anchorSession->adoptOriginalPosition(position)) return false;
             anchorSession->releaseOriginalPosition={};
             if (dockPanels && !current.contains(anchorSession)) current.append(anchorSession);
             anchorSession=nullptr; anchorId.clear();
@@ -364,6 +382,7 @@ private:
     NativePanelPosition position;
     NativeGroupSlot scopedLease;
     QPointer<ManagedPanelSession> anchorSession;
+    QPointer<QWidget> nativeContentPosition;
     QString anchorId;
     QMetaObject::Connection ownerDestroyed;
     GroupVisibility visibility;
