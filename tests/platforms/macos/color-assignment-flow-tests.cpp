@@ -26,6 +26,8 @@ int main(int argc, char **argv) {
     check(Unbound::ClipColorFallback::nearest(a) == Unbound::ClipColorFallback::nearest(b),
           "custom-to-custom test has exactly the same native fallback");
     const auto path = files.path()+"/native-project.json";
+    const auto swatchCommand = "clip-color.timeline.preset."+b.id;
+    const auto shortcut = QString("Ctrl+Alt+Shift+F8");
     QByteArray savedAssignment;
     {
         OpenGateTest::AssignmentDocumentFixture document(path);
@@ -39,6 +41,7 @@ int main(int argc, char **argv) {
         view.setScene(&scene); view.show(); main.show();
         Unbound::PanelCommandCatalog commands(&main, [] { return true; });
         Unbound::ClipColorPreviewCommands colors(&main, &commands, {}, false, &palette, &document);
+        check(commands.save({{swatchCommand, shortcut}}).isEmpty(), "save a key against the swatch ID");
         auto settle = [&] { OpenGateTest::TimelineViewportFixture::settle(); };
         auto focus = [&] { QApplication::setActiveWindow(&main); view.setFocus(); settle(); };
         auto invoke = [&](const QString &id) { focus(); const bool accepted = commands.invoke("clip-color.timeline.preset."+id, "fixture"); settle(); return accepted; };
@@ -113,6 +116,16 @@ int main(int argc, char **argv) {
         const auto beforeEdit = document.history.index();
         b.name = "Edited paint"; b.texture = "stipple";
         check(palette.update(b).isEmpty(), "edit assigned swatch while retaining stable ID"); settle();
+        {
+            Unbound::ColorPalette reopenedPalette(files.path()+"/Colors.json");
+            Unbound::PanelCommands reopenedCommands(&main);
+            Unbound::ClipColorPresetCommands reopenedSwatches(&main, &reopenedCommands, reopenedPalette, {});
+            const auto renamed = std::find_if(reopenedCommands.entries().cbegin(), reopenedCommands.entries().cend(),
+                [&](const auto &entry) { return entry.id == swatchCommand; });
+            check(renamed != reopenedCommands.entries().cend() && renamed->label.endsWith(b.name) &&
+                  reopenedCommands.assigned().value(swatchCommand).toString() == shortcut,
+                  "recreated registry shows the saved swatch name and reloads its original key by stable ID");
+        }
         const auto updated = Unbound::ClipColorAssignment::decode(document.read(clip).bytes);
         check(updated && updated->paint == b && display->regions().front().style->texture == "stipple",
               "swatch edit updates loaded clip's persistent definition and displayed paint");

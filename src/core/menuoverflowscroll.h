@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "menuscrollablestylelease.h"
 #include <QMenu>
 #include <QPointer>
 #include <QScrollBar>
@@ -8,6 +9,7 @@
 #include <QScopedValueRollback>
 #include <QTimer>
 #include <climits>
+#include <memory>
 
 namespace Unbound {
 // Fit late-populated native menus and expose their native row scrolling through
@@ -15,10 +17,13 @@ namespace Unbound {
 class MenuOverflowScroll : public QObject {
 public:
     static void refresh(QMenu *menu) {
-        if(!menu)return;
-        auto owner=dynamic_cast<MenuOverflowScroll *>(menu->findChild<QObject *>("openGateMenuOverflow",Qt::FindDirectChildrenOnly));
-        if(!owner)owner=new MenuOverflowScroll(menu);
-        owner->arrange();
+        if (menu) forMenu(menu)->arrange();
+    }
+    static void enableNativeRows(QMenu &menu) {
+        auto owner = forMenu(&menu);
+        if (!owner->nativeRows)
+            owner->nativeRows = std::make_unique<MenuScrollableStyleLease>(&menu);
+        owner->nativeRows->acquire();
     }
 protected:
     bool eventFilter(QObject *,QEvent *event) override {
@@ -26,14 +31,20 @@ protected:
         switch(event->type()) {
         case QEvent::ActionAdded:case QEvent::ActionRemoved:case QEvent::ActionChanged:
             fitNeeded=true;queue();break;
-        case QEvent::Resize:case QEvent::Wheel:case QEvent::KeyRelease:case QEvent::MouseMove:queue();break;
+        case QEvent::Show:case QEvent::Resize:case QEvent::Wheel:case QEvent::KeyRelease:case QEvent::MouseMove:queue();break;
         case QEvent::Hide:bar->hide();break;
         default:break;
         }
         return false;
     }
 private:
+    static MenuOverflowScroll *forMenu(QMenu *menu) {
+        auto owner = dynamic_cast<MenuOverflowScroll *>(
+            menu->findChild<QObject *>("openGateMenuOverflow", Qt::FindDirectChildrenOnly));
+        return owner ? owner : new MenuOverflowScroll(menu);
+    }
     QPointer<QMenu> menu;QScrollBar *bar;
+    std::unique_ptr<MenuScrollableStyleLease> nativeRows;
     bool changing=false,queued=false,fitNeeded=true;
     explicit MenuOverflowScroll(QMenu *menu):QObject(menu),menu(menu),bar(new QScrollBar(Qt::Vertical,menu)) {
         setObjectName("openGateMenuOverflow");bar->setObjectName("openGateMenuOverflowScroll");

@@ -6,6 +6,8 @@
 #include "timelinescenerenderer.h"
 #include "timelineclipcolorpaint.h"
 #include "timelineclipcolorpreview.h"
+#include "timelinelanepresentation.h"
+#include "timelinelaneheaderspace.h"
 #include "timelinetrackheaderlayout.h"
 #include "timelinetrackheadercontrols.h"
 #include "timelineinputrouter.h"
@@ -55,8 +57,16 @@ public:
             if(value!=0. && (!qIsFinite(value) || value<.7 || value>factor))return;
             requestedHeaderScale=value;arrange();notify();
         };
-        renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native){clipPaint.render(view,p,native);};
+        lanes=TimelineLanePresentation::ensure(view);
+        renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native,const QRectF &area){
+            laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
+            clipPaint.render(view,p,native,&laneBackground,area);
+        };
         updates=new TimelineSceneUpdates(view,this);
+        if (lanes)
+            lanes->subscribe(this, [this](const QList<QRectF> &damage) {
+                if (updates->damaged) updates->damaged(damage);
+            });
         QPointer<TimelineClipColorPreview> colors=TimelineClipColorPreview::ensure(view);
         updates->suspended=[this]{if(!rendering)renderer.releasePixels();};
         updates->capturing=[this]{return rendering;};
@@ -106,6 +116,18 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
+    QRect laneTrackBounds(QGraphicsObject *header) const {
+        return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);
+    }
+    QRect blankLaneHeaderSpace() const {
+        return TimelineLaneHeaderSpace::blankHeaderSpace(geometry, factor);
+    }
+    QRect laneSelectionSpace(QGraphicsObject *header) const {
+        return view ? TimelineLaneHeaderSpace::selectionSpace(geometry, *view, header, factor) : QRect{};
+    }
+    QRect laneControlsSpace(QGraphicsObject *header, QSize controlsSize) const {
+        return TimelineLaneHeaderSpace::available(geometry, header, factor, controlsSize);
+    }
     bool dispatchPointerShortcut(QObject *receiver,QEvent *event) {
         return input->dispatchPointerShortcut(receiver,event);
     }
@@ -212,6 +234,8 @@ private:
     QPointer<QGraphicsView> view;
     TimelineSceneRenderer renderer;
     TimelineClipColorPaint clipPaint;
+    LaneBackgroundReplay laneBackground;
+    QPointer<TimelineLanePresentation> lanes;
     TimelineCommandPaintEvidence evidence;
     TimelinePaintTiming paintTiming;
     TimelineLayoutTiming layoutTiming;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "timelinenativetrackrows.h"
 #include <QGraphicsView>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsObject>
@@ -19,6 +20,7 @@ struct TimelineTrackHeaderLayout {
     QRectF horizontalBar,footer;
     QSizeF sourceSize,targetSize;
     QVector<QRectF> headerRows;
+    QVector<TimelineNativeTrackRows::Row> nativeHeaderRows;
     QVector<double> sectionTops;
     double firstTrackTop=0.;
 
@@ -49,16 +51,20 @@ struct TimelineTrackHeaderLayout {
             }
             if(!nested->scene() || !nested->objectName().endsWith("TrackControlsView") || qAbs(bounds.left())>2 || bounds.width()<40)continue;
             result.nativeWidth=qMax(result.nativeWidth,bounds.width());
-            bool hasRows=false;
-            for(auto child:nested->scene()->items())if(child->isVisible() && isType(child,"UiTiTrackControlItem")) {
-                auto local=nested->viewportTransform().mapRect(child->sceneBoundingRect());local.translate(nested->viewport()->pos());
-                const auto row=view->viewportTransform().mapRect(proxy->mapRectToScene(local)).intersected(bounds);
-                if(!row.isEmpty()){result.headerRows.append(row);hasRows=true;}
-            }
-            if(!hasRows && !bounds.isEmpty())result.headerRows.append(bounds);
+            const auto rows=TimelineNativeTrackRows::inSection(*view,*proxy,*nested,bounds);
+            for(const auto &row:rows)result.headerRows.append(row.viewportBounds);
+            result.nativeHeaderRows+=rows;
+            if(rows.isEmpty() && !bounds.isEmpty())result.headerRows.append(bounds);
         }
         if(trackMinimum>0.)result.minimumHeight=result.firstTrackTop+trackMinimum+separators+result.horizontalBar.height();
         return result;
+    }
+    QPointer<QGraphicsObject> nativeHeaderAt(const QPointF &presented) const {
+        if(presented.x()<0. || presented.x()>=width || presented.y()<0. ||
+           presented.y()>=footer.top())return {};
+        // Header contents can be scaled inside a row. The row y-position is
+        // shared with the lane and does not move with header controls.
+        return TimelineNativeTrackRows::hit(nativeHeaderRows,{toNative(presented).x(),presented.y()});
     }
     void configure(QSizeF target,double requestedWidth,double requestedOffset,bool pin,double footerHeight=0.,
                    double headerRatio=1.,double minimumFooter=0.,double footerControls=0.) {

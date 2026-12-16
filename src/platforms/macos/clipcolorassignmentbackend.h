@@ -54,15 +54,16 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                 state->changes.append({*target, before, {true, edit.present, edit.bytes}, *value});
             }
             const auto slide = state->changes.front().target.slide;
-            MacClipColor::HistoryCompound scope(slide);
-            if (!scope.begin(label)) return false;
+            const QString historyId = "OpenGateClipPaint";
+            MacNativeHistory::HistoryCompound scope(slide);
+            if (!scope.begin(historyId, label)) return false;
             // Native creates its record inside this compound. Register metadata
             // afterward so Undo erases paint before native can remove the record,
             // and Redo restores the native record before writing paint again.
             for (int i = 0; i < state->changes.size(); ++i) {
                 if (!missingRecords.contains(i)) continue;
                 auto &change = state->changes[i];
-                if (!scope.stock(change.target, change.color)) {
+                if (!MacClipColor::applyStockColor(scope.nativeStack(), change.target, change.color)) {
                     logEvent("clip-color.native-record.rejected", {{"reason", "native-fallback-rejected"}});
                     return false;
                 }
@@ -79,14 +80,16 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                 }
                 change.expected = before;
             }
-            MacClipColor::HistoryAction action(slide);
-            if (!action.create(state, label)) return false;
+            MacNativeHistory::HistoryAction action(slide);
+            if (!action.create(historyId, label, [state](MacNativeHistory::UiActUpdates &updates) noexcept {
+                    state->swap(updates);
+                })) return false;
             bool good = action.submit(scope.nativeStack()) && !state->failure && state->swaps == 1;
             for (int i = 0; i < state->changes.size(); ++i) {
                 if (!good) break;
                 if (missingRecords.contains(i)) continue;
                 const auto &change = state->changes[i];
-                good = scope.stock(change.target, change.color) && !state->failure;
+                good = MacClipColor::applyStockColor(scope.nativeStack(), change.target, change.color) && !state->failure;
             }
             good = good && scope.commit();
             scope.finish();

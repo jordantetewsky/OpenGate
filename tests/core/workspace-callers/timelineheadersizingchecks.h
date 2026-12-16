@@ -4,6 +4,7 @@
 #include <QSpinBox>
 #include "timelineviewportfixtures.h"
 #include "../../../src/core/panelcontentscale.h"
+#include "../../../src/core/timelineeditlanerows.h"
 
 namespace OpenGateTest {
 template<class Check> void timelineHeaderSizingChecks(Check check) {
@@ -33,6 +34,44 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
               "compact track rows limit effective control size without overwriting the preferred header scale");
         bar->setValue(0);TimelineViewportFixture::settle();
         const auto map=geometry();
+        const auto lanes = Unbound::TimelineEditLaneRows::discover(*fixture.view, map.nativeHeaderRows);
+        check(lanes.size() == map.nativeHeaderRows.size(),
+              "each visible native header maps to one matching timeline body strip");
+        for (const auto &lane : lanes) {
+            const auto bounds = fixture.view->viewportTransform().mapRect(lane.sceneBounds);
+            const QPoint point(qRound(map.nativeWidth / 2.), qRound(bounds.center().y()));
+            auto controls = fixture.view->controlsProxy->widget();
+            const auto hit = Unbound::TimelineEditLaneRows::hit(
+                *controls, fixture.view->viewport()->mapToGlobal(point));
+            check(lane.body == fixture.view->tracksProxy->widget() && bounds.left() >= map.nativeWidth &&
+                  hit && hit->view == fixture.view && hit->lane.header == lane.header,
+                  "a context point forwarded from the embedded header identifies its corresponding lane");
+        }
+        check(map.nativeHeaderRows.size() >= 2,
+              "the header map exposes actual row objects for track actions");
+        for (const auto &row : map.nativeHeaderRows) {
+            const auto y = row.viewportBounds.center().y();
+            if (y >= map.footer.top()) continue;
+            check(map.nativeHeaderAt({map.width / 2., y}) == row.header,
+                  "header hit follows its native row when header controls scale independently");
+        }
+        if (!map.nativeHeaderRows.isEmpty()) {
+            auto grown = map;
+            grown.width = 180;
+            grown.footer.setTop(200);
+            auto &row = grown.nativeHeaderRows.first();
+            row.viewportBounds = row.unclippedBounds = QRectF(0, 0, map.nativeWidth, 20);
+            check(Unbound::TimelineLaneHeaderSpace::available(grown, row.header, 1., {72, 24}).isEmpty(),
+                  "compact headers reserve their space for Resolve's native controls");
+            row.viewportBounds.setHeight(130);
+            row.unclippedBounds = row.viewportBounds;
+            const auto area = Unbound::TimelineLaneHeaderSpace::available(grown, row.header, 1., {72, 24});
+            check(!area.isEmpty() && area.top() > 16 && area.bottom() < 130,
+                  "a grown header places lane controls below the native controls");
+        }
+        check(!map.nativeHeaderAt({map.width + 5., map.firstTrackTop + 5.}) &&
+              !map.nativeHeaderAt({map.width / 2., map.footer.top()}),
+              "timeline body and footer are outside the header track targets");
         for(const auto &row:map.headerRows)for(const auto &part:map.slices()) {
             if(part.background || part.source.top()<row.top()-.001 || part.source.bottom()>row.bottom()+.001)continue;
             check(part.target.top()>=row.top()-.001 && part.target.bottom()<=row.bottom()+.001,
@@ -58,6 +97,18 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
     check(qAbs(scale.snapshot()["timeline_header_scale"].toDouble()-1.47)<.001 && viewport->headerScale()==1.47,
           "header scale menu saves an independent intermediate percentage through existing persistence");
     check(paintedInkHeight(headerImage(),QColor(255,180,0))>compactClock,"timecode glyphs grow with the independent header content size");
+    // Duplicate section geometry must be rejected instead of choosing a body
+    // by z-order or by its position in the current scene item list.
+    const auto originalBody = fixture.view->tracksProxy;
+    auto ambiguousView = new QGraphicsView(fixture.view->tracksScene);
+    ambiguousView->setObjectName("VideoTracksView");
+    TimelineSourceView::setup(ambiguousView);
+    auto ambiguous = fixture.view->sequence->addWidget(ambiguousView);
+    ambiguous->setGeometry(originalBody->geometry());
+    const auto withAmbiguity = geometry();
+    check(Unbound::TimelineEditLaneRows::discover(*fixture.view, withAmbiguity.nativeHeaderRows).isEmpty(),
+          "overlapping native sections with the same name produce no paint target");
+    delete ambiguous;
     auto saved=scale.snapshot();check(scale.suspend(),"header-scaled native return releases every presentation lease");
     Unbound::PanelContentScale restored;restored.restoreState(saved);check(restored.apply(&fixture.timeline),"fresh owner restores header scaling, width, scroll and pin state");
     TimelineViewportFixture::settle();check(restored.snapshot()==saved,"independent header state survives an unsaved workspace round trip exactly");

@@ -20,6 +20,8 @@
 #include "../../core/controllaunchrequests.h"
 #if defined(OPENGATE_NATIVE_COLOR_PROBE_HEADER) && defined(__arm64__)
 #include OPENGATE_NATIVE_COLOR_PROBE_HEADER
+#elif defined(__arm64__)
+#include "nativeeditlanecolors.h"
 #endif
 
 namespace Unbound {
@@ -61,6 +63,8 @@ public:
         });
 #if defined(OPENGATE_NATIVE_COLOR_PROBE_HEADER) && defined(__arm64__)
         installNativeColorProbeService(this,directory);
+#elif defined(__arm64__)
+        new NativeEditLaneColors(this);
 #endif
         launches->consume(true);
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this] { journal->markClean(); });

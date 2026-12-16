@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpresetpaint.h"
+#include <QEvent>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>

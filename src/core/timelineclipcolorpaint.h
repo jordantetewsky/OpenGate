@@ -5,23 +5,28 @@
 #include "clipskinpaint.h"
 #include "clipstylepaint.h"
 #include "diagnostics.h"
+#include "lanebackgroundreplay.h"
 #include "timelineclipcolorbindings.h"
+#include "timelineeditlanebackgroundprobe.h"
 namespace Unbound {
 // Scope one native capture's rectangular fills using the existing root bindings.
 // The renderer retains pixels/damage; this adapter owns only report deduplication.
 class TimelineClipColorPaint {
   public:
-    void render(QGraphicsView *view, QPainter *target,
-                const std::function<void(QPainter *)> &native) {
+    bool render(QGraphicsView *view, QPainter *target,
+                const std::function<void(QPainter *)> &native,
+                LaneBackgroundReplay *lanes = nullptr, const QRectF &probeArea = {}) {
         auto bindings = TimelineClipColorBindings::find(view);
         const auto regions = bindings ? bindings->regions() : QVector<ClipFillRegion>();
         bool invertible = false;
         const auto inverse = target->deviceTransform().inverted(&invertible);
-        if (regions.isEmpty() || !invertible) {
+        if (lanes && lanes->isEmpty()) lanes = nullptr;
+        const bool inspectLanes = invertible && laneProbe.begin(view, probeArea, inverse);
+        if ((!lanes && !inspectLanes && regions.isEmpty()) || !invertible) {
             native(target);
-            return;
+            return false;
         }
-        trace.begin(regions, inverse, bindings->revision());
+        trace.begin(regions, inverse, bindings ? bindings->revision() : 0);
         skins.begin(regions, trace.active() ? ClipSkinPaint::RejectedSkin(
                                                  [this](QRectF clip, QColor center, QSize size,
                                                         qint64 key) {
@@ -31,6 +36,14 @@ class TimelineClipColorPaint {
         const bool styled = std::any_of(regions.cbegin(), regions.cend(),
                                         [](const auto &r) { return bool(r.style); });
         ClipFillPaintDevice::PaintHooks hooks;
+        if (lanes) lanes->begin(inverse);
+        if (lanes || inspectLanes) {
+            hooks.afterNativeRect = [this, lanes, inspectLanes](QPainter &p, const QRectF &rect, QColor color,
+                                                               const QTransform &device) {
+                if (inspectLanes) laneProbe.observe(p, rect, color, device);
+                if (lanes) lanes->afterNativeRect(p, rect, color, device);
+            };
+        }
         ClipFillPaintDevice::RasterObserver raster;
         if (trace.active())
             raster = [this](const QRectF &r, const QTransform &device, const char *kind) {
@@ -75,6 +88,7 @@ class TimelineClipColorPaint {
                 return styled && styles.owns(root) ? QPixmap() : skins.map(root, pixmap, source);
             },
             std::move(hooks));
+        if (inspectLanes) laneProbe.finish();
         if (skins.learned()) {
             QPointer<QGraphicsView> alive = view;
             QTimer::singleShot(0, view, [alive] {
@@ -84,6 +98,8 @@ class TimelineClipColorPaint {
                 }
             });
         }
+        const bool replaced = result.changed > 0 || result.changedPixmaps > 0 || (lanes && lanes->drewPaint());
+        if (!bindings || regions.isEmpty()) return replaced;
         const bool first = reported != bindings || revision != bindings->revision();
         if (first)
             reportedRaster = false;
@@ -98,6 +114,7 @@ class TimelineClipColorPaint {
                                                    {"regions", regions.size()},
                                                    {"project_writes", false}});
         }
+        return replaced;
     }
 
   private:
@@ -107,5 +124,6 @@ class TimelineClipColorPaint {
     ClipSkinPaint skins;
     ClipStylePaint styles{skins};
     ClipPaintTrace trace;
+    TimelineEditLaneBackgroundProbe laneProbe;
 };
 } // namespace Unbound

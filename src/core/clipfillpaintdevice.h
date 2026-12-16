@@ -21,6 +21,7 @@ public:
         std::function<void(QPainter *,const QRectF &,const QTransform &)> afterBody;
         std::function<bool(QPainter *,const QRectF &,const QPixmap &,const QRectF &,const QTransform &)> pixmap;
         std::function<bool(QPainter *,const QPointF &,const QTextItem &,const QTransform &)> text;
+        std::function<void(QPainter &,const QRectF &,QColor,const QTransform &)> afterNativeRect;
     };
     struct Fill {QColor color;double area=0.;};
     struct Trace {int paths=0,rounded=0,rects=0,images=0,pixmaps=0,gradients=0,textures=0;QVector<int> pathElements;};
@@ -112,7 +113,12 @@ private:
             trace.rects+=count;
             for(int i=0;i<count;++i)consider(r[i]);
             if(out){
-                if(mapper)for(int i=0;i<count;++i){out->setBrush(mapped(true,r[i]));out->drawRects(r+i,1);after(r[i]);}
+                if(mapper || hooks.afterNativeRect)for(int i=0;i<count;++i){
+                    const auto fill=mapped(true,r[i]);
+                    out->setBrush(fill);out->drawRects(r+i,1);after(r[i]);
+                    if(hooks.afterNativeRect && !styled && fill==brush && brush.style()==Qt::SolidPattern)
+                        hooks.afterNativeRect(*out,r[i],brush.color(),painter()->deviceTransform());
+                }
                 else {out->setBrush(mapped(true,{}));out->drawRects(r,count);}
                 out->setBrush(brush);
             }

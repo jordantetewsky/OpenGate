@@ -69,15 +69,15 @@ class ColorPresetPaint {
                   brush(style, basis, basisToPainter));
     }
     void texture(QPainter &p, QRectF rect, const ColorPreset &style, QRectF basis,
-                 QTransform basisToPainter = {}) {
+                 QTransform basisToPainter = {}, qreal scale = 1.0) {
         const auto image = tiles.tile(style.texture, style.strength);
         if (!image.isNull()) {
             p.save();
             p.setBrushOrigin(QPointF());
             p.setOpacity(p.opacity() * style.opacity);
             QBrush pattern(image);
-            pattern.setTransform(QTransform::fromTranslate(basis.left(), basis.top()) *
-                                 basisToPainter);
+            pattern.setTransform(QTransform::fromScale(scale, scale) *
+                                 QTransform::fromTranslate(basis.left(), basis.top()) * basisToPainter);
             p.fillRect(rect, pattern);
             p.restore();
         }

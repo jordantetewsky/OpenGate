@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QGraphicsScene>
-#include <QGraphicsProxyWidget>
+#include "timelineproxyexposure.h"
 #include <QImage>
 #include <QPainter>
 #include <QPaintEngine>
@@ -20,15 +20,13 @@ namespace Unbound {
 // Scene/model ownership stays native; exposure flags are reversible leases.
 class TimelineSceneRenderer {
 public:
-    std::function<void(QPainter *,const std::function<void(QPainter *)> &)> paintNative;
+    std::function<void(QPainter *,const std::function<void(QPainter *)> &,const QRectF &)> paintNative;
     TimelineSceneRenderer()=default;
     TimelineSceneRenderer(const TimelineSceneRenderer &)=delete;
     TimelineSceneRenderer &operator=(const TimelineSceneRenderer &)=delete;
     ~TimelineSceneRenderer() { reset(); }
     void reset() {
-        for(const auto &entry:exposures)if(entry.proxy)
-            entry.proxy->setFlag(QGraphicsItem::ItemUsesExtendedStyleOption,entry.extended);
-        exposures.clear();scene=nullptr;bands.clear();canvas=QSize();damage=QRegion();full=true;
+        exposure.reset();scene=nullptr;bands.clear();canvas=QSize();damage=QRegion();full=true;
     }
     void releasePixels() {bands.clear();invalidateAll();}
     qint64 rasterBytes() const {qint64 total=0;for(const auto &band:bands)total+=band.image.sizeInBytes();return total;}
@@ -76,7 +74,7 @@ public:
             if(!configureBands()) {releasePixels();return false;}
             invalidateAll();
         }
-        exposeProxies();
+        exposure.apply(*scene);
         auto pending=full?QRegion(QRect(QPoint(),canvas)):damage;
         if(pending.isEmpty())return true;
         if(pending.rectCount()>16)pending=QRegion(pending.boundingRect());
@@ -98,7 +96,7 @@ public:
                     const auto area=hit.adjusted(-2,-2,2,2)
                         .intersected(band.rect).translated(source.topLeft());
                     const auto capture=[this,area](QPainter *target){scene->render(target,area,area,Qt::IgnoreAspectRatio);};
-                    if(paintNative)paintNative(&native,capture);else capture(&native);
+                    if(paintNative)paintNative(&native,capture,area);else capture(&native);
                     }
                     engine->setSystemClip(previous);
                 }
@@ -119,7 +117,6 @@ public:
         }
     }
 private:
-    struct Exposure {QPointer<QGraphicsProxyWidget> proxy;bool extended;};
     struct Band {QRectF rect;int pixelTop=0;QSize pixels;QImage image;};
     static void clearPixels(QImage &target,const QRegion &region) {
         // Physical integer bounds avoid fractional-DPR fill rounding into a
@@ -161,17 +158,8 @@ private:
         }
         return true;
     }
-    void exposeProxies() {
-        for(int i=exposures.size()-1;i>=0;--i)if(!exposures[i].proxy)exposures.removeAt(i);
-        for(auto item:scene->items())if(auto proxy=qgraphicsitem_cast<QGraphicsProxyWidget *>(item)) {
-            bool known=false;for(const auto &entry:exposures)if(entry.proxy==proxy){known=true;break;}
-            if(known)continue;
-            exposures.append({proxy,proxy->flags().testFlag(QGraphicsItem::ItemUsesExtendedStyleOption)});
-            proxy->setFlag(QGraphicsItem::ItemUsesExtendedStyleOption,true);
-        }
-    }
     QPointer<QGraphicsScene> scene;QSize canvas;QRectF source;double backing=0.;QVector<double> tops;
-    QRegion damage;bool full=true;QVector<Exposure> exposures;QVector<Band> bands;
+    QRegion damage;bool full=true;TimelineProxyExposure exposure;QVector<Band> bands;
     quint64 paintRevision=0;
     quint64 allocations=0;
 };

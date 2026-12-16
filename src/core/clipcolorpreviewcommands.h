@@ -11,6 +11,7 @@
 #include "nativetimelineclippaint.h"
 #include "panelcommands.h"
 #include "timelineclipcolorpreview.h"
+#include "timelinelanecommands.h"
 #include <QScopedValueRollback>
 namespace Unbound {
 // Wire the existing command registry and native menus to surface adapters.
@@ -20,7 +21,8 @@ class ClipColorPreviewCommands : public QObject {
     ClipColorPreviewCommands(QObject *owner, PanelCommands *commands,
                              std::function<void()> manager = {}, bool preview = true,
                              ColorPalette *palette = nullptr,
-                             ClipColorAssignmentBackend *document = nullptr)
+                             ClipColorAssignmentBackend *document = nullptr,
+                             TimelineLaneCommands::ResolveContext laneContext = {})
         : QObject(owner), commands(commands), pool(this), openManager(std::move(manager)),
           previewEnabled(preview), sharedPalette(palette), document(document) {
         QPointer<ClipColorPreviewCommands> alive = this;
@@ -50,8 +52,29 @@ class ClipColorPreviewCommands : public QObject {
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(
             this, [this](QAction *action) { nativeColorTriggered(action); });
-        new NativeClipColorMenus(this,
-                                 [this](QMenu *menu, QWidget *origin) { prepare(menu, origin); });
+        nativeMenus = new NativeClipColorMenus(this,
+            [this](QMenu *menu, QWidget *origin) { prepare(menu, origin); },
+            [this](QMenu *menu, QWidget *origin) { prepareTrack(menu, origin); });
+        setLaneContext(std::move(laneContext));
+    }
+    void setLaneContext(TimelineLaneCommands::ResolveContext resolve) {
+        if (!sharedPalette || !resolve) {
+            nativeMenus->setTrackContext({});
+            return;
+        }
+        QPointer<ClipColorPreviewCommands> alive = this;
+        nativeMenus->setTrackContext([alive, resolve = std::move(resolve)](
+                                         QMenu &menu, QAction &trackColor, QWidget &origin, QPoint point) {
+            if (!alive) return;
+            auto context = resolve(origin, point);
+            if (!alive || !context) return;
+            TimelineLaneCommands::prepare(menu, trackColor, *alive->sharedPalette,
+                                          std::move(*context), alive->openLaneManager());
+        });
+    }
+    LaneColorMenu *createLaneHeader(QWidget &parent, const TimelineLaneCommands::Context &context) {
+        return sharedPalette ?
+            TimelineLaneCommands::headerControls(parent, *sharedPalette, context, openLaneManager()) : nullptr;
     }
     ~ClipColorPreviewCommands() override {
         for (const auto &entry : menus)
@@ -80,9 +103,17 @@ class ClipColorPreviewCommands : public QObject {
     QPointer<ClipColorAssignmentBackend> document;
     ClipColorPresetCommands *presets = nullptr;
     NativeClipColorActions *nativeColors = nullptr;
+    NativeClipColorMenus *nativeMenus = nullptr;
     ClipColorNativeCommands *nativeAssignments = nullptr;
     QHash<QGraphicsView *, QPointer<TimelineClipColorPreview>> timelines;
     QHash<QMenu *, Menu> menus;
+    std::function<void()> openLaneManager() {
+        if (!openManager) return {};
+        QPointer<ClipColorPreviewCommands> alive = this;
+        return [alive] {
+            if (alive) MenuTrackingCommand::queue(alive, alive->openManager);
+        };
+    }
     static QList<Surface> surfaces() {
         QList<Surface> result{{"timeline", "Timeline", "frameConformTimelines"}};
         if (qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_MEDIA_POOL_COLORS") == 1)
@@ -208,34 +239,9 @@ class ClipColorPreviewCommands : public QObject {
             }
             return;
         }
-        if (!menus.contains(menu)) {
-            connect(menu, &QObject::destroyed, this, [this, menu] {
-                const auto entry = menus.take(menu);
-                for (auto action : {entry.separator, entry.red, entry.manager})
-                    if (action)
-                        delete action;
-            });
-            menus.insert(menu, {});
-        }
+        auto &entry = ensureMenu(menu);
         nativeColors->watch(menu);
-        auto &entry = menus[menu];
-        if (managerSupported) {
-            if (!entry.manager) {
-                entry.manager = IsolatedNativeAction::create("Color Manager…", this, [this] {
-                    MenuTrackingCommand::queue(this, [this] {
-                        if (openManager)
-                            openManager();
-                    });
-                });
-                entry.manager->setObjectName("openGateClipColorManager");
-                entry.manager->setProperty("openGateCommandId", "color-manager.open");
-            }
-            if (!menu->actions().contains(entry.manager))
-                menu->insertAction(menu->actions().isEmpty() ? nullptr : menu->actions().front(),
-                                   entry.manager);
-        }
-        if (entry.manager)
-            entry.manager->setVisible(managerSupported);
+        prepareManagerAction(menu, entry, managerSupported);
         if (!redSupported) {
             for (auto action : {entry.separator, entry.red})
                 if (action)
@@ -265,6 +271,51 @@ class ClipColorPreviewCommands : public QObject {
                                               {"red_enabled", entry.red->isEnabled()},
                                               {"native_name", menu->objectName()},
                                               {"temporary", true}});
+    }
+    Menu &ensureMenu(QMenu *menu) {
+        if (!menus.contains(menu)) {
+            connect(menu, &QObject::destroyed, this, [this, menu] {
+                const auto entry = menus.take(menu);
+                for (auto action : {entry.separator, entry.red, entry.manager})
+                    if (action)
+                        delete action;
+            });
+            menus.insert(menu, {});
+        }
+        return menus[menu];
+    }
+    void prepareTrack(QMenu *menu, QWidget *origin) {
+        if (nativeAssignments) nativeAssignments->prepare(menu, nullptr, nullptr);
+        if (presets) presets->prepare(menu, nullptr);
+        const bool supported = openManager &&
+            PanelCommandContext::capture(origin, {"frameConformTimelines"}).surface;
+        if (!supported && !menus.contains(menu))
+            return;
+        auto &entry = ensureMenu(menu);
+        entry.origin = nullptr;
+        for (auto action : {entry.separator, entry.red})
+            if (action)
+                action->setVisible(false);
+        prepareManagerAction(menu, entry, supported);
+    }
+    void prepareManagerAction(QMenu *menu, Menu &entry, bool managerSupported) {
+        if (managerSupported) {
+            if (!entry.manager) {
+                entry.manager = IsolatedNativeAction::create("Color Manager…", this, [this] {
+                    MenuTrackingCommand::queue(this, [this] {
+                        if (openManager)
+                            openManager();
+                    });
+                });
+                entry.manager->setObjectName("openGateClipColorManager");
+                entry.manager->setProperty("openGateCommandId", "color-manager.open");
+            }
+            if (!menu->actions().contains(entry.manager))
+                menu->insertAction(menu->actions().isEmpty() ? nullptr : menu->actions().front(),
+                                   entry.manager);
+        }
+        if (entry.manager)
+            entry.manager->setVisible(managerSupported);
     }
 };
 } // namespace Unbound

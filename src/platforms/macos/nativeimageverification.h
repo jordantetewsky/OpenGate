@@ -27,13 +27,13 @@ struct Image {
     const char *status = "unsupported-native-image";
     std::uintptr_t slide = 0;
 };
-inline Image verifyImage(const char *expectedHash, quint64 expectedSize) {
+inline Image verifyImage(const char *expectedHash, quint64 expectedSize, uint32_t imageIndex = 0) {
     mach_header_64 loaded{};
-    const auto header = _dyld_get_image_header(0);
+    const auto header = _dyld_get_image_header(imageIndex);
     if (!copyMemory(std::uintptr_t(header), &loaded, sizeof(loaded)) ||
         loaded.magic != MH_MAGIC_64 || loaded.cputype != CPU_TYPE_ARM64)
         return {};
-    const auto name = _dyld_get_image_name(0);
+    const auto name = _dyld_get_image_name(imageIndex);
     QFile file(name ? QString::fromUtf8(name) : QString());
     if (!file.open(QIODevice::ReadOnly))
         return {false, "native-image-unreadable", 0};
@@ -91,7 +91,7 @@ inline Image verifyImage(const char *expectedHash, quint64 expectedSize) {
     }
     if (hash.result().toHex() != expectedHash)
         return {};
-    return {true, "exact-image-verified", std::uintptr_t(_dyld_get_image_vmaddr_slide(0))};
+    return {true, "exact-image-verified", std::uintptr_t(_dyld_get_image_vmaddr_slide(imageIndex))};
 }
 // Shared immutable identity cache for all adapters targeting this exact image.
 inline const Image &supportedImage() {

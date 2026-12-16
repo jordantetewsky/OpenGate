@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "menuoverflowscroll.h"
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QElapsedTimer>
 #include <QMenu>
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
 #include <functional>
+#include "menuoverflowscroll.h"
 namespace Unbound {
 // Integrate native clip-color menus, retaining the originating widget across
 // nested popup focus changes. No clip lookup, painting or command execution.
 class NativeClipColorMenus : public QObject {
   public:
     using Prepare = std::function<void(QMenu *, QWidget *)>;
-    NativeClipColorMenus(QObject *owner, Prepare prepare)
-        : QObject(owner), prepare(std::move(prepare)) {
+    using PrepareTrackContext = std::function<void(QMenu &, QAction &, QWidget &, QPoint)>;
+    NativeClipColorMenus(QObject *owner, Prepare prepare, Prepare prepareTrack = {},
+                         PrepareTrackContext prepareTrackContext = {})
+        : QObject(owner), prepare(std::move(prepare)), prepareTrack(std::move(prepareTrack)),
+          prepareTrackContext(std::move(prepareTrackContext)) {
         origin = QApplication::focusWidget();
         qApp->installEventFilter(this);
         connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *next) {
@@ -26,20 +31,16 @@ class NativeClipColorMenus : public QObject {
         if (qApp)
             qApp->removeEventFilter(this);
     }
+    void setTrackContext(PrepareTrackContext context) {
+        prepareTrackContext = std::move(context);
+        trackOrigin.clear();
+        trackContextAge.invalidate();
+    }
     static bool matches(QMenu *menu) {
-        if (!menu)
+        if (!menu || menu->property("openGateLanePicker").toBool())
             return false;
-        auto purpose = label(menu->menuAction()->text());
-        // Some native builders attach a separate QAction to an unnamed menu.
-        // The parent row describes its scope more accurately than its swatches.
-        if (auto parent = qobject_cast<QMenu *>(menu->parentWidget()))
-            for (auto action : parent->actions())
-                if (action->menu() == menu && !label(action->text()).isEmpty()) {
-                    purpose = label(action->text());
-                    break;
-                }
-        if (menu->objectName() == "changeTrackColor" || purpose == "track color" ||
-            purpose == "change track color")
+        const auto purpose = menuPurpose(menu);
+        if (isTrackMenu(menu, purpose))
             return false;
         if (menu->objectName() == "markSetClipColor")
             return true;
@@ -58,11 +59,24 @@ class NativeClipColorMenus : public QObject {
         if (event->type() == QEvent::ContextMenu)
             if (auto widget = qobject_cast<QWidget *>(object))
                 if (!qobject_cast<QMenu *>(widget) && contextEvent != event) {
-                    // One context event may bubble through the native view's
-                    // ancestors. Preserve its first receiver, not the last parent.
-                    contextEvent = event;
-                    origin = widget;
-                    QTimer::singleShot(0, this, [this] { contextEvent = nullptr; });
+                    const auto context = static_cast<QContextMenuEvent *>(event);
+                    // Qt can clone a context event as it bubbles. A parent
+                    // receiving that same mouse position is not a new track hit.
+                    const bool bubbled = contextEvent && trackOrigin &&
+                        context->reason() == QContextMenuEvent::Mouse &&
+                        context->globalPos() == trackPoint && widget->isAncestorOf(trackOrigin);
+                    if (!bubbled) {
+                        contextEvent = event;
+                        origin = widget;
+                        if (prepareTrackContext) {
+                            trackOrigin = context->reason() == QContextMenuEvent::Mouse ? widget : nullptr;
+                            trackPoint = context->globalPos();
+                            trackContextAge.start();
+                        }
+                        QTimer::singleShot(0, this, [this, event] {
+                            if (contextEvent == event) contextEvent = nullptr;
+                        });
+                    }
                 }
         if (event->type() != QEvent::Show)
             return false;
@@ -87,13 +101,55 @@ class NativeClipColorMenus : public QObject {
   private:
     QPointer<QWidget> origin;
     QSet<QMenu *> watched;
-    Prepare prepare;
+    Prepare prepare, prepareTrack;
+    PrepareTrackContext prepareTrackContext;
+    QPointer<QWidget> trackOrigin;
+    QPoint trackPoint;
+    QElapsedTimer trackContextAge;
     const QEvent *contextEvent = nullptr;
     static QString label(QString text) {
         text.remove('&');
         return text.trimmed().toLower();
     }
+    static QString menuPurpose(QMenu *menu) {
+        // Some builders attach a separate native action to an unnamed menu.
+        if (auto parent = qobject_cast<QMenu *>(menu->parentWidget()))
+            for (auto action : parent->actions())
+                if (action->menu() == menu && !label(action->text()).isEmpty())
+                    return label(action->text());
+        return label(menu->menuAction()->text());
+    }
+    static bool isTrackMenu(QMenu *menu, const QString &purpose) {
+        return menu->objectName() == "changeTrackColor" || purpose == "track color" ||
+               purpose == "change track color";
+    }
     void refresh(QMenu *menu) {
+        if (menu->property("openGateLanePicker").toBool()) {
+            MenuOverflowScroll::refresh(menu);
+            return;
+        }
+        if (prepareTrackContext && trackOrigin && !trackContextAge.hasExpired(1000)) {
+            QAction *track = nullptr;
+            for (auto action : menu->actions()) {
+                if (!action->menu() || !isTrackMenu(action->menu(), label(action->text())))
+                    continue;
+                if (track) {
+                    track = nullptr;
+                    break;
+                }
+                track = action;
+            }
+            if (track) {
+                const auto source = trackOrigin;
+                trackOrigin.clear();
+                prepareTrackContext(*menu, *track, *source, trackPoint);
+            }
+        }
+        if (prepareTrack && isTrackMenu(menu, menuPurpose(menu))) {
+            prepareTrack(menu, origin);
+            MenuOverflowScroll::refresh(menu);
+            return;
+        }
         if (matches(menu) && prepare) {
             prepare(menu, origin);
             MenuOverflowScroll::refresh(menu);
