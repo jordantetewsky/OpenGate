@@ -5,7 +5,26 @@ namespace OpenGateTest {
 template <class Check> void stockPaletteChecks(Check check, const QString &directory) {
     Unbound::ColorPalette palette(directory + "/protected-colors.json");
     Unbound::ColorPaletteDrafts drafts(nullptr, directory + "/protected-colors.drafts");
-    auto custom = palette.state().presets.front();
+    QStringList names;
+    for (const auto &preset : palette.state().presets)
+        names.append(preset.name);
+    check(names == QStringList({"Red", "Honey", "Sea Blue", "Dark purple", "Bubble Gum", "Willow Forest",
+                               "Pastel Gradient", "Funhouse", "RAINBOW", "Blue Marble Cake"}),
+          "a fresh profile gets the ten shipped colors in display order");
+    const auto willow = palette.state().presets.value(5);
+    const auto marble = palette.state().presets.value(9);
+    check(willow.texture == "brushed-coarse" && willow.textureScale == 25 &&
+              marble.texture == "grain-medium" && marble.stops.size() == 3,
+          "the seed preserves distinct saved texture scales and gradient stops");
+    Unbound::ColorPalette existing(directory + "/existing-profile.json");
+    auto privatePalette = existing.state();
+    privatePalette.presets = {willow};
+    privatePalette.presets[0].name = "My Willow";
+    check(existing.replace(privatePalette).isEmpty(), "existing profile fixture is saved");
+    Unbound::ColorPalette reopened(existing.location());
+    check(Unbound::ColorPalette::encode(reopened.state()) == Unbound::ColorPalette::encode(privatePalette),
+          "reopening a customized profile preserves edits and deliberately removed starter colors");
+    auto custom = palette.state().presets.value(0);
     custom.id = "custom-comparison";
     custom.name = "My blue";
     custom.color = QColor("#2057b4");
@@ -40,8 +59,8 @@ template <class Check> void stockPaletteChecks(Check check, const QString &direc
     if (!stock || !editor || !tree) return;
     check(stock->text() == Unbound::ClipColorFallback::nearest(editor->value()),
           "the displayed match uses the same calculation as clip assignment");
-    auto group = tree->topLevelItem(tree->topLevelItemCount() - 1);
-    tree->setCurrentItem(group->child(group->childCount() - 1));
+    for (auto item : tree->findItems(custom.name, Qt::MatchExactly | Qt::MatchRecursive))
+        tree->setCurrentItem(item);
     check(editor->value().id == custom.id && stock->text() == Unbound::ClipColorFallback::nearest(custom),
           "selecting a saved swatch updates the editor and stock match together");
     auto edited = editor->value();
@@ -57,7 +76,7 @@ template <class Check> void stockPaletteChecks(Check check, const QString &direc
             remove = button;
     if (remove)
         remove->click();
-    check(remove && palette.state().presets.size() == 1 &&
+    check(remove && !palette.find(custom.id) && palette.state().presets.size() == names.size() &&
               stock->text() == Unbound::ClipColorFallback::nearest(editor->value()),
           "removing a custom preset switches the displayed match to the remaining swatch");
 }

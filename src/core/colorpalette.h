@@ -2,6 +2,7 @@
 #pragma once
 #include "colorpreset.h"
 #include "settingsprofile.h"
+#include "shippedcolorpalette.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -26,22 +27,18 @@ class ColorPalette {
     };
     explicit ColorPalette(QString location = {})
         : path(location.isEmpty() ? settingsProfilePath("Colors.json") : location) {
-        data.categories = {{"custom", "Your Presets"}};
-        ColorPreset red;
-        red.id = "red";
-        red.name = "Red";
-        red.category = "custom";
-        data.presets = {red};
         QFile file(path);
         if (file.exists()) {
             if (!file.open(QIODevice::ReadOnly) || file.size() > 256000)
                 lastError = "Cannot read palette.";
             else {
-                Data restored;
-                if (decode(file.readAll(), restored, lastError))
-                    data = restored;
+                if (decode(file.readAll(), data, lastError))
+                    return;
             }
         }
+        QString bundledError;
+        if (!decode(shippedColorPalette, data, bundledError) && lastError.isEmpty())
+            lastError = bundledError;
     }
     const Data &state() const {
         return data;
