@@ -18,14 +18,20 @@ class TimelineLaneCommands {
         QString headerTrack = {};
         std::function<bool(const QString &)> editable = {};
         std::function<void()> clearSelection = {};
+        bool allowMenuWithoutTrackColor = false;
     };
     using ResolveContext = std::function<std::optional<Context>(QWidget &, QPoint)>;
 
     static void prepare(QMenu &parent, QAction &nativeTrackColor, const ColorPalette &palette,
                         Context context, std::function<void()> openManager = {}) {
-        if (!current(context)) return;
-        LaneColorMenu::insertAfter(parent, nativeTrackColor, palette, context.selection,
-            context.metadata, hooks(context, std::move(openManager)));
+        prepare(parent, &nativeTrackColor, palette, std::move(context), std::move(openManager));
+    }
+
+    static bool prepare(QMenu &parent, QAction *nativeTrackColor, const ColorPalette &palette,
+                        Context context, std::function<void()> openManager = {}) {
+        if ((!nativeTrackColor && !context.allowMenuWithoutTrackColor) || !current(context)) return false;
+        return LaneColorMenu::insertAfter(parent, nativeTrackColor, palette, context.selection,
+            context.metadata, hooks(context, std::move(openManager))) != nullptr;
     }
 
     static LaneColorMenu *headerControls(QWidget &parent, const ColorPalette &palette,

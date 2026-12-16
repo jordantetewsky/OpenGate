@@ -15,7 +15,7 @@ namespace Unbound {
 class NativeClipColorMenus : public QObject {
   public:
     using Prepare = std::function<void(QMenu *, QWidget *)>;
-    using PrepareTrackContext = std::function<void(QMenu &, QAction &, QWidget &, QPoint)>;
+    using PrepareTrackContext = std::function<bool(QMenu &, QAction *, QWidget &, QPoint)>;
     NativeClipColorMenus(QObject *owner, Prepare prepare, Prepare prepareTrack = {},
                          PrepareTrackContext prepareTrackContext = {})
         : QObject(owner), prepare(std::move(prepare)), prepareTrack(std::move(prepareTrack)),
@@ -139,10 +139,11 @@ class NativeClipColorMenus : public QObject {
                 }
                 track = action;
             }
-            if (track) {
+            if (track || (!qobject_cast<QMenu *>(menu->parentWidget()) &&
+                          !isTrackMenu(menu, menuPurpose(menu)) && !matches(menu))) {
                 const auto source = trackOrigin;
-                trackOrigin.clear();
-                prepareTrackContext(*menu, *track, *source, trackPoint);
+                const auto handled = prepareTrackContext(*menu, track, *source, trackPoint);
+                if (track || handled) trackOrigin.clear();
             }
         }
         if (prepareTrack && isTrackMenu(menu, menuPurpose(menu))) {

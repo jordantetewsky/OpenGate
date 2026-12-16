@@ -64,6 +64,51 @@ inline std::optional<TimelineLaneCommands::Context> forTrack(
         expandedHeader ? clickedKey : QString{}};
 }
 
+inline std::optional<TimelineLaneCommands::Context> forBus(
+    QPointer<QWidget> controls, QPointer<QObject> sequence, const Rows &rows,
+    const MacNativeFairlightTrackSelection::Row &clicked, std::function<void()> refresh,
+    TimelineLaneCommands::Present present, bool expandedHeader = false) {
+    if (!controls || !sequence || !clicked.busChannel) return {};
+    const auto clickedKey = MacNativeFairlightBusIdentity::key(*clicked.busChannel);
+    QHash<QString, std::uintptr_t> nativeBuses;
+    QStringList keys;
+    for (const auto &row : rows) {
+        if (!row.busChannel || (row.track != clicked.track && !(clicked.selected && row.selected)))
+            continue;
+        const auto key = MacNativeFairlightBusIdentity::key(*row.busChannel);
+        if (nativeBuses.contains(key)) return {};
+        keys.append(key);
+        nativeBuses.insert(key, row.track);
+    }
+    if (!nativeBuses.contains(clickedKey)) return {};
+    const auto current = [controls, sequence, nativeBuses] {
+        if (MacNativeActiveTimeline::sequence() != sequence) return false;
+        const auto active = MacNativeFairlightTrackSelection::read(controls);
+        if (!active) return false;
+        auto remaining = nativeBuses;
+        for (const auto &row : *active)
+            if (row.busChannel) {
+                const auto key = MacNativeFairlightBusIdentity::key(*row.busChannel);
+                if (remaining.value(key) == row.track) remaining.remove(key);
+            }
+        return remaining.isEmpty();
+    };
+    if (!current()) return {};
+    QString status;
+    const auto owner = MacNativeTimelineLaneRecord::inspect(sequence, status, current);
+    if (!owner || !owner->manifest) return {};
+    LaneTrackSelection selection;
+    selection.setTrackOrder(keys);
+    selection.replace(keys, clickedKey);
+    auto metadata = MacNativeLaneDocument::bind(sequence, owner->mediaPoolItemId, current,
+        [](const QSet<QString> &) { return MacNativeLaneDocument::Tracks{}; }, std::move(refresh),
+        [nativeBuses](const QString &key) { return nativeBuses.contains(key); });
+    auto context = TimelineLaneCommands::Context{std::move(selection), std::move(metadata), current,
+        std::move(present), expandedHeader ? clickedKey : QString{}};
+    context.allowMenuWithoutTrackColor = true;
+    return context;
+}
+
 inline std::optional<TimelineLaneCommands::Context> resolve(
     QWidget &origin, QPoint globalPoint, std::function<void()> refresh, TimelineLaneCommands::Present present) {
     const QPointer<QWidget> controls = MacNativeFairlightTrackSelection::controlView(origin);
@@ -79,6 +124,8 @@ inline std::optional<TimelineLaneCommands::Context> resolve(
         return row.bounds.contains(point);
     });
     if (clicked == rows->cend()) return {};
+    if (clicked->busChannel)
+        return forBus(controls, sequence, *rows, *clicked, std::move(refresh), std::move(present));
     return forTrack(controls, sequence, targetIndices(*rows, *clicked), clicked->audioIndex,
         std::move(refresh), std::move(present));
 }

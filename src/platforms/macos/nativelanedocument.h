@@ -13,7 +13,8 @@ using FindTracks = std::function<Tracks(const QSet<QString> &)>;
 
 inline LaneColorMetadata bind(QPointer<QObject> sequence, QString timelineId,
                               std::function<bool()> isCurrent, FindTracks findTracks,
-                              std::function<void()> refreshed) {
+                              std::function<void()> refreshed,
+                              std::function<bool(const QString &)> validateNonTrack = {}) {
     const auto read = [sequence, timelineId, isCurrent]() -> std::optional<QByteArray> {
         if (!isCurrent()) return {};
         QString status;
@@ -21,7 +22,7 @@ inline LaneColorMetadata bind(QPointer<QObject> sequence, QString timelineId,
         return owner && owner->mediaPoolItemId == timelineId ? owner->manifest : std::nullopt;
     };
     return LaneColorMetadata(read,
-        [sequence, timelineId, isCurrent, findTracks, refreshed](
+        [sequence, timelineId, isCurrent, findTracks, refreshed, validateNonTrack](
             const QByteArray &expected, const QByteArray &updated) {
             if (!isCurrent()) return false;
             const auto previous = QJsonDocument::fromJson(expected).object()["tracks"].toObject();
@@ -31,7 +32,8 @@ inline LaneColorMetadata bind(QPointer<QObject> sequence, QString timelineId,
                 if (previous[it.key()] != it.value()) needed.insert(it.key());
             const auto changedTracks = needed.isEmpty() ? Tracks{} : findTracks(needed);
             for (const auto &key : needed)
-                if (!changedTracks.value(key)) return false;
+                if (!changedTracks.value(key) && (!validateNonTrack || !validateNonTrack(key)))
+                    return false;
             if (!isCurrent()) return false;
             return MacNativeLaneHistory::submit(expected, updated,
                 [sequence, timelineId, refreshed](const QByteArray &before, const QByteArray &after) {

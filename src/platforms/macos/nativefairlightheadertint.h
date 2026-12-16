@@ -16,11 +16,13 @@ class MacNativeFairlightHeaderTint {
     struct Row {
         QRect bounds;
         LaneColor paint;
+        bool bus = false;
     };
 
     ~MacNativeFairlightHeaderTint() {
         if (owner == this) owner = nullptr;
-        if (!fill.detach()) logEvent("lane-color.fairlight.header.release-failed");
+        const bool markerReleased = markerLease.release().ok();
+        if (!fill.detach() || !markerReleased) logEvent("lane-color.fairlight.header.release-failed");
     }
 
     void present(QWidget *controls, const QVector<Row> &rows) {
@@ -40,7 +42,7 @@ class MacNativeFairlightHeaderTint {
                 if (bounds.isEmpty() || qint64(bounds.width()) * bounds.height() > 1024 * 1024) continue;
                 const auto cached = tiles.constFind(bounds.top());
                 if (controls == view && cached != tiles.cend() && cached->bounds == bounds &&
-                    cached->appearance == appearance) {
+                    cached->appearance == appearance && cached->bus == row.bus) {
                     next.insert(bounds.top(), *cached);
                     continue;
                 }
@@ -54,7 +56,7 @@ class MacNativeFairlightHeaderTint {
                 }
                 auto pixmap = api.create(image, 0);
                 if (pixmap.resource) {
-                    next.insert(bounds.top(), {bounds, appearance, std::move(pixmap)});
+                    next.insert(bounds.top(), {bounds, appearance, std::move(pixmap), row.bus});
                     changed = true;
                 }
             }
@@ -77,13 +79,16 @@ class MacNativeFairlightHeaderTint {
         QRect bounds;
         QJsonObject appearance;
         Pixmap pixmap;
+        bool bus;
     };
     static inline MacNativeFairlightHeaderTint *owner = nullptr;
     QPointer<QWidget> view;
     QHash<int, Tile> tiles;
     LaneColorPaint raster;
     MacNativeFairlightColorFill fill;
-    Draw drawPixmap = nullptr;
+    NativePointerLease markerLease;
+    static inline Draw drawPixmap = nullptr;
+    std::uintptr_t slide = 0;
     bool logged = false;
 
     bool attach() {
@@ -93,7 +98,34 @@ class MacNativeFairlightHeaderTint {
             "_ZN8BmdDavUI17UiGraphicsPainter10drawPixmapERK6QRectFRKNS_8UiPixmapES3_b"));
         if (!drawPixmap || !fill.attach(draw)) return false;
         owner = this;
+        const auto image = MacNativeImageVerification::supportedFairlightImage();
+        if (image.valid) {
+            slide = image.slide;
+            if (!markerLease.acquire(slide + 0x1c9e4f8, std::uintptr_t(drawPixmap),
+                                     std::uintptr_t(drawBusMarker)).ok())
+                logEvent("lane-color.fairlight.header.bus-marker-unavailable");
+        }
         return true;
+    }
+
+    static void drawBusMarker(void *painter, const QRectF &rect, const Pixmap &pixmap,
+                              const QRectF &source, bool flag) {
+        if (owner && owner->view && owner->view->isVisible() &&
+            qApp && QThread::currentThread() == qApp->thread()) {
+            const auto call = std::uintptr_t(__builtin_return_address(0)) - owner->slide;
+            // FlexBus draws its marker as a pixmap at the top of the row.
+            if (call == 0x48157c || call == 0x481480 || call == 0x4814b0) {
+                const auto tile = owner->tiles.constFind(qRound(rect.top()));
+                if (tile != owner->tiles.cend() && tile->bus && rect.width() > 0 &&
+                    QRectF(tile->bounds).contains(rect)) {
+                    QRectF area(tile->bounds);
+                    area.setLeft(qMax(area.left(), rect.right()));
+                    if (!area.isEmpty())
+                        drawPixmap(painter, area, tile->pixmap, area.translated(-tile->bounds.topLeft()), false);
+                }
+            }
+        }
+        drawPixmap(painter, rect, pixmap, source, flag);
     }
 
     static bool draw(MacNativeFairlightColorFill::Fill stock, std::uintptr_t call, void *painter,

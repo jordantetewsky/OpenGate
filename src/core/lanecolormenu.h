@@ -37,6 +37,12 @@ class LaneColorMenu : public QWidget {
     static QMenu *insertAfter(QMenu &parent, QAction &trackColor, const ColorPalette &palette,
                               const LaneTrackSelection &selection, LaneColorMetadata metadata,
                               Hooks hooks = {}) {
+        return insertAfter(parent, &trackColor, palette, selection, std::move(metadata), std::move(hooks));
+    }
+
+    static QMenu *insertAfter(QMenu &parent, QAction *trackColor, const ColorPalette &palette,
+                              const LaneTrackSelection &selection, LaneColorMetadata metadata,
+                              Hooks hooks = {}) {
         for (auto menu : parent.findChildren<QMenu *>("openGateLaneColor", Qt::FindDirectChildrenOnly)) {
             parent.removeAction(menu->menuAction());
             menu->hide();
@@ -47,8 +53,9 @@ class LaneColorMenu : public QWidget {
             action->deleteLater();
         }
         const auto siblings = parent.actions();
-        const int index = siblings.indexOf(&trackColor);
-        if (index < 0) return nullptr;
+        const int index = trackColor ? siblings.indexOf(trackColor) : -1;
+        if (trackColor && index < 0) return nullptr;
+        const auto before = siblings.value(index + 1);
         auto submenu = new QMenu("Lane Color", &parent);
         auto controls = createControls(*submenu, palette, selection, std::move(metadata), hooks);
         if (!controls) {
@@ -57,12 +64,12 @@ class LaneColorMenu : public QWidget {
         }
         submenu->setObjectName("openGateLaneColor");
         submenu->setProperty("openGateLanePicker", true);
-        parent.insertMenu(siblings.value(index + 1), submenu);
+        parent.insertMenu(before, submenu);
         if (hooks.clearSelection) {
             auto clear = new QAction(tr("Clear Track Selection"), &parent);
             clear->setObjectName("openGateClearTrackSelection");
             connect(clear, &QAction::triggered, &parent, hooks.clearSelection);
-            parent.insertAction(siblings.value(index + 1), clear);
+            parent.insertAction(before, clear);
         }
         controls->addChoices(*submenu, hooks.openManager);
         submenu->addSeparator();

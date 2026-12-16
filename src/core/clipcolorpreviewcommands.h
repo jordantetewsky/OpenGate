@@ -64,11 +64,11 @@ class ClipColorPreviewCommands : public QObject {
         }
         QPointer<ClipColorPreviewCommands> alive = this;
         nativeMenus->setTrackContext([alive, resolve = std::move(resolve)](
-                                         QMenu &menu, QAction &trackColor, QWidget &origin, QPoint point) {
-            if (!alive) return;
+                                         QMenu &menu, QAction *trackColor, QWidget &origin, QPoint point) {
+            if (!alive) return false;
             auto context = resolve(origin, point);
-            if (!alive || !context) return;
-            TimelineLaneCommands::prepare(menu, trackColor, *alive->sharedPalette,
+            if (!alive || !context) return false;
+            return TimelineLaneCommands::prepare(menu, trackColor, *alive->sharedPalette,
                                           std::move(*context), alive->openLaneManager());
         });
     }

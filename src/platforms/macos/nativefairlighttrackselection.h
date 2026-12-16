@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativeimageverification.h"
+#include "nativefairlightbusidentity.h"
 #include <QApplication>
 #include <QPointer>
 #include <QRect>
@@ -18,6 +18,7 @@ struct Row {
     bool selected;
     QRect bounds;
     int audioIndex;
+    std::optional<qint32> busChannel;
 };
 
 inline QWidget *controlView(QWidget &origin) {
@@ -84,7 +85,8 @@ inline std::optional<QVector<Row>> read(const QPointer<QWidget> &controls) {
         QRect bounds;
         if (flags[1] && edges[2] > edges[0] && edges[3] > edges[1])
             bounds = QRect(edges[0], edges[1], edges[2] - edges[0], edges[3] - edges[1]);
-        rows.append({track, flags[0] == 1, bounds, audioIndex(track, image.slide)});
+        const auto bus = MacNativeFairlightBusIdentity::fromTrack(track, image.slide);
+        rows.append({track, flags[0] == 1, bounds, bus ? -1 : audioIndex(track, image.slide), bus});
     }
     std::uintptr_t afterDelegate = 0;
     if (!controls || !copyMemory(view + delegateMember, &afterDelegate, sizeof(afterDelegate)) ||

@@ -212,12 +212,17 @@ class MacNativeFairlightLanePaint : public QObject {
         QVector<MacNativeFairlightHeaderTint::Row> headers;
         bool changed = false;
         for (const auto &row : *rows) {
-            if (row.audioIndex < 0 || row.bounds.isEmpty()) continue;
-            const auto model = MacNativeActiveTimeline::audioTrack(sequence, row.audioIndex);
-            const auto key = MacNativeDocumentTrackIdentity::inspect(std::uintptr_t(model.data())).key();
+            if (row.bounds.isEmpty() || (!row.busChannel && row.audioIndex < 0)) continue;
+            QString key;
+            if (row.busChannel)
+                key = MacNativeFairlightBusIdentity::key(*row.busChannel);
+            else {
+                const auto model = MacNativeActiveTimeline::audioTrack(sequence, row.audioIndex);
+                key = MacNativeDocumentTrackIdentity::inspect(std::uintptr_t(model.data())).key();
+            }
             const auto paint = paints->constFind(key);
             if (paint == paints->cend()) continue;
-            headers.append({row.bounds, *paint});
+            headers.append({row.bounds, *paint, row.busChannel.has_value()});
             if (paint->opacity <= 0) continue;
             const QRect bounds(0, trackTop + row.bounds.y(), canvasSize.width(), row.bounds.height());
             const auto visible = bounds.intersected(QRect(0, trackTop, canvasSize.width(), canvasSize.height() - trackTop));

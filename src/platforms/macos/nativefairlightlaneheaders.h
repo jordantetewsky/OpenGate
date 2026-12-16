@@ -61,7 +61,7 @@ class MacNativeFairlightLaneHeaders : public QObject {
     TimelineLaneCommands::Present present;
     QPointer<QWidget> surface, page;
     QPointer<QObject> sequence;
-    QHash<int, Header> headers;
+    QHash<std::uintptr_t, Header> headers;
     bool pending = false, reload = true;
 
     static void remove(Header &header) {
@@ -104,29 +104,39 @@ class MacNativeFairlightLaneHeaders : public QObject {
         sequence = activeSequence;
         if (!surface || !rows || !sequence) return;
 
-        QSet<int> visible;
+        QSet<std::uintptr_t> visible;
         for (const auto &row : *rows) {
-            if (row.audioIndex < 0 || row.bounds.isEmpty()) continue;
+            if ((!row.busChannel && row.audioIndex < 0) || row.bounds.isEmpty()) continue;
             // At expanded height the clip count sits above this area. Keep the
             // native left color strip and the right-side meter clear.
             const auto free = row.bounds.adjusted(26, 108, -43, -6);
             if (free.width() < 128 || free.height() < 48 || !surface->rect().contains(free))
                 continue;
-            const auto targets = MacNativeFairlightLaneContext::targetIndices(*rows, row);
-            auto &header = headers[row.audioIndex];
+            QVector<int> targets;
+            if (row.busChannel) {
+                for (const auto &target : *rows)
+                    if (target.busChannel && (target.track == row.track || (row.selected && target.selected)))
+                        targets.append(*target.busChannel);
+            } else {
+                targets = MacNativeFairlightLaneContext::targetIndices(*rows, row);
+            }
+            auto &header = headers[row.track];
             if (header.selected != targets || header.track != row.track) remove(header);
             if (!header.control) {
-                auto context = MacNativeFairlightLaneContext::forTrack(surface, sequence, targets,
-                    row.audioIndex, [self = QPointer<MacNativeFairlightLaneHeaders>(this)] {
-                        if (self) self->documentChanged();
-                    }, present, true);
+                const auto refresh = [self = QPointer<MacNativeFairlightLaneHeaders>(this)] {
+                    if (self) self->documentChanged();
+                };
+                auto context = row.busChannel
+                    ? MacNativeFairlightLaneContext::forBus(surface, sequence, *rows, row, refresh, present, true)
+                    : MacNativeFairlightLaneContext::forTrack(surface, sequence, targets,
+                        row.audioIndex, refresh, present, true);
                 if (!context) continue;
                 header = {create(*surface, *context), targets, row.track};
             }
             if (!header.control) continue;
             const auto minimum = header.control->minimumSizeHint();
             if (minimum.width() > free.width() || minimum.height() > free.height()) continue;
-            visible.insert(row.audioIndex);
+            visible.insert(row.track);
             if (reload) header.control->reload();
             header.control->setGeometry(QRect(free.topLeft(), QSize(free.width(), minimum.height())));
             if (header.control->isHidden()) {

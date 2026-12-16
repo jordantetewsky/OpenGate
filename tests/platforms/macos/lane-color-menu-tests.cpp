@@ -630,10 +630,21 @@ int main(int argc, char **argv) {
     QWidget header;
     const QPoint contextPoint(29, 42);
     Unbound::NativeClipColorMenus nativeMenus(&header, {}, {},
-        [&](QMenu &root, QAction &nativeTrackColor, QWidget &origin, QPoint point) {
-            if (&origin == &header && point == contextPoint)
-                Unbound::LaneColorMenu::insertAfter(root, nativeTrackColor, palette, selection, metadata);
+        [&](QMenu &root, QAction *nativeTrackColor, QWidget &origin, QPoint point) {
+            if (&origin != &header || point != contextPoint) return false;
+            return Unbound::LaneColorMenu::insertAfter(
+                root, nativeTrackColor, palette, selection, metadata) != nullptr;
         });
+    QMenu unanchored;
+    unanchored.setAttribute(Qt::WA_DontShowOnScreen);
+    unanchored.addAction("Bus Format");
+    QContextMenuEvent busContext(QContextMenuEvent::Mouse, QPoint(4, 5), contextPoint);
+    QApplication::sendEvent(&header, &busContext);
+    unanchored.popup(contextPoint);
+    QApplication::processEvents();
+    const auto busLane = unanchored.findChild<QMenu *>("openGateLaneColor");
+    if (!busLane || unanchored.actions().front() != busLane->menuAction()) return 33;
+    unanchored.close();
     menu.setAttribute(Qt::WA_DontShowOnScreen);
     QContextMenuEvent context(QContextMenuEvent::Mouse, QPoint(4, 5), contextPoint);
     QApplication::sendEvent(&header, &context);

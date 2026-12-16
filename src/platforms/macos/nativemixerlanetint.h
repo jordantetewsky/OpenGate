@@ -5,6 +5,7 @@
 #include "../../core/lanecolorpaint.h"
 #include "nativeactivetimeline.h"
 #include "nativefairlightcolorfill.h"
+#include "nativefairlightbusidentity.h"
 #include "nativefairlightpixmap.h"
 #include "nativedocumenttrackidentity.h"
 #include "nativepointerlease.h"
@@ -75,7 +76,9 @@ class MacNativeMixerLaneTint : public QObject {
     static inline thread_local const void *activePainter = nullptr;
 
     std::function<bool()> enabled;
-    QHash<int, ChannelPaint> channels;
+    static constexpr qint32 audioChannelKind = -2;
+    using Channel = QPair<qint32, qint32>;
+    QHash<Channel, ChannelPaint> channels;
     NativePointerLease paintLease;
     MacNativeFairlightColorFill fillLease;
     std::uintptr_t slide = 0;
@@ -95,8 +98,8 @@ class MacNativeMixerLaneTint : public QObject {
         using MacNativeImageVerification::copyMemory;
         if (address >= 16 && copyMemory(address, &table, sizeof(table)) &&
             table == owner->slide + 0x1b70b80 &&
-            copyMemory(address - 16 + 0x258, channel, sizeof(channel)) && channel[0] == -2) {
-            const auto assignment = owner->channels.find(channel[1]);
+            copyMemory(address - 16 + 0x258, channel, sizeof(channel))) {
+            const auto assignment = owner->channels.find({channel[0], channel[1]});
             if (assignment != owner->channels.end()) {
                 int edges[4]{};
                 // The verified geometry getter returns the four inclusive QRect edges.
@@ -211,7 +214,7 @@ class MacNativeMixerLaneTint : public QObject {
     }
 
     void project(const QPointer<QObject> &sequence, const LaneColorMetadata::Assignments &assignments) {
-        QHash<int, ChannelPaint> next;
+        QHash<Channel, ChannelPaint> next;
         if (sequence && !assignments.isEmpty()) {
             for (int index = 0; index < 512; ++index) {
                 const auto track = MacNativeActiveTimeline::audioTrack(sequence, index);
@@ -219,8 +222,13 @@ class MacNativeMixerLaneTint : public QObject {
                 const auto key = MacNativeDocumentTrackIdentity::inspect(std::uintptr_t(track.data())).key();
                 const auto assignment = assignments.constFind(key);
                 if (assignment == assignments.cend()) continue;
-                next.insert(index, {laneSurfaceTint(assignment.value(), LaneTintSurface::MixerStrip), {}, {}, {}});
+                next.insert({audioChannelKind, index},
+                    {laneSurfaceTint(assignment.value(), LaneTintSurface::MixerStrip), {}, {}, {}});
             }
+            for (auto entry = assignments.cbegin(); entry != assignments.cend(); ++entry)
+                if (const auto bus = MacNativeFairlightBusIdentity::fromKey(entry.key()))
+                    next.insert({MacNativeFairlightBusIdentity::channelKind, *bus},
+                        {laneSurfaceTint(entry.value(), LaneTintSurface::MixerStrip), {}, {}, {}});
         }
         const bool same = next.size() == channels.size() &&
             [this, &next] {
