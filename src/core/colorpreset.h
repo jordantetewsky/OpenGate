@@ -16,10 +16,14 @@ struct ColorStop {
     double position = 0, opacity = 1;
 };
 struct ColorPreset {
+    static constexpr int minimumTextureScale = 25;
+    static constexpr int defaultTextureScale = 100;
+    static constexpr int maximumTextureScale = 400;
     QString id, name, category, texture = "flat";
     QColor color = Qt::red;
     QVector<ColorStop> stops;
     double opacity = 1, strength = .45, angle = 90;
+    int textureScale = defaultTextureScale;
     bool opaque() const {
         return opacity == 1 && color.alpha() == 255 &&
                std::all_of(stops.cbegin(), stops.cend(), [](const ColorStop &stop) {
@@ -53,6 +57,7 @@ struct ColorPreset {
                       {"finish", texture},
                       {"finishStrength", strength * 100},
                       {"angle", angle}};
+        if (textureScale != defaultTextureScale) o["textureScale"] = textureScale;
         if (!stops.isEmpty()) {
             QJsonArray a;
             for (const auto &s : stops)
@@ -95,6 +100,11 @@ struct ColorPreset {
             return fail("Paint values are out of range.");
         p.opacity /= 100;
         p.strength /= 100;
+        double scale = 0;
+        if (!number(o, "textureScale", defaultTextureScale, minimumTextureScale,
+                    maximumTextureScale, scale) || scale != int(scale))
+            return fail("Texture scale is out of range.");
+        p.textureScale = int(scale);
         p.texture = o["finish"].toString("flat");
         if (!textures().contains(p.texture))
             return fail("Unsupported texture; the original file was not changed.");

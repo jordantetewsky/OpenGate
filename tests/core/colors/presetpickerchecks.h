@@ -142,9 +142,10 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
         for (auto candidate : category->findChildren<QMenu *>("openGatePaletteRowMenu"))
             if (candidate->isVisible()) menu = candidate;
         const auto actions = menu ? menu->actions() : QList<QAction *>{};
-        check(actions.size() == 1 && actions.front()->text() == label,
-              "the context menu names the action for the hovered row type");
-        if (actions.isEmpty()) return;
+        const auto action = std::find_if(actions.cbegin(), actions.cend(),
+            [&](const QAction *candidate) { return candidate->text() == label; });
+        check(action != actions.cend(), "the context menu offers actions for the hovered row type");
+        if (action == actions.cend()) return;
         QTimer answer;
         answer.setInterval(5);
         QObject::connect(&answer, &QTimer::timeout, [&] {
@@ -155,7 +156,7 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
                 }
         });
         answer.start();
-        actions.front()->trigger();
+        (*action)->trigger();
         menu->close();
         settle();
     };
@@ -168,5 +169,14 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
     rename(category->currentItem()->parent()->child(0), "Rename Color…", "Renamed swatch");
     check(palette.find(anchor.id)->name == "Renamed swatch" && editor.value().id == created.id,
           "right-click renames the targeted swatch rather than the current selection");
+    rename(category->currentItem()->parent(), "New Category…", "Created through menu");
+    check(palette.state().categories.back().name == "Created through menu",
+          "right-click creates a category");
+    auto targetCategory = category->topLevelItem(category->topLevelItemCount() - 1);
+    category->scrollToItem(targetCategory);
+    rename(targetCategory, "New Color", {});
+    check(editor.value().id != created.id && palette.find(editor.value().id) &&
+              editor.value().category == palette.state().categories.back().id,
+          "right-click creates a saved swatch in the hovered category");
 }
 } // namespace OpenGateTest

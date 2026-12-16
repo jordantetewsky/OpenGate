@@ -16,6 +16,7 @@ namespace Unbound {
 class ColorCategoryEditor : public QWidget {
   public:
     std::function<void(QString)> selected;
+    std::function<void(QString, QString)> colorRequested;
     std::function<void(const QString &, const QString &)> presetRenamed;
     std::function<void(const ColorPalette::Data &)> changed;
     explicit ColorCategoryEditor(QWidget *owner = nullptr) : QWidget(owner) {
@@ -31,14 +32,17 @@ class ColorCategoryEditor : public QWidget {
         tree->setObjectName("openGatePaletteCategories");
         box->addWidget(tree);
         auto buttons = new QHBoxLayout;
-        auto add = new QPushButton("New Category"), rename = new QPushButton("Rename"),
-             remove = new QPushButton("Remove Category");
+        auto add = new QPushButton("New Category"), remove = new QPushButton("Remove Category");
+        rename = new QPushButton("Rename");
+        rename->setObjectName("openGateRenamePaletteItem");
+        rename->setEnabled(false);
         box->addWidget(add);
         buttons->addWidget(rename);
         buttons->addWidget(remove);
         box->addLayout(buttons);
         connect(tree, &QTreeWidget::currentItemChanged, this,
                 [this](QTreeWidgetItem *item, QTreeWidgetItem *) {
+                    updateRename(item);
                     if (item && item->parent() && selected)
                         selected(item->data(0, Qt::UserRole).toString());
                 });
@@ -79,44 +83,44 @@ class ColorCategoryEditor : public QWidget {
             else
                 setData(model, currentId());
         };
-        connect(add, &QPushButton::clicked, this, [this] {
-            if (model.categories.size() >= 32)
-                return;
-            bool ok = false;
-            const auto text =
-                QInputDialog::getText(this, "New category", "Name", QLineEdit::Normal, {}, &ok)
-                    .trimmed();
-            if (!ok || text.isEmpty() || text.size() > 80)
-                return;
-            auto next = model;
-            next.categories.append({ColorPalette::newId(), text});
-            if (changed)
-                changed(next);
-        });
+        connect(add, &QPushButton::clicked, this, &ColorCategoryEditor::newCategory);
         connect(rename, &QPushButton::clicked, this, [this] {
             const auto item = tree->currentItem();
-            if (!item) return;
-            const auto category = item->parent() ? item->parent() : item;
-            renameItem(category->data(0, Qt::UserRole).toString(), category->text(0), false);
+            if (item)
+                renameItem(item->data(0, Qt::UserRole).toString(), item->text(0), item->parent());
         });
         tree->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &point) {
             const auto item = tree->itemAt(point);
-            if (!item) return;
             auto menu = new QMenu(tree);
             menu->setObjectName("openGatePaletteRowMenu");
             connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
             if (window()->testAttribute(Qt::WA_DontShowOnScreen))
                 menu->setAttribute(Qt::WA_DontShowOnScreen);
-            const bool preset = item->parent();
-            const auto action = menu->addAction(preset ? "Rename Color…" : "Rename Category…");
-            const QPersistentModelIndex target(tree->indexAt(point));
-            connect(action, &QAction::triggered, this, [this, target, preset] {
-                QTimer::singleShot(0, this, [this, target, preset] {
-                    if (target.isValid())
-                        renameItem(target.data(Qt::UserRole).toString(), target.data().toString(), preset);
-                });
+            const auto addColor = menu->addAction("New Color");
+            const auto addCategory = menu->addAction("New Category…");
+            const auto group = item && item->parent() ? item->parent() : item;
+            const auto category = group ? group->data(0, Qt::UserRole).toString() : insertionCategory();
+            const auto anchor = item && item->parent()
+                ? item->data(0, Qt::UserRole).toString() : QString();
+            connect(addColor, &QAction::triggered, this, [this, category, anchor] {
+                if (colorRequested) colorRequested(category, anchor);
             });
+            connect(addCategory, &QAction::triggered, this, [this] {
+                QTimer::singleShot(0, this, [this] { newCategory(); });
+            });
+            if (item) {
+                menu->addSeparator();
+                const bool preset = item->parent();
+                const auto action = menu->addAction(preset ? "Rename Color…" : "Rename Category…");
+                const QPersistentModelIndex target(tree->indexAt(point));
+                connect(action, &QAction::triggered, this, [this, target, preset] {
+                    QTimer::singleShot(0, this, [this, target, preset] {
+                        if (target.isValid())
+                            renameItem(target.data(Qt::UserRole).toString(), target.data().toString(), preset);
+                    });
+                });
+            }
             menu->popup(tree->viewport()->mapToGlobal(point));
         });
         connect(remove, &QPushButton::clicked, this, [this] {
@@ -169,13 +173,34 @@ class ColorCategoryEditor : public QWidget {
                 }
             group->setExpanded(expanded.value(c.id, true));
         }
+        updateRename(tree->currentItem());
     }
     QString insertionCategory() const { return categoryId(); }
     QString insertionAnchor() const { return currentId(); }
 
   private:
     ColorCategoryTree *tree;
+    QPushButton *rename;
     ColorPresetPaint paint;
+    void updateRename(const QTreeWidgetItem *item) {
+        rename->setText(!item ? "Rename" : item->parent() ? "Rename Color…" : "Rename Category…");
+        rename->setEnabled(item);
+    }
+
+    void newCategory() {
+        if (model.categories.size() >= 32)
+            return;
+        bool ok = false;
+        const auto text =
+            QInputDialog::getText(this, "New category", "Name", QLineEdit::Normal, {}, &ok)
+                .trimmed();
+        if (!ok || text.isEmpty() || text.size() > 80)
+            return;
+        auto next = model;
+        next.categories.append({ColorPalette::newId(), text});
+        if (changed)
+            changed(next);
+    }
     void renameItem(const QString &id, const QString &original, bool preset) {
         bool ok = false;
         const auto text = QInputDialog::getText(this, preset ? "Rename Color" : "Rename Category",

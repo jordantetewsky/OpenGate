@@ -9,9 +9,9 @@ namespace Unbound {
 // Absence of an assignment represents the stock lane background.
 struct LaneColor {
     static constexpr int defaultOpacity = 21;
-    static constexpr int minimumTextureScale = 25;
-    static constexpr int defaultTextureScale = 100;
-    static constexpr int maximumTextureScale = 400;
+    static constexpr int minimumTextureScale = ColorPreset::minimumTextureScale;
+    static constexpr int defaultTextureScale = ColorPreset::defaultTextureScale;
+    static constexpr int maximumTextureScale = ColorPreset::maximumTextureScale;
     ColorPreset swatch;
     int opacity = defaultOpacity;
     QString textureOverride;

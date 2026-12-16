@@ -53,6 +53,31 @@ template <class Check> void presetUpdateVisibilityChecks(Check check, const QStr
     check(palette.find("red")->texture == "stipple-coarse" && !editor->modified() &&
               !update->isEnabled(),
           "visible Update commits through the existing palette owner and clears pending state");
+    auto reset = editor->findChild<QPushButton *>("openGateResetSavedColor");
+    auto opacity = editor->findChild<QSlider *>("openGateTextureOpacity");
+    auto scale = editor->findChild<QSlider *>("openGateTextureScale");
+    check(reset && !reset->isEnabled() && opacity && scale,
+          "saved color starts with Reset disabled and exposes texture sliders");
+    if (reset && opacity && scale) {
+        opacity->setValue(32);
+        scale->setValue(180);
+        check(reset->isEnabled() && editor->value().textureScale == 180 &&
+                  qRound(editor->value().strength * 100) == 32 &&
+                  palette.find("red")->textureScale == 100,
+              "texture slides update only the draft and enable Reset to Saved Color");
+        reset->click();
+        check(!reset->isEnabled() && scale->value() == 100 &&
+                  opacity->value() == qRound(palette.find("red")->strength * 100),
+              "Reset restores both saved texture controls");
+        scale->setValue(180);
+        update->click();
+        Unbound::ColorPreset roundTrip;
+        QString error;
+        check(palette.find("red")->textureScale == 180 &&
+                  Unbound::ColorPreset::parse(palette.find("red")->json(), roundTrip, error) &&
+                  roundTrip.textureScale == 180,
+              "texture scale survives the preset save and reload format");
+    }
     presetPickerChecks(check, manager, *editor, palette);
     manager.resize(360, 1000);
     settle();

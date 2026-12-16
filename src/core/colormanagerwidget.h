@@ -104,14 +104,11 @@ class ColorManagerWidget : public QWidget {
             report(palette.replace(next));
             categories->setData(palette.state(), selected);
         };
+        categories->colorRequested = [this](const QString &category, const QString &anchor) {
+            addColor(category, anchor);
+        };
         connect(add, &QPushButton::clicked, this, [this] {
-            ColorPreset p;
-            p.id = ColorPalette::newId();
-            p.name = "New Color";
-            p.category = categories->insertionCategory();
-            if (p.category.isEmpty()) p.category = palette.state().categories.front().id;
-            if (create(p, categories->insertionAnchor()))
-                editor->focusName();
+            addColor(categories->insertionCategory(), categories->insertionAnchor());
         });
         connect(duplicate, &QPushButton::clicked, this, [this] {
             auto p = editor->value();
@@ -193,6 +190,7 @@ class ColorManagerWidget : public QWidget {
         editor->preview = {};
         editor->commit = {};
         categories->selected = {};
+        categories->colorRequested = {};
         categories->presetRenamed = {};
         categories->changed = {};
     }
@@ -255,6 +253,14 @@ class ColorManagerWidget : public QWidget {
         }
         categories->setData(palette.state(), selected);
         select(selected);
+    }
+    void addColor(QString category, const QString &anchor) {
+        ColorPreset p;
+        p.id = ColorPalette::newId();
+        p.name = "New Color";
+        p.category = category.isEmpty() ? palette.state().categories.front().id : category;
+        if (create(p, anchor))
+            editor->focusName();
     }
     bool create(const ColorPreset &p, const QString &anchor = {}) {
         auto next = palette.state();

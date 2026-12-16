@@ -83,15 +83,17 @@ class ColorPresetEditor : public QWidget {
         for (int i = 0; i < ids.size(); ++i)
             texture->addItem(names[i], ids[i]);
         form->addRow("Texture for this preset", texture);
-        strength = number(0, 100);
-        form->addRow("Texture strength %", strength);
         opacity = number(0, 100);
         form->addRow("Paint opacity %", opacity);
+        strength = sliderField("Texture opacity %", "openGateTextureOpacity", 0, 100);
+        scale = sliderField("Texture scale %", "openGateTextureScale",
+                            ColorPreset::minimumTextureScale, ColorPreset::maximumTextureScale);
         state = new QLabel;
         state->setWordWrap(true);
         box->addWidget(state);
         auto buttons = new QHBoxLayout;
-        revert = new QPushButton("Revert");
+        revert = new QPushButton("Reset to Saved Color");
+        revert->setObjectName("openGateResetSavedColor");
         updateButton = new QPushButton("Update Preset");
         updateButton->setObjectName("openGateUpdatePreset");
         buttons->addStretch();
@@ -216,6 +218,12 @@ class ColorPresetEditor : public QWidget {
                         changed();
                     }
                 });
+        connect(scale, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double value) {
+            if (!rendering) {
+                draft.textureScale = int(value);
+                changed();
+            }
+        });
         connect(opacity, qOverload<double>(&QDoubleSpinBox::valueChanged), this,
                 [this](double value) {
                     if (!rendering) {
@@ -265,7 +273,7 @@ class ColorPresetEditor : public QWidget {
     QLineEdit *name, *hex;
     QCheckBox *gradient;
     QComboBox *stop, *angle, *texture;
-    QDoubleSpinBox *position, *stopAlpha, *strength, *opacity;
+    QDoubleSpinBox *position, *stopAlpha, *strength, *opacity, *scale;
     QSlider *hue, *saturation, *lightness;
     QPushButton *add, *remove, *revert, *updateButton;
     ColorPickerButton *pick;
@@ -285,6 +293,23 @@ class ColorPresetEditor : public QWidget {
         auto s = new QSlider(Qt::Horizontal);
         s->setRange(min, max);
         return s;
+    }
+    QDoubleSpinBox *sliderField(const QString &label, const QString &id, int min, int max) {
+        auto field = new QWidget;
+        auto row = new QHBoxLayout(field);
+        row->setContentsMargins(0, 0, 0, 0);
+        auto drag = slider(min, max);
+        drag->setObjectName(id);
+        drag->setAccessibleName(label);
+        auto value = number(min, max);
+        value->setAccessibleName(label);
+        row->addWidget(drag, 1);
+        row->addWidget(value);
+        connect(drag, &QSlider::valueChanged, value, &QDoubleSpinBox::setValue);
+        connect(value, qOverload<double>(&QDoubleSpinBox::valueChanged), drag,
+                [drag](double v) { drag->setValue(int(v)); });
+        form->addRow(label, field);
+        return value;
     }
     QColor color() const {
         return draft.stops.isEmpty() ? draft.color : draft.stops[selectedStop].color;
@@ -380,7 +405,9 @@ class ColorPresetEditor : public QWidget {
         angle->setCurrentIndex(angle->findData(int(draft.angle)));
         texture->setCurrentIndex(texture->findData(draft.texture));
         strength->setValue(draft.strength * 100);
-        strength->setEnabled(draft.texture != "flat");
+        scale->setValue(draft.textureScale);
+        strength->parentWidget()->setEnabled(draft.texture != "flat");
+        scale->parentWidget()->setEnabled(draft.texture != "flat");
         opacity->setValue(draft.opacity * 100);
         rendering = false;
         refreshStatus();
