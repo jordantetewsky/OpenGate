@@ -77,7 +77,7 @@ class MacNativeMixerLaneTint : public QObject {
 
     std::function<bool()> enabled;
     static constexpr qint32 audioChannelKind = -2;
-    using Channel = QPair<qint32, qint32>;
+    using Channel = MacNativeFairlightBusIdentity::Channel;
     QHash<Channel, ChannelPaint> channels;
     NativePointerLease paintLease;
     MacNativeFairlightColorFill fillLease;
@@ -227,7 +227,7 @@ class MacNativeMixerLaneTint : public QObject {
             }
             for (auto entry = assignments.cbegin(); entry != assignments.cend(); ++entry)
                 if (const auto bus = MacNativeFairlightBusIdentity::fromKey(entry.key()))
-                    next.insert({MacNativeFairlightBusIdentity::channelKind, *bus},
+                    next.insert(*bus,
                         {laneSurfaceTint(entry.value(), LaneTintSurface::MixerStrip), {}, {}, {}});
         }
         const bool same = next.size() == channels.size() &&

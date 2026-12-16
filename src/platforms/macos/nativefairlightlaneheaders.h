@@ -52,7 +52,8 @@ class MacNativeFairlightLaneHeaders : public QObject {
   private:
     struct Header {
         QPointer<LaneColorMenu> control;
-        QVector<int> selected;
+        QVector<int> selectedAudio;
+        QVector<MacNativeFairlightBusIdentity::Channel> selectedBuses;
         std::uintptr_t track = 0;
     };
     CreateControls create;
@@ -113,15 +114,17 @@ class MacNativeFairlightLaneHeaders : public QObject {
             if (free.width() < 128 || free.height() < 48 || !surface->rect().contains(free))
                 continue;
             QVector<int> targets;
+            QVector<MacNativeFairlightBusIdentity::Channel> buses;
             if (row.busChannel) {
                 for (const auto &target : *rows)
                     if (target.busChannel && (target.track == row.track || (row.selected && target.selected)))
-                        targets.append(*target.busChannel);
+                        buses.append(*target.busChannel);
             } else {
                 targets = MacNativeFairlightLaneContext::targetIndices(*rows, row);
             }
             auto &header = headers[row.track];
-            if (header.selected != targets || header.track != row.track) remove(header);
+            if (header.selectedAudio != targets || header.selectedBuses != buses || header.track != row.track)
+                remove(header);
             if (!header.control) {
                 const auto refresh = [self = QPointer<MacNativeFairlightLaneHeaders>(this)] {
                     if (self) self->documentChanged();
@@ -131,7 +134,7 @@ class MacNativeFairlightLaneHeaders : public QObject {
                     : MacNativeFairlightLaneContext::forTrack(surface, sequence, targets,
                         row.audioIndex, refresh, present, true);
                 if (!context) continue;
-                header = {create(*surface, *context), targets, row.track};
+                header = {create(*surface, *context), targets, buses, row.track};
             }
             if (!header.control) continue;
             const auto minimum = header.control->minimumSizeHint();

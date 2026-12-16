@@ -222,7 +222,8 @@ class MacNativeFairlightLanePaint : public QObject {
             }
             const auto paint = paints->constFind(key);
             if (paint == paints->cend()) continue;
-            headers.append({row.bounds, *paint, row.busChannel.has_value()});
+            headers.append({row.bounds, *paint, row.busChannel &&
+                row.busChannel->first == MacNativeFairlightBusIdentity::flexBusKind});
             if (paint->opacity <= 0) continue;
             const QRect bounds(0, trackTop + row.bounds.y(), canvasSize.width(), row.bounds.height());
             const auto visible = bounds.intersected(QRect(0, trackTop, canvasSize.width(), canvasSize.height() - trackTop));

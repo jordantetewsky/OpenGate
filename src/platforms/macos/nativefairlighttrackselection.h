@@ -18,7 +18,7 @@ struct Row {
     bool selected;
     QRect bounds;
     int audioIndex;
-    std::optional<qint32> busChannel;
+    std::optional<MacNativeFairlightBusIdentity::Channel> busChannel;
 };
 
 inline QWidget *controlView(QWidget &origin) {
