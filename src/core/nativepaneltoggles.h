@@ -29,19 +29,15 @@ public:
     std::function<bool()> blocked;
     void sync(QWidget *root,bool nativeSnapshot=false) { nativeRoot=root;sync(nativeSnapshot); }
     void wire(QWidget *root) {
-        if (!root) return;nativeRoot=root;
-        for (auto button:root->window()->findChildren<QAbstractButton *>()) {
-            for (int i=0;i<entries.size();++i) {
-                const auto &entry=entries[i];
-                const bool matches=entry.matches ? entry.matches(button) : !entry.toggle.isEmpty() && button->objectName().startsWith(QStringLiteral("btnEditToggle")+entry.toggle+"In");
-                if(!matches || observed.contains(button))continue;
-                observed.insert(button,i);button->installEventFilter(this);
-                connect(button,&QObject::destroyed,this,[this,button]{observed.remove(button);});
-                connect(button,&QAbstractButton::clicked,this,[this,button,i]{activate(button,i);});
-                connect(button,&QAbstractButton::toggled,this,[this](bool){schedule();});
-            }
-        }
+        if (!root) return;
+        nativeRoot=root;
+        for (auto button:root->window()->findChildren<QAbstractButton *>()) wireButton(button);
         sync();
+    }
+    void observeShown(QWidget *widget) {
+        auto button=qobject_cast<QAbstractButton *>(widget);
+        if (button && nativeRoot && button->window()==nativeRoot->window() && wireButton(button))
+            schedule();
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
@@ -67,6 +63,22 @@ protected:
     }
 private:
     struct Entry { QString toggle; std::function<bool()> managed,shown;std::function<void()> request;std::function<bool(QAbstractButton *)> matches={}; };
+    bool wireButton(QAbstractButton *button) {
+        if (observed.contains(button)) return false;
+        for (int i=0;i<entries.size();++i) {
+            const auto &entry=entries[i];
+            const bool matches=entry.matches ? entry.matches(button) : !entry.toggle.isEmpty() &&
+                button->objectName().startsWith(QStringLiteral("btnEditToggle")+entry.toggle+"In");
+            if (!matches) continue;
+            observed.insert(button,i);
+            button->installEventFilter(this);
+            connect(button,&QObject::destroyed,this,[this,button]{observed.remove(button);});
+            connect(button,&QAbstractButton::clicked,this,[this,button,i]{activate(button,i);});
+            connect(button,&QAbstractButton::toggled,this,[this](bool){schedule();});
+            return true;
+        }
+        return false;
+    }
     bool unavailable() const {return nativePanelActivationDepth || (blocked && blocked());}
     void activate(QAbstractButton *button,int i) {
         if(unavailable() || !entries[i].managed() || !nativeRoot || !currentNativePanelControl(button,nativeRoot->window()))return;
@@ -82,13 +94,25 @@ private:
         // Block every managed peer before changing any value. Native radio-like
         // groups may uncheck a different button as a side effect of setChecked.
         std::vector<std::unique_ptr<QSignalBlocker>> blockers;
-        for(auto it=observed.begin();it!=observed.end();++it)if(nativeSnapshot || entries[it.value()].managed())blockers.emplace_back(new QSignalBlocker(it.key()));
-        QSet<QButtonGroup *> exclusiveGroups;QList<QAbstractButton *> exclusiveButtons;
-        for(auto it=observed.begin();it!=observed.end();++it)if(nativeSnapshot || entries[it.value()].managed()) {
-            if(auto group=it.key()->group())if(group->exclusive()){exclusiveGroups.insert(group);group->setExclusive(false);}
-            if(it.key()->autoExclusive()){exclusiveButtons.append(it.key());it.key()->setAutoExclusive(false);}
+        QHash<int,bool> managed,shown;
+        QList<QAbstractButton *> controls;
+        for (auto it=observed.cbegin();it!=observed.cend();++it) {
+            const auto index=it.value();
+            if (!managed.contains(index)) managed.insert(index,nativeSnapshot || entries[index].managed());
+            if (!managed.value(index)) continue;
+            controls.append(it.key());
+            blockers.emplace_back(new QSignalBlocker(it.key()));
         }
-        for(auto it=observed.begin();it!=observed.end();++it){const auto &entry=entries[it.value()];if(nativeSnapshot || entry.managed())it.key()->setChecked(entry.shown());}
+        QSet<QButtonGroup *> exclusiveGroups;QList<QAbstractButton *> exclusiveButtons;
+        for (auto button:controls) {
+            if(auto group=button->group())if(group->exclusive()){exclusiveGroups.insert(group);group->setExclusive(false);}
+            if(button->autoExclusive()){exclusiveButtons.append(button);button->setAutoExclusive(false);}
+        }
+        for (auto button:controls) {
+            const auto index=observed.value(button);
+            if (!shown.contains(index)) shown.insert(index,entries[index].shown());
+            button->setChecked(shown.value(index));
+        }
         for(auto button:exclusiveButtons)button->setAutoExclusive(true);
         for(auto group:exclusiveGroups)group->setExclusive(true);
     }
