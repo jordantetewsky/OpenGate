@@ -12,6 +12,7 @@
 #include "../../../src/core/timelineeditlaneselection.h"
 #include "../../../src/core/timelineindexlanerows.h"
 #include "../../../src/core/timelinelaneselectionbutton.h"
+#include "../../core/colors/lanehandoffchecks.h"
 #include <QStandardItemModel>
 #include <QApplication>
 #include <QComboBox>
@@ -599,6 +600,14 @@ static bool surfaceTintKeepsFixedOpacity() {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     if (!surfaceTintKeepsFixedOpacity()) return 99;
+    Unbound::ColorPreset handoffSwatch;
+    handoffSwatch.id = "handoff-swatch";
+    handoffSwatch.name = "Handoff Swatch";
+    handoffSwatch.category = "custom";
+    if (!OpenGateTest::laneHandoffKeepsTrackIdentity(handoffSwatch)) {
+        std::fputs("Lane handoff fixture failed\n", stderr);
+        return 97;
+    }
     QTemporaryDir files;
     Unbound::ColorPalette palette(files.path() + "/Colors.json");
     Unbound::ColorPreset flatRed;

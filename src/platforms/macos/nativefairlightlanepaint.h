@@ -10,6 +10,7 @@
 #include "nativefairlighttrackselection.h"
 #include "nativepointerlease.h"
 #include "nativetimelinelanerecord.h"
+#include "nativelanehandoff.h"
 #include "../../core/diagnostics.h"
 #include "../../core/lanecolormetadata.h"
 #include <QDynamicPropertyChangeEvent>
@@ -189,7 +190,9 @@ class MacNativeFairlightLanePaint : public QObject {
         if (projectedSequence != active || !paints) {
             const auto record = MacNativeTimelineLaneRecord::inspect(active, status, current);
             paints = record && record->manifest
-                ? LaneColorMetadata([record] { return record->manifest; }, {}).snapshot() : std::nullopt;
+                ? LaneColorMetadata([record, active, current] {
+                    return MacNativeLaneHandoff::read(active, *record, current);
+                }, {}).snapshot() : std::nullopt;
         }
         if (!paints || paints->isEmpty()) {
             tiles.clear();

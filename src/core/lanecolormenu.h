@@ -57,7 +57,7 @@ class LaneColorMenu : public QWidget {
         if (trackColor && index < 0) return nullptr;
         const auto before = siblings.value(index + 1);
         auto submenu = new QMenu("Lane Color", &parent);
-        auto controls = createControls(*submenu, palette, selection, std::move(metadata), hooks);
+        auto controls = createControls(*submenu, palette, selection, metadata, hooks);
         if (!controls) {
             delete submenu;
             return nullptr;
@@ -72,6 +72,23 @@ class LaneColorMenu : public QWidget {
             parent.insertAction(before, clear);
         }
         controls->addChoices(*submenu, hooks.openManager);
+        const auto keys = selection.keys();
+        if (keys.size() == 1 && (!hooks.editable || hooks.editable(keys.first()))) {
+            const auto target = metadata.inspect(keys);
+            const auto unmatched = target && !target->hasPaint
+                ? metadata.unmatchedTints() : QVector<LaneColorMetadata::UnmatchedTint>{};
+            if (!unmatched.isEmpty()) {
+                auto recovery = submenu->addMenu(tr("Restore Unmatched Tint"));
+                for (const auto &entry : unmatched) {
+                    auto action = recovery->addAction(tr("%1 · %2").arg(entry.label, entry.color.swatch.name));
+                    connect(action, &QAction::triggered, recovery, [metadata, hooks, entry, key = keys.first()] {
+                        if ((hooks.current && !hooks.current()) || (hooks.editable && !hooks.editable(key)))
+                            return;
+                        if (metadata.restoreUnmatched(entry.key, key) && hooks.changed) hooks.changed();
+                    });
+                }
+            }
+        }
         submenu->addSeparator();
         connect(submenu, &QMenu::aboutToHide, controls, [controls] { controls->cancelPreview(); });
         auto action = new QWidgetAction(submenu);

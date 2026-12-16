@@ -87,21 +87,4 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
 
 inline QString localId(QGraphicsObject *header) { return inspect(header, false).databaseId; }
 
-// Initialize a missing portable ID only when committing paint. Reuse the
-// verified database UUID as the initial value so the open selection stays valid.
-inline bool initializePortableId(QGraphicsObject *header, const QString &id) {
-    QPointer<QGraphicsObject> alive = header;
-    const auto before = inspect(header, true);
-    if (!before.model || id.isEmpty()) return false;
-    if (!before.portableId.isEmpty()) return before.portableId == id;
-    if (before.databaseId != id) return false;
-    const auto meta = before.model->metaObject();
-    const int propertyIndex = meta->indexOfProperty("UniqueTrackId");
-    if (propertyIndex < 0) return false;
-    const auto property = meta->property(propertyIndex);
-    if (property.userType() != QMetaType::QString || !property.isWritable() ||
-        !property.write(before.model, id)) return false;
-    const auto after = inspect(alive, true);
-    return after.model == before.model && after.portableId == id;
-}
 } // namespace Unbound::MacNativeEditTrackIdentity

@@ -10,6 +10,7 @@
 #include "nativedocumenttrackidentity.h"
 #include "nativepointerlease.h"
 #include "nativetimelinelanerecord.h"
+#include "nativelanehandoff.h"
 #include <QAbstractScrollArea>
 #include <QEvent>
 #include <QRegion>
@@ -195,7 +196,9 @@ class MacNativeMixerLaneTint : public QObject {
         const auto current = [sequence] { return MacNativeActiveTimeline::sequence() == sequence; };
         const auto record = MacNativeTimelineLaneRecord::inspect(sequence, status, current);
         const auto assignments = record && record->manifest
-            ? LaneColorMetadata([record] { return record->manifest; }, {}).snapshot() : std::nullopt;
+            ? LaneColorMetadata([record, sequence, current] {
+                    return MacNativeLaneHandoff::read(sequence, *record, current);
+                }, {}).snapshot() : std::nullopt;
         project(sequence, assignments.value_or(LaneColorMetadata::Assignments{}));
     }
 
