@@ -23,7 +23,36 @@ class ClipColorPresetCommands : public QObject {
             for (const auto &id : registered)
                 commands->remove(commandId(id));
     }
-    void prepare(QMenu *native, QWidget *origin) {
+    static QString selectedDocumentPreset(const ClipColorAssignmentBackend::Selection &selection) {
+        QString id;
+        for (const auto &value : selection.records) {
+            if (!value.available || !value.present) return {};
+            const auto record = ClipColorAssignment::decode(value.bytes);
+            if (!record || !record->matchesNative(value.nativeColor) ||
+                (!id.isEmpty() && id != record->paint.id)) return {};
+            id = record->paint.id;
+        }
+        return id;
+    }
+    void prepare(QMenu *native, QWidget *origin,
+                 const ClipColorAssignmentBackend::Selection *document = nullptr) {
+        if (document) {
+            const bool writable = !document->records.isEmpty() &&
+                std::all_of(document->records.cbegin(), document->records.cend(),
+                    [](const auto &record) { return record.available || record.needsNativeRecord; });
+            menu.prepare(native, palette, selectedDocumentPreset(*document),
+                [writable](const ColorPreset &preset) { return writable && preset.opaque(); },
+                [this, apply = document->apply](const QString &id) {
+                    const auto preset = palette.find(id);
+                    if (!preset || !preset->opaque() || !apply) return;
+                    const auto fallback = ClipColorFallback::nearest(*preset);
+                    const ClipColorAssignment assignment{*preset, fallback};
+                    MenuTrackingCommand::queue(this, [apply, assignment] {
+                        apply(assignment.encode(), assignment.fallback, "Set Clip Color: " + assignment.paint.name);
+                    });
+                }, true);
+            return;
+        }
         auto target = resolve ? resolve(origin) : nullptr;
         if (!target) {
             menu.hide(native);

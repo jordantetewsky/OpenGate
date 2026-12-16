@@ -219,13 +219,21 @@ class ClipColorPreviewCommands : public QObject {
     }
     void prepare(QMenu *menu, QWidget *origin) {
         const auto panel = target(origin).panel;
+        std::optional<ClipColorAssignmentBackend::Selection> nativeSelection;
+        if (presets && origin && !textEditor(origin) &&
+            PanelCommandContext::capture(origin, {"WStackPage_Audio"}).surface) {
+            const auto backend = document ? document.data() : platformClipColorAssignmentBackend();
+            if (backend && backend->isActive()) nativeSelection = backend->documentSelection(origin);
+        }
+        const auto pageSelection = nativeSelection ? &*nativeSelection : nullptr;
         if (nativeAssignments)
-            nativeAssignments->prepare(menu, origin, panel == "frameConformTimelines" ? timeline(origin) : nullptr);
+            nativeAssignments->prepare(menu, origin, panel == "frameConformTimelines" ? timeline(origin) : nullptr,
+                pageSelection, pageSelection && !ClipColorPresetCommands::selectedDocumentPreset(*pageSelection).isEmpty());
         if (presets)
-            presets->prepare(menu, origin);
+            presets->prepare(menu, origin, pageSelection);
         const bool managerSupported =
-            openManager && (panel == "frameConformTimelines" || panel == "frameEditPageMediaPool");
-        const bool presetSupported = presets && panel == "frameConformTimelines";
+            openManager && (panel == "frameConformTimelines" || panel == "frameEditPageMediaPool" || pageSelection);
+        const bool presetSupported = presets && (panel == "frameConformTimelines" || pageSelection);
         const bool redSupported =
             previewEnabled && !id(origin, "red").isEmpty() && !presetSupported;
         const bool supported = managerSupported || redSupported || presetSupported;
@@ -287,8 +295,11 @@ class ClipColorPreviewCommands : public QObject {
     void prepareTrack(QMenu *menu, QWidget *origin) {
         if (nativeAssignments) nativeAssignments->prepare(menu, nullptr, nullptr);
         if (presets) presets->prepare(menu, nullptr);
-        const bool supported = openManager &&
-            PanelCommandContext::capture(origin, {"frameConformTimelines"}).surface;
+        const auto trackSurface = PanelCommandContext::capture(
+            origin, {"frameConformTimelines", "frameTimelineTrackControl", "frameTimelineTracksView", "FL Timeline"});
+        const bool supported = openManager && trackSurface.surface &&
+            (trackSurface.panel == "frameConformTimelines" ||
+             PanelCommandContext::capture(origin, {"WStackPage_Audio"}).surface);
         if (!supported && !menus.contains(menu))
             return;
         auto &entry = ensureMenu(menu);

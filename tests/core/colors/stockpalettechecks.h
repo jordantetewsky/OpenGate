@@ -28,37 +28,37 @@ template <class Check> void stockPaletteChecks(Check check, const QString &direc
               Unbound::ColorPalette::encode(palette.state()) == original,
           "custom import cannot replace the protected native category");
     Unbound::ColorManagerWidget manager(palette, drafts);
-    auto stock = manager.findChild<QComboBox *>("openGateStockColorComparison");
+    auto stock = manager.findChild<QLabel *>("openGateStockColorComparison");
     auto editor = dynamic_cast<Unbound::ColorPresetEditor *>(
         manager.findChild<QWidget *>("openGateColorPresetEditor"));
     if (!editor)
         for (auto candidate : manager.findChildren<QWidget *>())
             if ((editor = dynamic_cast<Unbound::ColorPresetEditor *>(candidate)))
                 break;
-    check(stock && stock->count() == 16 && !stock->isEditable(),
-          "manager exposes the complete native comparison palette without editable rows");
-    QVector<QPair<QString, QColor>> baseline;
-    if (stock)
-        for (int i = 0; i < stock->count(); ++i)
-            baseline.append({stock->itemText(i), stock->itemData(i).value<QColor>()});
-    const auto draft = editor ? editor->value() : Unbound::ColorPreset();
-    if (stock)
-        stock->setCurrentIndex(0);
-    check(editor && editor->value() == draft &&
+    auto tree = manager.findChild<QTreeWidget *>("openGatePaletteCategories");
+    check(stock && editor && tree, "the manager displays the automatic Resolve match");
+    if (!stock || !editor || !tree) return;
+    check(stock->text() == Unbound::ClipColorFallback::nearest(editor->value()),
+          "the displayed match uses the same calculation as clip assignment");
+    auto group = tree->topLevelItem(tree->topLevelItemCount() - 1);
+    tree->setCurrentItem(group->child(group->childCount() - 1));
+    check(editor->value().id == custom.id && stock->text() == Unbound::ClipColorFallback::nearest(custom),
+          "selecting a saved swatch updates the editor and stock match together");
+    auto edited = editor->value();
+    edited.stops = {{"start", QColor("#EB6E01"), 0, 1}, {"end", QColor("#FFA833"), 1, 1}};
+    const QString beforeEdit = stock->text();
+    editor->restoreDraft(custom, edited);
+    check(stock->text() != beforeEdit && stock->text() == Unbound::ClipColorFallback::nearest(edited) &&
               Unbound::ColorPalette::encode(palette.state()) == original,
-          "selecting a native comparison never edits or commits a custom preset");
+          "an unsaved gradient updates the match without writing the saved preset");
     QPushButton *remove = nullptr;
     for (auto button : manager.findChildren<QPushButton *>())
         if (button->text() == "Remove Color")
             remove = button;
     if (remove)
         remove->click();
-    bool unchanged = stock && stock->count() == baseline.size();
-    if (stock)
-        for (int i = 0; i < baseline.size(); ++i)
-            unchanged &= stock->itemText(i) == baseline[i].first &&
-                         stock->itemData(i).value<QColor>() == baseline[i].second;
-    check(remove && palette.state().presets.size() == 1 && unchanged,
-          "Remove Color deletes only the selected custom preset and preserves every native swatch");
+    check(remove && palette.state().presets.size() == 1 &&
+              stock->text() == Unbound::ClipColorFallback::nearest(editor->value()),
+          "removing a custom preset switches the displayed match to the remaining swatch");
 }
 } // namespace OpenGateTest

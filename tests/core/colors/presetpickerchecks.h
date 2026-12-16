@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../../src/core/colormanagerwidget.h"
+#include <QContextMenuEvent>
 
 namespace OpenGateTest {
 template <class Check>
@@ -121,28 +122,51 @@ void presetPickerChecks(Check check, Unbound::ColorManagerWidget &manager,
     add->click();
     settle();
     const auto created = editor.value();
-    check(created.category == "target" && !palette.find(created.id),
-          "new swatch opens in the selected category before it is saved");
-    popup.clear();
-    for (auto candidate : pick->findChildren<QWidget *>("openGateColorPickerPopup"))
-        if (candidate->isVisible()) popup = candidate;
-    check(popup, "Add Color opens the picker");
-    if (!popup) return;
-    popup->findChild<QPushButton *>("openGatePickerDone")->click();
-    settle();
     const auto &presets = palette.state().presets;
-    check(presets.size() >= 3 && presets[presets.size()-2].id == created.id &&
+    check(created.category == "target" && palette.find(created.id) &&
+              presets.size() >= 3 && presets[presets.size()-2].id == created.id &&
               presets[presets.size()-3].id == anchor.id && presets.back().id == next.id,
-          "Done saves the new swatch directly after the selected swatch");
-    add->click();
-    settle();
-    const auto cancelled = editor.value().id;
-    popup.clear();
+          "one Add Color click saves and selects the swatch directly after the selected swatch");
+    const auto name = editor.findChild<QLineEdit *>("openGatePresetName");
+    check(name && name->selectedText() == created.name,
+          "the saved swatch's name is selected for immediate editing");
     for (auto candidate : pick->findChildren<QWidget *>("openGateColorPickerPopup"))
-        if (candidate->isVisible()) popup = candidate;
-    if (popup) popup->findChild<QPushButton *>("openGatePickerCancel")->click();
-    settle();
-    check((!popup || !popup->isVisible()) && !palette.find(cancelled) && editor.value().id == created.id,
-          "Cancel restores the previous selection without creating a placeholder");
+        check(!candidate->isVisible(), "adding a swatch requires no picker confirmation");
+
+    const auto rename = [&](QTreeWidgetItem *item, const QString &label, const QString &name) {
+        const QPoint point = category->visualItemRect(item).center();
+        QContextMenuEvent context(QContextMenuEvent::Mouse, point,
+                                  category->viewport()->mapToGlobal(point));
+        QApplication::sendEvent(category->viewport(), &context);
+        QMenu *menu = nullptr;
+        for (auto candidate : category->findChildren<QMenu *>("openGatePaletteRowMenu"))
+            if (candidate->isVisible()) menu = candidate;
+        const auto actions = menu ? menu->actions() : QList<QAction *>{};
+        check(actions.size() == 1 && actions.front()->text() == label,
+              "the context menu names the action for the hovered row type");
+        if (actions.isEmpty()) return;
+        QTimer answer;
+        answer.setInterval(5);
+        QObject::connect(&answer, &QTimer::timeout, [&] {
+            for (auto widget : QApplication::topLevelWidgets())
+                if (auto dialog = qobject_cast<QInputDialog *>(widget)) {
+                    dialog->setTextValue(name);
+                    dialog->accept();
+                }
+        });
+        answer.start();
+        actions.front()->trigger();
+        menu->close();
+        settle();
+    };
+    category->scrollToItem(category->currentItem()->parent());
+    rename(category->currentItem()->parent(), "Rename Category…", "Renamed category");
+    check(palette.state().categories.back().name == "Renamed category" &&
+              editor.value().id == created.id,
+          "right-click renames the category without replacing the selected swatch");
+    category->scrollToItem(category->currentItem()->parent()->child(0));
+    rename(category->currentItem()->parent()->child(0), "Rename Color…", "Renamed swatch");
+    check(palette.find(anchor.id)->name == "Renamed swatch" && editor.value().id == created.id,
+          "right-click renames the targeted swatch rather than the current selection");
 }
 } // namespace OpenGateTest

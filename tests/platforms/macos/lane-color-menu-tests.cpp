@@ -553,12 +553,29 @@ static bool surfaceTintKeepsFixedOpacity() {
     if (lane.opacity != 21 || lane.swatch.opacity != .74 || lane.appearance().opacity != 1 ||
         LaneColor::fromSwatch(LaneColor::resolveSwatches().first()).opacity != 21) return false;
     lane.opacity = 0;
-    const auto header = laneHeaderTint(lane);
+    const auto header = laneSurfaceTint(lane, LaneTintSurface::TrackHeader);
+    const auto mixer = laneSurfaceTint(lane, LaneTintSurface::MixerStrip);
     lane.opacity = 100;
     lane.textureScale = 300;
-    return header.opacity == 8 && header.swatch.angle == swatch.angle &&
-        header.swatch.json()["stops"] == swatch.json()["stops"] && header.swatch.color == swatch.color &&
-        header.appearance().texture == "flat" && laneHeaderTint(lane).json() == header.json();
+    auto expectedMixer = header.swatch;
+    expectedMixer.angle = 180;
+    QImage image(32, 128, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::black);
+    {
+        QPainter painter(&image);
+        const QRectF bounds(image.rect());
+        LaneColorPaint().draw(painter, bounds, bounds, mixer);
+    }
+    const auto top = image.pixelColor(16, 1);
+    const auto bottom = image.pixelColor(16, 126);
+    return top.red() > top.blue() && bottom.blue() > bottom.red() &&
+        image.pixelColor(1, 64) == image.pixelColor(30, 64) &&
+        header.swatch.angle == swatch.angle && header.opacity == 8 && mixer.opacity == 20 &&
+        header.swatch.stops.size() == 3 && header.swatch.stops.at(1).color == Qt::green &&
+        mixer.swatch == expectedMixer && mixer.swatch.color == swatch.color &&
+        header.appearance().texture == "flat" &&
+        laneSurfaceTint(lane, LaneTintSurface::TrackHeader).json() == header.json() &&
+        laneSurfaceTint(lane, LaneTintSurface::MixerStrip).json() == mixer.json();
 }
 
 int main(int argc, char **argv) {

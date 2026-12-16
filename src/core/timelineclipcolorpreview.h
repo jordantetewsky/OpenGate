@@ -110,7 +110,7 @@ class TimelineClipColorPreview : public QObject {
                 const auto value = document->read(clip.object);
                 const auto record = value.available && value.present
                     ? ClipColorAssignment::decode(value.bytes) : std::optional<ClipColorAssignment>{};
-                if (record && nativeMatches(value.nativeColor, record->fallback)) next = record->paint.id;
+                if (record && record->matchesNative(value.nativeColor)) next = record->paint.id;
             } else if (!documentBindingsActive) next = bindings ? bindings->presetId(clip.object) : QString();
             if (next.isEmpty() || (found && id != next))
                 return {};
@@ -145,7 +145,7 @@ class TimelineClipColorPreview : public QObject {
             const auto value = document->read(clip.object);
             if (!value.available || !value.present) continue;
             const auto record = ClipColorAssignment::decode(value.bytes);
-            if (record && record->paint.opaque() && nativeMatches(value.nativeColor, record->fallback))
+            if (record && record->paint.opaque() && record->matchesNative(value.nativeColor))
                 bindings->apply(clip.surface, clip.object, record->paint);
         }
     }
@@ -162,10 +162,6 @@ class TimelineClipColorPreview : public QObject {
         if (!documentBindingsActive) return;
         documentBindingsActive = false;
         if (bindings) bindings->clear();
-    }
-    static bool nativeMatches(QString native, QString fallback) {
-        if (native.startsWith("ClipColor")) native.remove(0, 9);
-        return native == fallback;
     }
     QVector<TimelineClipSelection::Clip> allClips() const {
         QVector<TimelineClipSelection::Clip> result;

@@ -51,10 +51,7 @@ class ColorManagerWidget : public QWidget {
         sample = new ColorPresetPreview;
         sample->setTextures(textureToggle->isChecked());
         layout->addWidget(sample);
-        auto comparison = new ColorStockComparison;
-        comparison->selected = [this](QColor color, QString name) {
-            sample->setReference(color, std::move(name));
-        };
+        comparison = new ColorStockComparison;
         layout->addWidget(comparison);
         editor = new ColorPresetEditor;
         layout->addWidget(editor, 1);
@@ -75,17 +72,14 @@ class ColorManagerWidget : public QWidget {
         status->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
         status->hide();
         box->addWidget(status);
-        editor->preview = [this, comparison](const ColorPreset &p) {
+        editor->preview = [this](const ColorPreset &p) {
             sample->setPreset(p);
-            comparison->setPreset(p);
+            const auto reference = comparison->setPreset(p);
+            sample->setReference(reference.first, reference.second);
             if (const auto saved = palette.find(p.id))
                 drafts.record(p, *saved);
         };
         editor->commit = [this](const ColorPreset &p) {
-            if (p.id == pendingCreation) {
-                create(p, creationAnchor);
-                return;
-            }
             const auto error = palette.update(p);
             if (!report(error))
                 return;
@@ -93,11 +87,19 @@ class ColorManagerWidget : public QWidget {
             categories->setData(palette.state(), p.id);
             editor->setPreset(p);
         };
-        editor->cancelCreation = [this] {
-            pendingCreation.clear();
-            reload();
-        };
         categories->selected = [this](const QString &id) { select(id); };
+        categories->presetRenamed = [this](const QString &id, const QString &name) {
+            const auto saved = palette.find(id);
+            if (!saved) return;
+            auto renamed = *saved;
+            renamed.name = name;
+            auto draft = drafts.get(*saved);
+            if (!report(palette.update(renamed))) return;
+            draft.name = name;
+            drafts.record(draft, renamed);
+            categories->setData(palette.state(), selected);
+            if (id == selected) editor->restoreDraft(renamed, draft);
+        };
         categories->changed = [this](const ColorPalette::Data &next) {
             report(palette.replace(next));
             categories->setData(palette.state(), selected);
@@ -108,10 +110,8 @@ class ColorManagerWidget : public QWidget {
             p.name = "New Color";
             p.category = categories->insertionCategory();
             if (p.category.isEmpty()) p.category = palette.state().categories.front().id;
-            pendingCreation = p.id;
-            creationAnchor = categories->insertionAnchor();
-            editor->setEnabled(true);
-            editor->beginCreation(p);
+            if (create(p, categories->insertionAnchor()))
+                editor->focusName();
         });
         connect(duplicate, &QPushButton::clicked, this, [this] {
             auto p = editor->value();
@@ -192,8 +192,8 @@ class ColorManagerWidget : public QWidget {
     ~ColorManagerWidget() override {
         editor->preview = {};
         editor->commit = {};
-        editor->cancelCreation = {};
         categories->selected = {};
+        categories->presetRenamed = {};
         categories->changed = {};
     }
 
@@ -218,6 +218,7 @@ class ColorManagerWidget : public QWidget {
     ColorPalette &palette;
     ColorCategoryEditor *categories;
     ColorPresetEditor *editor;
+    ColorStockComparison *comparison;
     ColorPresetPreview *sample;
     QLabel *status;
     QCheckBox *textureToggle;
@@ -227,7 +228,6 @@ class ColorManagerWidget : public QWidget {
     QList<QWidget *> headerActions;
     bool headerStacked = false;
     QString selected;
-    QString pendingCreation, creationAnchor;
     ColorPaletteDrafts &drafts;
     bool report(const QString &error) {
         status->setText(error);
@@ -238,7 +238,6 @@ class ColorManagerWidget : public QWidget {
         const auto saved = palette.find(id);
         if (!saved)
             return;
-        pendingCreation.clear();
         auto draft = drafts.get(*saved);
         selected = id;
         editor->setEnabled(true);
@@ -251,12 +250,13 @@ class ColorManagerWidget : public QWidget {
                 palette.state().presets.isEmpty() ? QString() : palette.state().presets.front().id;
         if (selected.isEmpty()) {
             editor->setEnabled(false);
+            comparison->clear();
             return;
         }
         categories->setData(palette.state(), selected);
         select(selected);
     }
-    void create(ColorPreset p, const QString &anchor = {}) {
+    bool create(const ColorPreset &p, const QString &anchor = {}) {
         auto next = palette.state();
         const auto previous = std::find_if(next.presets.cbegin(), next.presets.cend(),
             [&](const auto &item) { return item.id == anchor && item.category == p.category; });
@@ -265,10 +265,10 @@ class ColorManagerWidget : public QWidget {
         else
             next.presets.insert(int(previous - next.presets.cbegin()) + 1, p);
         if (!report(palette.replace(next)))
-            return;
-        pendingCreation.clear();
+            return false;
         selected = p.id;
         reload();
+        return true;
     }
 };
 } // namespace Unbound

@@ -63,6 +63,10 @@ extern "C" __attribute__((visibility("default"))) void unboundInspectWidgets()
                                     "OPENGATE_EXPERIMENTAL_COLOR_PAINT",
                                     "OPENGATE_PERSISTENT_CLIP_COLORS"})
             if (!qEnvironmentVariableIsSet(setting)) qputenv(setting, "1");
+#if defined(OPENGATE_NATIVE_COLOR_PROBE_HEADER) && defined(OPENGATE_LANE_COLOR_ALL_PROJECTS)
+        if (!qEnvironmentVariableIsSet("OPENGATE_FAIRLIGHT_NATIVE_LANE_PAINT"))
+            qputenv("OPENGATE_FAIRLIGHT_NATIVE_LANE_PAINT", "1");
+#endif
         Unbound::logEvent("color-trial.additive-startup", {});
 #endif
 #ifdef OPENGATE_COLOR_VISUAL_TRIAL_DIRECTORY

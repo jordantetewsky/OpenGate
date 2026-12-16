@@ -6,12 +6,15 @@
 
 namespace Unbound {
 // Keep the saved gradient on controls at a fixed presentation strength.
-inline LaneColor laneHeaderTint(const LaneColor &lane) {
+enum class LaneTintSurface { TrackHeader, MixerStrip };
+
+inline LaneColor laneSurfaceTint(const LaneColor &lane, LaneTintSurface surface) {
     auto swatch = lane.swatch;
     swatch.opacity = 1;
     swatch.texture = QStringLiteral("flat");
     swatch.strength = 0;
-    return {std::move(swatch), 8,
+    if (surface == LaneTintSurface::MixerStrip) swatch.angle = 180;
+    return {std::move(swatch), surface == LaneTintSurface::TrackHeader ? 8 : 20,
             {}, LaneColor::defaultTextureScale, true};
 }
 

@@ -27,6 +27,80 @@ protected:
         QMenu::showEvent(e);
     }
 };
+
+class DocumentSelectionFixture : public Unbound::ClipColorAssignmentBackend {
+  public:
+    QWidget *timeline = nullptr;
+    int writes = 0;
+    QByteArray assignment;
+    QString stockColor;
+    Read read(QGraphicsObject *) override { return {}; }
+    bool commit(const QVector<Edit> &, const QString &) override { return false; }
+    std::optional<Selection> documentSelection(QWidget *origin) override {
+        if (origin != timeline) return {};
+        const Read before{true, !assignment.isEmpty(), assignment, stockColor};
+        return Selection{{before, before}, [this](const QByteArray &bytes, const QString &color, const QString &) {
+            ++writes;
+            assignment = bytes;
+            stockColor = color;
+            return true;
+        }};
+    }
+};
+
+static void documentSelectionMenuChecks(const std::function<void(bool, const char *)> &check,
+                                        QWidget &main, Unbound::PanelCommands &commands, const QString &directory) {
+    QWidget page(&main);
+    page.setObjectName("WStackPage_Audio");
+    class ContextSurface : public QWidget {
+      public:
+        using QWidget::QWidget;
+      protected:
+        void contextMenuEvent(QContextMenuEvent *event) override { event->accept(); }
+    };
+    ContextSurface timeline(&page);
+    timeline.setFocusPolicy(Qt::StrongFocus);
+    page.show();
+    timeline.show();
+    timeline.setFocus();
+    DocumentSelectionFixture document;
+    document.timeline = &timeline;
+    Unbound::ColorPalette palette(directory + "/fairlight-colors.json");
+    Unbound::ClipColorPreviewCommands colors(&main, &commands, {}, false, &palette, &document);
+    QMenu menu;
+    menu.setObjectName("markSetClipColor");
+    menu.setAttribute(Qt::WA_DontShowOnScreen);
+    menu.addAction("Orange");
+    const auto open = [&] {
+        QApplication::setActiveWindow(&main);
+        timeline.setFocus();
+        TimelineViewportFixture::settle();
+        QContextMenuEvent context(QContextMenuEvent::Mouse, QPoint(5, 5));
+        QApplication::sendEvent(&timeline, &context);
+        menu.popup(QPoint(300, 300));
+        TimelineViewportFixture::settle();
+    };
+    const auto activate = [&](const QString &action) {
+        QAction *row = nullptr;
+        for (auto candidate : menu.actions())
+            if (candidate->objectName() == action) row = candidate;
+        check(row && row->isEnabled(), "Fairlight document selection enables the shared color action");
+        if (row) row->trigger();
+        menu.hide();
+        TimelineViewportFixture::settle();
+    };
+    const auto presetId = palette.state().presets.front().id;
+    open();
+    activate("openGatePresetColor_" + presetId);
+    const auto assignment = Unbound::ClipColorAssignment::decode(document.assignment);
+    check(document.writes == 1 && assignment && assignment->paint.id == presetId,
+          "two Fairlight clips submit one shared preset command with its portable paint record");
+    open();
+    activate("openGateNativeClipColor_Orange");
+    check(document.writes == 2 && document.assignment.isEmpty() && document.stockColor == "Orange",
+          "Fairlight native Clip Color clears custom paint in one batch");
+}
+
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir files;qputenv("UNBOUND_DIAGNOSTICS_DIR",files.path().toUtf8());
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",(files.path()+"/ColorDisplay.json").toUtf8());
@@ -142,7 +216,31 @@ int main(int argc,char **argv) {
         TimelineViewportFixture::settle();
         check(managerCalls == 1, "track palette opens exactly one shared color manager");
 
+        QWidget fairlight(&main); fairlight.setObjectName("WStackPage_Audio"); fairlight.resize(main.size());
+        QWidget headers(&fairlight); headers.setObjectName("frameTimelineTrackControl"); headers.resize(230, 300);
+        QWidget header(&headers); header.setFocusPolicy(Qt::StrongFocus);
+        fairlight.show(); headers.show(); header.show(); header.setFocus();
+        TimelineViewportFixture::settle();
+        QApplication::sendEvent(&header, &context);
+        QMenu fairlightRoot;
+        fairlightRoot.setAttribute(Qt::WA_DontShowOnScreen);
+        auto &fairlightMenu = *new QMenu(&fairlightRoot);
+        fairlightMenu.setAttribute(Qt::WA_DontShowOnScreen);
+        auto trackColor = fairlightRoot.addAction("Change Track Color");
+        trackColor->setMenu(&fairlightMenu);
+        auto stock = fairlightMenu.addAction("Green");
+        fairlightMenu.popup(QPoint(300, 300));
+        TimelineViewportFixture::settle();
+        const auto fairlightRows = fairlightMenu.actions();
+        check(fairlightRows.size() == 2 && fairlightRows.front()->isVisible() &&
+              fairlightRows.front()->objectName() == "openGateClipColorManager" &&
+              fairlightRows.back() == stock, "Fairlight track-header submenu offers the shared manager and preserves its stock action");
+        if (fairlightRows.size() == 2) fairlightRows.front()->trigger();
+        fairlightMenu.hide();
+        TimelineViewportFixture::settle();
+        check(managerCalls == 2, "Fairlight track menu opens the same manager exactly once");
     }
     presetCommandChecks(check,&main,commands,timeline,clip,files.path());
+    documentSelectionMenuChecks(check,main,commands,files.path());
     std::printf("clip color menu failures=%d\n",failures);return failures?1:0;
 }

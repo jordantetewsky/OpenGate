@@ -5,8 +5,10 @@
 #include "colorpresetpaint.h"
 #include <QDropEvent>
 #include <QInputDialog>
+#include <QMenu>
 #include <QPushButton>
 #include <QTreeWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 namespace Unbound {
 // Palette category/list interaction only. Emits proposed ordering/category
@@ -14,6 +16,7 @@ namespace Unbound {
 class ColorCategoryEditor : public QWidget {
   public:
     std::function<void(QString)> selected;
+    std::function<void(const QString &, const QString &)> presetRenamed;
     std::function<void(const ColorPalette::Data &)> changed;
     explicit ColorCategoryEditor(QWidget *owner = nullptr) : QWidget(owner) {
         auto box = new QVBoxLayout(this);
@@ -91,23 +94,30 @@ class ColorCategoryEditor : public QWidget {
                 changed(next);
         });
         connect(rename, &QPushButton::clicked, this, [this] {
-            const auto id = categoryId();
-            if (id.isEmpty())
-                return;
-            auto next = model;
-            for (auto &c : next.categories)
-                if (c.id == id) {
-                    bool ok = false;
-                    const auto text = QInputDialog::getText(this, "Rename category", "Name",
-                                                            QLineEdit::Normal, c.name, &ok)
-                                          .trimmed();
-                    if (!ok || text.isEmpty() || text.size() > 80)
-                        return;
-                    c.name = text;
-                    if (changed)
-                        changed(next);
-                    return;
-                }
+            const auto item = tree->currentItem();
+            if (!item) return;
+            const auto category = item->parent() ? item->parent() : item;
+            renameItem(category->data(0, Qt::UserRole).toString(), category->text(0), false);
+        });
+        tree->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &point) {
+            const auto item = tree->itemAt(point);
+            if (!item) return;
+            auto menu = new QMenu(tree);
+            menu->setObjectName("openGatePaletteRowMenu");
+            connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+            if (window()->testAttribute(Qt::WA_DontShowOnScreen))
+                menu->setAttribute(Qt::WA_DontShowOnScreen);
+            const bool preset = item->parent();
+            const auto action = menu->addAction(preset ? "Rename Color…" : "Rename Category…");
+            const QPersistentModelIndex target(tree->indexAt(point));
+            connect(action, &QAction::triggered, this, [this, target, preset] {
+                QTimer::singleShot(0, this, [this, target, preset] {
+                    if (target.isValid())
+                        renameItem(target.data(Qt::UserRole).toString(), target.data().toString(), preset);
+                });
+            });
+            menu->popup(tree->viewport()->mapToGlobal(point));
         });
         connect(remove, &QPushButton::clicked, this, [this] {
             const auto id = categoryId();
@@ -166,6 +176,23 @@ class ColorCategoryEditor : public QWidget {
   private:
     ColorCategoryTree *tree;
     ColorPresetPaint paint;
+    void renameItem(const QString &id, const QString &original, bool preset) {
+        bool ok = false;
+        const auto text = QInputDialog::getText(this, preset ? "Rename Color" : "Rename Category",
+                                                "Name", QLineEdit::Normal, original, &ok).trimmed();
+        if (!ok || text.isEmpty() || text.size() > 80 || text == original) return;
+        if (preset) {
+            if (presetRenamed) presetRenamed(id, text);
+            return;
+        }
+        auto next = model;
+        for (auto &category : next.categories)
+            if (category.id == id) {
+                category.name = text;
+                if (changed) changed(next);
+                return;
+            }
+    }
     QIcon gripIcon(const ColorPreset *preset = nullptr) {
         QPixmap icon(34, 14);
         icon.fill(Qt::transparent);

@@ -63,7 +63,7 @@ inline auto bind(QGraphicsView &root, VisibleLanes visibleLanes) {
                 const auto paint = assignments.constFind(lane.key);
                 if (paint != assignments.cend())
                     underlays.append({lane.background, lane.bounds, lane.nativeColor, lane.trackHeader
-                        ? laneHeaderTint(paint.value()) : paint.value()});
+                        ? laneSurfaceTint(paint.value(), LaneTintSurface::TrackHeader) : paint.value()});
             }
         }
         if (view && scene && view->scene() == scene)

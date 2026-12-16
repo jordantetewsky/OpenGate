@@ -22,17 +22,27 @@ class ClipColorNativeCommands : public QObject {
         for (auto it = rows.begin(); it != rows.end(); ++it)
             if (it.key()) restore(it.key(), it.value());
     }
-    void prepare(QMenu *menu, QWidget *origin, TimelineClipColorPreview *target) {
-        if (!target || !target->persistent()) {
+    void prepare(QMenu *menu, QWidget *origin, TimelineClipColorPreview *target,
+                 const ClipColorAssignmentBackend::Selection *document = nullptr, bool customSelected = false) {
+        const bool documentWritable = document && document->apply && !document->records.isEmpty() &&
+            std::all_of(document->records.cbegin(), document->records.cend(),
+                [](const auto &record) { return record.available; });
+        if ((!target || !target->persistent()) && !documentWritable) {
             if (rows.contains(menu)) restore(menu, rows.take(menu));
             origins.remove(menu);
+            documentApplies.remove(menu);
             return;
         }
+        const bool hasSelection = documentWritable || (target && target->hasSelection());
+        const bool hasCustom = customSelected || (target && !target->selectedPresetId().isEmpty());
+        if (documentWritable) documentApplies.insert(menu, document->apply);
+        else documentApplies.remove(menu);
         if (!rows.contains(menu)) {
             rows.insert(menu, {});
             connect(menu, &QObject::destroyed, this, [this, menu] {
                 const auto lease = rows.take(menu);
                 origins.remove(menu);
+                documentApplies.remove(menu);
                 for (const auto &row : lease) if (row.mirror) delete row.mirror;
             });
         }
@@ -52,7 +62,12 @@ class ClipColorNativeCommands : public QObject {
             row.mirror = IsolatedNativeAction::create(action->text(), this,
                 [this, weakMenu = QPointer<QMenu>(menu), name] {
                     const auto weak = weakMenu ? origins.value(weakMenu) : QPointer<QWidget>();
-                    MenuTrackingCommand::queue(this, [this, weak, name] {
+                    const auto apply = weakMenu ? documentApplies.value(weakMenu) : ClipColorAssignmentBackend::Selection::Apply{};
+                    MenuTrackingCommand::queue(this, [this, weak, apply, name] {
+                        if (apply) {
+                            apply({}, name, name.isEmpty() ? "Clear Clip Color" : "Set Clip Color: " + name);
+                            return;
+                        }
                         auto target = weak && resolve ? resolve(weak) : nullptr;
                         if (target && target->persistent()) target->assignNative(name);
                     });
@@ -61,16 +76,16 @@ class ClipColorNativeCommands : public QObject {
             row.mirror->setProperty("openGateCommandId", "clip-color.timeline.native." + name);
             row.mirror->setIcon(action->icon());
             row.mirror->setCheckable(action->isCheckable());
-            row.mirror->setChecked(action->isChecked() && target->selectedPresetId().isEmpty());
-            row.mirror->setEnabled(action->isEnabled() && target->hasSelection());
+            row.mirror->setChecked(action->isChecked() && !hasCustom);
+            row.mirror->setEnabled(action->isEnabled() && hasSelection);
             menu->insertAction(action, row.mirror);
             menu->removeAction(action);
             lease.append(row);
         }
         for (const auto &row : lease)
             if (row.original && row.mirror) {
-                row.mirror->setChecked(row.original->isChecked() && target->selectedPresetId().isEmpty());
-                row.mirror->setEnabled(row.original->isEnabled() && target->hasSelection());
+                row.mirror->setChecked(row.original->isChecked() && !hasCustom);
+                row.mirror->setEnabled(row.original->isEnabled() && hasSelection);
             }
     }
   protected:
@@ -96,6 +111,7 @@ class ClipColorNativeCommands : public QObject {
     struct Row { QPointer<QAction> original, mirror; };
     QHash<QMenu *, QVector<Row>> rows;
     QHash<QMenu *, QPointer<QWidget>> origins;
+    QHash<QMenu *, ClipColorAssignmentBackend::Selection::Apply> documentApplies;
     Resolve resolve;
     static bool stockName(QAction *action, QString &name) {
         const auto id = action->objectName();
