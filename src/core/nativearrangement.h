@@ -37,6 +37,7 @@ public:
     }
     static QString nativeLeaf() { return nativeRemainderId(); }
     bool active() const { return lease.active() || scopedLease.active(); }
+    bool scoped() const { return scopedLease.active(); }
     bool positionPrepared() const { return position.active(); }
     QString preparePosition(QWidget *panel,QWidget *page,ManagedPanelSession *session,const QString &id,const QString &title) {
         if (changing || host || position.active() || !session || session->active() || session->releaseOriginalPosition)

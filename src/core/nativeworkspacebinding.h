@@ -114,6 +114,7 @@ public:
     bool contains(const QString &id) const { return arrangement.contains(id); }
     bool selected(const QString &id) const { return arrangement.selected(id); }
     bool active() const { return arrangement.active(); }
+    bool scoped() const { return arrangement.scoped(); }
     bool ownsTarget(QWidget *target) const {
         if(target && target==nativeTargetPage && !active() && !arrangement.positionPrepared() &&
            !nativeWorkspaceDockBounds(target).isEmpty())return true;

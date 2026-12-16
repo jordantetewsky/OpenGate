@@ -50,6 +50,9 @@ public:
         if (page || main) restore();
         collapse.observe(nativePage,panels,names);
     }
+    void setScopedVacancies(QWidget *nativePage,const QList<QWidget *> &vacancies) {
+        collapse.update(nativePage,vacancies);
+    }
     void leaveNativeVisibility() { collapse.stopObserving(); }
     void revealNativePanel(QWidget *panel) { collapse.reveal(panel); }
     void observeNativePanel(QWidget *panel) { collapse.discover(panel); }

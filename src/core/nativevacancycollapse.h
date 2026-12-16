@@ -11,6 +11,7 @@
 #include <memory>
 #include <utility>
 #include "diagnostics.h"
+#include "nativeeditviewergap.h"
 namespace Unbound {
 // Collapse empty native container branches and restore only branches we hid.
 class NativeVacancyCollapse : public QObject {
@@ -53,12 +54,13 @@ public:
             if (branch && branch->isAncestorOf(panel)) restoreBranch(collapsed.takeAt(i));
         }
     }
-    void abandonForQuit() { unwatch();collapsed.clear(); }
+    void abandonForQuit() { unwatch();viewerGap.abandonForQuit();collapsed.clear(); }
     void update(QWidget *page,const QList<QWidget *> &vacancies) {
         update(page,vacancies,{});
     }
     void restore() {
         unwatch();
+        viewerGap.clear();
         const auto branches=std::exchange(collapsed,{});
         for (const auto &branch:branches) restoreBranch(branch);
     }
@@ -102,8 +104,9 @@ private:
         for (int i=0;i<splitter->count();++i) saved->children.append(splitter->widget(i));
         return saved;
     }
-    static void restoreBranch(const Branch &branch) {
+    void restoreBranch(const Branch &branch) {
         if (!branch.widget) return;
+        viewerGap.releasing(branch.widget);
         branch.widget->show();
         if (branch.sizes && branch.sizes->canRestore())
             branch.sizes->splitter->setSizes(branch.sizes->sizes);
@@ -153,12 +156,17 @@ private:
             collapsed.append({widget,captureSizes(widget)}); widget->hide();
             logEvent("workspace.native-branch.collapsed",{{"widget",widget->objectName()}});
         }
+        QWidget *emptyViewer=nullptr;
+        for (const auto &branch:collapsed)
+            if (branch.widget && branch.widget->objectName()=="frameEditPageVideoPlayers") emptyViewer=branch.widget;
+        viewerGap.observe(emptyViewer);
     }
     QList<Branch> collapsed;
     QPointer<QWidget> observedPage;
     QList<QPointer<QWidget>> observedPanels;
     QSet<QString> observedNames;
     QTimer refresh;
+    NativeEditViewerGap viewerGap;
     bool retained(QWidget *widget) const {
         for (const auto &entry:collapsed) if (entry.widget==widget) return true;
         return false;

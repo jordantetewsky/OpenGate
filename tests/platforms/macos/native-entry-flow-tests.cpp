@@ -22,6 +22,7 @@ template<class T>T *component(QObject *owner){for(auto child:owner->children())i
 #include "../../core/workspace-callers/unifiednativechecks.h"
 #include "../../core/workspace-callers/retainedpresetchecks.h"
 #include "../../core/workspace-callers/originaluigapchecks.h"
+#include "../../core/workspace-callers/nativeviewergapchecks.h"
 int main(int argc,char **argv) {
  QApplication app(argc,argv);HiddenDialogs hiddenDialogs;app.installEventFilter(&hiddenDialogs);app.setQuitOnLastWindowClosed(false);qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
  const bool restart=app.arguments().contains("--restart-check");QTemporaryDir files(OpenGateTest::evidenceTemplate("native-entry-flow-tests"));OpenGateTest::retainEvidence(files);
@@ -169,6 +170,7 @@ int main(int argc,char **argv) {
  if(nativeReturn)nativeReturn->trigger();settle(650);
  check(timeline->parentWidget()==page&&source->parentWidget()==page&&program->parentWidget()==page&&toolbar->parentWidget()==&main&&footer->parentWidget()==&main,"Native Edit restores native panel and band slots after full rearrangement");
  if(nativeReturn)OpenGateTest::checkOriginalUiGap(page,left,*nativeReturn,*registry,check,settle);
+ if(nativeReturn)OpenGateTest::checkNativeViewerGap(controls,page,program,*nativeReturn,check,settle);
  if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_COLOR_MANAGER")==1)OpenGateTest::colorManagerEntryChecks(controls,ui,registry,&main,page,timeline,source,program,check,settle);
  auto reveal=ui->findChild<QAction *>("openGateShowHiddenArrangements");check(reveal&&reveal->isEnabled(),"Advanced can recover hidden arrangements");
  if(reveal)reveal->trigger();settle(350);check(initialPresets->count()==5&&source->parentWidget()==page,"revealing saved arrangements preserves current native layout and new preset");

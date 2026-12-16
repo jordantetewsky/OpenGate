@@ -245,6 +245,7 @@ public:
         nativeWorkspace->changed = [this] {
             for (int i=0;i<panels.size();++i) updateRow(i);
             syncNativeToggles();
+            if (nativeWorkspace->scoped()) updateNativeSizing();
             nativeWorkspace->refreshNativeTargets(page());
             if (!quitting) {
                 saveTimer.start();
@@ -1363,7 +1364,8 @@ private:
         auto root=page();
         QList<Unbound::NativeWorkspacePresentation::Surface> surfaces;
         for (const auto &panel:panels) if(!panel.layoutIndependent)surfaces.append({panel.name,Unbound::panelSurface(root,panel.name),panel.session,panel.label.endsWith("Toolbar")});
-        nativePresentation.reconcile(Unbound::resolveMainWindow(),root,nativeSizing,nativeWorkspace && nativeWorkspace->active(),surfaces,background->isChecked(),layoutMode=="managed");
+        nativePresentation.reconcile(Unbound::resolveMainWindow(),root,nativeSizing,nativeWorkspace && nativeWorkspace->active(),
+            surfaces,background->isChecked(),layoutMode=="managed",nativeWorkspace && nativeWorkspace->scoped());
     }
     void shutdown(bool applicationQuit=false)
     {

@@ -28,7 +28,7 @@ public:
     }
     struct Surface { QString id; QWidget *native=nullptr; ManagedPanelSession *session=nullptr; bool toolbar=false; };
     void reconcile(QWidget *main,QWidget *page,NativeWorkspaceSizing *sizing,bool nativeArrangement,
-                   const QList<Surface> &surfaces,bool manualHide,bool keepPrimary=false) {
+                   const QList<Surface> &surfaces,bool manualHide,bool keepPrimary=false,bool scopedArrangement=false) {
         QList<QWidget *> floating,vacancies,nativePanels; QSet<QString> managed,nativeNames; bool timelineKnown=false;
         for (const auto &surface:surfaces) {
             auto session=surface.session; if (!session) continue;
@@ -55,6 +55,8 @@ public:
         if (sizing && page && !nativeArrangement) {
             if (managed.isEmpty() && !keepPrimary) sizing->setNativePanels(page,nativePanels,nativeNames);
             else sizing->setPanels(main,page,managed,vacancies);
+        } else if (sizing && page && scopedArrangement) {
+            sizing->setScopedVacancies(page,vacancies);
         }
         // Collapse/reopen native ancestors before determining whether any real
         // native panel remains. A native toggle must restore its shell in the
