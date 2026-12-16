@@ -90,9 +90,9 @@ int main(int argc,char **argv) {
         ready=false; send(Qt::Key_F23); check(footerCalls==1,"shutdown context blocks catalog dispatch"); ready=true;
     }
     {
-        QWidget nativeRoot; nativeRoot.setAttribute(Qt::WA_DontShowOnScreen);nativeRoot.show(); bool active=true,hidden=false; int requested=0,nativeSignals=0;
+        QWidget nativeRoot; nativeRoot.setAttribute(Qt::WA_DontShowOnScreen);nativeRoot.show(); bool active=true,hidden=false; int requested=0,nativeSignals=0,ownershipReads=0,visibilityReads=0;
         Unbound::NativePanelToggles bridge(nullptr);
-        bridge.add("Inspector",[&] { return active; },[&] { return !hidden; },[&] { ++requested; });
+        bridge.add("Inspector",[&] { ++ownershipReads;return active; },[&] { ++visibilityReads;return !hidden; },[&] { ++requested; });
         auto button=new QPushButton(&nativeRoot); button->setCheckable(true);
         button->setObjectName("btnEditToggleInspectorInHeader");
         QObject::connect(button,&QAbstractButton::toggled,[&] { ++nativeSignals; });
@@ -105,8 +105,19 @@ int main(int argc,char **argv) {
         delete button;
         button=new QPushButton(&nativeRoot); button->setCheckable(true);
         button->setObjectName("btnEditToggleInspectorInHeader");
-        active=true;button->show();bridge.wire(&nativeRoot); button->click();
-        check(requested==2,"replacement native buttons are wired after old buttons are destroyed");
+        active=true;button->show();
+        QPushButton peer(&nativeRoot),transport(&nativeRoot);
+        peer.setObjectName("btnEditToggleInspectorInSSM");peer.setCheckable(true);peer.show();
+        transport.setObjectName("btnPlay");transport.show();
+        QApplication::processEvents();
+        ownershipReads=visibilityReads=0;
+        bridge.observeShown(&transport);QApplication::processEvents();
+        check(ownershipReads==0 && visibilityReads==0,"an unrelated transport widget does not refresh panel doors");
+        bridge.observeShown(button);bridge.observeShown(&peer);QApplication::processEvents();
+        check(button->isChecked() && peer.isChecked() && ownershipReads==1 && visibilityReads==1,
+            "late native controls synchronize once per panel across toolbar variants");
+        button->click();
+        check(requested==2,"a replacement native button dispatches one panel command");
     }
     {
         QWidget root;root.setAttribute(Qt::WA_DontShowOnScreen);root.show();

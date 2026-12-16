@@ -632,15 +632,17 @@ protected:
         });
         if (object == this && (event->type() == QEvent::Move || event->type() == QEvent::Resize)) saveTimer.start();
         if (event->type() == QEvent::Show) {
-            if(auto shown=qobject_cast<QWidget *>(object))
-                if(shown->objectName()==QLatin1String("WStackPage_Conform"))editPageCache=shown;
-            if (!toggleScanQueued) {
-                toggleScanQueued = true;
-                QTimer::singleShot(0, this, [this] { toggleScanQueued = false; wireNativeToggles(); });
-            }
             auto widget = qobject_cast<QWidget *>(object);
+            if (widget && widget->objectName()==QLatin1String("WStackPage_Conform")) editPageCache=widget;
+            nativeToggles->observeShown(widget);
             if (widget && (widget->objectName() == QLatin1String("UiMainWindow") ||
-                widget->objectName() == QLatin1String("WStackPage_Conform"))) restoreTimer.start(workspaceRestore->active()?0:250);
+                widget->objectName() == QLatin1String("WStackPage_Conform"))) {
+                if (!toggleScanQueued) {
+                    toggleScanQueued = true;
+                    QTimer::singleShot(0, this, [this] { toggleScanQueued = false; wireNativeToggles(); });
+                }
+                restoreTimer.start(workspaceRestore->active()?0:250);
+            }
             else if (widget) for (const auto &panel : panels)
                 if (panel.desired && !panel.pending && !panel.session->active() &&
                     (widget->objectName() == panel.name || (!Unbound::nativeWorkspacePanelAlias(panel.name).isEmpty() &&
