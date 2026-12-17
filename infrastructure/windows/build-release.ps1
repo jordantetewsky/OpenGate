@@ -95,7 +95,12 @@ try {
     $env:PATH = "$QtPath\bin;$env:PATH"
     $env:QT_QPA_PLATFORM = 'offscreen'
     $env:OPENGATE_FIXTURE_ROOT = Join-Path $repoRoot 'build\windows\fixtures'
-    Invoke-Fixture 'python' @((Join-Path $repoRoot 'tests\platforms\macos\test-workflow-command-wrappers.py'), '--windows')
+    $wrapperArguments = @((Join-Path $repoRoot 'tests\platforms\macos\test-workflow-command-wrappers.py'), '--windows')
+    if ($TesterPreview) { $wrapperArguments += '--color-manager' }
+    Invoke-Fixture 'python' $wrapperArguments
+    if ($TesterPreview -and $fixtureResults[$fixtureResults.Count - 1].status -ne 'PASS') {
+        throw 'Tester preview workflow commands did not pass their wrapper check.'
+    }
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceCallerTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateDiagnosticTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateControlLaunchTests.exe') @()

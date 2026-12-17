@@ -57,6 +57,26 @@ jobs:
           & $compiler @defines infrastructure/windows/prototype-installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash release/packages/*.exe -Algorithm SHA256 | Format-List | Out-File release/packages/SHA256SUMS.txt
+      - name: Install and launch the Windows tester preview
+        if: ${{ inputs.tester_preview && !inputs.build_only }}
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'OpenGate-preview'
+          $installer = Get-Item 'release/packages/CineWaltz-OpenGate-0.0.3.5-Windows-x64.exe'
+          $result = Start-Process $installer.FullName -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$root`"", "/LOG=`"$env:GITHUB_WORKSPACE/build/windows/preview-install.log`"") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Tester installer failed with exit code $($result.ExitCode)" }
+          $support = Join-Path $env:ProgramData 'Blackmagic Design/DaVinci Resolve/Support'
+          foreach ($file in @(
+            (Join-Path $root 'Unbound.exe'),
+            (Join-Path $root 'Unbound.dll'),
+            (Join-Path $support 'IOPlugins/OpenGate.dvcp.bundle/Contents/Win64/OpenGate.dvcp'),
+            (Join-Path $support 'Workflow Integration Plugins/OpenGate - Clips & Tracks Color Manager.py')
+          )) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Installed payload is missing $file" }
+          }
+          $runtime = Start-Process (Join-Path $root 'Unbound.exe') -ArgumentList '--version' -Wait -PassThru
+          if ($runtime.ExitCode -ne 0) { throw "Installed OpenGate launcher failed with exit code $($runtime.ExitCode)" }
+          Write-Host 'PASS: tester installer, Resolve plugin and Color Manager workflow files, installed launcher'
       - name: Verify support export without changing settings or stopping Resolve
         if: ${{ !inputs.build_only }}
         shell: powershell
@@ -75,6 +95,7 @@ jobs:
           name: windows-build-evidence-${{ github.sha }}
           path: |
             build/windows/windows-build.log
+            build/windows/preview-install.log
             build/windows/**/release-manifest.json
             build/windows/**/CMakeFiles/CMakeConfigureLog.yaml
             build/windows/fixtures/**
