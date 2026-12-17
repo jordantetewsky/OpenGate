@@ -8,6 +8,13 @@ function run(argv) {
         return ObjC.unwrap(value) || '';
     }
     const allowed=['time','event','component','vendor','module','build','session','event_sequence','operation','success','ready','reason','phase','result','duration_ms','snapshot_ms','persist_ms','menu_ms','header_ms'];
+    const laneStatuses=new Set([
+        'sequence-unavailable','timeline-native-write-unavailable','timeline-unavailable',
+        'media-pool-item-unavailable','media-pool-item-type-unsupported','timeline-owner-identity-unavailable',
+        'media-pool-metadata-accessor-unavailable','media-pool-metadata-uninitialized',
+        'media-pool-metadata-preparation-rejected','media-pool-metadata-unavailable',
+        'media-pool-metadata-read-failed','manifest-read','manifest-absent'
+    ]);
     const records=[];
     // Preserve rollback evidence: read old logs without moving or deleting them.
     for(const directory of ['Unbound','OpenGate']) for(const suffix of ['.2','.1','']) {
@@ -16,6 +23,13 @@ function run(argv) {
             let event;try{event=JSON.parse(line);}catch(_){continue;}
             const record={};
             for(const key of allowed)if(typeof event[key]==='string'||typeof event[key]==='number'||typeof event[key]==='boolean')record[key]=event[key];
+            if(typeof record.event==='string' && record.event.startsWith('lane-color.')) {
+                for(const key of ['applied','background','native_rows','sequence'])
+                    if(typeof event[key]==='boolean')record[key]=event[key];
+                for(const key of ['tracks','swaps','elapsed_ms'])
+                    if(Number.isFinite(event[key]))record[key]=event[key];
+                if(laneStatuses.has(event.owner_status))record.owner_status=event.owner_status;
+            }
             // Never carry arbitrary nested widgets, labels, titles, paths or errors.
             if(record.event)records.push(record);
         }
@@ -38,8 +52,13 @@ function run(argv) {
         if(events.length)installation.push({transaction:name,events:events});
     }
     records.sort((a,b)=>String(a.time||'').localeCompare(String(b.time||'')));
+    const resolveInfoPath=argv[3] || '/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Info.plist';
+    const bundleInfo=ObjC.deepUnwrap($.NSDictionary.dictionaryWithContentsOfFile(resolveInfoPath)) || {};
+    const versionValue=value=>typeof value==='string' && /^\d+(?:\.\d+){0,4}(?:[A-Za-z]\d*)?$/.test(value) ? value : null;
+    const resolve={version:versionValue(bundleInfo.CFBundleShortVersionString),build:versionValue(bundleInfo.CFBundleVersion)};
     const result={schema:1,product:'OpenGate',generated:new Date().toISOString(),raw_logs_included:false,installation:installation,
-        note:'Event fields are allowlisted; project names, paths, widget contents and arbitrary error text are excluded.',events:records.slice(-10000)};
+        note:'Event fields are allowlisted; project names, paths, widget contents and arbitrary error text are excluded.',
+        resolve:resolve,events:records.slice(-10000)};
     const output=$(JSON.stringify(result,null,2)+'\n');
     if(!output.writeToFileAtomicallyEncodingError(destination,true,$.NSUTF8StringEncoding,null))throw Error('Could not save support summary.');
 }

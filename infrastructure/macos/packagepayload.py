@@ -72,6 +72,10 @@ def prepare(root, artifacts, inputs, payload, scripts):
         'Recovery copies and install diagnostics: /Library/Application Support/CineWaltz/OpenGate/Transactions/.\n'
         'A failed/interrupted install leaves a Restore Previous OpenGate.command in its transaction directory.\n'
         'Support export includes selected event fields and install phases, not raw logs, project/media contents or arbitrary error text. Review before sharing. Nothing is uploaded automatically.\n\n'
+        'To report lane tint results, apply a tint on a disposable timeline in Edit, switch to Fairlight, and add a tint to a bus. '
+        'Check the lane and mixer, then save and reopen the project. '
+        'Run Export OpenGate Support in Applications/OpenGate Tools and send Jordan the ZIP with the page and steps you tried. '
+        'The report records the installed Resolve version and build.\n\n'
         'Remaining live checks include Mixer custom-title dragging/control lifetime, Index acquisition readiness, native painting, physical/remapped keys and full Native/OpenGate transitions.\n'
         + ('Code and installer use Developer ID signing. Check the accompanying release manifest for notarization acceptance.\n' if inputs.get('signing') else 'The package is ad-hoc signed, unsigned as an installer, and not notarized. Downloaded copies may receive macOS security prompts.\n')
         + 'CineWaltz OpenGate by Jordan Tetewsky. See LICENSE for license notices.\n')

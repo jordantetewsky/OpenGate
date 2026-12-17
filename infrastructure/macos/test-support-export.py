@@ -3,6 +3,7 @@
 """Execute the stock JXA exporter against synthetic logs, including private fields."""
 import json
 import pathlib
+import plistlib
 import subprocess
 import tempfile
 root = pathlib.Path(__file__).resolve().parents[2]
@@ -26,12 +27,19 @@ with tempfile.TemporaryDirectory(prefix='opengate-support-') as temporary:
     # New OpenGate logs and pre-upgrade Unbound logs must both survive export.
     current=home/'Library/Logs/OpenGate'; current.mkdir(parents=True)
     current_event=dict(event,time='2026-10-23T00:00:00Z',component='OpenGate',module='fixture',event_sequence=2)
-    (current/'events.jsonl').write_text(json.dumps(current_event)+'\n')
+    lane_event=dict(event,time='2026-10-24T00:00:00Z',event='lane-color.timeline-write',
+                    applied=True,owner_status='manifest-read',tracks=[{'label':'Private Project'}])
+    (current/'events.jsonl').write_text(json.dumps(current_event)+'\n'+json.dumps(lane_event)+'\n')
+    resolve_info=home/'Info.plist'
+    resolve_info.write_bytes(plistlib.dumps({'CFBundleShortVersionString':'21.0.0','CFBundleVersion':'21.0.00020'}))
     original=(logs/'events.jsonl').read_bytes()
-    subprocess.run(['/usr/bin/osascript','-l','JavaScript',str(root/'infrastructure/macos/installer/export-support.js'),str(home),str(output),str(transactions)],check=True)
+    subprocess.run(['/usr/bin/osascript','-l','JavaScript',str(root/'infrastructure/macos/installer/export-support.js'),str(home),str(output),str(transactions),str(resolve_info)],check=True)
     data=json.loads(output.read_text())
-    assert len(data['events'])==2 and data['events'][-1]['component']=='OpenGate'
-    assert data['events'][-1]['event_sequence']==2 and data['events'][-1]['module']=='fixture'
+    assert len(data['events'])==3 and data['events'][1]['component']=='OpenGate'
+    assert data['events'][1]['event_sequence']==2 and data['events'][1]['module']=='fixture'
+    assert data['resolve']=={'version':'21.0.0','build':'21.0.00020'}
+    assert data['events'][-1]['applied'] is True and data['events'][-1]['owner_status']=='manifest-read'
+    assert 'tracks' not in data['events'][-1]
     assert (logs/'events.jsonl').read_bytes()==original
     assert 'Private Project' not in output.read_text() and '/Users/private' not in output.read_text()
-    print('PASS: support export parses partial logs and excludes private paths, project titles and nested content')
+    print('PASS: support export records the Resolve build and lane tint results while excluding private content')
