@@ -3,6 +3,7 @@
 #include "../../core/lanecolorpaint.h"
 #include "fairlightgraphics.h"
 #include "fairlightcontrolspaint.h"
+#include "fairlightclipspaint.h"
 #include "fairlightmixerpaint.h"
 #include <QStyle>
 #include <QTimer>
@@ -15,7 +16,11 @@ class WindowsFairlightTimelinePaint final : public QObject {
     explicit WindowsFairlightTimelinePaint(QObject *parent) : QObject(parent) {
         qApp->installEventFilter(this);
         if (auto activity = NativeCommandActivity::shared())
-            activity->subscribe(this, [this](const QString &) { refreshSoon(); });
+            activity->subscribe(this, [this](const QString &reason) {
+                if (reason.contains("clip-color.") || reason.contains("native-history") ||
+                    reason.contains("editUndo") || reason.contains("editRedo")) clipPaint.historyChanged();
+                refreshSoon();
+            });
         refreshSoon();
     }
 
@@ -68,6 +73,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
     WindowsFairlightGraphics::PainterPass painterPass;
     WindowsFairlightControlsPaint header{painterPass};
     WindowsFairlightMixerPaint mixer{painterPass};
+    WindowsFairlightClipsPaint clipPaint;
     int scrollbarExtent = 0;
     bool pending = false;
 
@@ -140,6 +146,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
         const auto active = image ? WindowsNativeTimelineIdentity::activeSequence() : QPointer<QObject>{};
         const bool geometryChanged = canvas != oldCanvas || active != sequence;
         sequence = active;
+        clipPaint.present(isCanvas(canvas, image) && sequence ? canvas.data() : nullptr, image, geometryChanged);
 
         LaneColorMetadata::Assignments stored;
         if (!provided) {
