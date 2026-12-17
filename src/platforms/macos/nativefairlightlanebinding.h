@@ -34,7 +34,7 @@ inline std::optional<Header> resolveHeader() {
     if (image->kind == ImageKind::Beta21)
         return Header{image->slide, 0x47e5a8, 0x47ede4,
                       {0x47ecd4, 0x47ed58, 0x47ee2c}, {0x47e884, 0x47e788, 0x47e7b8}};
-    if (image->kind == ImageKind::Studio2122)
+    if (image->kind == ImageKind::Studio2121 || image->kind == ImageKind::Studio2122)
         return Header{image->slide, 0x48276c, 0x482fb4,
                       {0x482ea4, 0x482f28, 0x482ffc}, {0x482a48, 0x48294c, 0x48297c}};
     if (image->kind == ImageKind::Studio2100)
@@ -56,6 +56,9 @@ inline std::optional<Binding> resolve() {
     case ImageKind::Beta21:
         return Binding{image->slide, 0x1b5dec8, 0x38baec, 0x337a10,
                        0xc80318, 0xc83c6c, false};
+    case ImageKind::Studio2121:
+        return Binding{image->slide, 0x1b7e028, 0x38ffd0, 0x33a4e0,
+                       0xc91b6c, 0xc954c0, false};
     case ImageKind::Studio2122:
         return Binding{image->slide, 0x1b7e028, 0x38ffd0, 0x33a4e0,
                        0xc91f38, 0xc9588c, false};

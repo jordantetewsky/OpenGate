@@ -62,6 +62,19 @@ inline constexpr Profile studio2122{
     {0x1fe9ce, 0x1fea4e, 0x1feb63, 0x1febd3, 0x1fecc4, 0x1fedd4}
 };
 
+inline constexpr Profile studio2121 = [] {
+    auto profile = studio2122;
+    profile.document = &WindowsNativeLaneProfile::studio2121;
+    profile.fairlight = {0x6b0d2b3e, 0x3d33000, 0x1fc726d};
+    profile.graphics = {0x6affb7f3, 0x2bb000, 0x2bfae0};
+    profile.audio = {0x187f288, 0x7e6fb0, 0x7da310, 0};
+    profile.group = {0x18724c8, 0x7e2380, 0x7e1430, 0x7e14d0};
+    profile.bus = {0x18a6f20, 0xb8dfa0, 0, 0xb8dff0};
+    profile.laneBackground = 0xb451be;
+    profile.selectionBackground = 0xb49153;
+    return profile;
+}();
+
 inline constexpr Profile studio2100{
     &WindowsNativeLaneProfile::studio2100, {0x6a178856, 0x3d0e000, 0x1fb3559}, {0x69fd6ef8, 0x2b5000, 0x2b50f5},
     0x12caae8, 0x12d2100, {0x12d2318, 0x12d2378, 0x12d23f0, 0x12d2418},

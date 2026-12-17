@@ -8,7 +8,7 @@
 #include <optional>
 
 namespace Unbound::MacNativeFairlightColorImage {
-enum class ImageKind { Baseline, Beta21, Studio20, Studio2122, Studio2100 };
+enum class ImageKind { Baseline, Beta21, Studio20, Studio2121, Studio2122, Studio2100 };
 
 struct Binding {
     ImageKind kind;
@@ -59,6 +59,11 @@ inline std::optional<Binding> resolve() {
         "336b186d4d6c49f031a60be12aad3a5c8b41ad496b14410b10253c7ad398b9e0", 32437680, *index);
     if (studio2122.valid)
         return Binding{ImageKind::Studio2122, studio2122.slide, 0x1b78c98, 0x1b78cf0, 0x1d9e38,
+                       {0x1d9a3c, 0x1d9aac, 0x1d9bc4, 0x1d9c38}};
+    static const auto studio2121 = verifyImage(
+        "1c4f03fde749e33dc18fb29c1aeffad9ead30690166c356a7a5320c1588f7c2c", 32437680, *index);
+    if (studio2121.valid)
+        return Binding{ImageKind::Studio2121, studio2121.slide, 0x1b78c98, 0x1b78cf0, 0x1d9e38,
                        {0x1d9a3c, 0x1d9aac, 0x1d9bc4, 0x1d9c38}};
     static const auto studio2100 = verifyImage(
         "c06daae72083aa9363fc697433b0ff22257bb6fda87d937136f62100aa2e2bc1", 32269136, *index);

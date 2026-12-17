@@ -35,6 +35,10 @@ inline std::optional<MacNativeColorMetadata::Functions> writableMetadata(
         return MacNativeColorMetadata::Functions{types.slide, 0x1001591a8ULL, 0x1001593c0ULL,
             0x100127144ULL, 0x11b976ec8ULL, 0x100127234ULL, 0x1001270fcULL,
             0x100e3ecb8ULL, 0x100126908ULL, 0x30};
+    if (types.layout == Layout::Studio2121)
+        return MacNativeColorMetadata::Functions{types.slide, 0x10015a314ULL, 0x10015a52cULL,
+            0x100127b74ULL, 0x11d989720ULL, 0x100127c64ULL, 0x100127b2cULL,
+            0x100e7f3c4ULL, 0x100127338ULL, 0x30};
     if (types.layout == Layout::Studio2122)
         return MacNativeColorMetadata::Functions{types.slide, 0x10015b854ULL, 0x10015ba6cULL,
             0x1001290b4ULL, 0x11d9bd7a0ULL, 0x1001291a4ULL, 0x10012906cULL,

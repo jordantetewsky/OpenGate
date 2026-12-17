@@ -44,6 +44,11 @@ class MacNativeLaneHistory {
                 0x102d081e4ULL, 0x11b4e9b60ULL, 0x10005b3f4ULL, 0x102d14760ULL, 0x1080f6454ULL,
                 0x10309db54ULL, 0x102e60dd0ULL, 0x11be0a7c0ULL, 0x11b4e6318ULL, 0x11b4d0ab0ULL,
                 0x100d69da8ULL, 0x1030a3b8cULL, 0x1030a3974ULL};
+        if (types->layout == Layout::Studio2121)
+            return MacNativeHistory::Binding{types->slide, 0x10006d2c0ULL, 0x108616cfcULL,
+                0x102db6d14ULL, 0x11d4bb818ULL, 0x100058bc8ULL, 0x102dc39d8ULL, 0x108616be8ULL,
+                0x10315cb18ULL, 0x102f14e50ULL, 0x11de22c38ULL, 0x11d4b7ea8ULL, 0x11d4a2580ULL,
+                0x100da8800ULL, 0x103162880ULL, 0x103162668ULL};
         if (types->layout == Layout::Studio2122)
             return MacNativeHistory::Binding{types->slide, 0x10006e2c0ULL, 0x1086479e8ULL,
                 0x102dc2f7cULL, 0x11d4efb38ULL, 0x100059bc8ULL, 0x102dcfc40ULL, 0x1086478d4ULL,

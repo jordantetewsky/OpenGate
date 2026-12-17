@@ -6,7 +6,7 @@
 #include <optional>
 
 namespace Unbound::MacNativeColorDocumentTypes {
-enum class Layout { Baseline, Beta21, Studio20, Studio2122, Studio2100 };
+enum class Layout { Baseline, Beta21, Studio20, Studio2121, Studio2122, Studio2100 };
 
 struct Types {
     Layout layout;
@@ -60,6 +60,16 @@ inline std::optional<Types> resolve() {
                      0x298, 0x3e0, 0x10093c034ULL, 0x11d20fec8ULL, 0x105477e1cULL, 0x11ce6c9b0ULL,
                      {0x11cd01148ULL, 0x11cd030f0ULL, 0x11cd02158ULL}};
 
+    // Resolve Studio 21.2.1 build 7 (Apple Silicon).
+    static const auto studio2121 = verifyImage(
+        "0650fb626b01310ff585d7184294f5066e889f37b5d678f6a4cf1032543beb84", 499129376);
+    if (studio2121.valid)
+        return Types{Layout::Studio2121, studio2121.slide, 0x11d3bf430ULL, 0x11d3bd298ULL, 0x11d3bd5e0ULL,
+                     0x11d3c02e0ULL, 0x11d5bf5b8ULL, 0x158, 1,
+                     0x11d3bb928ULL, 0x11d3a0868ULL,
+                     0x258, 0x400, 0x1007c1a20ULL, 0x11d999748ULL,
+                     0x10412c340ULL, 0x11d55e3e8ULL, {0x11d3bdb08ULL, 0x11d3bfb20ULL, 0x11d3beb50ULL},
+                     0x11d7dea58ULL};
     // Resolve Studio 21.2.2 build 9. The Qt property getters confirm the
     // document links and the media pool item's native metadata accessor.
     static const auto studio2122 = verifyImage(
