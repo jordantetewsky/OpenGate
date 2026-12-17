@@ -16,7 +16,7 @@ It matches close to what you would natively see in Resolve.... You may notice th
 
 You can grab and float windows, dock them magnetically etc.... You'll find that you get a freedom you never have experienced with the Resolve UI
 
-<img width="1725" height="1091" alt="Screenshot 2026-10-26 at 3 38 37 AM" src="https://github.com/user-attachments/assets/28bfda09-60e0-49c2-b76e-b170db8dd0bf" />
+<img width="1610" height="1280" alt="Screenshot 2026-12-17 at 9 12 29 AM" src="https://github.com/user-attachments/assets/d50d4368-89fe-4a13-9a20-b836263c256e" />
 
 You'll also find additional commands, such as toggle maximum restore which allows you to temporarily maximize and restore any window, stabilize clip, and fixed playhead.
 
