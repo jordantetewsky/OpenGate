@@ -121,7 +121,10 @@ double nativeCurrentDragAgeMilliseconds(){return -1;}
 QObject *watchNativePointerRelease(QObject *owner,std::function<void(QPoint,bool)> released){return new PointerReleaseWatch(owner,std::move(released));}
 QObject *watchNativeWindowMove(QWidget *window,std::function<void()> begin,std::function<void(QPoint)> moved,std::function<void(QPoint,bool)> ended){return new WindowMoveWatch(window,std::move(begin),std::move(moved),std::move(ended));}
 bool setNativeGroupSurfaceClipping(QWidget *widget){
-    if(!widget)return false;const auto native=handle(widget);const auto style=GetWindowLongPtr(native,GWL_STYLE);
+    if(!widget || QGuiApplication::platformName()!=QLatin1String("windows"))return false;
+    const auto native=handle(widget);
+    if(!IsWindow(native))return false;
+    const auto style=GetWindowLongPtr(native,GWL_STYLE);
     SetWindowLongPtr(native,GWL_STYLE,style|WS_CLIPCHILDREN|WS_CLIPSIBLINGS);
     return (GetWindowLongPtr(native,GWL_STYLE)&(WS_CLIPCHILDREN|WS_CLIPSIBLINGS))==(WS_CLIPCHILDREN|WS_CLIPSIBLINGS);
 }
@@ -131,7 +134,9 @@ void normalizeNativePanel(QWidget *widget){
     SetWindowLongPtr(native,GWL_EXSTYLE,(style&~LONG_PTR(WS_EX_TOOLWINDOW))|WS_EX_APPWINDOW);
 }
 void setNativeExpansionPriority(QWidget *widget,bool expanded){
-    if(!widget)return;const auto native=handle(widget);
+    if(!widget || QGuiApplication::platformName()!=QLatin1String("windows"))return;
+    const auto native=handle(widget);
+    if(!IsWindow(native))return;
     if(expanded&&!widget->property("openGateNativeExpansion").toBool())widget->setProperty("openGateNativePriorTopmost",bool(GetWindowLongPtr(native,GWL_EXSTYLE)&WS_EX_TOPMOST));
     widget->setProperty("openGateNativeExpansion",expanded);
     const bool topmost=expanded||widget->property("unboundPinned").toBool()||widget->property("openGateNativePriorTopmost").toBool();

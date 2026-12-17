@@ -98,22 +98,22 @@ try {
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceCallerTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateDiagnosticTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateControlLaunchTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateLayoutPolicyTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateOwnershipTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateManagedSessionTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateStackDockingTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceRestorationTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePinnedHeaderTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePageNavigationTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @()
     $env:OPENGATE_TEST_DOCK_PARITY='1'
     try { Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @() }
     finally { Remove-Item Env:OPENGATE_TEST_DOCK_PARITY }
-    # These fixtures assert native popup placement and tab scrolling. Exercise
-    # the Qt Windows integration used by Resolve for those interactions.
+    # Layout geometry, popup placement and tab gestures depend on the Qt
+    # window system. Exercise the same Windows integration that Resolve uses.
     $previousPlatform = $env:QT_QPA_PLATFORM
     $env:QT_QPA_PLATFORM = 'windows'
     try {
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateLayoutPolicyTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateStackDockingTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @()
         Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
         Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
         Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
