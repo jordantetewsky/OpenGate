@@ -27,8 +27,11 @@ track identity, per-instance clip metadata, or native Undo behavior.
 Static inspection of the Windows Studio 21.1.1 x64 executable confirmed the
 Edit layer's weak reference to `Sm2TiTrack`, the database UUID field, and the
 `UniqueTrackId` Qt property. The Windows UUID reader checks the PE build and
-the two native class identities before reading. It currently supplies the Edit
-selector only. Live identity and round-trip behavior still require verification.
+the two native class identities before reading. The timeline reader follows
+the track to its sequence and Media Pool item and confirms the reverse link.
+The Edit selector uses that owner to clear selection if Resolve reuses the
+same view for a different timeline. These adapters do not write project data.
+Live identity and round-trip behavior still require verification.
 
 ## Native color adapter coverage
 

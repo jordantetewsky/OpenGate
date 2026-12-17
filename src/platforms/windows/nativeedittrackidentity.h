@@ -13,6 +13,7 @@ namespace Unbound::WindowsNativeEditTrackIdentity {
 struct Identity {
     QString databaseId;
     QString portableId;
+    QPointer<QObject> model;
 };
 
 // Resolve Studio 21.1.1 x64. Unknown images may still use session-only Edit
@@ -85,8 +86,9 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) 
         matchedTrack = track;
         matchedLayer = layer;
     }
-    Identity result{databaseUuid(matchedTrack), {}};
-    if (result.databaseId.isEmpty() || !includePortableId) return result;
+    Identity result{databaseUuid(matchedTrack), {}, {}};
+    if (result.databaseId.isEmpty()) return result;
+    if (!includePortableId) return result;
 
     QPointer<QObject> model = reinterpret_cast<QObject *>(matchedTrack);
     const auto meta = model->metaObject();
@@ -99,6 +101,7 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) 
     if (!model || !matchedLayer || trackForLayer(quintptr(matchedLayer.data()), image) != matchedTrack)
         return {};
     if (!portable.isNull()) result.portableId = portable.toString(QUuid::WithoutBraces);
+    result.model = model;
     return result;
 }
 } // namespace Unbound::WindowsNativeEditTrackIdentity

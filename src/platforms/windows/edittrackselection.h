@@ -5,7 +5,7 @@
 #include "../../core/timelineeditlaneselection.h"
 #include <QShortcut>
 #ifdef Q_OS_WIN
-#include "nativeedittrackidentity.h"
+#include "nativetimelineidentity.h"
 #endif
 
 namespace Unbound {
@@ -58,6 +58,7 @@ class WindowsEditTrackSelection final : public QObject {
     QHash<QGraphicsObject *, QString> rowKeys;
     QHash<QGraphicsObject *, QString> sessionKeys;
     QHash<QString, Header> headers;
+    QString timelineOwner;
     QTimer refresh;
     quint64 nextKey = 0;
     QRect blank;
@@ -98,6 +99,7 @@ class WindowsEditTrackSelection final : public QObject {
             disconnect(sceneChanged);
             scene = view->scene();
             headerSceneBounds = {};
+            timelineOwner.clear();
             if (scene) sceneChanged = connect(scene, &QGraphicsScene::changed, this,
                 [this](const QList<QRectF> &damage) {
                     if (refresh.isActive()) return;
@@ -116,7 +118,20 @@ class WindowsEditTrackSelection final : public QObject {
         if (!surface || !scene) return;
 
         QStringList order;
-        for (const auto &row : TimelineEditLaneRows::trackOrder(*view))
+        const auto rows = TimelineEditLaneRows::trackOrder(*view);
+#ifdef Q_OS_WIN
+        for (const auto &row : rows) {
+            const auto track = WindowsNativeEditTrackIdentity::inspect(row.header);
+            if (!track.model) continue;
+            const auto owner = WindowsNativeTimelineIdentity::inspect(track.model).mediaPoolItemId;
+            if (!owner.isEmpty()) {
+                if (!timelineOwner.isEmpty() && timelineOwner != owner) selection.clear();
+                timelineOwner = owner;
+            }
+            break;
+        }
+#endif
+        for (const auto &row : rows)
             if (row.header) order.append(keyFor(row.header));
         selection.sync(scene, order);
 

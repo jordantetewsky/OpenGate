@@ -6,6 +6,8 @@ endif()
 # round-trip a QStringLiteral against the same UTF-8 command/status text.
 add_compile_options(/utf-8)
 add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_CURRENT_LIST_DIR}/windowsheaders.h>")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/bigobj>")
+add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
 enable_language(RC)
 foreach(value UNBOUND_VERSION UNBOUND_BUILD UNBOUND_BUILD_ID)
     if(NOT DEFINED ${value})
