@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "windowsheaders.h"
+#include "nativeimageidentity.h"
 #include <QApplication>
 #include <QGraphicsObject>
 #include <QMetaProperty>
 #include <QPointer>
 #include <QThread>
 #include <QUuid>
-#include <limits>
 
 namespace Unbound::WindowsNativeEditTrackIdentity {
 struct Identity {
@@ -17,33 +16,12 @@ struct Identity {
     QString key() const { return portableId.isEmpty() ? databaseId : portableId; }
 };
 
-// Resolve Studio 21.1.1 x64. Unknown images may still use session-only Edit
-// selection. The document path checks the PE and both native class identities.
-inline constexpr quintptr layerVtable = 0x7ce65f0;
-inline constexpr quintptr trackVtable = 0x898a450;
+using WindowsNativeImageIdentity::read;
 
-template <typename T>
-bool read(quintptr base, size_t offset, T &value) {
-    if (!base || offset > std::numeric_limits<quintptr>::max() - base) return false;
-    SIZE_T copied = 0;
-    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(base + offset),
-                             &value, sizeof(value), &copied) && copied == sizeof(value);
-}
-
+// Clip paint still binds to its original build-specific interface.
 inline quintptr supportedImageBase() {
-    static const auto image = []() -> quintptr {
-        const auto base = reinterpret_cast<quintptr>(GetModuleHandleW(nullptr));
-        IMAGE_DOS_HEADER dos{};
-        IMAGE_NT_HEADERS64 pe{};
-        if (!read(base, 0, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 ||
-            dos.e_lfanew > 4096 || !read(base, dos.e_lfanew, pe) || pe.Signature != IMAGE_NT_SIGNATURE ||
-            pe.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 || pe.FileHeader.TimeDateStamp != 0x6abdeef4 ||
-            pe.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
-            pe.OptionalHeader.SizeOfImage != 0x250fd000 || pe.OptionalHeader.CheckSum != 0x249c7ce0)
-            return 0;
-        return base;
-    }();
-    return image;
+    const auto native = WindowsNativeImageIdentity::document();
+    return native.profile == &WindowsNativeLaneProfile::studio2111 ? native.base : 0;
 }
 
 inline QString databaseUuid(quintptr track) {
@@ -59,21 +37,21 @@ inline QString databaseUuid(quintptr track) {
     return id.isNull() ? QString{} : id.toString(QUuid::WithoutBraces);
 }
 
-inline quintptr trackForLayer(quintptr layer, quintptr image) {
+inline quintptr trackForLayer(quintptr layer, WindowsNativeImageIdentity::DocumentImage native) {
     quintptr table = 0, weak = 0, track = 0;
     quint8 flags = 1;
-    if (!read(layer, 0, table) || table != image + layerVtable ||
+    if (!read(layer, 0, table) || table != native.base + native.profile->layer ||
         !read(layer, 0x30, weak) || !read(weak, 0x20, flags) || flags ||
-        !read(weak, 0, track) || !read(track, 0, table) || table != image + trackVtable)
+        !read(weak, 0, track) || !read(track, 0, table) || table != native.base + native.profile->track)
         return 0;
     return track;
 }
 
 inline Identity inspectModel(quintptr track, bool includePortableId = true) {
-    const auto image = supportedImageBase();
+    const auto native = WindowsNativeImageIdentity::document();
     quintptr table = 0;
-    if (!image || !qApp || QThread::currentThread() != qApp->thread() ||
-        !read(track, 0, table) || table != image + trackVtable) return {};
+    if (!native || !qApp || QThread::currentThread() != qApp->thread() ||
+        !read(track, 0, table) || table != native.base + native.profile->track) return {};
     Identity result{databaseUuid(track), {}, {}};
     if (result.databaseId.isEmpty() || !includePortableId) return result;
     QPointer<QObject> model = reinterpret_cast<QObject *>(track);
@@ -91,8 +69,8 @@ inline Identity inspectModel(quintptr track, bool includePortableId = true) {
 }
 
 inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) {
-    const auto image = supportedImageBase();
-    if (!image || !qApp || QThread::currentThread() != qApp->thread() || !header ||
+    const auto native = WindowsNativeImageIdentity::document();
+    if (!native || !qApp || QThread::currentThread() != qApp->thread() || !header ||
         !header->inherits("UiTiTrackControlItem")) return {};
 
     const auto children = header->childItems();
@@ -102,14 +80,14 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) 
     for (auto child : children) {
         const auto layer = child->toGraphicsObject();
         if (!layer || qstrcmp(layer->metaObject()->className(), "UiTiTrackLayerItem") != 0) continue;
-        const auto track = trackForLayer(quintptr(layer), image);
+        const auto track = trackForLayer(quintptr(layer), native);
         if (!track) continue;
         if (matchedTrack && matchedTrack != track) return {};
         matchedTrack = track;
         matchedLayer = layer;
     }
     const auto result = inspectModel(matchedTrack, includePortableId);
-    return matchedLayer && trackForLayer(quintptr(matchedLayer.data()), image) == matchedTrack ? result : Identity{};
+    return matchedLayer && trackForLayer(quintptr(matchedLayer.data()), native) == matchedTrack ? result : Identity{};
 }
 
 inline bool establishPortableIdForModel(const QPointer<QObject> &model, const QString &key) {

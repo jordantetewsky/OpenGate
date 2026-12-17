@@ -19,6 +19,9 @@ class PainterPass {
     bool attach(quintptr image) {
         if (owner == this) return true;
         if (owner || !image) return false;
+        const auto lane = WindowsNativeImageIdentity::fairlight();
+        if (!lane || image != lane.base) return false;
+        const auto &profile = *lane.profile;
         const auto dll = verifiedImage();
         if (!dll) return false;
         api = Api::load();
@@ -28,9 +31,9 @@ class PainterPass {
         if (!floatFill)
             floatFill = reinterpret_cast<FloatFill>(GetProcAddress(dll, "?fillRect@UiGraphicsPainter@BmdDavUI@@QEAAXMMMMAEBVQColor@@@Z"));
         if (!pixmapStock) pixmapStock = api.painterDraw;
-        if (!fillSlot.attach(image + 0x1272d38, quintptr(fill), quintptr(draw))) return false;
-        floatSlot.attach(image + 0x1273268, quintptr(floatFill), quintptr(drawFloats));
-        pixmapSlot.attach(image + 0x1272ee0, quintptr(pixmapStock), quintptr(drawPixmap));
+        if (!fillSlot.attach(image + profile.fillPainter, quintptr(fill), quintptr(draw))) return false;
+        floatSlot.attach(image + profile.fillFloats, quintptr(floatFill), quintptr(drawFloats));
+        pixmapSlot.attach(image + profile.pixmap, quintptr(pixmapStock), quintptr(drawPixmap));
         base = image;
         owner = this;
         return true;

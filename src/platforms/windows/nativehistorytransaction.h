@@ -10,15 +10,20 @@
 namespace Unbound::WindowsNativeHistory {
 struct UiActUpdates;
 
-inline QObject *stack() {
-    using namespace WindowsNativeEditTrackIdentity;
-    const auto image = supportedImageBase();
-    if (!image || !qApp || QThread::currentThread() != qApp->thread()) return nullptr;
-    auto *object = reinterpret_cast<QObject *(*)()>(image + 0xfbebe0)();
+inline QObject *stack(WindowsNativeImageIdentity::DocumentImage native) {
+    using WindowsNativeImageIdentity::read;
+    if (!native || !qApp || QThread::currentThread() != qApp->thread()) return nullptr;
+    const auto &profile = *native.profile;
+    auto *object = reinterpret_cast<QObject *(*)()>(native.base + profile.historyGetter)();
     quintptr table = 0;
-    return quintptr(object) == image + 0x1b32c1f0 && read(quintptr(object), 0, table) &&
-        table == image + 0x7b103a0 && quintptr(object->metaObject()) == image + 0x1af99db8
+    return quintptr(object) == native.base + profile.historyObject && read(quintptr(object), 0, table) &&
+        table == native.base + profile.historyTable && quintptr(object->metaObject()) == native.base + profile.historyMeta
         ? object : nullptr;
+}
+
+inline QObject *stack() {
+    const auto native = WindowsNativeImageIdentity::document();
+    return native.profile == &WindowsNativeLaneProfile::studio2111 ? stack(native) : nullptr;
 }
 
 // Resolve aborts an unfinished compound and disposes the native actions.

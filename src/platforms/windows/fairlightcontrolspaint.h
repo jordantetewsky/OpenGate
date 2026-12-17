@@ -8,28 +8,25 @@ class WindowsFairlightControlsPaint {
     using PainterPass = WindowsFairlightGraphics::PainterPass;
     explicit WindowsFairlightControlsPaint(PainterPass &pass) : pass(pass) {
         pass.header = [this](auto caller, auto painter, const auto &rect, const auto &color) {
-            if (!view || !view->isVisible() || color.alpha() != 255) return;
-            switch (caller) {
-            case 0x46d24d:
-                if (rect.width() == 4) draw(painter, rect, true, false);
-                break;
-            case 0x46d588: case 0x46d61c: case 0x46d6a8: case 0x46d6ed:
-            case 0x46d89f: case 0x46da04: case 0x46da3d: case 0x46daa8:
-                if (rect.width() > 12) draw(painter, rect, false, false);
-                break;
-            }
+            if (!profile || !view || !view->isVisible() || color.alpha() != 255) return;
+            if (caller == profile->headerStripe && rect.width() == 4)
+                draw(painter, rect, true, false);
+            else if (rect.width() > 12 && WindowsNativeFairlightProfile::includes(profile->headerBackgrounds, caller))
+                draw(painter, rect, false, false);
         };
         pass.marker = [this](auto caller, auto painter, const auto &rect) {
-            if (view && view->isVisible() &&
-                (caller == 0x46ced9 || caller == 0x46cef5 || caller == 0x46cf4e))
+            if (view && view->isVisible() && profile &&
+                WindowsNativeFairlightProfile::includes(profile->headerMarkers, caller))
                 draw(painter, rect, true, true);
         };
     }
 
     void present(QWidget *controls, quintptr image, const QHash<int, QPair<QRect, LaneColor>> &rows) {
+        const auto lane = WindowsNativeImageIdentity::fairlight();
+        profile = lane.base == image ? lane.profile : nullptr;
         bool changed = view != controls || tiles.size() != rows.size();
         QHash<int, Tile> next;
-        if (controls && !rows.isEmpty() && pass.attach(image)) {
+        if (profile && controls && !rows.isEmpty() && pass.attach(image)) {
             for (auto it = rows.cbegin(); it != rows.cend(); ++it) {
                 const auto &bounds = it->first;
                 if (qint64(bounds.width()) * bounds.height() > 1024 * 1024) continue;
@@ -59,6 +56,7 @@ class WindowsFairlightControlsPaint {
         std::shared_ptr<WindowsFairlightGraphics::Pixmap> pixmap;
     };
     PainterPass &pass;
+    const WindowsNativeFairlightProfile::Profile *profile = nullptr;
     QPointer<QWidget> view;
     QHash<int, Tile> tiles;
 

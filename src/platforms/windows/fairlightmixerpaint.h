@@ -16,12 +16,8 @@ class WindowsFairlightMixerPaint {
         pass.mixer = [this](auto caller, auto painter, const auto &rect, const auto &color) {
             if (!active || painter != activePainter || color.alpha() != 255 ||
                 rect.width() < 35 || rect.height() < 12) return;
-            switch (caller) {
-            case 0x1fddee: case 0x1fde6e: case 0x1fdf83: case 0x1fdff3:
-            case 0x1fe0e4: case 0x1fe1f4:
+            if (profile && WindowsNativeFairlightProfile::includes(profile->mixerBackgrounds, caller))
                 decorate(painter, rect);
-                break;
-            }
         };
     }
 
@@ -71,6 +67,7 @@ class WindowsFairlightMixerPaint {
     QHash<QPair<int, int>, Channel> audio;
     QHash<QString, Channel> buses;
     quintptr base = 0;
+    const WindowsNativeFairlightProfile::Profile *profile = nullptr;
     GetRect geometry = nullptr;
     Channel *active = nullptr;
     void *activePainter = nullptr;
@@ -94,11 +91,13 @@ class WindowsFairlightMixerPaint {
 
     bool attach(quintptr image) {
         if (owner == this) return true;
-        if (owner || !pass.attach(image)) return false;
+        const auto lane = WindowsNativeImageIdentity::fairlight();
+        if (owner || !lane || lane.base != image || !pass.attach(image)) return false;
+        profile = lane.profile;
         geometry = reinterpret_cast<GetRect>(GetProcAddress(WindowsFairlightGraphics::verifiedImage(),
             "?GetRect@UiGraphicsViewItemBase@BmdDavUI@@QEBA?AVQRect@@XZ"));
-        if (!stock) stock = reinterpret_cast<Paint>(image + 0x1fdd00);
-        if (!geometry || !paintSlot.attach(image + 0x12b7c40, quintptr(stock), quintptr(paint))) return false;
+        if (!stock) stock = reinterpret_cast<Paint>(image + profile->mixerPaint);
+        if (!geometry || !paintSlot.attach(image + profile->mixerTable + 0x50, quintptr(stock), quintptr(paint))) return false;
         base = image;
         owner = this;
         return true;
@@ -109,7 +108,7 @@ class WindowsFairlightMixerPaint {
             const auto it = audio.find({kind, id});
             return it == audio.end() ? nullptr : &it.value();
         }
-        const auto it = buses.find(WindowsNativeFairlightRows::busKey(kind, id));
+        const auto it = buses.find(WindowsNativeFairlightRows::busKey(kind, id, profile->flexDspKind));
         return it == buses.end() ? nullptr : &it.value();
     }
 
@@ -130,7 +129,7 @@ class WindowsFairlightMixerPaint {
         quintptr table = 0;
         int channelId[2]{};
         using WindowsNativeEditTrackIdentity::read;
-        if (read(quintptr(part), 0, table) && table == self.base + 0x12b7bf0 &&
+        if (read(quintptr(part), 0, table) && table == self.base + self.profile->mixerTable &&
             read(quintptr(part), 0x248, channelId)) {
             if (auto channel = self.trackChannel(channelId[0], channelId[1])) {
                 QRect bounds;

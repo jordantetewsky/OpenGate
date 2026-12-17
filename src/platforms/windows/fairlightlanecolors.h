@@ -10,17 +10,17 @@ namespace Unbound::WindowsFairlightLaneColors {
 inline WindowsNativeEditTrackIdentity::Identity audioTrack(const QPointer<QObject> &sequence, int index) {
     using namespace WindowsNativeEditTrackIdentity;
     using WindowsNativeTimelineIdentity::linked;
-    const auto image = supportedImageBase();
+    const auto native = WindowsNativeImageIdentity::document();
     const auto address = quintptr(sequence.data());
     quintptr table = 0;
-    if (!image || index < 0 || index >= 512 || !read(address, 0, table) || table != image + 0x89876c8) return {};
-    const auto container = linked(address, 0x448);
-    if (!read(container, 0, table) || table != image + 0x8997fe8) return {};
+    if (!native || index < 0 || index >= 512 || !read(address, 0, table) || table != native.base + native.profile->sequence) return {};
+    const auto container = linked(address, native.profile->sequenceContainer);
+    if (!read(container, 0, table) || table != native.base + native.profile->container) return {};
     quintptr first = 0, last = 0;
-    if (!read(container, 0x118, first) || !read(container, 0x120, last) || last < first ||
+    if (!read(container, native.profile->trackVectors[1], first) || !read(container, native.profile->trackVectors[1] + sizeof(quintptr), last) || last < first ||
         (last - first) % sizeof(quintptr) || size_t(index) >= (last - first) / sizeof(quintptr)) return {};
     const auto track = linked(first, size_t(index) * sizeof(quintptr));
-    return linked(track, 0x150) == address ? inspectModel(track) : Identity{};
+    return linked(track, native.profile->trackSequence) == address ? inspectModel(track) : Identity{};
 }
 
 // Resolve's Fairlight track-control menu scopes the exact native rows. The

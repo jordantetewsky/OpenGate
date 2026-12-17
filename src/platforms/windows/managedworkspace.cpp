@@ -46,10 +46,11 @@ public:
         // Clip assignment and lane paint are enabled by their native adapters.
         if (!qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_MANAGER"))
             qputenv("OPENGATE_EXPERIMENTAL_COLOR_MANAGER", "1");
-        const bool nativeLaneColor = Unbound::WindowsNativeEditTrackIdentity::supportedImageBase();
+        const bool nativeLaneColor = bool(Unbound::WindowsNativeImageIdentity::document());
+        const bool nativeClipColor = Unbound::WindowsNativeEditTrackIdentity::supportedImageBase();
         if (nativeLaneColor && !qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_PAINT"))
             qputenv("OPENGATE_EXPERIMENTAL_COLOR_PAINT", "1");
-        if (nativeLaneColor)
+        if (nativeClipColor)
             Unbound::sessionClipColorAssignmentBackend() = new Unbound::WindowsClipColorAssignmentBackend(this);
         controls=new PanelControls;
         new Unbound::WindowsEditTrackSelectionDiscovery(this);

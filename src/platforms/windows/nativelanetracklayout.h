@@ -9,14 +9,15 @@
 namespace Unbound::WindowsNativeLaneTrackLayout {
 // Resolve Studio x64 stores the track item set as an MSVC tree. Read the
 // same clip properties and hash format used by other OpenGate installations.
-inline QString clipSignature(QObject &model, quintptr image, size_t &remaining) {
+inline QString clipSignature(QObject &model, WindowsNativeImageIdentity::DocumentImage native, size_t &remaining) {
     using WindowsNativeEditTrackIdentity::read;
     using WindowsNativeTimelineIdentity::linked;
     const auto track = quintptr(&model);
     quintptr head = 0, root = 0;
     size_t count = 0;
     quint8 nil = 0;
-    if (!read(track, 0x158, head) || !read(track, 0x160, count) || !count ||
+    const auto itemsOffset = native.profile->trackSequence + sizeof(quintptr);
+    if (!read(track, itemsOffset, head) || !read(track, itemsOffset + sizeof(quintptr), count) || !count ||
         !read(head, 0x19, nil) || nil != 1 || !read(head, 8, root)) return {};
     if (count >= remaining) {
         remaining = 0;
@@ -37,7 +38,8 @@ inline QString clipSignature(QObject &model, quintptr image, size_t &remaining) 
         pending.append(right);
         const auto clip = linked(node, 0x20);
         if (!read(clip, 0, table)) return {};
-        if (table != image + 0x8980df8 && table != image + 0x8995870 && table != image + 0x8983a58) continue;
+        const auto &types = native.profile->clipTypes;
+        if (std::find(types.begin(), types.end(), table - native.base) == types.end()) continue;
         auto object = reinterpret_cast<QObject *>(clip);
         const auto start = object->property("Start").toString();
         const auto duration = object->property("Duration").toString();
@@ -58,13 +60,13 @@ inline QString clipSignature(QObject &model, quintptr image, size_t &remaining) 
 inline LaneColorTrackBindings::Layout inspect(const QPointer<QObject> &sequence) {
     using namespace WindowsNativeEditTrackIdentity;
     using WindowsNativeTimelineIdentity::linked;
-    const auto image = supportedImageBase();
+    const auto native = WindowsNativeImageIdentity::document();
     const auto address = quintptr(sequence.data());
     quintptr table = 0;
-    if (!image || !qApp || QThread::currentThread() != qApp->thread() ||
-        !read(address, 0, table) || table != image + 0x89876c8) return {};
-    const auto container = linked(address, 0x448);
-    if (!read(container, 0, table) || table != image + 0x8997fe8) return {};
+    if (!native || !qApp || QThread::currentThread() != qApp->thread() ||
+        !read(address, 0, table) || table != native.base + native.profile->sequence) return {};
+    const auto container = linked(address, native.profile->sequenceContainer);
+    if (!read(container, 0, table) || table != native.base + native.profile->container) return {};
 
     LaneColorTrackBindings::Layout result;
     QSet<QString> keys;
@@ -72,13 +74,13 @@ inline LaneColorTrackBindings::Layout inspect(const QPointer<QObject> &sequence)
     for (int kind = 0; kind < 3; ++kind) {
         const QString group(QChar::fromLatin1("VAS"[kind]));
         struct Range { quintptr begin, end, capacity; } rows{};
-        if (!read(container, 0x100 + kind * 0x18, rows) || rows.end < rows.begin ||
+        if (!read(container, native.profile->trackVectors[kind], rows) || rows.end < rows.begin ||
             rows.capacity < rows.end || (rows.end - rows.begin) % sizeof(quintptr)) return {};
         const auto count = (rows.end - rows.begin) / sizeof(quintptr);
         if (count > 512 || result.size() + count > 512) return {};
         for (size_t index = 0; index < count; ++index) {
             const auto track = linked(rows.begin, index * sizeof(quintptr));
-            if (linked(track, 0x150) != address) return {};
+            if (linked(track, native.profile->trackSequence) != address) return {};
             const auto identity = inspectModel(track);
             const auto key = identity.key();
             if (key.isEmpty() || !identity.model || keys.contains(key)) return {};
@@ -88,12 +90,12 @@ inline LaneColorTrackBindings::Layout inspect(const QPointer<QObject> &sequence)
             if (!type.isValid() || !subtype.isValid()) return {};
             result.append({key, group + '/' + type.toString() + '/' + subtype.toString(),
                 identity.model->property("UserDefinedName").toString().trimmed().left(180),
-                remaining ? clipSignature(*identity.model, image, remaining) : QString{},
+                remaining ? clipSignature(*identity.model, native, remaining) : QString{},
                 group + QString::number(index + 1)});
         }
     }
     if (!remaining)
         for (auto &entry : result) entry.clips.clear();
-    return sequence && linked(address, 0x448) == container ? result : LaneColorTrackBindings::Layout{};
+    return sequence && linked(address, native.profile->sequenceContainer) == container ? result : LaneColorTrackBindings::Layout{};
 }
 } // namespace Unbound::WindowsNativeLaneTrackLayout

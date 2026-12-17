@@ -57,7 +57,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
     struct Binding {
         WindowsFairlightGraphics::Api api;
         WindowsFairlightTimelinePaint *owner = nullptr;
-        quintptr image = 0;
+        WindowsNativeImageIdentity::FairlightImage lane;
     };
 
     static Binding &binding() {
@@ -87,19 +87,19 @@ class WindowsFairlightTimelinePaint final : public QObject {
         auto &state = binding();
         state.api.fill(renderer, rect, color);
         if (!qApp || QThread::currentThread() != qApp->thread() || !state.owner) return;
-        if (caller == state.image + 0xb41cee && rect.top == 0 && rgb(color, 40, 40, 46))
+        if (caller == state.lane.base + state.lane.profile->laneBackground && rect.top == 0 && rgb(color, 40, 40, 46))
             state.owner->composite(renderer, rect, false);
-        else if (caller == state.image + 0xb45c83 && rgb(color, 67, 71, 77))
+        else if (caller == state.lane.base + state.lane.profile->selectionBackground && rgb(color, 67, 71, 77))
             state.owner->composite(renderer, rect, true);
     }
 
-    bool attach(quintptr image) {
+    bool attach(WindowsNativeImageIdentity::FairlightImage lane) {
         auto &state = binding();
-        if (!image || (state.owner && state.owner != this)) return false;
+        if (!lane || (state.owner && state.owner != this)) return false;
         if (!state.api.fill) state.api = WindowsFairlightGraphics::Api::load();
         if (!state.api.fill || !state.api.draw || !state.api.create || !state.api.destroy ||
-            !fillSlot.attach(image + 0x1273560, quintptr(state.api.fill), quintptr(draw))) return false;
-        state.image = image;
+            !fillSlot.attach(lane.base + lane.profile->fillRenderer, quintptr(state.api.fill), quintptr(draw))) return false;
+        state.lane = lane;
         state.owner = this;
         return true;
     }
@@ -112,19 +112,19 @@ class WindowsFairlightTimelinePaint final : public QObject {
         return nullptr;
     }
 
-    static bool isCanvas(QWidget *widget, quintptr image) {
+    static bool isCanvas(QWidget *widget, WindowsNativeImageIdentity::FairlightImage lane) {
         quintptr table = 0;
-        return widget && image && WindowsNativeEditTrackIdentity::read(quintptr(widget), 0, table) &&
-            table == image + 0x12d8f70;
+        return widget && lane && WindowsNativeEditTrackIdentity::read(quintptr(widget), 0, table) &&
+            table == lane.base + lane.profile->canvas;
     }
 
-    void invalidate(quintptr image) {
+    void invalidate(WindowsNativeImageIdentity::FairlightImage lane) {
         quint8 dirty = 0;
-        if (!isCanvas(canvas, image) || !canvas->isVisible() ||
-            !WindowsNativeEditTrackIdentity::read(quintptr(canvas.data()), 0xb98, dirty) || dirty > 1) return;
+        if (!isCanvas(canvas, lane) || !canvas->isVisible() ||
+            !WindowsNativeEditTrackIdentity::read(quintptr(canvas.data()), lane.profile->dirty, dirty) || dirty > 1) return;
         // The native frame builder consumes this byte before rebuilding its
         // background framebuffer. QWidget::update alone can reuse that buffer.
-        _InterlockedExchange8(reinterpret_cast<volatile CHAR *>(quintptr(canvas.data()) + 0xb98), 1);
+        _InterlockedExchange8(reinterpret_cast<volatile CHAR *>(quintptr(canvas.data()) + lane.profile->dirty), 1);
         canvas->update();
     }
 
@@ -138,7 +138,8 @@ class WindowsFairlightTimelinePaint final : public QObject {
     }
 
     void prepare(const LaneColorMetadata::Assignments *provided) {
-        const auto image = WindowsNativeFairlightRows::imageBase();
+        const auto lane = WindowsNativeImageIdentity::fairlight();
+        const auto image = lane.base;
         const auto oldCanvas = canvas;
         page = image ? audioPage() : nullptr;
         canvas = page ? page->findChild<QWidget *>("FL Timeline") : nullptr;
@@ -146,7 +147,9 @@ class WindowsFairlightTimelinePaint final : public QObject {
         const auto active = image ? WindowsNativeTimelineIdentity::activeSequence() : QPointer<QObject>{};
         const bool geometryChanged = canvas != oldCanvas || active != sequence;
         sequence = active;
-        clipPaint.present(isCanvas(canvas, image) && sequence ? canvas.data() : nullptr, image, geometryChanged);
+        const auto clipImage = WindowsNativeFairlightRows::imageBase();
+        clipPaint.present(clipImage && isCanvas(canvas, lane) && sequence ? canvas.data() : nullptr,
+                          clipImage, geometryChanged);
 
         LaneColorMetadata::Assignments stored;
         if (!provided) {
@@ -156,12 +159,12 @@ class WindowsFairlightTimelinePaint final : public QObject {
             provided = &stored;
         }
         mixer.present(image, sequence, *provided);
-        if (!isCanvas(canvas, image) || !canvas->isVisible() || !sequence || !controls) {
+        if (!isCanvas(canvas, lane) || !canvas->isVisible() || !sequence || !controls) {
             header.present(nullptr, image, {});
             tiles.clear();
             return;
         }
-        const bool canPaintTimeline = !provided->isEmpty() && attach(image);
+        const bool canPaintTimeline = !provided->isEmpty() && attach(lane);
 
         QHash<QString, Tile> next;
         QHash<int, QPair<QRect, LaneColor>> headers;
@@ -205,7 +208,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
         header.present(controls, image, headers);
         changed |= tiles.size() != next.size();
         tiles = std::move(next);
-        if (changed) invalidate(image);
+        if (changed) invalidate(lane);
     }
 
     void composite(void *renderer, const Rect &rect, bool selection) const {

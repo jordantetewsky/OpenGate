@@ -10,15 +10,18 @@ class NativeString {
   public:
     explicit NativeString(const std::string &bytes) {
         using Construct = void *(*)(void *, const std::string *);
-        reinterpret_cast<Construct>(image() + 0x573abe0)(this, &bytes);
+        const auto native = WindowsNativeImageIdentity::document();
+        reinterpret_cast<Construct>(native.base + native.profile->constructString)(this, &bytes);
     }
-    ~NativeString() { reinterpret_cast<void (*)(void *)>(image() + 0x57398f0)(this); }
+    ~NativeString() {
+        const auto native = WindowsNativeImageIdentity::document();
+        reinterpret_cast<void (*)(void *)>(native.base + native.profile->destroyString)(this);
+    }
     bool operator<(const NativeString &other) const {
         return length == other.length ? std::memcmp(data, other.data, length) < 0 : length < other.length;
     }
   private:
     Q_DISABLE_COPY(NativeString)
-    static quintptr image() { return WindowsNativeEditTrackIdentity::supportedImageBase(); }
     const char *data = nullptr;
     quint32 allocated = 0;
     char inlineText[32]{};

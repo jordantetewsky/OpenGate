@@ -19,28 +19,25 @@ inline quintptr linked(quintptr owner, size_t offset) {
         read(handle, 0, target) ? target : 0;
 }
 
-// Resolve Studio 21.1.1 x64 properties: Sm2TiTrack::Sequence,
+// Resolve Studio x64 properties: Sm2TiTrack::Sequence,
 // Sm2Sequence::Parent, Sm2Timeline::Sequence and Sm2Timeline::MpTimelineClip.
 // Get the stable owner of the lane manifest without accessing its contents.
 inline Identity inspectSequence(const QPointer<QObject> &sequenceModel) {
     using namespace WindowsNativeEditTrackIdentity;
-    const auto image = supportedImageBase();
-    if (!image || !qApp || QThread::currentThread() != qApp->thread() || !sequenceModel) return {};
-    constexpr quintptr sequenceVtable = 0x89876c8;
-    constexpr quintptr timelineVtable = 0x898c220;
-    constexpr quintptr mediaPoolItemVtable = 0x8993320;
-    const auto typed = [image](quintptr object, quintptr vtable) {
+    const auto native = WindowsNativeImageIdentity::document();
+    if (!native || !qApp || QThread::currentThread() != qApp->thread() || !sequenceModel) return {};
+    const auto typed = [native](quintptr object, quintptr vtable) {
         quintptr actual = 0;
-        return read(object, 0, actual) && actual == image + vtable;
+        return read(object, 0, actual) && actual == native.base + vtable;
     };
     const auto sequence = quintptr(sequenceModel.data());
-    if (!typed(sequence, sequenceVtable)) return {};
+    if (!typed(sequence, native.profile->sequence)) return {};
     const auto timeline = linked(sequence, 0x1d8);
-    if (!typed(timeline, timelineVtable) || linked(timeline, 0x110) != sequence) return {};
+    if (!typed(timeline, native.profile->timeline) || linked(timeline, 0x110) != sequence) return {};
     quintptr mediaHandle = 0;
     if (!read(timeline, 0x108, mediaHandle)) return {};
     const auto media = linked(timeline, 0x108);
-    if (!typed(media, mediaPoolItemVtable)) return {};
+    if (!typed(media, native.profile->media)) return {};
 
     const auto propertyUuid = [](quintptr object, const char *name) -> QString {
         const QPointer<QObject> live = reinterpret_cast<QObject *>(object);
@@ -68,28 +65,29 @@ inline Identity inspectSequence(const QPointer<QObject> &sequenceModel) {
 
 inline Identity inspect(const QPointer<QObject> &track) {
     using namespace WindowsNativeEditTrackIdentity;
-    const auto image = supportedImageBase();
+    const auto native = WindowsNativeImageIdentity::document();
     const auto address = quintptr(track.data());
     quintptr table = 0;
-    if (!image || !qApp || QThread::currentThread() != qApp->thread() ||
-        !read(address, 0, table) || table != image + trackVtable) return {};
-    const auto sequence = linked(address, 0x150);
-    if (!read(sequence, 0, table) || table != image + 0x89876c8) return {};
+    if (!native || !qApp || QThread::currentThread() != qApp->thread() ||
+        !read(address, 0, table) || table != native.base + native.profile->track) return {};
+    const auto sequence = linked(address, native.profile->trackSequence);
+    if (!read(sequence, 0, table) || table != native.base + native.profile->sequence) return {};
     auto owner = inspectSequence(reinterpret_cast<QObject *>(sequence));
-    return track && linked(address, 0x150) == sequence ? owner : Identity{};
+    return track && linked(address, native.profile->trackSequence) == sequence ? owner : Identity{};
 }
 
 inline QPointer<QObject> activeSequence() {
     using namespace WindowsNativeEditTrackIdentity;
-    const auto image = supportedImageBase();
-    if (!image || !qApp || QThread::currentThread() != qApp->thread()) return {};
+    const auto native = WindowsNativeImageIdentity::document();
+    if (!native || !qApp || QThread::currentThread() != qApp->thread()) return {};
     quintptr service = 0, table = 0, controller = 0;
-    if (!read(image, 0x1b329908, service) || !read(service, 0, table) || table != image + 0x8897cc0 ||
+    if (!read(native.base, native.profile->serviceState, service) ||
+        !read(service, 0, table) || table != native.base + native.profile->service ||
         !read(service, 0x48, controller)) return {};
     const auto timeline = linked(controller, 0x20);
-    if (timeline && (!read(timeline, 0, table) || table != image + 0x898c220)) return {};
+    if (timeline && (!read(timeline, 0, table) || table != native.base + native.profile->timeline)) return {};
     const auto sequence = timeline ? linked(timeline, 0x110) : linked(controller, 0x28);
-    if (!read(sequence, 0, table) || table != image + 0x89876c8) return {};
+    if (!read(sequence, 0, table) || table != native.base + native.profile->sequence) return {};
     return reinterpret_cast<QObject *>(sequence);
 }
 } // namespace Unbound::WindowsNativeTimelineIdentity

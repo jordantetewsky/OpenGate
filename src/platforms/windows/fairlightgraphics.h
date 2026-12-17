@@ -65,17 +65,11 @@ struct Pixmap {
 };
 
 inline HMODULE verifiedImage() {
-    using WindowsNativeEditTrackIdentity::read;
+    const auto lane = WindowsNativeImageIdentity::fairlight();
+    if (!lane) return nullptr;
     const auto image = GetModuleHandleW(L"BMDDavUI.dll");
-    const auto base = quintptr(image);
-    IMAGE_DOS_HEADER dos{};
-    IMAGE_NT_HEADERS64 pe{};
-    if (!read(base, 0, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 ||
-        dos.e_lfanew > 4096 || !read(base, dos.e_lfanew, pe) || pe.Signature != IMAGE_NT_SIGNATURE ||
-        pe.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 || pe.FileHeader.TimeDateStamp != 0x6a9e7b3e ||
-        pe.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
-        pe.OptionalHeader.SizeOfImage != 0x2bb000 || pe.OptionalHeader.CheckSum != 0x2c637e) return nullptr;
-    return image;
+    const auto id = WindowsNativeImageIdentity::identify(quintptr(image));
+    return id && *id == lane.profile->graphics ? image : nullptr;
 }
 
 struct Api {
