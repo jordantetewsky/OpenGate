@@ -34,11 +34,22 @@ You'll also find additional commands, such as toggle maximum restore which allow
 
 It's great being able to temporarily maximize windows and go back to your workspace with a hotkey.
 
-<img width="1728" height="1083" alt="Screenshot 2026-10-26 at 3 41 13 AM" src="https://github.com/user-attachments/assets/c9a12a96-3638-426a-b4e8-663e699307f4" />
-
 <img width="1728" height="1085" alt="Screenshot 2026-10-26 at 3 41 20 AM" src="https://github.com/user-attachments/assets/1c488919-b998-4620-a223-7c27366cec04" />
 
-<img width="1728" height="1095" alt="Screenshot 2026-10-26 at 3 41 27 AM" src="https://github.com/user-attachments/assets/f43668e9-51fc-4e21-a3ac-0b246253bb93" />
+We've also added the ability to tint your track lanes and add custom clip paint colors using our color manager for organizational ease:
+
+<img width="517" height="720" alt="clip color right click" src="https://github.com/user-attachments/assets/488a2f7e-818c-460e-befa-aba951dfa6d5" />
+
+<img width="924" height="1019" alt="Screenshot 2026-12-16 at 8 58 06 PM" src="https://github.com/user-attachments/assets/c7fa8588-a9a9-49ae-9d7f-283fbf6c7474" />
+
+<img width="2042" height="1255" alt="Screenshot 2026-12-16 at 8 57 10 PM" src="https://github.com/user-attachments/assets/a3e13f26-3eac-4d2b-996a-628077cc5575" />
+
+<img width="2052" height="1113" alt="Screenshot 2026-12-16 at 8 57 27 PM" src="https://github.com/user-attachments/assets/1f7cc0eb-7784-4478-a498-3fffae96bb09" />
+
+<img width="1122" height="1166" alt="Screenshot 2026-12-16 at 8 58 29 PM" src="https://github.com/user-attachments/assets/e3dbba34-3003-4200-ad85-90e9dba2f928" />
+
+<img width="2042" height="1255" alt="Screenshot 2026-12-16 at 8 57 10 PM" src="https://github.com/user-attachments/assets/131dbf79-2de1-4ff1-8e3e-8d38e6a5f365" />
+
 
 ## Install and first launch
 
