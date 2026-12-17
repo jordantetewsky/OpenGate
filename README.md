@@ -3,7 +3,11 @@
 OpenGate by CineWaltz gives DaVinci Resolve movable panels, split/tab groups and
 saved workspaces while preserving Resolve's real native content, as well as additional clip color paints, and track lane paints.
 
-**CineWaltz OpenGate 0.0.3.5 — coming later today, 12/17/2026 pending compatibility testing.** Downloads are currently unavailable until I finish building the package.
+**CineWaltz OpenGate 0.0.3.5 Tester Preview**
+
+- [Download for macOS (universal PKG)](https://github.com/jordantetewsky/OpenGate/releases/download/v0.0.3.5-f24a235/CineWaltz-OpenGate-0.0.3.5-macOS-universal.pkg)
+- [Download for Windows (x64 EXE)](https://github.com/jordantetewsky/OpenGate/releases/download/v0.0.3.5-f24a235/CineWaltz-OpenGate-0.0.3.5-Windows-x64.exe)
+- [Release notes and checksums](https://github.com/jordantetewsky/OpenGate/releases/tag/v0.0.3.5-f24a235)
 
 ## See OpenGate in action
 
@@ -42,7 +46,7 @@ We've also added the ability to tint your track lanes and add custom clip paint 
 
 ## Install and first launch
 
-1. Download your platform's installer from the release's **Assets** section.
+1. Download your platform's installer from the [0.0.3.5 release](https://github.com/jordantetewsky/OpenGate/releases/tag/v0.0.3.5-f24a235).
 2. Save your work and quit Resolve, then double-click the `.pkg` (Mac) or `.exe` (Windows).
 3. Open Resolve normally. OpenGate should load automatically. A first OpenGate
    profile opens **Resolve Layout**; existing profiles retain their last working
