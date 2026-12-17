@@ -8,11 +8,35 @@
 #include "lanebackgroundreplay.h"
 #include "timelineclipcolorbindings.h"
 #include "timelineeditlanebackgroundprobe.h"
+#include "timelinelanepresentation.h"
 namespace Unbound {
 // Scope one native capture's rectangular fills using the existing root bindings.
 // The renderer retains pixels/damage; this adapter owns only report deduplication.
 class TimelineClipColorPaint {
   public:
+    bool renderProjected(QGraphicsView *view, QPainter *target,
+                         const std::function<void(QPainter *)> &native,
+                         LaneBackgroundReplay &lanes, TimelineLanePresentation *presentation,
+                         const QRectF &area) {
+        if (!presentation) return render(view, target, native, nullptr, area);
+        const bool hasProjection = presentation->refreshProjection();
+        lanes.setUnderlays(presentation->current());
+        const auto before = presentation->revision();
+        const bool painted = render(view, target, native, &lanes, area);
+        if (!hasProjection) return painted;
+        presentation->refreshProjection();
+        if (before == presentation->revision()) return painted;
+
+        // The first replay observed a native background in its new geometry.
+        // Replace the capture before presenting it, including translucent pixels.
+        target->save();
+        target->setCompositionMode(QPainter::CompositionMode_Source);
+        target->fillRect(area, Qt::transparent);
+        target->restore();
+        lanes.setUnderlays(presentation->current());
+        return render(view, target, native, &lanes, area);
+    }
+
     bool render(QGraphicsView *view, QPainter *target,
                 const std::function<void(QPainter *)> &native,
                 LaneBackgroundReplay *lanes = nullptr, const QRectF &probeArea = {}) {

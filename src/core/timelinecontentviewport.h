@@ -59,8 +59,7 @@ public:
         };
         lanes=TimelineLanePresentation::ensure(view);
         renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native,const QRectF &area){
-            laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
-            clipPaint.render(view,p,native,&laneBackground,area);
+            clipPaint.renderProjected(view, p, native, laneBackground, lanes, area);
         };
         updates=new TimelineSceneUpdates(view,this);
         if (lanes)

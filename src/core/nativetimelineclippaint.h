@@ -88,23 +88,26 @@ class NativeTimelineClipPaint : public QWidget {
             updates->refresh();
         }
 
-        const bool hasProjection = lanes && lanes->refreshProjection();
+        const bool hasProjection = lanes && lanes->hasProjection();
         const auto viewport = view->viewportTransform();
         QRegion affected;
         if (const auto bindings = TimelineClipColorBindings::find(view))
             for (const auto &region : bindings->regions())
                 affected += viewport.mapRect(region.visible).toAlignedRect();
-        laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
-        for (const auto &bounds : laneBackground.visibleBounds())
-            affected += viewport.mapRect(bounds).toAlignedRect();
         const auto area = parentWidget()->rect();
-        affected &= area;
-        if (affected.isEmpty() && !hasProjection) {
+        if (affected.isEmpty() && !hasProjection && (!lanes || lanes->current().isEmpty())) {
             clearPresentation();
             exposure.reset();
             return;
         }
-        if (!capture(area, viewport) || affected.isEmpty()) {
+        if (!capture(area, viewport)) {
+            clearPresentation();
+            return;
+        }
+        for (const auto &bounds : laneBackground.visibleBounds())
+            affected += viewport.mapRect(bounds).toAlignedRect();
+        affected &= area;
+        if (affected.isEmpty()) {
             clearPresentation();
             return;
         }
@@ -135,12 +138,11 @@ class NativeTimelineClipPaint : public QWidget {
             QPainter staging(&replay);
             staging.setRenderHints(view->renderHints());
             staging.setWorldTransform(viewport);
-            painted = paint.render(view, &staging, [this, sceneArea](QPainter *target) {
+            painted = paint.renderProjected(view, &staging, [this, sceneArea](QPainter *target) {
                 scene->render(target, sceneArea, sceneArea, Qt::IgnoreAspectRatio);
-            }, &laneBackground, sceneArea);
+            }, laneBackground, lanes, sceneArea);
         }
         updates->captureFinished();
-        if (lanes) lanes->refreshProjection();
         return painted;
     }
 };

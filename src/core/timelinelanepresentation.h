@@ -36,6 +36,7 @@ class TimelineLanePresentation : public QObject {
         scene = expected;
         underlays = std::move(next);
         if (damage.isEmpty()) return true;
+        ++paintRevision;
         for (int i = listeners.size() - 1; i >= 0; --i)
             if (!listeners.at(i).owner) listeners.removeAt(i);
         const auto current = listeners;
@@ -48,12 +49,17 @@ class TimelineLanePresentation : public QObject {
         return scene && view && view->scene() == scene ? underlays : LaneBackgroundReplay::Underlays{};
     }
 
+    quint64 revision() const { return paintRevision; }
+
     void setProjection(QGraphicsScene *expected, std::function<void()> next) {
         projectionScene = expected;
         project = std::move(next);
     }
+    bool hasProjection() const {
+        return project && view && projectionScene && view->scene() == projectionScene;
+    }
     bool refreshProjection() {
-        if (!project || !view || !projectionScene || view->scene() != projectionScene) return false;
+        if (!hasProjection()) return false;
         project();
         return true;
     }
@@ -91,6 +97,7 @@ class TimelineLanePresentation : public QObject {
     QPointer<QGraphicsScene> scene;
     LaneBackgroundReplay::Underlays underlays;
     QVector<Listener> listeners;
+    quint64 paintRevision = 0;
     QPointer<QGraphicsScene> projectionScene;
     std::function<void()> project;
 };
