@@ -4,10 +4,13 @@
 #include "../../core/timelineeditlanerows.h"
 #include "../../core/timelineeditlaneselection.h"
 #include <QShortcut>
+#ifdef Q_OS_WIN
+#include "nativeedittrackidentity.h"
+#endif
 
 namespace Unbound {
-// Windows Edit header selection. The graphics identities here are views of
-// open rows. A document adapter must resolve native track IDs before saving.
+// Windows Edit header selection uses the native database UUID when available.
+// Its session-only fallback is kept here and is never used to save lane colors.
 class WindowsEditTrackSelection final : public QObject {
   public:
     explicit WindowsEditTrackSelection(QGraphicsView &timeline)
@@ -53,6 +56,7 @@ class WindowsEditTrackSelection final : public QObject {
     QMetaObject::Connection sceneChanged;
     TimelineEditLaneSelection selection;
     QHash<QGraphicsObject *, QString> rowKeys;
+    QHash<QGraphicsObject *, QString> sessionKeys;
     QHash<QString, Header> headers;
     QTimer refresh;
     quint64 nextKey = 0;
@@ -61,14 +65,21 @@ class WindowsEditTrackSelection final : public QObject {
     std::optional<QPoint> blankPress;
 
     QString keyFor(QGraphicsObject *row) {
-        const auto existing = rowKeys.constFind(row);
-        if (existing != rowKeys.cend()) return existing.value();
-        const auto key = QString::number(++nextKey);
+        auto session = sessionKeys.find(row);
+        if (session == sessionKeys.end()) {
+            session = sessionKeys.insert(row, QString::number(++nextKey));
+            connect(row, &QObject::destroyed, this, [this, row] {
+                rowKeys.remove(row);
+                sessionKeys.remove(row);
+                refresh.start(0);
+            });
+        }
+        QString key;
+#ifdef Q_OS_WIN
+        key = WindowsNativeEditTrackIdentity::inspect(row, false).databaseId;
+#endif
+        if (key.isEmpty()) key = session.value();
         rowKeys.insert(row, key);
-        connect(row, &QObject::destroyed, this, [this, row] {
-            rowKeys.remove(row);
-            refresh.start(0);
-        });
         return key;
     }
 

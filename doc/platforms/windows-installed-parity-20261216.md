@@ -11,7 +11,7 @@ Installer branding is maintained independently.
 | Independent native dock regions, viewer gap filling, empty panel space reclamation and restoration | The implementation is in shared core. The Windows runner now explicitly invokes the dock parity variant that checks independent regions, restoration, and an actual fixture-process restart. |
 | Clips & Tracks Color Manager, shipped swatches, previews, texture controls, import and export | The palette editor and profile store already live in shared core. The Windows branch enables palette authoring through existing `PanelControls` and runs the shared Color Manager fixture. |
 | Persistent custom clip paint with native Undo, stock fallback colors and the repaint fix | Paint and cache policy are shared. `platformClipColorAssignmentBackend()` supplies a verified Apple Silicon implementation and returns no native backend on Windows. The Windows port needs per-instance identity, project metadata, a native Undo transaction and a live Edit and Fairlight draw route. |
-| Edit track tint controls and vertical selection, including horizontal pointer drift | Windows now wires the shared selector and sweep to the Edit timeline, including the scaled presentation. The controls use temporary row identities for selection only. Durable track identity, Index synchronization, the lane menu and paint binding still need the document adapter. |
+| Edit track tint controls and vertical selection, including horizontal pointer drift | Windows wires the shared selector and sweep to the Edit timeline, including the scaled presentation. The adapter has a read-only document UUID path for Windows Studio 21.1.1 and falls back to session identities for selection. Index synchronization, the lane menu and paint binding still need the document adapter. |
 | Fairlight track and bus lane, header and Mixer tints, with consistent Edit/Fairlight repaint | The installed Mac build uses dedicated Fairlight native adapters. Windows needs verified track/bus identity and rendering on its Resolve build. Paint changes must preserve native controls, selection and input. |
 | DRP round trip, project-scoped swatches, and tint survival when another track is deleted | The schema, reconciliation and manual recovery are shared. Windows must read and write the same timeline record and prove original UUIDs or safe rebinding. Shared fixtures exercise the rules only. |
 | Timeline tab scrolling without changing the selected timeline | The continuous Qt viewport is shared. The startup discovery of native timeline tab bars and fallback arrow handling currently runs through the Mac service. Windows now starts the same Qt-only adapter. Actual native tab discovery still needs a Windows Resolve check. |
@@ -23,6 +23,12 @@ The public Resolve scripting API exposes third-party metadata on the timeline's
 Media Pool item. A read-only call on the installed Mac build retrieved the existing lane record
 for the open timeline through that API. It does not by itself establish track and bus paint routing, stable
 track identity, per-instance clip metadata, or native Undo behavior.
+
+Static inspection of the Windows Studio 21.1.1 x64 executable confirmed the
+Edit layer's weak reference to `Sm2TiTrack`, the database UUID field, and the
+`UniqueTrackId` Qt property. The Windows UUID reader checks the PE build and
+the two native class identities before reading. It currently supplies the Edit
+selector only. Live identity and round-trip behavior still require verification.
 
 ## Native color adapter coverage
 
