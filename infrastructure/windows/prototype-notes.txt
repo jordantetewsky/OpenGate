@@ -6,8 +6,12 @@ adapters. Synthetic fixtures do not establish live Resolve, GPU rendering or
 physical/remapped keyboard acceptance. Send diagnostic evidence for missing
 panels, title controls, ownership/painting errors or inconsistent actions.
 
-Requires Resolve Studio 21.1.1 and Windows x64; free-edition startup is unverified. Save and quit Resolve before installing,
-upgrading, downgrading or uninstalling. Open Resolve normally: its native IO plugin starts OpenGate automatically.
+This preview targets DaVinci Resolve Studio on Windows x64. Lane tint adapters
+cover Studio 20.0, 20.3.3, 21.0, 21.1.1, 21.1.2 and 21.2.2. Native clip paint
+targets Studio 21.1.1. These color features still need live Windows testing.
+
+Save and quit Resolve before installing, upgrading, downgrading or uninstalling.
+Open Resolve normally. The native IO plugin starts OpenGate automatically.
 Start > OpenGate remains a recovery launcher if automatic loading fails.
 The installer requests standard administrator approval for Resolve's Workflow
 Integration menu/shortcut scripts in ProgramData. Runtime settings and logs stay
