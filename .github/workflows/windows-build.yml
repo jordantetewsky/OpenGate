@@ -1,6 +1,11 @@
 name: Windows baseline and shared workspace checks
 on:
   workflow_dispatch:
+    inputs:
+      build_only:
+        description: Compile and run fixtures without building an installer
+        type: boolean
+        default: false
   push:
     branches: [release/0.0.2-prototype, feature/windows-managed-workspace, feature/windows-retained-host-calls, feature/windows-managed-sessions, feature/windows-workspace-coordinator]
 permissions:
@@ -30,6 +35,7 @@ jobs:
           & ./infrastructure/windows/build-release.ps1 -BuildNumber 1 -QtPath "$env:RUNNER_TEMP/Qt/5.15.2/msvc2019_64" *>&1 | Tee-Object -FilePath build/windows/windows-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows prototype installer
+        if: ${{ !inputs.build_only }}
         shell: pwsh
         run: |
           $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
@@ -38,9 +44,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash release/packages/*.exe -Algorithm SHA256 | Format-List | Out-File release/packages/SHA256SUMS.txt
       - name: Verify support export without changing settings or stopping Resolve
+        if: ${{ !inputs.build_only }}
         shell: powershell
         run: ./tests/platforms/windows/support-export.ps1
       - name: Retain Windows prototype installer
+        if: ${{ !inputs.build_only }}
         uses: actions/upload-artifact@v4
         with:
           name: OpenGate-0.0.3-prototype.1-Windows
