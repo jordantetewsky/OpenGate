@@ -154,7 +154,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
             tiles.clear();
             return;
         }
-        const bool canPaintTimeline = attach(image);
+        const bool canPaintTimeline = !provided->isEmpty() && attach(image);
 
         QHash<QString, Tile> next;
         QHash<int, QPair<QRect, LaneColor>> headers;
