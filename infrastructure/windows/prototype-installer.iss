@@ -18,7 +18,7 @@ AppVerName=CineWaltz OpenGate {#BuildVersion}.{#BuildRevision} Tester Preview
 AppVersion={#BuildVersion}
 AppVerName=CineWaltz OpenGate {#BuildVersion} prototype.{#BuildRevision}
 #endif
-AppPublisher=CineWaltz (Jordan Tetewsky)
+AppPublisher=CineWaltz
 VersionInfoVersion={#BuildVersion}.{#BuildRevision}
 DefaultDirName={autopf}\OpenGate
 DefaultGroupName=OpenGate

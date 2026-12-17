@@ -30,10 +30,10 @@ Installer diagnostics are written by Inno Setup to the user's temporary director
 as Setup Log files. Keep the exact build and describe the steps when reporting.
 Prototype releases may be withdrawn and replaced after testing.
 
-CineWaltz OpenGate by Jordan Tetewsky. See LICENSE for license notices.
+See LICENSE for copyright and license notices.
 
 After reproducing a problem, open Start > OpenGate > Export OpenGate Support Logs.
-Send the Desktop ZIP to Jordan with the approximate time, page, panel and steps.
+Send the Desktop ZIP to CineWaltz with the approximate time, page, panel and steps.
 OpenGate events use the same component/session/sequence format as Mac, including
 input clicks, observed button/action signals, focus/page changes and panel state.
 Logs: %LOCALAPPDATA%\OpenGate\Logs. Exports include build provenance and checksums.
