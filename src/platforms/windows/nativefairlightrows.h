@@ -34,6 +34,16 @@ inline quintptr imageBase() {
     return base;
 }
 
+inline QString busKey(int dspKind, int id) {
+    if (id < 0) return {};
+    switch (dspKind) {
+    case 25: return QStringLiteral("fairlight-flexbus-") + QString::number(id);
+    case 1: case 3: case 5: case 6: case 7:
+        return QStringLiteral("fairlight-bus-%1-%2").arg(dspKind).arg(id);
+    default: return {};
+    }
+}
+
 inline void identify(Row &row, quintptr image) {
     using WindowsNativeEditTrackIdentity::read;
     quintptr table = 0, kind = 0, ordinal = 0, channel = 0;
@@ -53,13 +63,7 @@ inline void identify(Row &row, quintptr image) {
         channel != image + (group ? 0x7dffc0 : 0xb8ab20)) return;
     const auto dspKind = reinterpret_cast<int (*)(int)>(image + 0xb3f080)(trackKind);
     const auto id = reinterpret_cast<Getter>(channel)(row.track);
-    if (id < 0) return;
-    switch (dspKind) {
-    case 25: row.busKey = QStringLiteral("fairlight-flexbus-") + QString::number(id); break;
-    case 1: case 3: case 5: case 6: case 7:
-        row.busKey = QStringLiteral("fairlight-bus-%1-%2").arg(dspKind).arg(id); break;
-    default: break;
-    }
+    row.busKey = busKey(dspKind, id);
 }
 
 inline std::optional<QVector<Row>> snapshot(const QPointer<QWidget> &widget) {

@@ -16,7 +16,13 @@ class WindowsEditLaneColors final : public QObject {
         const auto fairlightPaint = QPointer<WindowsFairlightTimelinePaint>(new WindowsFairlightTimelinePaint(this));
         commands.setLaneContext([alive = QPointer<WindowsEditLaneColors>(this), fairlightPaint](QWidget &origin, QPoint point) {
             if (!alive) return std::optional<TimelineLaneCommands::Context>{};
-            if (auto edit = alive->resolve(origin, point)) return edit;
+            if (auto edit = alive->resolve(origin, point)) {
+                edit->present = [paint = std::move(edit->present), fairlightPaint](const auto &assignments) {
+                    if (paint) paint(assignments);
+                    if (fairlightPaint) fairlightPaint->present(assignments);
+                };
+                return edit;
+            }
             auto fairlight = WindowsFairlightLaneColors::resolve(origin, point);
             if (fairlight) fairlight->present = [fairlightPaint](const auto &assignments) {
                 if (fairlightPaint) fairlightPaint->present(assignments);
