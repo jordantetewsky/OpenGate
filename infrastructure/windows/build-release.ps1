@@ -109,9 +109,16 @@ try {
     $env:OPENGATE_TEST_DOCK_PARITY='1'
     try { Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @() }
     finally { Remove-Item Env:OPENGATE_TEST_DOCK_PARITY }
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
+    # These fixtures assert native popup placement and tab scrolling. Exercise
+    # the Qt Windows integration used by Resolve for those interactions.
+    $previousPlatform = $env:QT_QPA_PLATFORM
+    $env:QT_QPA_PLATFORM = 'windows'
+    try {
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
+    }
+    finally { $env:QT_QPA_PLATFORM = $previousPlatform }
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWindowsEditTrackSelectionTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateFirstOpenTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePanelCallerFlowTests.exe') @()
