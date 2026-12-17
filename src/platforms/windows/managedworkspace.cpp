@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <atomic>
 #include "edittrackselection.h"
+#include "editlanecolors.h"
 #include "../../core/controller.h"
 #include "../../core/panelcontrols.h"
 #include "../../core/crashsession.h"
@@ -43,8 +44,17 @@ public:
         // Clip assignment and lane paint are enabled by their native adapters.
         if (!qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_MANAGER"))
             qputenv("OPENGATE_EXPERIMENTAL_COLOR_MANAGER", "1");
+        const bool nativeLaneColor = Unbound::WindowsNativeEditTrackIdentity::supportedImageBase();
+        if (nativeLaneColor && !qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_PAINT"))
+            qputenv("OPENGATE_EXPERIMENTAL_COLOR_PAINT", "1");
         controls=new PanelControls;
         new Unbound::WindowsEditTrackSelectionDiscovery(this);
+        if (nativeLaneColor)
+            for (auto child : controls->children())
+                if (auto commands = dynamic_cast<Unbound::ClipColorPreviewCommands *>(child)) {
+                    new Unbound::WindowsEditLaneColors(this, *commands);
+                    break;
+                }
         const auto tabScrolling=qEnvironmentVariable("OPENGATE_TIMELINE_TAB_SCROLLING");
         if(tabScrolling.isEmpty() || tabScrolling=="1" || tabScrolling=="smooth")
             new Unbound::TimelineTabScrolling(this);

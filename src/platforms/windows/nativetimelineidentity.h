@@ -6,7 +6,17 @@ namespace Unbound::WindowsNativeTimelineIdentity {
 struct Identity {
     QString sequenceId;
     QString mediaPoolItemId;
+    QPointer<QObject> mediaPoolItem;
+    quintptr mediaPoolHandle = 0;
 };
+
+inline quintptr linked(quintptr owner, size_t offset) {
+    using WindowsNativeEditTrackIdentity::read;
+    quintptr handle = 0, target = 0;
+    quint8 flags = 1;
+    return read(owner, offset, handle) && read(handle, 0x20, flags) && !flags &&
+        read(handle, 0, target) ? target : 0;
+}
 
 // Resolve Studio 21.1.1 x64 properties: Sm2TiTrack::Sequence,
 // Sm2Sequence::Parent, Sm2Timeline::Sequence and Sm2Timeline::MpTimelineClip.
@@ -22,18 +32,14 @@ inline Identity inspect(const QPointer<QObject> &track) {
         quintptr actual = 0;
         return read(object, 0, actual) && actual == image + vtable;
     };
-    const auto linked = [](quintptr owner, size_t offset) -> quintptr {
-        quintptr handle = 0, target = 0;
-        quint8 flags = 1;
-        return read(owner, offset, handle) && read(handle, 0x20, flags) && !flags &&
-            read(handle, 0, target) ? target : 0;
-    };
     const auto trackAddress = quintptr(track.data());
     if (!typed(trackAddress, trackVtable)) return {};
     const auto sequence = linked(trackAddress, 0x150);
     if (!typed(sequence, sequenceVtable)) return {};
     const auto timeline = linked(sequence, 0x1d8);
     if (!typed(timeline, timelineVtable) || linked(timeline, 0x110) != sequence) return {};
+    quintptr mediaHandle = 0;
+    if (!read(timeline, 0x108, mediaHandle)) return {};
     const auto media = linked(timeline, 0x108);
     if (!typed(media, mediaPoolItemVtable)) return {};
 
@@ -55,6 +61,8 @@ inline Identity inspect(const QPointer<QObject> &track) {
     if (sequenceId.isEmpty() || !stillCurrent()) return {};
     const auto mediaId = propertyUuid(media, "UniqueMediaPoolItemId");
     if (mediaId.isEmpty() || !stillCurrent()) return {};
-    return {sequenceId, mediaId};
+    quintptr currentHandle = 0;
+    if (!read(timeline, 0x108, currentHandle) || currentHandle != mediaHandle) return {};
+    return {sequenceId, mediaId, reinterpret_cast<QObject *>(media), mediaHandle};
 }
 } // namespace Unbound::WindowsNativeTimelineIdentity

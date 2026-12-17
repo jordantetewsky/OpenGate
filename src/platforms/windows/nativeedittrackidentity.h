@@ -104,4 +104,17 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) 
     result.model = model;
     return result;
 }
+
+inline bool establishPortableId(QGraphicsObject *header, const QString &key) {
+    const auto current = inspect(header);
+    if (!current.model || key.isEmpty()) return false;
+    if (!current.portableId.isEmpty()) return current.portableId == key;
+    if (current.databaseId != key) return false;
+    const auto meta = current.model->metaObject();
+    const auto index = meta->indexOfProperty("UniqueTrackId");
+    if (index < 0) return false;
+    const auto property = meta->property(index);
+    return property.userType() == QMetaType::QString && property.isWritable() &&
+           property.write(current.model, key) && current.model && inspect(header).portableId == key;
+}
 } // namespace Unbound::WindowsNativeEditTrackIdentity

@@ -27,6 +27,10 @@ class WindowsEditTrackSelection final : public QObject {
         for (const auto &header : headers) delete header.selector.data();
     }
 
+    LaneTrackSelection contextFor(QGraphicsObject *row) const {
+        return selection.context(rowKeys.value(row));
+    }
+
   protected:
     bool eventFilter(QObject *receiver, QEvent *event) override {
         switch (event->type()) {
