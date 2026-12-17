@@ -55,28 +55,29 @@ class WindowsEditLanePaint final : public QObject {
     QVector<TimelineEditLanePaint::LaneBounds> visibleLanes() const {
         using namespace TimelineEditLanePaint;
         QVector<LaneBounds> result;
-        const QColor bodyColor("#28282e"), headerColor("#212126");
+        using namespace TimelineEditLaneFill;
         const auto layout = TimelineTrackHeaderLayout::discover(view);
-        const auto append = [&](QGraphicsObject *header, const QRectF &bounds, QColor color, bool isHeader) {
+        const auto append = [&](QGraphicsObject *header, const QRectF &bounds, Surface surface) {
             if (!header) return;
             const auto key = WindowsNativeEditTrackIdentity::inspect(header).key();
             if (key.isEmpty()) return;
+            const bool isHeader = surface == Surface::Header;
             const auto candidates = TimelineEditLaneBackgroundProbe::evidence(*view, *header, isHeader)
                 ["opaque_fill_candidates"].toArray();
-            const auto fill = lastBackgroundFill(bounds, candidates, color);
-            if (!fill.isEmpty()) result.append({key, fill, bounds, color, isHeader});
+            const auto fill = last(bounds, candidates, surface);
+            if (!fill.rect.isEmpty()) result.append({key, fill.rect, bounds, fill.color, isHeader});
             if (isHeader) {
-                const auto gutter = headerGutterFill(bounds, candidates, color);
-                if (!gutter.isEmpty()) result.append({key, gutter, bounds, color, true});
+                const auto gutter = last(bounds, candidates, surface, true);
+                if (!gutter.rect.isEmpty()) result.append({key, gutter.rect, bounds, gutter.color, true});
             }
         };
         for (const auto &row : TimelineEditLaneRows::discover(*view, layout.nativeHeaderRows))
-            append(row.header, row.sceneBounds, bodyColor, false);
+            append(row.header, row.sceneBounds, Surface::Body);
         bool invertible = false;
         const auto sceneFromViewport = view->viewportTransform().inverted(&invertible);
         if (invertible)
             for (const auto &row : layout.nativeHeaderRows)
-                append(row.header, sceneFromViewport.mapRect(row.viewportBounds), headerColor, true);
+                append(row.header, sceneFromViewport.mapRect(row.viewportBounds), Surface::Header);
         return result;
     }
 };

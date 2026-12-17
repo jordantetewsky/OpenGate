@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "diagnostics.h"
+#include "timelineeditlanefill.h"
 #include "timelineeditlanerows.h"
 #include "timelinetrackheaderlayout.h"
 #include <algorithm>
@@ -54,7 +55,8 @@ class TimelineEditLaneBackgroundProbe {
             const auto side = row.strip.intersected(fill);
             const bool headerGutter = row.trackHeader && side.width() >= 2 && side.width() <= 16 &&
                 side.left() - row.strip.left() <= 8 && side.top() <= interior.top() + 1 &&
-                side.bottom() >= interior.bottom() - 1 && color == QColor(33, 33, 38);
+                side.bottom() >= interior.bottom() - 1 &&
+                TimelineEditLaneFill::matches(color, TimelineEditLaneFill::Surface::Header);
             if (row.candidates.size() >= maximumCandidates ||
                 (!fill.contains(interior) && !headerGutter)) continue;
             row.candidates.append(QJsonObject{{"rect", bounds(fill)}, {"color", color.name()}});

@@ -105,19 +105,17 @@ private:
     static QVector<TimelineEditLanePaint::LaneBounds> verifiedLanes(QGraphicsView &view) {
         const auto layout = TimelineTrackHeaderLayout::discover(&view);
         QVector<TimelineEditLanePaint::LaneBounds> result;
-        const QColor nativeColor("#28282e");
+        using namespace TimelineEditLaneFill;
         for (const auto &row : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
             if (!row.header) continue;
             const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
-            const auto match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
-                evidence["opaque_fill_candidates"].toArray(), nativeColor);
-            if (match.isEmpty()) continue;
+            const auto match = last(row.sceneBounds, evidence["opaque_fill_candidates"].toArray(), Surface::Body);
+            if (match.rect.isEmpty()) continue;
             const auto id = key(row.header);
-            if (!id.isEmpty()) result.append({id, match, row.sceneBounds, nativeColor});
+            if (!id.isEmpty()) result.append({id, match.rect, row.sceneBounds, match.color});
         }
         bool invertible = false;
         const auto sceneFromViewport = view.viewportTransform().inverted(&invertible);
-        const QColor headerColor("#212126");
         if (invertible) {
             for (const auto &row : layout.nativeHeaderRows) {
                 if (!row.header) continue;
@@ -125,12 +123,11 @@ private:
                 if (id.isEmpty()) continue;
                 const auto bounds = sceneFromViewport.mapRect(row.viewportBounds);
                 const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header, true);
-                const auto match = TimelineEditLanePaint::lastBackgroundFill(bounds,
-                    evidence["opaque_fill_candidates"].toArray(), headerColor);
-                if (!match.isEmpty()) result.append({id, match, bounds, headerColor, true});
-                const auto gutter = TimelineEditLanePaint::headerGutterFill(bounds,
-                    evidence["opaque_fill_candidates"].toArray(), headerColor);
-                if (!gutter.isEmpty()) result.append({id, gutter, bounds, headerColor, true});
+                const auto candidates = evidence["opaque_fill_candidates"].toArray();
+                const auto match = last(bounds, candidates, Surface::Header);
+                if (!match.rect.isEmpty()) result.append({id, match.rect, bounds, match.color, true});
+                const auto gutter = last(bounds, candidates, Surface::Header, true);
+                if (!gutter.rect.isEmpty()) result.append({id, gutter.rect, bounds, gutter.color, true});
             }
         }
         return result;

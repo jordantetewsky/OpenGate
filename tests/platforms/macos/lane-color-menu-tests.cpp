@@ -135,16 +135,29 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
     const QRect section(0, 0, 120, 52), first(0, 0, 120, 18), second(0, 18, 120, 18);
     const QRect clip(24, 8, 26, 20);
     const QColor gray(42, 42, 46);
+    using namespace Unbound::TimelineEditLaneFill;
     const QColor timelineGray("#28282e");
     const QJsonArray editFills{
         QJsonObject{{"rect", QJsonArray{260, 344, 724, 30}}, {"color", timelineGray.name()}},
         QJsonObject{{"rect", QJsonArray{260, 347, 724, 427}}, {"color", timelineGray.name()}}
     };
     for (const int height : {27, 116}) {
-        const auto match = Unbound::TimelineEditLanePaint::lastBackgroundFill(
-            QRectF(260, 347, 724, height), editFills, timelineGray);
-        if (match != QRectF(260, 347, 724, 427)) return false;
+        const auto match = last(QRectF(260, 347, 724, height), editFills, Surface::Body);
+        if (match.rect != QRectF(260, 347, 724, 427) || match.color != timelineGray) return false;
     }
+    const QRectF neutralLane(260, 41, 1457, 96), neutralHeader(0, 41, 260, 96);
+    const QJsonArray neutralFills{
+        QJsonObject{{"rect", QJsonArray{0, 41, 1728, 96}}, {"color", "#212121"}},
+        QJsonObject{{"rect", QJsonArray{260, 41, 1457, 96}}, {"color", "#282828"}},
+        QJsonObject{{"rect", QJsonArray{0, 41, 5, 96}}, {"color", "#212121"}}
+    };
+    const auto body = last(neutralLane, neutralFills, Surface::Body);
+    const auto header = last(neutralHeader, neutralFills, Surface::Header);
+    const auto gutter = last(neutralHeader, neutralFills, Surface::Header, true);
+    if (body.rect != neutralLane || body.color != QColor("#282828") ||
+        header.color != QColor("#212121") || gutter.rect != QRectF(0, 41, 5, 96) ||
+        !last(neutralLane, neutralFills, Surface::Header).rect.isEmpty())
+        return false;
     // Replay the native audio-section fill recorded above A5 before A5 has a
     // sample of its own. A different body or scene must not inherit the fill.
     QGraphicsScene editScene, otherScene;
@@ -155,8 +168,7 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
         {"sibling", QJsonObject{{"section", objectKey(audioBody)}, {"opaque_fill_candidates", editFills}}}
     });
     const auto sectionFills = Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, audioBody);
-    if (Unbound::TimelineEditLanePaint::lastBackgroundFill(QRectF(260, 610, 724, 44),
-            sectionFills, timelineGray) != QRectF(260, 347, 724, 427) ||
+    if (last(QRectF(260, 610, 724, 44), sectionFills, Surface::Body).rect != QRectF(260, 347, 724, 427) ||
         !Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, otherBody).isEmpty())
         return false;
     editView.setScene(&otherScene);
