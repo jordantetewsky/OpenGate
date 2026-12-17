@@ -53,8 +53,16 @@ inline constexpr Document studio2122{
     0xfee540, 0x1b4414a0, 0x7be7508, 0x1b0ade30, 0x1e8c360, 0x57f4fc0, 0x57f3cd0
 };
 
+inline constexpr Document studio2100{
+    {0x6a224439, 0x2303a000, 0x22918749},
+    0x794ce08, 0x8581c00, 0x857ee28, 0x858f118, 0x85839e0, 0x858a790, 0x849ba10, 0x195e9b18,
+    {0x8578668, 0x858d080, 0x857b318}, 0x148, 0x448, {0x100, 0x118, 0x130},
+    0x85100e8, 0x84f67e8, 0x591dd70, 0x58ccff0, 0x19826bd0, 0x248, 0x3b0, 0x250,
+    0xea1a30, 0x195ec370, 0x7779c30, 0x1926bcc8, 0x1cd5150, 0x53c5790, 0x53c44a0
+};
+
 constexpr const Document *document(Image image) {
-    for (const auto *profile : {&studio2111, &studio2033, &studio2122})
+    for (const auto *profile : {&studio2111, &studio2033, &studio2122, &studio2100})
         if (image == profile->image) return profile;
     return nullptr;
 }
