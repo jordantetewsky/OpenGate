@@ -5,7 +5,7 @@
 #include "nativedocumenttrackidentity.h"
 #include "nativefairlightclipfill.h"
 #include "nativefairlightdrawing.h"
-#include "nativefairlightheadertint.h"
+#include "nativefairlightlanetiles.h"
 #include "nativefairlightpixmap.h"
 #include "nativefairlighttrackselection.h"
 #include "nativepointerlease.h"
@@ -16,6 +16,7 @@
 #include <QDynamicPropertyChangeEvent>
 #include <QElapsedTimer>
 #include <QStyle>
+#include <QMouseEvent>
 #include <QTimer>
 #include <utility>
 
@@ -65,7 +66,12 @@ class MacNativeFairlightLanePaint : public QObject {
             break;
         case QEvent::Show:
         case QEvent::Hide:
+        case QEvent::MouseMove:
+            if (static_cast<QMouseEvent *>(event)->buttons() == Qt::NoButton) break;
+            [[fallthrough]];
+        case QEvent::Move:
         case QEvent::Resize:
+        case QEvent::LayoutRequest:
         case QEvent::MouseButtonRelease:
         case QEvent::Wheel:
         case QEvent::KeyRelease: {
@@ -85,11 +91,6 @@ class MacNativeFairlightLanePaint : public QObject {
   private:
     using Rect = MacNativeFairlightPixmap::Rect;
     using Color = MacNativeFairlightPixmap::Color;
-    struct Tile {
-        QJsonObject appearance;
-        QRect bounds;
-        MacNativeFairlightPixmap::Pixmap pixmap;
-    };
     struct Binding {
         MacNativeFairlightPixmap::Api api;
         MacNativeFairlightLanePaint *owner = nullptr;
@@ -101,21 +102,22 @@ class MacNativeFairlightLanePaint : public QObject {
     }
 
     std::function<bool()> enabled;
-    QPointer<QWidget> page, canvas;
+    QPointer<QWidget> page, canvas, controls;
     QPointer<QObject> sequence;
     QPointer<QObject> projectedSequence;
     std::optional<LaneColorMetadata::Assignments> projection;
-    QHash<QString, Tile> tiles;
+    MacNativeFairlightLaneTiles tiles;
+    LaneColorMetadata::Assignments paints;
     NativePointerLease lease;
     MacNativeFairlightDrawing::ClipScope clipScope;
-    LaneColorPaint raster;
     MacNativeFairlightClipFill clipFill;
     MacNativeFairlightHeaderTint headerTint;
     QSize canvasSize;
     int scrollbarExtent = 0;
     bool pending = false, logged = false, loggedClip = false;
     unsigned clipSamples = 0;
-    bool invalidateOnRefresh = false, redrawPending = false;
+    bool invalidateOnRefresh = false, redrawPending = false, headerRefreshPending = false;
+    bool rowGeometryReady = false;
     QElapsedTimer changeToDraw;
 
     static void draw(void *renderer, const Rect *rects, int count, const void *pen,
@@ -175,93 +177,74 @@ class MacNativeFairlightLanePaint : public QObject {
     void prepare() {
         const bool invalidate = std::exchange(invalidateOnRefresh, false);
         page = enabled() ? audioPage() : nullptr;
+        const auto previousCanvas = canvas;
         canvas = MacNativeFairlightDrawing::timelineView(page);
-        const auto controls = page ? page->findChild<QWidget *>("FL TrackControls") : nullptr;
+        const auto nextControls = page ? page->findChild<QWidget *>("FL TrackControls") : nullptr;
         const auto active = MacNativeActiveTimeline::sequence();
         clipFill.invalidate();
         const bool hadTiles = !tiles.isEmpty();
-        if (!canvas || !controls || sequence != active) tiles.clear();
+        if (canvas != previousCanvas || !canvas || controls != nextControls || sequence != active) {
+            tiles.clear();
+            canvasSize = {};
+            rowGeometryReady = false;
+        }
+        controls = nextControls;
         sequence = active;
         if (!canvas || !controls || !sequence) {
+            paints.clear();
             headerTint.present(nullptr, {});
             return;
         }
         attach();
-        canvasSize = canvas->size();
+        updateCanvasGeometry();
 
         QString status;
         const auto current = [this, active] { return canvas && canvas->isVisible() && sequence == active &&
             MacNativeActiveTimeline::sequence() == active; };
-        auto paints = std::exchange(projection, std::nullopt);
-        if (projectedSequence != active || !paints) {
+        auto stored = std::exchange(projection, std::nullopt);
+        if (projectedSequence != active || !stored) {
             const auto record = MacNativeTimelineLaneRecord::inspect(active, status, current);
-            paints = record && record->manifest
+            stored = record && record->manifest
                 ? LaneColorMetadata([record, active, current] {
                     return MacNativeLaneHandoff::read(active, *record, current);
                 }, {}).snapshot() : std::nullopt;
         }
-        if (!paints || paints->isEmpty()) {
+        paints = stored.value_or(LaneColorMetadata::Assignments{});
+        if (paints.isEmpty()) {
             tiles.clear();
+            rowGeometryReady = false;
             headerTint.present(controls, {});
             if (invalidate || hadTiles) invalidateTimeline(hadTiles);
             return;
         }
 
-        const auto rows = MacNativeFairlightTrackSelection::read(controls);
-        const auto api = MacNativeFairlightPixmap::api();
-        if (!rows || !api.available()) {
-            tiles.clear();
-            headerTint.present(controls, {});
-            if (invalidate || hadTiles) invalidateTimeline(hadTiles);
-            return;
-        }
+        const auto changed = syncGeometry();
+        if (!changed) return;
+        headerTint.present(controls, tiles.headers());
+        if (invalidate || *changed) invalidateTimeline(*changed);
+    }
+
+    void updateCanvasGeometry() {
+        if (canvasSize == canvas->size()) return;
+        canvasSize = canvas->size();
         scrollbarExtent = canvas->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, canvas);
-        const auto trackTop = canvas->mapFromGlobal(controls->mapToGlobal(QPoint())).y();
-        QHash<QString, Tile> next;
-        QVector<MacNativeFairlightHeaderTint::Row> headers;
-        bool changed = false;
-        for (const auto &row : *rows) {
-            if (row.bounds.isEmpty() || (!row.busChannel && row.audioIndex < 0)) continue;
-            QString key;
-            if (row.busChannel)
-                key = MacNativeFairlightBusIdentity::key(*row.busChannel);
-            else {
-                const auto model = MacNativeActiveTimeline::audioTrack(sequence, row.audioIndex);
-                key = MacNativeDocumentTrackIdentity::inspect(std::uintptr_t(model.data())).key();
-            }
-            const auto paint = paints->constFind(key);
-            if (paint == paints->cend()) continue;
-            headers.append({row.bounds, *paint, row.busChannel &&
-                row.busChannel->first == MacNativeFairlightBusIdentity::flexBusKind});
-            if (paint->opacity <= 0) continue;
-            const QRect bounds(0, trackTop + row.bounds.y(), canvasSize.width(), row.bounds.height());
-            const auto visible = bounds.intersected(QRect(0, trackTop, canvasSize.width(), canvasSize.height() - trackTop));
-            if (visible.isEmpty() || qint64(visible.width()) * visible.height() > 2 * 1024 * 1024) continue;
-            const auto appearance = paint->json();
-            const auto cached = tiles.constFind(key);
-            if (cached != tiles.cend() && cached->appearance == appearance && cached->bounds == visible) {
-                next.insert(key, *cached);
-                continue;
-            }
-            QImage image(visible.size(), QImage::Format_ARGB32_Premultiplied);
-            if (image.isNull()) continue;
-            image.fill(Qt::transparent);
-            {
-                QPainter painter(&image);
-                painter.translate(-visible.topLeft());
-                raster.draw(painter, bounds, visible, *paint);
-            }
-            auto pixmap = api.create(image, 0);
-            if (pixmap.resource) {
-                next.insert(key, {appearance, visible, std::move(pixmap)});
-                changed = true;
-            }
-        }
-        changed |= next.size() != tiles.size();
-        tiles = std::move(next);
-        headerTint.present(controls, headers);
-        if (!tiles.isEmpty()) attach();
-        if (invalidate || changed) invalidateTimeline(changed);
+    }
+
+    std::optional<bool> syncGeometry() {
+        if (!canvas || !controls || !sequence) return {};
+        updateCanvasGeometry();
+        const auto changed = tiles.sync(canvas, controls, sequence, paints);
+        rowGeometryReady = changed.has_value();
+        return changed;
+    }
+
+    void refreshHeaderAfterDraw() {
+        if (headerRefreshPending) return;
+        headerRefreshPending = true;
+        QTimer::singleShot(0, this, [this] {
+            headerRefreshPending = false;
+            headerTint.present(controls, tiles.headers());
+        });
     }
 
     void paintClip(void *renderer, const Rect &rect, int radius, std::uintptr_t frame) {
@@ -311,12 +294,12 @@ class MacNativeFairlightLanePaint : public QObject {
     void paintSelection(void *renderer, const Rect &selection, const Color &color) {
         // The native highlight is still the base of the selected lane. Reapply
         // the lane material within that fill while the foreground is undrawn.
-        if (!canvas || !canvas->isVisible() || color.alpha != 1 ||
+        if (!rowGeometryReady || !canvas || !canvas->isVisible() || color.alpha != 1 ||
             selection.left != 0 || selection.right > canvasSize.width() ||
             canvasSize.width() - selection.right > scrollbarExtent + 2) return;
         const auto &api = state().api;
-        for (const auto &tile : tiles) {
-            const auto &bounds = tile.bounds;
+        for (const auto &tile : tiles.current()) {
+            const auto &bounds = tile.visible;
             const float top = qMax(float(bounds.y()), selection.top);
             const float bottom = qMin(float(bounds.y() + bounds.height()), selection.bottom);
             if (bottom <= top) continue;
@@ -328,7 +311,13 @@ class MacNativeFairlightLanePaint : public QObject {
 
     void paint(void *renderer, const Rect &base, const Color &color) {
         if (!canvas || !canvas->isVisible() || base.left != 0 || base.top != 0 ||
-            base.right <= 0 || base.bottom <= 0 || color.alpha != 1) return;
+            base.right <= 0 || base.bottom <= 0 || color.alpha != 1 || paints.isEmpty() ||
+            sequence != MacNativeActiveTimeline::sequence()) return;
+        // Resize and scrolling can update the row model after the Qt input
+        // event. Use the layout for this native background pass.
+        const auto changed = syncGeometry();
+        if (!changed) return;
+        if (*changed) refreshHeaderAfterDraw();
         if (changeToDraw.isValid()) {
             logEvent("lane-color.fairlight.change-to-draw",
                 {{"elapsed_ms", changeToDraw.nsecsElapsed() / 1000000.0}});
@@ -336,11 +325,11 @@ class MacNativeFairlightLanePaint : public QObject {
         }
         if (!logged && !tiles.isEmpty()) {
             logged = true;
-            logEvent("lane-color.fairlight.native-draw", {{"tracks", tiles.size()}});
+            logEvent("lane-color.fairlight.native-draw", {{"tracks", tiles.current().size()}});
         }
         const auto &api = state().api;
-        for (const auto &tile : tiles) {
-            const auto &bounds = tile.bounds;
+        for (const auto &tile : tiles.current()) {
+            const auto &bounds = tile.visible;
             const float bottom = qMin(float(bounds.y() + bounds.height()), base.bottom);
             if (bottom <= bounds.y()) continue;
             const float right = qMin(float(bounds.width()), base.right);
