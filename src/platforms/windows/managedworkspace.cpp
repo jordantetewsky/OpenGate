@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QPointer>
 #include <atomic>
+#include "clipcolorassignmentbackend.h"
 #include "edittrackselection.h"
 #include "editlanecolors.h"
 #include "nativehistoryobserver.h"
@@ -48,6 +49,8 @@ public:
         const bool nativeLaneColor = Unbound::WindowsNativeEditTrackIdentity::supportedImageBase();
         if (nativeLaneColor && !qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_PAINT"))
             qputenv("OPENGATE_EXPERIMENTAL_COLOR_PAINT", "1");
+        if (nativeLaneColor)
+            Unbound::sessionClipColorAssignmentBackend() = new Unbound::WindowsClipColorAssignmentBackend(this);
         controls=new PanelControls;
         new Unbound::WindowsEditTrackSelectionDiscovery(this);
         if (nativeLaneColor) {

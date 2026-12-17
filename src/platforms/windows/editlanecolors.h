@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../core/clipcolorpreviewcommands.h"
-#include "editclipcolorrestore.h"
 #include "editlanepaint.h"
 #include "edittrackselection.h"
 #include "fairlighttimelinepaint.h"
@@ -60,11 +59,7 @@ class WindowsEditLaneColors final : public QObject {
 
     void observe(QWidget *widget) {
         auto root = qobject_cast<QGraphicsView *>(widget);
-        if (root && root->isVisible() && root->objectName() == "m_TiTimelineView") {
-            if (!root->findChild<QObject *>("openGateWindowsEditClipColorRestore", Qt::FindDirectChildrenOnly))
-                new WindowsEditClipColorRestore(*root);
-            refreshSoon(root);
-        }
+        if (root && root->isVisible() && root->objectName() == "m_TiTimelineView") refreshSoon(root);
     }
 
     void refreshSoon(QGraphicsView *next) {
