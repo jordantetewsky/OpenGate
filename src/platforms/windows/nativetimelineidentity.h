@@ -22,10 +22,10 @@ inline quintptr linked(quintptr owner, size_t offset) {
 // Resolve Studio 21.1.1 x64 properties: Sm2TiTrack::Sequence,
 // Sm2Sequence::Parent, Sm2Timeline::Sequence and Sm2Timeline::MpTimelineClip.
 // Get the stable owner of the lane manifest without accessing its contents.
-inline Identity inspect(const QPointer<QObject> &track) {
+inline Identity inspectSequence(const QPointer<QObject> &sequenceModel) {
     using namespace WindowsNativeEditTrackIdentity;
     const auto image = supportedImageBase();
-    if (!image || !qApp || QThread::currentThread() != qApp->thread() || !track) return {};
+    if (!image || !qApp || QThread::currentThread() != qApp->thread() || !sequenceModel) return {};
     constexpr quintptr sequenceVtable = 0x89876c8;
     constexpr quintptr timelineVtable = 0x898c220;
     constexpr quintptr mediaPoolItemVtable = 0x8993320;
@@ -33,9 +33,7 @@ inline Identity inspect(const QPointer<QObject> &track) {
         quintptr actual = 0;
         return read(object, 0, actual) && actual == image + vtable;
     };
-    const auto trackAddress = quintptr(track.data());
-    if (!typed(trackAddress, trackVtable)) return {};
-    const auto sequence = linked(trackAddress, 0x150);
+    const auto sequence = quintptr(sequenceModel.data());
     if (!typed(sequence, sequenceVtable)) return {};
     const auto timeline = linked(sequence, 0x1d8);
     if (!typed(timeline, timelineVtable) || linked(timeline, 0x110) != sequence) return {};
@@ -55,7 +53,7 @@ inline Identity inspect(const QPointer<QObject> &track) {
         return live && !value.isNull() ? value.toString(QUuid::WithoutBraces) : QString{};
     };
     const auto stillCurrent = [&] {
-        return track && linked(trackAddress, 0x150) == sequence && linked(sequence, 0x1d8) == timeline &&
+        return sequenceModel && linked(sequence, 0x1d8) == timeline &&
             linked(timeline, 0x110) == sequence && linked(timeline, 0x108) == media;
     };
     const auto sequenceId = propertyUuid(sequence, "UniqueSequenceId");
@@ -65,6 +63,33 @@ inline Identity inspect(const QPointer<QObject> &track) {
     quintptr currentHandle = 0;
     if (!read(timeline, 0x108, currentHandle) || currentHandle != mediaHandle) return {};
     return {sequenceId, mediaId, reinterpret_cast<QObject *>(media), mediaHandle,
-            reinterpret_cast<QObject *>(sequence)};
+            sequenceModel};
+}
+
+inline Identity inspect(const QPointer<QObject> &track) {
+    using namespace WindowsNativeEditTrackIdentity;
+    const auto image = supportedImageBase();
+    const auto address = quintptr(track.data());
+    quintptr table = 0;
+    if (!image || !qApp || QThread::currentThread() != qApp->thread() ||
+        !read(address, 0, table) || table != image + trackVtable) return {};
+    const auto sequence = linked(address, 0x150);
+    if (!read(sequence, 0, table) || table != image + 0x89876c8) return {};
+    auto owner = inspectSequence(reinterpret_cast<QObject *>(sequence));
+    return track && linked(address, 0x150) == sequence ? owner : Identity{};
+}
+
+inline QPointer<QObject> activeSequence() {
+    using namespace WindowsNativeEditTrackIdentity;
+    const auto image = supportedImageBase();
+    if (!image || !qApp || QThread::currentThread() != qApp->thread()) return {};
+    quintptr service = 0, table = 0, controller = 0;
+    if (!read(image, 0x1b329908, service) || !read(service, 0, table) || table != image + 0x8897cc0 ||
+        !read(service, 0x48, controller)) return {};
+    const auto timeline = linked(controller, 0x20);
+    if (timeline && (!read(timeline, 0, table) || table != image + 0x898c220)) return {};
+    const auto sequence = timeline ? linked(timeline, 0x110) : linked(controller, 0x28);
+    if (!read(sequence, 0, table) || table != image + 0x89876c8) return {};
+    return reinterpret_cast<QObject *>(sequence);
 }
 } // namespace Unbound::WindowsNativeTimelineIdentity

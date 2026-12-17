@@ -112,8 +112,8 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) 
     return matchedLayer && trackForLayer(quintptr(matchedLayer.data()), image) == matchedTrack ? result : Identity{};
 }
 
-inline bool establishPortableId(QGraphicsObject *header, const QString &key) {
-    const auto current = inspect(header);
+inline bool establishPortableIdForModel(const QPointer<QObject> &model, const QString &key) {
+    const auto current = inspectModel(quintptr(model.data()));
     if (!current.model || key.isEmpty()) return false;
     if (!current.portableId.isEmpty()) return current.portableId == key;
     if (current.databaseId != key) return false;
@@ -122,6 +122,10 @@ inline bool establishPortableId(QGraphicsObject *header, const QString &key) {
     if (index < 0) return false;
     const auto property = meta->property(index);
     return property.userType() == QMetaType::QString && property.isWritable() &&
-           property.write(current.model, key) && current.model && inspect(header).portableId == key;
+           property.write(current.model, key) && current.model && inspectModel(quintptr(model.data())).portableId == key;
+}
+
+inline bool establishPortableId(QGraphicsObject *header, const QString &key) {
+    return establishPortableIdForModel(inspect(header).model, key);
 }
 } // namespace Unbound::WindowsNativeEditTrackIdentity

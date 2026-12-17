@@ -3,6 +3,7 @@
 #include "../../core/clipcolorpreviewcommands.h"
 #include "editlanepaint.h"
 #include "edittrackselection.h"
+#include "fairlightlanecolors.h"
 #include "nativelanedocument.h"
 
 namespace Unbound {
@@ -13,7 +14,9 @@ class WindowsEditLaneColors final : public QObject {
     WindowsEditLaneColors(QObject *owner, ClipColorPreviewCommands &commands)
         : QObject(owner) {
         commands.setLaneContext([alive = QPointer<WindowsEditLaneColors>(this)](QWidget &origin, QPoint point) {
-            return alive ? alive->resolve(origin, point) : std::nullopt;
+            if (!alive) return std::optional<TimelineLaneCommands::Context>{};
+            if (auto edit = alive->resolve(origin, point)) return edit;
+            return WindowsFairlightLaneColors::resolve(origin, point);
         });
         qApp->installEventFilter(this);
         if (auto activity = NativeCommandActivity::shared())
