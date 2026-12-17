@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "../../core/timelinecontentviewport.h"
+#include "../../core/timelineeditlanerows.h"
+#include "../../core/timelineeditlaneselection.h"
+#include <QShortcut>
+
+namespace Unbound {
+// Windows Edit header selection. The graphics identities here are views of
+// open rows. A document adapter must resolve native track IDs before saving.
+class WindowsEditTrackSelection final : public QObject {
+  public:
+    explicit WindowsEditTrackSelection(QGraphicsView &timeline)
+        : QObject(&timeline), view(&timeline) {
+        setObjectName("openGateWindowsEditTrackSelection");
+        refresh.setSingleShot(true);
+        connect(&refresh, &QTimer::timeout, this, [this] { synchronize(); });
+        view->installEventFilter(this);
+        view->viewport()->installEventFilter(this);
+        refresh.start(0);
+    }
+
+    ~WindowsEditTrackSelection() override {
+        for (const auto &header : headers) delete header.selector.data();
+    }
+
+  protected:
+    bool eventFilter(QObject *receiver, QEvent *event) override {
+        switch (event->type()) {
+        case QEvent::Show:
+        case QEvent::Resize:
+        case QEvent::ParentChange:
+        case QEvent::LayoutRequest:
+            refresh.start(0);
+            break;
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+            if (receiver == surface) observeBlank(*static_cast<QMouseEvent *>(event));
+            break;
+        default:
+            break;
+        }
+        return false;
+    }
+
+  private:
+    struct Header {
+        QPointer<TimelineLaneSelectionButton> selector;
+    };
+    QPointer<QGraphicsView> view;
+    QPointer<QWidget> surface;
+    QPointer<QGraphicsScene> scene;
+    QMetaObject::Connection sceneChanged;
+    TimelineEditLaneSelection selection;
+    QHash<QGraphicsObject *, QString> rowKeys;
+    QHash<QString, Header> headers;
+    QTimer refresh;
+    quint64 nextKey = 0;
+    QRect blank;
+    std::optional<QPoint> blankPress;
+
+    QString keyFor(QGraphicsObject *row) {
+        const auto existing = rowKeys.constFind(row);
+        if (existing != rowKeys.cend()) return existing.value();
+        const auto key = QString::number(++nextKey);
+        rowKeys.insert(row, key);
+        connect(row, &QObject::destroyed, this, [this, row] {
+            rowKeys.remove(row);
+            refresh.start(0);
+        });
+        return key;
+    }
+
+    void synchronize() {
+        if (!view) return;
+        const auto host = dynamic_cast<TimelineContentViewport *>(view->parentWidget());
+        QWidget *nextSurface = host ? host->presentation() : view->viewport();
+        if (surface != nextSurface) {
+            if (surface) surface->removeEventFilter(this);
+            for (const auto &header : headers) delete header.selector.data();
+            headers.clear();
+            surface = nextSurface;
+            if (surface) surface->installEventFilter(this);
+        }
+        if (scene != view->scene()) {
+            disconnect(sceneChanged);
+            scene = view->scene();
+            if (scene) sceneChanged = connect(scene, &QGraphicsScene::changed, this,
+                [this] { if (!refresh.isActive()) refresh.start(0); });
+            blankPress.reset();
+        }
+        if (!surface || !scene) return;
+
+        QStringList order;
+        for (const auto &row : TimelineEditLaneRows::trackOrder(*view))
+            if (row.header) order.append(keyFor(row.header));
+        selection.sync(scene, order);
+
+        auto layout = TimelineTrackHeaderLayout::discover(view);
+        if (!host) layout.configure(surface->size(), 0., 0., true);
+        blank = host ? host->blankLaneHeaderSpace() : TimelineLaneHeaderSpace::blankHeaderSpace(layout, 1.);
+        QSet<QString> visible;
+        for (const auto &row : layout.nativeHeaderRows) {
+            const auto key = rowKeys.value(row.header.data());
+            if (key.isEmpty() || !order.contains(key)) continue;
+            const auto bounds = host ? host->laneSelectionSpace(row.header)
+                : TimelineLaneHeaderSpace::selectionSpace(layout, *view, row.header, 1.);
+            if (bounds.isEmpty()) continue;
+            visible.insert(key);
+            auto &header = headers[key];
+            if (!header.selector) addButton(header, key);
+            if (header.selector->geometry() != bounds) header.selector->setGeometry(bounds);
+            if (header.selector->isHidden()) header.selector->show();
+        }
+        for (auto it = headers.begin(); it != headers.end();) {
+            if (visible.contains(it.key())) {
+                ++it;
+                continue;
+            }
+            if (it->selector) {
+                it->selector->hide();
+                it->selector->deleteLater();
+            }
+            it = headers.erase(it);
+        }
+        updateButtons();
+    }
+
+    void addButton(Header &header, const QString &key) {
+        auto button = new TimelineLaneSelectionButton(surface);
+        header.selector = button;
+        connect(button, &QAbstractButton::clicked, this, [this, key, button] {
+            selection.press(key, button->selectionModifiers());
+            updateButtons();
+        });
+        button->setSweepHandler([this, key](QPoint global, auto phase) {
+            using Phase = TimelineLaneSelectionButton::SweepPhase;
+            if (phase == Phase::Begin) selection.beginSweep(key);
+            selection.previewSweep(global, headers);
+            if (phase == Phase::End) selection.endSweep();
+        });
+        auto escape = new QShortcut(QKeySequence(Qt::Key_Escape), button);
+        escape->setContext(Qt::WidgetShortcut);
+        connect(escape, &QShortcut::activated, this, [this] { clearSelection(); });
+    }
+
+    void observeBlank(const QMouseEvent &event) {
+        if (event.button() != Qt::LeftButton) return;
+        if (event.type() == QEvent::MouseButtonPress) {
+            blankPress = blank.contains(event.pos()) ? std::optional<QPoint>{event.globalPos()}
+                                                     : std::nullopt;
+            return;
+        }
+        if (blankPress && blank.contains(event.pos()) &&
+            (event.globalPos() - *blankPress).manhattanLength() < QApplication::startDragDistance())
+            clearSelection();
+        blankPress.reset();
+    }
+
+    void clearSelection() {
+        selection.clear();
+        updateButtons();
+    }
+
+    void updateButtons() {
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it)
+            if (it->selector) it->selector->setChecked(selection.selected(it.key()));
+    }
+};
+
+// Discover only the native Edit timeline, including a timeline restored from
+// a floating host. No other Resolve drawing surface receives these controls.
+class WindowsEditTrackSelectionDiscovery final : public QObject {
+  public:
+    explicit WindowsEditTrackSelectionDiscovery(QObject *owner) : QObject(owner) {
+        qApp->installEventFilter(this);
+        for (auto widget : QApplication::allWidgets()) discover(widget);
+    }
+
+  protected:
+    bool eventFilter(QObject *object, QEvent *event) override {
+        if (event->type() == QEvent::Show)
+            if (auto widget = qobject_cast<QWidget *>(object)) discover(widget);
+        return false;
+    }
+
+  private:
+    static void discover(QWidget *widget) {
+        auto view = qobject_cast<QGraphicsView *>(widget);
+        if (!view || view->objectName() != "m_TiTimelineView" ||
+            view->findChild<QObject *>("openGateWindowsEditTrackSelection", Qt::FindDirectChildrenOnly))
+            return;
+        new WindowsEditTrackSelection(*view);
+    }
+};
+} // namespace Unbound

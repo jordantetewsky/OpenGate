@@ -112,6 +112,7 @@ try {
     Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
+    Invoke-Fixture (Join-Path $build 'Release\OpenGateWindowsEditTrackSelectionTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateFirstOpenTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePanelCallerFlowTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateKeyframesFlowTests.exe') @()
