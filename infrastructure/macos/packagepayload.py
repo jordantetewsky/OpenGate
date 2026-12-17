@@ -33,12 +33,12 @@ def prepare(root, artifacts, inputs, payload, scripts):
                 'validation': 'Local candidate; runtime acceptance pending on both platforms.' if inputs.get('candidate') else 'Hidden and displayed fixtures; actual Resolve acceptance remains separate.',
                 'displayed_verification': 'pending' if inputs.get('candidate') else 'passed',
                 'live_macos_verified': False, 'live_windows_verified': False, 'windows_artifact_built': False,
-                'foundation': 'Unbound by Wolfgang Woehl (MIT)'}
+                'license_file': 'LICENSE'}
     copy(inputs['bundle'], payload / RESOLVE / 'IOPlugins/Unbound.dvcp.bundle')
     copy(artifacts / 'OpenGate.app', payload / 'Applications/OpenGate.app')
     info = payload / 'Applications/OpenGate.app/Contents/Info.plist'
     app_info = plistlib.loads(info.read_bytes())
-    app_info.update(CFBundleShortVersionString=version, CFBundleVersion=build_number, LSMinimumSystemVersion=minimum)
+    app_info.update(CFBundleShortVersionString=".".join(version.split(".")[:3]), CFBundleVersion=build_number, LSMinimumSystemVersion=minimum)
     info.write_bytes(plistlib.dumps(app_info))
     subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(info.parents[1])], check=True)
     workflow = payload / RESOLVE / 'Workflow Integration Plugins'
@@ -68,7 +68,7 @@ def prepare(root, artifacts, inputs, payload, scripts):
         'Support export includes selected event fields and install phases, not raw logs, project/media contents or arbitrary error text. Review before sharing. Nothing is uploaded automatically.\n\n'
         'Remaining live checks include Mixer custom-title dragging/control lifetime, Index acquisition readiness, native painting, physical/remapped keys and full Native/OpenGate transitions.\n'
         + ('Code and installer use Developer ID signing. Check the accompanying release manifest for notarization acceptance.\n' if inputs.get('signing') else 'The package is ad-hoc signed, unsigned as an installer, and not notarized. Downloaded copies may receive macOS security prompts.\n')
-        + 'OpenGate by CineWaltz, based on Unbound by Wolfgang Woehl (MIT); see LICENSE.\n')
+        + 'CineWaltz OpenGate by Jordan Tetewsky. See LICENSE for license notices.\n')
 
     bundle = json.loads((root / 'src/assets/presets/BundledArrangements.json').read_text())
     chosen = next(e for e in bundle['arrangements'] if e['id'] == bundle['default'])

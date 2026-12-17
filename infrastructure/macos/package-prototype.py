@@ -40,16 +40,15 @@ def main():
     build = inputs['commit'][:7] + '-pkg' + packaging[:7]
     output = (root / 'build/macos/candidates' if args.candidate else root / 'release/mac') / (args.version + '-prototype-' + build)
     if output.exists(): raise SystemExit('Refusing to overwrite immutable release: ' + str(output))
-    filename = 'OpenGate-' + args.version + ('-Candidate' if args.candidate else '-Prototype') + '-macOS-' + build + '.pkg'
+    filename = 'CineWaltz-OpenGate-' + args.version + ('-Tester-Preview' if args.candidate else '') + '-macOS-' + build + '.pkg'
     (root / 'build/macos').mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='package-', dir=root / 'build/macos') as temporary:
         work = pathlib.Path(temporary); payload = work / 'payload'; scripts = work / 'scripts'
         metadata = prepare(root, args.artifacts, inputs, payload, scripts)
         resources = work / 'resources'; resources.mkdir()
-        title = 'OpenGate ' + args.version + (' Local Candidate' if args.candidate else ' Prototype')
-        (resources / 'welcome.html').write_text('<html><body><h1>' + html.escape(title) + '</h1><p>Save and quit Resolve before installing. Requires macOS ' + metadata['minimum_macos'] + '+ and Resolve 21 at its standard location. Includes Apple Silicon and Intel binaries; live validation for this candidate is pending.</p><p>This candidate has not been tested inside Resolve on macOS or Windows. Displayed fixture status is recorded in the manifest; do not infer runtime acceptance from compilation.</p><p>Existing presets and arrangements are preserved. Signing and notarization status are recorded in the accompanying release manifest. Based on Unbound by Wolfgang Woehl (MIT).</p></body></html>')
+        title = 'CineWaltz OpenGate ' + args.version + (' Tester Preview' if args.candidate else '')
+        (resources / 'welcome.html').write_text('<html><body><h1>' + html.escape(title) + '</h1><p>Save and quit Resolve before installing. Requires macOS ' + metadata['minimum_macos'] + '+ and Resolve 21 at its standard location. Includes Apple Silicon and Intel binaries; live validation for this candidate is pending.</p><p>This candidate has not been tested inside Resolve on macOS or Windows. Displayed fixture status is recorded in the manifest; do not infer runtime acceptance from compilation.</p><p>Existing presets and arrangements are preserved. Signing and notarization status are recorded in the accompanying release manifest. CineWaltz OpenGate by Jordan Tetewsky. License notices are included with the installed files.</p></body></html>')
         (resources / 'conclusion.html').write_text('<html><body><h1>OpenGate installed</h1><p>Open Resolve. New users begin in Resolve Layout; Jordan Tetewsky Preset is optional. Existing users retain their last working state.</p><p>Double-click uninstall and support export in Applications/OpenGate Tools. Recovery records: /Library/Application Support/CineWaltz/OpenGate/Transactions/. Projects and media are not installation targets.</p></body></html>')
-        copy(root / 'LICENSE', resources / 'LICENSE.txt')
         component = work / 'component.plist'
         # The payload has exactly one known app component. Explicit replacement
         # policy avoids inference over helpers and executable maintenance scripts.
@@ -63,7 +62,7 @@ def main():
 <installer-gui-script minSpecVersion="1"><title>''' + html.escape(title) + '''</title>
 <options customize="never" require-scripts="true" hostArchitectures="arm64,x86_64"/>
 <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
-<welcome file="welcome.html"/><license file="LICENSE.txt"/><conclusion file="conclusion.html"/>
+<welcome file="welcome.html"/><conclusion file="conclusion.html"/>
 <volume-check><allowed-os-versions><os-version min="''' + metadata['minimum_macos'] + '''"/></allowed-os-versions></volume-check>
 <choices-outline><line choice="default"/></choices-outline><choice id="default" visible="false"><pkg-ref id="com.cinewaltz.opengate.prototype"/></choice>
 <pkg-ref id="com.cinewaltz.opengate.prototype" version="''' + args.version + '''" auth="Root">component.pkg</pkg-ref></installer-gui-script>''')

@@ -12,8 +12,8 @@ def sha(path):
 
 
 def load_inputs(root, artifacts, receipts, version, candidate=False):
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
-        raise ValueError('Version must be MAJOR.MINOR.PATCH.')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:\.\d+)?', version):
+        raise ValueError('Version must be MAJOR.MINOR.PATCH with an optional numeric release revision.')
     if subprocess.check_output(['git', '-C', str(root), 'status', '--porcelain'], text=True).strip():
         raise ValueError('Commit packaging changes before constructing an immutable installer.')
     bundle = artifacts / 'io-helper/Unbound.dvcp.bundle'
