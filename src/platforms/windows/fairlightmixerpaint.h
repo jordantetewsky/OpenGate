@@ -130,7 +130,7 @@ class WindowsFairlightMixerPaint {
         int channelId[2]{};
         using WindowsNativeEditTrackIdentity::read;
         if (read(quintptr(part), 0, table) && table == self.base + self.profile->mixerTable &&
-            read(quintptr(part), 0x248, channelId)) {
+            read(quintptr(part), self.profile->mixerChannel, channelId)) {
             if (auto channel = self.trackChannel(channelId[0], channelId[1])) {
                 QRect bounds;
                 self.geometry(part, &bounds);

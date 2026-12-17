@@ -54,7 +54,7 @@ inline FairlightImage fairlight() {
     const auto id = identify(base);
     if (!id) return {};
     using namespace WindowsNativeFairlightProfile;
-    for (const auto *profile : {&studio2111, &studio2033, &studio2122, &studio2100})
+    for (const auto *profile : {&studio2111, &studio2033, &studio2122, &studio2100, &studio2000})
         if (profile->document == native.profile && profile->fairlight == *id) return {base, profile};
     return {};
 }
