@@ -572,6 +572,7 @@ public:
             if (footer) footer->restore();
             updateNativeSizing();
             if (background->isChecked()) applyBackgroundVisibility(true);
+            syncNativeToggles();
         };
         saveTimer.setSingleShot(true); saveTimer.setInterval(250);
         connect(&saveTimer, &QTimer::timeout, this, [this] { save(); });

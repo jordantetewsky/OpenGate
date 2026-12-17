@@ -55,7 +55,16 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
     for(auto section:sections) {
         const QRect frame=dockVisibleBounds(section);if(!frame.contains(pointer))continue;
         const auto title=dockTitleBounds(section);
-        if (title.contains(pointer)) return {section,frame,selectPanelDrop(frame,pointer,DropPlacement::None,title)};
+        if (title.contains(pointer)) {
+            if (const auto tabs = qobject_cast<QTabWidget *>(section); tabs && leaf.surface) {
+                auto selected = tabs->currentWidget();
+                if (selected == leaf.surface ||
+                    (!nativeLeaves && !leaf.surface->property("groupPanel").isValid() &&
+                     selected == leaf.surface->parentWidget()))
+                    return leaf;
+            }
+            return {section,frame,selectPanelDrop(frame,pointer,DropPlacement::None,title)};
+        }
         const int inset=depth(section)*30;
         const int x=qMin(inset,qMax(0,frame.width()/3-24)),y=qMin(inset,qMax(0,frame.height()/3-24));
         const int wide=qMax(8,qMin(72,frame.width()/3)),high=qMax(8,qMin(72,frame.height()/3));

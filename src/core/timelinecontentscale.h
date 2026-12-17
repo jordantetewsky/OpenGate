@@ -2,6 +2,7 @@
 #pragma once
 #include <QAbstractButton>
 #include <QJsonObject>
+#include <QMouseEvent>
 #include <QTimer>
 #include <memory>
 #include <vector>
@@ -18,6 +19,7 @@ public:
         pending.setSingleShot(true);
         connect(&pending, &QTimer::timeout, this, [this] {
             if (root && !applying) apply(root, amount);
+            resumePainting();
         });
     }
     ~TimelineContentScale() override { restore(); }
@@ -60,7 +62,7 @@ public:
         }
         amount = factor;
         watch(surface);
-        if (keyframeTrayUsesNativeView()) return releaseViews();
+        if (keyframeTrayUsesNativeView()) return releaseViews(true);
         const auto candidates = surfaces(surface);
         // A native Timeline scene can arrive after workspace restoration. Keep
         // its requested state and attach at the first ready viewport event.
@@ -111,6 +113,13 @@ public:
     }
 protected:
     bool eventFilter(QObject *object, QEvent *event) override {
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto button = qobject_cast<QAbstractButton *>(object);
+            auto mouse = static_cast<QMouseEvent *>(event);
+            if (button && trayButtons.contains(button) && button->isDown() && !button->isChecked() &&
+                mouse->button() == Qt::LeftButton && button->rect().contains(mouse->pos()))
+                prepareNativeTray();
+        }
         if (!applying && root && (event->type() == QEvent::ChildAdded ||
             event->type() == QEvent::ChildPolished || event->type() == QEvent::Show)) pending.start(0);
         if (!applying && root && event->type() == QEvent::Paint) {
@@ -129,7 +138,7 @@ private:
         NativePanelPosition position;
         QPointer<TimelineContentViewport> viewport;
     };
-    bool releaseViews() {
+    bool releaseViews(bool retainSlotGeometry = false) {
         QScopedValueRollback<bool> guard(applying, true);
         bool complete = true;
         for (auto it = entries.begin(); it != entries.end();) {
@@ -152,7 +161,7 @@ private:
                 delete entry.viewport.data();
                 delete entry.position.surface()->layout();
             }
-            if (!entry.position.restore()) {
+            if (!entry.position.restore(retainSlotGeometry)) {
                 complete = false;
                 ++it;
                 continue;
@@ -170,20 +179,39 @@ private:
     void clearWatch() {
         for (auto widget : watched) if (widget) widget->removeEventFilter(this);
         watched.clear();
-        for (auto button : trayButtons) if (button) disconnect(button, nullptr, this, nullptr);
+        for (auto button : trayButtons) if (button) {
+            button->removeEventFilter(this);
+            disconnect(button, nullptr, this, nullptr);
+        }
+        resumePainting();
         trayButtons.clear();
     }
     void watchTrayButton(QAbstractButton *button) {
         if (!button || !button->isCheckable() || trayButtons.contains(button)) return;
         trayButtons.append(button);
-        // Restore Resolve's full Timeline layout before its tray handler runs.
-        // The native viewport continues to use the existing clip and lane painter.
-        connect(button, &QAbstractButton::pressed, this, [this] { releaseViews(); });
+        button->installEventFilter(this);
         connect(button, &QAbstractButton::toggled, this, [this](bool open) {
-            if (open) releaseViews();
+            if (open) prepareNativeTray();
+            else pausePainting();
             pending.start(0);
         });
-        connect(button, &QAbstractButton::released, this, [this] { pending.start(0); });
+    }
+    void prepareNativeTray() {
+        // Hold presentation across the handoff, then let Resolve paint the
+        // settled Timeline and its tray together.
+        if (entries.empty()) return;
+        pausePainting();
+        releaseViews(true);
+        pending.start(0);
+    }
+    void pausePainting() {
+        if (!root || !root->updatesEnabled()) return;
+        root->setUpdatesEnabled(false);
+        pausedPainting = root;
+    }
+    void resumePainting() {
+        if (pausedPainting) pausedPainting->setUpdatesEnabled(true);
+        pausedPainting.clear();
     }
     void configure() {
         for (const auto &entry : entries)
@@ -205,7 +233,7 @@ private:
             }
         }
     }
-    QPointer<QWidget> root;
+    QPointer<QWidget> root, pausedPainting;
     QTimer pending;
     QList<QPointer<QWidget>> watched;
     QList<QPointer<QAbstractButton>> trayButtons;

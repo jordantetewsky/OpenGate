@@ -89,9 +89,11 @@ public:
     }
     // The caller must return leased content before restoring its native slot.
     // Unexpected replacement leaves both trees intact for recovery.
-    bool restore() {
+    bool restore(bool retainSlotGeometry = false) {
         if (!marker && !original) { clear(); return true; }
         if (!active() || !parking || original->parentWidget()!=parking || marker->layout()) return rejected();
+        const auto restoredGeometry = retainSlotGeometry ? marker->geometry() : geometry;
+        const auto restoredSizes = retainSlotGeometry && splitter ? splitter->sizes() : sizes;
         auto owner=NativeRootLayout::restorationParent(nativePage,parent,layout);
         bool restored=false;
         if (stacked && marker->parentWidget()==stacked && stacked->indexOf(marker)>=0) {
@@ -105,8 +107,8 @@ public:
         else if (layout && owner->layout()==layout && layout->indexOf(marker)>=0)
             if (auto item=layout->replaceWidget(marker,original,Qt::FindDirectChildrenOnly)) { delete item; restored=true; }
         if (!restored) return rejected();
-        original->setParent(owner,flags); original->setGeometry(geometry); original->setVisible(!hidden && (!stacked || stacked->currentWidget()==original));
-        if (splitter) splitter->setSizes(sizes);
+        original->setParent(owner,flags); original->setGeometry(restoredGeometry); original->setVisible(!hidden && (!stacked || stacked->currentWidget()==original));
+        if (splitter) splitter->setSizes(restoredSizes);
         logEvent("workspace.native-position.restore",{{"panel",original->objectName()}});
         delete marker.data(); delete parking.data(); clear(); return true;
     }
