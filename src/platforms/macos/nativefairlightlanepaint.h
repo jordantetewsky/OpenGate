@@ -129,6 +129,8 @@ class MacNativeFairlightLanePaint : public QObject {
             rects->left, rects->top, rects->right, rects->bottom,
             fill.red, fill.green, fill.blue, fill.alpha, guiThread);
         if (!guiThread) return;
+        // These call sites identify the Fairlight fills. Their RGB values
+        // vary with Resolve's interface palette.
         if (auto owner = binding.owner) {
             if (caller == binding.renderer.slide + binding.renderer.laneFill && radius == 0)
                 owner->paint(renderer, *rects, fill);
@@ -306,18 +308,10 @@ class MacNativeFairlightLanePaint : public QObject {
                 {{"elapsed_ms", changeToDraw.nsecsElapsed() / 1000000.0}});
     }
 
-    static bool rgb(const Color &color, int red, int green, int blue) {
-        const auto matches = [](float component, int expected) {
-            return qAbs(component * 255.f - expected) < .1f;
-        };
-        return color.alpha == 1 && matches(color.red, red) && matches(color.green, green) &&
-            matches(color.blue, blue);
-    }
-
     void paintSelection(void *renderer, const Rect &selection, const Color &color) {
         // The native highlight is still the base of the selected lane. Reapply
         // the lane material within that fill while the foreground is undrawn.
-        if (!canvas || !canvas->isVisible() || !rgb(color, 67, 71, 77) ||
+        if (!canvas || !canvas->isVisible() || color.alpha != 1 ||
             selection.left != 0 || selection.right > canvasSize.width() ||
             canvasSize.width() - selection.right > scrollbarExtent + 2) return;
         const auto &api = state().api;
@@ -334,7 +328,7 @@ class MacNativeFairlightLanePaint : public QObject {
 
     void paint(void *renderer, const Rect &base, const Color &color) {
         if (!canvas || !canvas->isVisible() || base.left != 0 || base.top != 0 ||
-            base.right <= 0 || base.bottom <= 0 || !rgb(color, 40, 40, 46)) return;
+            base.right <= 0 || base.bottom <= 0 || color.alpha != 1) return;
         if (changeToDraw.isValid()) {
             logEvent("lane-color.fairlight.change-to-draw",
                 {{"elapsed_ms", changeToDraw.nsecsElapsed() / 1000000.0}});

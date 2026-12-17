@@ -77,19 +77,15 @@ class WindowsFairlightTimelinePaint final : public QObject {
     int scrollbarExtent = 0;
     bool pending = false;
 
-    static bool rgb(const Color &color, int r, int g, int b) {
-        return color.alpha == 1 && qAbs(color.red * 255 - r) < .1f &&
-            qAbs(color.green * 255 - g) < .1f && qAbs(color.blue * 255 - b) < .1f;
-    }
-
     static __declspec(noinline) void draw(void *renderer, const Rect &rect, const Color &color) {
         const auto caller = quintptr(_ReturnAddress());
         auto &state = binding();
         state.api.fill(renderer, rect, color);
-        if (!qApp || QThread::currentThread() != qApp->thread() || !state.owner) return;
-        if (caller == state.lane.base + state.lane.profile->laneBackground && rect.top == 0 && rgb(color, 40, 40, 46))
+        if (!qApp || QThread::currentThread() != qApp->thread() || !state.owner || color.alpha != 1) return;
+        // The verified background and selection call sites are shared by both themes.
+        if (caller == state.lane.base + state.lane.profile->laneBackground && rect.top == 0)
             state.owner->composite(renderer, rect, false);
-        else if (caller == state.lane.base + state.lane.profile->selectionBackground && rgb(color, 67, 71, 77))
+        else if (caller == state.lane.base + state.lane.profile->selectionBackground)
             state.owner->composite(renderer, rect, true);
     }
 
