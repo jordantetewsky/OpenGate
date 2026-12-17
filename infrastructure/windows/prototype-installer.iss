@@ -10,10 +10,16 @@
 #endif
 [Setup]
 AppId=OpenGate-CineWaltz-Prototype
-AppName=OpenGate
+AppName=CineWaltz OpenGate
+#ifdef TesterPreview
+AppVersion={#BuildVersion}.{#BuildRevision}
+AppVerName=CineWaltz OpenGate {#BuildVersion}.{#BuildRevision} Tester Preview
+#else
 AppVersion={#BuildVersion}
-AppVerName=OpenGate {#BuildVersion} prototype.{#BuildRevision}
-AppPublisher=CineWaltz; based on Unbound by Wolfgang Woehl
+AppVerName=CineWaltz OpenGate {#BuildVersion} prototype.{#BuildRevision}
+#endif
+AppPublisher=CineWaltz (Jordan Tetewsky)
+VersionInfoVersion={#BuildVersion}.{#BuildRevision}
 DefaultDirName={autopf}\OpenGate
 DefaultGroupName=OpenGate
 ; Resolve discovers native workflow shortcut targets in the shared ProgramData
@@ -23,7 +29,11 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#SourceRoot}\release\packages
+#ifdef TesterPreview
+OutputBaseFilename=CineWaltz-OpenGate-{#BuildVersion}.{#BuildRevision}-Windows-x64
+#else
 OutputBaseFilename=OpenGate-{#BuildVersion}-Prototype.{#BuildRevision}-Windows-x64
+#endif
 Compression=lzma2
 SolidCompression=yes
 SetupLogging=yes

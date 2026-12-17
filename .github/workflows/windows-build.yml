@@ -6,6 +6,10 @@ on:
         description: Compile and run fixtures without building an installer
         type: boolean
         default: false
+      tester_preview:
+        description: Package the 0.0.3.5 tester preview and retain fixture failures
+        type: boolean
+        default: false
   push:
     branches: [release/0.0.2-prototype, feature/windows-managed-workspace, feature/windows-retained-host-calls, feature/windows-managed-sessions, feature/windows-workspace-coordinator]
 permissions:
@@ -28,19 +32,29 @@ jobs:
         shell: powershell
         run: ./tests/platforms/windows/native-command-runner.ps1
       - name: Compile and exercise the Windows backend
+        env:
+          OPENGATE_CI_TESTER_PREVIEW: ${{ inputs.tester_preview }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path build/windows | Out-Null
-          & ./infrastructure/windows/build-release.ps1 -BuildNumber 1 -QtPath "$env:RUNNER_TEMP/Qt/5.15.2/msvc2019_64" *>&1 | Tee-Object -FilePath build/windows/windows-build.log
+          $preview = $env:OPENGATE_CI_TESTER_PREVIEW -eq 'true'
+          $revision = if ($preview) { 5 } else { 1 }
+          & ./infrastructure/windows/build-release.ps1 -BuildNumber $revision -TesterPreview:$preview -QtPath "$env:RUNNER_TEMP/Qt/5.15.2/msvc2019_64" *>&1 | Tee-Object -FilePath build/windows/windows-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows prototype installer
         if: ${{ !inputs.build_only }}
+        env:
+          OPENGATE_CI_TESTER_PREVIEW: ${{ inputs.tester_preview }}
         shell: pwsh
         run: |
           $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
           if (!(Test-Path $compiler)) { throw 'Inno Setup compiler is missing from the Windows runner.' }
-          & $compiler "/DSourceRoot=$env:GITHUB_WORKSPACE" "/DBuildVersion=0.0.3" "/DBuildRevision=1" infrastructure/windows/prototype-installer.iss
+          $preview = $env:OPENGATE_CI_TESTER_PREVIEW -eq 'true'
+          $revision = if ($preview) { 5 } else { 1 }
+          $defines = @("/DSourceRoot=$env:GITHUB_WORKSPACE", "/DBuildVersion=0.0.3", "/DBuildRevision=$revision")
+          if ($preview) { $defines += '/DTesterPreview=1' }
+          & $compiler @defines infrastructure/windows/prototype-installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash release/packages/*.exe -Algorithm SHA256 | Format-List | Out-File release/packages/SHA256SUMS.txt
       - name: Verify support export without changing settings or stopping Resolve
@@ -51,7 +65,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         uses: actions/upload-artifact@v4
         with:
-          name: OpenGate-0.0.3-prototype.1-Windows
+          name: ${{ inputs.tester_preview && 'CineWaltz-OpenGate-0.0.3.5-Windows' || 'OpenGate-0.0.3-prototype.1-Windows' }}
           path: release/packages/*
           if-no-files-found: error
       - name: Retain build diagnostics

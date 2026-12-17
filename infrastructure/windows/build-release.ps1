@@ -1,6 +1,7 @@
 param(
     [string]$Version = '',
     [int]$BuildNumber = 0,
+    [switch]$TesterPreview,
     [string]$QtPath = "$env:USERPROFILE\Qt\5.15.2\msvc2019_64"
 )
 $ErrorActionPreference = 'Stop'
@@ -177,14 +178,18 @@ try {
     finally { $env:QT_QPA_PLATFORM = 'offscreen' }
     Save-FixtureReceipt $true
     $failedFixtures = @($fixtureResults | Where-Object { $_.status -eq 'FAIL' })
-    if($failedFixtures.Count -gt 0){throw "$($failedFixtures.Count) Windows fixtures failed. No candidate was packaged; all results are retained."}
+    if($failedFixtures.Count -gt 0) {
+        if (!$TesterPreview) { throw "$($failedFixtures.Count) Windows fixtures failed. No candidate was packaged; all results are retained." }
+        Write-Warning "$($failedFixtures.Count) Windows fixtures failed. Packaging only an explicitly requested tester preview."
+    }
     # Preserve binary provenance with the candidate and installed support exporter.
     New-Item -ItemType Directory -Path $destination | Out-Null
     Copy-Item -LiteralPath $exe, $dll, $ioPlugin -Destination $destination
     Copy-Item -LiteralPath (Join-Path $repoRoot 'build\windows\workflow-commands') -Destination $destination -Recurse
     $hashes = @(Get-FileHash -LiteralPath (Join-Path $destination 'Unbound.exe'), (Join-Path $destination 'Unbound.dll'), (Join-Path $destination 'OpenGate.dvcp'))
     $workflowHashes = @(Get-ChildItem -LiteralPath (Join-Path $destination 'workflow-commands') -File | Get-FileHash -Algorithm SHA256)
-    @{ Product='OpenGate'; Version=$version; ReleaseLabel="$version-prototype.$BuildNumber"; BuildId=$buildId; SourceCommit=$sourceCommit; SourceDirty=$sourceDirty; SourceStatus=$sourceStatus; Revision=$BuildNumber; BuiltAt=(Get-Date).ToString('o'); Qt=$QtPath; Files=$hashes; WorkflowFiles=$workflowHashes; Dependencies=$dependencyReport; Backend='shared-managed-workspace'; Startup='native-io-plugin'; ManagedWorkspaceParity=$false; LiveAccepted=$false } |
+    $releaseLabel = if ($TesterPreview) { "$version.$BuildNumber" } else { "$version-prototype.$BuildNumber" }
+    @{ Product='OpenGate'; Version=$version; ReleaseLabel=$releaseLabel; TesterPreview=[bool]$TesterPreview; FailedFixtureCount=$failedFixtures.Count; BuildId=$buildId; SourceCommit=$sourceCommit; SourceDirty=$sourceDirty; SourceStatus=$sourceStatus; Revision=$BuildNumber; BuiltAt=(Get-Date).ToString('o'); Qt=$QtPath; Files=$hashes; WorkflowFiles=$workflowHashes; Dependencies=$dependencyReport; Backend='shared-managed-workspace'; Startup='native-io-plugin'; ManagedWorkspaceParity=$false; LiveAccepted=$false } |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $build 'release-manifest.json')
     Copy-Item -LiteralPath (Join-Path $build 'release-manifest.json') -Destination $destination
     Write-Host "Unbound $version ready: $destination"

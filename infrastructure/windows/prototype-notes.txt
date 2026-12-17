@@ -1,4 +1,4 @@
-OpenGate 0.0.3 prototype.1 — Windows x64 test candidate
+CineWaltz OpenGate — Windows x64 tester preview
 
 Not live-tested inside DaVinci Resolve on Windows or macOS for this candidate.
 Windows uses the shared OpenGate managed workspace with Windows native window
@@ -6,7 +6,7 @@ adapters. Synthetic fixtures do not establish live Resolve, GPU rendering or
 physical/remapped keyboard acceptance. Send diagnostic evidence for missing
 panels, title controls, ownership/painting errors or inconsistent actions.
 
-Requires Resolve Studio 21.1 and Windows x64; free-edition startup is unverified. Save and quit Resolve before installing,
+Requires Resolve Studio 21.1.1 and Windows x64; free-edition startup is unverified. Save and quit Resolve before installing,
 upgrading, downgrading or uninstalling. Open Resolve normally: its native IO plugin starts OpenGate automatically.
 Start > OpenGate remains a recovery launcher if automatic loading fails.
 The installer requests standard administrator approval for Resolve's Workflow
@@ -25,7 +25,7 @@ Installer diagnostics are written by Inno Setup to the user's temporary director
 as Setup Log files. Keep the exact build and describe the steps when reporting.
 Prototype releases may be withdrawn and replaced after testing.
 
-OpenGate by CineWaltz, based on Unbound by Wolfgang Woehl (MIT). See LICENSE.
+CineWaltz OpenGate by Jordan Tetewsky. See LICENSE for license notices.
 
 After reproducing a problem, open Start > OpenGate > Export OpenGate Support Logs.
 Send the Desktop ZIP to Jordan with the approximate time, page, panel and steps.
