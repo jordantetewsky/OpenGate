@@ -2,6 +2,7 @@
 #include "../../../src/platforms/windows/edittrackselection.h"
 #include "../../../src/core/panelcontentscale.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../core/workspace-callers/timelinecontentscalechecks.h"
 #include <algorithm>
 #include <cstdio>
 
@@ -63,5 +64,12 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "Windows Edit selector did not move to the scaled presentation\n");
         return 2;
     }
-    return 0;
+    int failures = 0;
+    OpenGateTest::timelineContentScaleChecks([&](bool ok, const char *message) {
+        if (!ok) {
+            ++failures;
+            std::fprintf(stderr, "FAIL: %s\n", message);
+        }
+    });
+    return failures ? 3 : 0;
 }
