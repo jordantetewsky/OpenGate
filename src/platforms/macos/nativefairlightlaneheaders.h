@@ -36,6 +36,11 @@ class MacNativeFairlightLaneHeaders : public QObject {
                 widget->inherits("UiFLGLViewAdaptor")) observe(widget);
             break;
         }
+        case QEvent::Paint:
+            // Resolve can commit row geometry during a later native paint,
+            // after the wheel event or resize drag has already returned.
+            if (object == surface) schedule();
+            break;
         case QEvent::MouseButtonRelease:
         case QEvent::Wheel:
         case QEvent::KeyRelease:
@@ -111,7 +116,7 @@ class MacNativeFairlightLaneHeaders : public QObject {
             // At expanded height the clip count sits above this area. Keep the
             // native left color strip and the right-side meter clear.
             const auto free = row.bounds.adjusted(26, 108, -43, -6);
-            if (free.width() < 128 || free.height() < 48 || !surface->rect().contains(free))
+            if (free.width() < 128 || free.height() < 48 || !surface->rect().intersects(free))
                 continue;
             QVector<int> targets;
             QVector<MacNativeFairlightBusIdentity::Channel> buses;
@@ -138,10 +143,12 @@ class MacNativeFairlightLaneHeaders : public QObject {
             }
             if (!header.control) continue;
             const auto minimum = header.control->minimumSizeHint();
-            if (minimum.width() > free.width() || minimum.height() > free.height()) continue;
+            const QRect bounds(free.topLeft(), QSize(free.width(), minimum.height()));
+            if (minimum.width() > free.width() || !free.contains(bounds) || !surface->rect().intersects(bounds))
+                continue;
             visible.insert(row.track);
             if (reload) header.control->reload();
-            header.control->setGeometry(QRect(free.topLeft(), QSize(free.width(), minimum.height())));
+            if (header.control->geometry() != bounds) header.control->setGeometry(bounds);
             if (header.control->isHidden()) {
                 header.control->raise();
                 header.control->show();

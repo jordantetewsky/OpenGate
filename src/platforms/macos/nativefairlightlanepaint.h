@@ -66,6 +66,9 @@ class MacNativeFairlightLanePaint : public QObject {
             break;
         case QEvent::Show:
         case QEvent::Hide:
+        case QEvent::Paint:
+            if (object == controls && !paints.isEmpty()) refreshAfterControlsPaint();
+            break;
         case QEvent::MouseMove:
             if (static_cast<QMouseEvent *>(event)->buttons() == Qt::NoButton) break;
             [[fallthrough]];
@@ -117,7 +120,7 @@ class MacNativeFairlightLanePaint : public QObject {
     bool pending = false, logged = false, loggedClip = false;
     unsigned clipSamples = 0;
     bool invalidateOnRefresh = false, redrawPending = false, headerRefreshPending = false;
-    bool rowGeometryReady = false;
+    bool rowGeometryReady = false, controlsPaintPending = false;
     QElapsedTimer changeToDraw;
 
     static void draw(void *renderer, const Rect *rects, int count, const void *pen,
@@ -236,6 +239,20 @@ class MacNativeFairlightLanePaint : public QObject {
         const auto changed = tiles.sync(canvas, controls, sequence, paints);
         rowGeometryReady = changed.has_value();
         return changed;
+    }
+
+    void refreshAfterControlsPaint() {
+        if (controlsPaintPending) return;
+        controlsPaintPending = true;
+        QTimer::singleShot(0, this, [this] {
+            controlsPaintPending = false;
+            if (!controls || !controls->isVisible() || paints.isEmpty() ||
+                sequence != MacNativeActiveTimeline::sequence()) return;
+            const auto changed = syncGeometry();
+            if (!changed || !*changed) return;
+            headerTint.present(controls, tiles.headers());
+            invalidateTimeline(true);
+        });
     }
 
     void refreshHeaderAfterDraw() {
