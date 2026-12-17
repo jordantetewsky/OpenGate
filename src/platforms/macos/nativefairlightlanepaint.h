@@ -93,7 +93,7 @@ class MacNativeFairlightLanePaint : public QObject {
     struct Binding {
         MacNativeFairlightPixmap::Api api;
         MacNativeFairlightLanePaint *owner = nullptr;
-        std::uintptr_t slide = 0;
+        MacNativeFairlightLaneBinding::Binding renderer{};
     };
     static Binding &state() {
         static auto *value = new Binding;
@@ -125,16 +125,17 @@ class MacNativeFairlightLanePaint : public QObject {
         if (count != 1 || !rects || !qApp) return;
         const auto caller = std::uintptr_t(__builtin_return_address(0));
         const bool guiThread = QThread::currentThread() == qApp->thread();
-        MacNativeFairlightDrawing::traceFill(caller - binding.slide,
+        MacNativeFairlightDrawing::traceFill(caller - binding.renderer.slide,
             rects->left, rects->top, rects->right, rects->bottom,
             fill.red, fill.green, fill.blue, fill.alpha, guiThread);
         if (!guiThread) return;
         if (auto owner = binding.owner) {
-            if (caller == binding.slide + 0xc8c9ac && radius == 0)
+            if (caller == binding.renderer.slide + binding.renderer.laneFill && radius == 0)
                 owner->paint(renderer, *rects, fill);
-            else if (caller == binding.slide + 0xc90300 && radius == 0)
+            else if (caller == binding.renderer.slide + binding.renderer.selectionFill && radius == 0)
                 owner->paintSelection(renderer, *rects, fill);
-            else if (caller == binding.slide + 0xc8f7b8 && MacNativeFairlightDrawing::ClipScope::clip())
+            else if (binding.renderer.clipPaint && caller == binding.renderer.slide + 0xc8f7b8 &&
+                     MacNativeFairlightDrawing::ClipScope::clip())
                 owner->paintClip(renderer, *rects, radius, std::uintptr_t(__builtin_frame_address(0)));
 
         }
@@ -142,19 +143,22 @@ class MacNativeFairlightLanePaint : public QObject {
 
     bool attach() {
         if (lease.hasLease()) return true;
-        const auto fairlight = MacNativeImageVerification::supportedFairlightImage();
+        const auto fairlight = MacNativeFairlightLaneBinding::resolve();
         const auto api = MacNativeFairlightPixmap::api();
-        if (!fairlight.valid || !api.available()) return false;
+        if (!fairlight || !api.available()) return false;
         Dl_info module{};
         if (!dladdr(reinterpret_cast<const void *>(draw), &module) ||
             !dlopen(module.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE)) return false;
         auto &binding = state();
         binding.api = api;
-        binding.slide = fairlight.slide;
+        binding.renderer = *fairlight;
         binding.owner = this;
-        if (!lease.acquire(fairlight.slide + 0x1c9e358,
+        const auto fillSlot = MacNativeFairlightColorImage::importSlot(std::uintptr_t(api.fill));
+        if (!fillSlot || !lease.acquire(fillSlot,
             std::uintptr_t(api.fill), std::uintptr_t(draw)).ok()) return false;
-        logEvent("clip-color.fairlight.native-draw.binding", {{"attached", clipScope.attach(fairlight.slide)}});
+        if (fairlight->clipPaint)
+            logEvent("clip-color.fairlight.native-draw.binding",
+                     {{"attached", clipScope.attach(fairlight->slide)}});
         return true;
     }
 
@@ -267,7 +271,7 @@ class MacNativeFairlightLanePaint : public QObject {
                 for (int depth = 0; depth < 16 && frame && frame % 16 == 0; ++depth) {
                     std::uintptr_t record[2]{};
                     if (!MacNativeImageVerification::copyMemory(frame, record, sizeof(record))) break;
-                    const auto offset = record[1] - state().slide;
+                    const auto offset = record[1] - state().renderer.slide;
                     callers.append(offset <= 0x105d208 ? QString::number(offset, 16) : QString{});
                     if (record[0] <= frame || record[0] - frame > 65536) break;
                     frame = record[0];

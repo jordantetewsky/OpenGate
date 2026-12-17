@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "nativeimageverification.h"
+#include "nativeimportslot.h"
+#include <algorithm>
+#include <array>
+#include <optional>
+
+namespace Unbound::MacNativeFairlightColorImage {
+enum class ImageKind { Baseline, Beta21, Studio20 };
+
+struct Binding {
+    ImageKind kind;
+    std::uintptr_t slide;
+    std::uintptr_t trackVtable;
+    std::uintptr_t paintSlot;
+    std::uintptr_t paint;
+    std::array<std::uintptr_t, 4> backgroundCalls;
+
+    bool isBackgroundCall(std::uintptr_t call) const {
+        return call &&
+            std::find(backgroundCalls.begin(), backgroundCalls.end(), call) != backgroundCalls.end();
+    }
+};
+
+inline std::uintptr_t importSlot(std::uintptr_t expected) {
+    const auto index = MacNativeImageVerification::fairlightImageIndex();
+    return index ? MacNativeImportSlot::find(*index, expected) : 0;
+}
+
+inline std::optional<Binding> resolve() {
+    using namespace MacNativeImageVerification;
+    const auto current = supportedFairlightImage();
+    if (current.valid)
+        return Binding{ImageKind::Baseline, current.slide, 0x1b70b80, 0x1b70bd8, 0x1d8c44,
+                       {0x1d8848, 0x1d88b8, 0x1d89d0, 0x1d8a44}};
+
+    // Resolve 21.0 Public Beta 1 build 20. The secondary paint thunk and
+    // QColor overload slot were verified in the Apple Silicon slice.
+    const auto index = fairlightImageIndex();
+    if (!index) return {};
+    static const auto beta = verifyImage(
+        "cd06a610c85ec2ec09bd066ba4c162fb5634b53a15070c2ecf4b3014085a9296", 32252896, *index);
+    if (beta.valid)
+        return Binding{ImageKind::Beta21, beta.slide, 0x1b58b70, 0x1b58bc8, 0x1d7eac,
+                       {0x1d7aa4, 0x1d7b14, 0x1d7c2c, 0x1d7ca0}};
+
+    // Resolve Studio 20.3.3 build 10. Only the background calls matched
+    // to the existing paint roles participate in the replacement.
+    static const auto studio20 = verifyImage(
+        "690ecf08f083837f2a100034a21b4baf482b6513d7fcc517b758f00fa9a0f510", 32390288, *index);
+    if (studio20.valid)
+        return Binding{ImageKind::Studio20, studio20.slide, 0x1b4cb30, 0x1b4cb88, 0x1dc9e8,
+                       {0x1dc7e4, 0x1dc858, 0x1dc958}};
+    return std::nullopt;
+}
+} // namespace Unbound::MacNativeFairlightColorImage

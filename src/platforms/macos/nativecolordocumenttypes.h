@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "nativeimageverification.h"
+#include <array>
+#include <optional>
+
+namespace Unbound::MacNativeColorDocumentTypes {
+enum class Layout { Baseline, Beta21, Studio20 };
+
+struct Types {
+    Layout layout;
+    std::uintptr_t slide;
+    std::uintptr_t trackVtable;
+    std::uintptr_t sequenceVtable;
+    std::uintptr_t sequenceCollectionVtable;
+    std::uintptr_t timelineVtable;
+    std::uintptr_t serviceVtable;
+    std::size_t trackSequenceOffset;
+    quint8 expiredMask;
+    std::uintptr_t timelineItemVtable;
+    std::uintptr_t metadataVtable;
+    std::size_t itemBlobOffset;
+    std::size_t metadataAccessorSlot;
+    std::uintptr_t metadataAccessor;
+    std::uintptr_t emptyMetadata;
+    std::uintptr_t prepareMetadataRead;
+    std::uintptr_t editLayerVtable;
+    std::array<std::uintptr_t, 3> timelineItemTables;
+};
+
+inline std::optional<Types> resolve() {
+    using namespace MacNativeImageVerification;
+    const auto &current = supportedImage();
+    if (current.valid)
+        return Types{Layout::Baseline, current.slide, documentTrackVtable, documentSequenceVtable, 0x11d2d73c8ULL,
+                     0x11d2da0c8ULL, 0x11d4d8650ULL, 0x158, 1,
+                     0x11d2d5710ULL, 0x11d2ba650ULL,
+                     0x258, 0x400, 0x1007bdcc8ULL, 0x11d8b4b28ULL, 0, 0x11d4779b0ULL,
+                     {0x11d2d78f0ULL, 0x11d2d9908ULL, 0x11d2d8938ULL}};
+
+    // Class identity comes from the Qt metaobjects behind both vtables. The
+    // Sequence property getter independently identifies the weak reference.
+    static const auto beta = verifyImage(
+        "65cf84b451ef80c0a62e19f95e33bcaa41dddee047e12ab80e1245424f339a48", 478465808);
+    if (beta.valid)
+        return Types{Layout::Beta21, beta.slide, 0x11b3efeb8ULL, 0x11b3edd30ULL, 0x11b3ee078ULL,
+                     0x11b3f0d60ULL, 0x11b5e5ed0ULL, 0x150, 1,
+                     0x11b3ec3c0ULL, 0x11b3d16f0ULL,
+                     0x258, 0x400, 0x1007a4a00ULL, 0x11b986ae8ULL, 0x1001266b0ULL, 0x11b5879d8ULL,
+                     {0x11b3ee5a0ULL, 0x11b3f05a8ULL, 0x11b3ef5e0ULL}};
+
+    static const auto studio20 = verifyImage(
+        "e62ee24ea8292a4ad0e102e2a3fe7f0d3a1acc0f69ef5a157ffce4bcc6bc046c", 505674784);
+    if (studio20.valid)
+        return Types{Layout::Studio20, studio20.slide, 0x11cd02a10ULL, 0x11cd008f0ULL, 0x11cd00c30ULL,
+                     0x11cd03888ULL, 0x11ced84d8ULL, 0x150, 0xff,
+                     0x11ccfefb0ULL, 0x11cce5d10ULL,
+                     0x298, 0x3e0, 0x10093c034ULL, 0x11d20fec8ULL, 0x100130750ULL, 0x11ce6c9b0ULL,
+                     {0x11cd01148ULL, 0x11cd030f0ULL, 0x11cd02158ULL}};
+    return std::nullopt;
+}
+} // namespace Unbound::MacNativeColorDocumentTypes

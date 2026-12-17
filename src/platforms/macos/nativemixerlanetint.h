@@ -5,6 +5,7 @@
 #include "../../core/lanecolorpaint.h"
 #include "nativeactivetimeline.h"
 #include "nativefairlightcolorfill.h"
+#include "nativefairlightcolorimage.h"
 #include "nativefairlightbusidentity.h"
 #include "nativefairlightpixmap.h"
 #include "nativedocumenttrackidentity.h"
@@ -82,7 +83,7 @@ class MacNativeMixerLaneTint : public QObject {
     QHash<Channel, ChannelPaint> channels;
     NativePointerLease paintLease;
     MacNativeFairlightColorFill fillLease;
-    std::uintptr_t slide = 0;
+    std::optional<MacNativeFairlightColorImage::Binding> native;
     bool pending = false, redrawPending = false, logged = false;
 
     static void paint(void *part, void *painter, const QRegion &exposed) {
@@ -98,7 +99,7 @@ class MacNativeMixerLaneTint : public QObject {
         qint32 channel[2]{};
         using MacNativeImageVerification::copyMemory;
         if (address >= 16 && copyMemory(address, &table, sizeof(table)) &&
-            table == owner->slide + 0x1b70b80 &&
+            table == owner->native->slide + owner->native->trackVtable &&
             copyMemory(address - 16 + 0x258, channel, sizeof(channel))) {
             const auto assignment = owner->channels.find({channel[0], channel[1]});
             if (assignment != owner->channels.end()) {
@@ -159,7 +160,7 @@ class MacNativeMixerLaneTint : public QObject {
     static bool fill(MacNativeFairlightColorFill::Fill, std::uintptr_t call,
                      void *painter, const QRectF &bounds, const QColor &background) {
         if (!channelPaint || painter != activePainter || !owner) return false;
-        if ((call != 0x1d8848 && call != 0x1d88b8 && call != 0x1d89d0 && call != 0x1d8a44) ||
+        if (!owner->native->isBackgroundCall(call) ||
             bounds.width() < 35 || bounds.height() < 12 || background.alpha() != 255) return false;
         fillTint(painter, bounds, background);
         if (!owner->logged) {
@@ -171,20 +172,21 @@ class MacNativeMixerLaneTint : public QObject {
 
     bool attach() {
         if (paintLease.hasLease()) return true;
-        const auto image = MacNativeImageVerification::supportedFairlightImage();
-        if (!image.valid) return false;
+        const auto binding = MacNativeFairlightColorImage::resolve();
+        if (!binding) return false;
         drawPixmap = reinterpret_cast<DrawPixmap>(dlsym(RTLD_DEFAULT,
             "_ZN8BmdDavUI17UiGraphicsPainter10drawPixmapERK6QRectFRKNS_8UiPixmapES3_b"));
         Dl_info module{};
         if (!drawPixmap || !dladdr(reinterpret_cast<const void *>(fill), &module) ||
             !dlopen(module.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE)) return false;
-        slide = image.slide;
-        originalPaint = reinterpret_cast<Paint>(slide + 0x1d8c44);
-        if (!fillLease.attach(fill)) return false;
-        if (!paintLease.acquire(slide + 0x1b70bd8, std::uintptr_t(originalPaint), std::uintptr_t(paint)).ok()) {
+        originalPaint = reinterpret_cast<Paint>(binding->slide + binding->paint);
+        if (!fillLease.attach(fill, binding->slide)) return false;
+        if (!paintLease.acquire(binding->slide + binding->paintSlot,
+                                std::uintptr_t(originalPaint), std::uintptr_t(paint)).ok()) {
             if (!fillLease.detach()) logEvent("lane-color.mixer.release-failed");
             return false;
         }
+        native = binding;
         owner = this;
         return true;
     }

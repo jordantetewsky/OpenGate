@@ -7,8 +7,9 @@
 #include "../../core/timelineindexlanerows.h"
 #include <QScopedValueRollback>
 #include "nativeedittrackidentity.h"
-#include "nativeeditlaneowner.h"
+#include "nativefairlightlanes.h"
 #include "nativelanedocument.h"
+#include "nativetimelinelanerecord.h"
 #include <QDynamicPropertyChangeEvent>
 #include <QShortcut>
 #include <QMouseEvent>
@@ -22,6 +23,16 @@ public:
             for (auto child : widget->findChildren<QObject *>())
                 if (auto commands = dynamic_cast<ClipColorPreviewCommands *>(child)) {
                     menuCommands = commands;
+                    fairlight = new MacNativeFairlightLanes(this,
+                        [commands = QPointer<ClipColorPreviewCommands>(commands)](
+                            QWidget &parent, const TimelineLaneCommands::Context &context) {
+                            return commands ? commands->createLaneHeader(parent, context) : nullptr;
+                        }, laneProjectEnabled, [this] {
+                            for (const auto &state : scenes) {
+                                state->reloadControls = true;
+                                if (state->view && state->view->isVisible()) scheduleRefresh(state);
+                            }
+                        });
                     commands->setLaneContext([this](QWidget &origin, QPoint point) { return resolve(origin, point); });
                     qApp->installEventFilter(this);
                     return;
@@ -75,6 +86,7 @@ private:
     };
     QHash<QGraphicsScene *, std::shared_ptr<SceneSession>> scenes;
     QPointer<ClipColorPreviewCommands> menuCommands;
+    QPointer<MacNativeFairlightLanes> fairlight;
     QPointer<QTreeView> index;
     QMetaObject::Connection indexSelection;
     bool syncingIndex = false;
@@ -82,7 +94,7 @@ private:
     QPoint blankOrigin;
 
     static bool laneProjectEnabled() {
-        return MacNativeImageVerification::supportedImage().valid;
+        return MacNativeTimelineLaneRecord::canEdit();
     }
 
     static QString key(QGraphicsObject *header) {
@@ -478,6 +490,8 @@ private:
 
     std::optional<TimelineLaneCommands::Context> resolve(QWidget &origin, QPoint point) {
         if (!laneProjectEnabled()) return {};
+        if (fairlight && MacNativeFairlightTrackSelection::controlView(origin))
+            return fairlight->resolve(origin, point);
         if (const auto tree = TimelineIndexLaneRows::viewFor(origin)) return resolveIndex(*tree, point);
         const auto target = TimelineEditLaneRows::hit(origin, point);
         if (!target || !target->view || !target->lane.header || !target->view->scene()) {
@@ -493,7 +507,7 @@ private:
             if (!track.header) continue;
             const auto identity = MacNativeEditTrackIdentity::inspect(track.header, true);
             QString ownerStatus;
-            const auto owner = MacNativeEditLaneOwner::inspect(identity.model, ownerStatus);
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(identity.model, ownerStatus);
             const auto manifestHash = owner && owner->manifest ? QString::fromLatin1(
                 QCryptographicHash::hash(*owner->manifest, QCryptographicHash::Sha256).toHex()) : QString{};
             identities.append(QJsonObject{{"database_id", identity.databaseId},
@@ -524,7 +538,7 @@ private:
         for (const auto &row : TimelineEditLaneRows::trackOrder(root)) {
             const auto track = MacNativeEditTrackIdentity::inspect(row.header, true).model;
             QString status;
-            const auto owner = MacNativeEditLaneOwner::inspect(track, status);
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(track, status);
             if (!owner || !owner->manifest) continue;
             ownerRow = row;
             ownerTrack = track;
@@ -550,6 +564,7 @@ private:
             },
             [owner = QPointer<NativeEditLaneColors>(this), weak] {
                 if (!owner) return;
+                if (owner->fairlight) owner->fairlight->documentChanged();
                 if (const auto active = weak.lock()) {
                     active->reloadControls = true;
                     owner->scheduleRefresh(active);

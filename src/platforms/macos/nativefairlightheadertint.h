@@ -3,6 +3,7 @@
 #include "../../core/diagnostics.h"
 #include "../../core/lanecolorpaint.h"
 #include "nativefairlightcolorfill.h"
+#include "nativefairlightlanebinding.h"
 #include "nativefairlightpixmap.h"
 #include <QHash>
 #include <QPointer>
@@ -88,7 +89,7 @@ class MacNativeFairlightHeaderTint {
     MacNativeFairlightColorFill fill;
     NativePointerLease markerLease;
     static inline Draw drawPixmap = nullptr;
-    std::uintptr_t slide = 0;
+    std::optional<MacNativeFairlightLaneBinding::Header> binding;
     bool logged = false;
 
     bool attach() {
@@ -96,15 +97,15 @@ class MacNativeFairlightHeaderTint {
         if (owner) return false;
         drawPixmap = reinterpret_cast<Draw>(dlsym(RTLD_DEFAULT,
             "_ZN8BmdDavUI17UiGraphicsPainter10drawPixmapERK6QRectFRKNS_8UiPixmapES3_b"));
-        if (!drawPixmap || !fill.attach(draw)) return false;
+        const auto native = MacNativeFairlightLaneBinding::resolveHeader();
+        if (!drawPixmap || !native || !fill.attach(draw, native->slide))
+            return false;
+        binding = native;
         owner = this;
-        const auto image = MacNativeImageVerification::supportedFairlightImage();
-        if (image.valid) {
-            slide = image.slide;
-            if (!markerLease.acquire(slide + 0x1c9e4f8, std::uintptr_t(drawPixmap),
-                                     std::uintptr_t(drawBusMarker)).ok())
-                logEvent("lane-color.fairlight.header.bus-marker-unavailable");
-        }
+        const auto markerSlot = MacNativeFairlightColorImage::importSlot(std::uintptr_t(drawPixmap));
+        if (!markerSlot || !markerLease.acquire(markerSlot, std::uintptr_t(drawPixmap),
+                                 std::uintptr_t(drawBusMarker)).ok())
+            logEvent("lane-color.fairlight.header.bus-marker-unavailable");
         return true;
     }
 
@@ -112,9 +113,10 @@ class MacNativeFairlightHeaderTint {
                               const QRectF &source, bool flag) {
         if (owner && owner->view && owner->view->isVisible() &&
             qApp && QThread::currentThread() == qApp->thread()) {
-            const auto call = std::uintptr_t(__builtin_return_address(0)) - owner->slide;
+            const auto call = std::uintptr_t(__builtin_return_address(0)) - owner->binding->slide;
             // FlexBus draws its marker as a pixmap at the top of the row.
-            if (call == 0x48157c || call == 0x481480 || call == 0x4814b0) {
+            const auto &markers = owner->binding->busMarkers;
+            if (std::find(markers.begin(), markers.end(), call) != markers.end()) {
                 const auto tile = owner->tiles.constFind(qRound(rect.top()));
                 if (tile != owner->tiles.cend() && tile->bus && rect.width() > 0 &&
                     QRectF(tile->bounds).contains(rect)) {
@@ -133,14 +135,13 @@ class MacNativeFairlightHeaderTint {
         // Resolve paints the marker after the selection background. For
         // unselected rows it repaints the controls and, at compact heights,
         // the meter column before drawing their contents.
-        constexpr std::uintptr_t trackMarkerDraw = 0x4812a0;
-        constexpr std::uintptr_t compactMeterDraw = 0x481ae8;
         constexpr int controlOffset = 27;
-        const bool marker = call == trackMarkerDraw && rect.width() == 4;
-        const bool controls = call == 0x4819d8 || call == 0x481a5c || call == 0x481b30;
-        const bool meter = call == compactMeterDraw && rect.width() == 36;
-        if ((!marker && !controls && !meter) || !owner || !owner->view ||
-            !owner->view->isVisible() || rect.height() < 12) return false;
+        if (!owner || !owner->view || !owner->view->isVisible() || rect.height() < 12) return false;
+        const auto &native = *owner->binding;
+        const bool marker = call == native.trackMarker && rect.width() == 4;
+        const bool controls = std::find(native.controls.begin(), native.controls.end(), call) != native.controls.end();
+        const bool meter = call == native.compactMeter && rect.width() == 36;
+        if (!marker && !controls && !meter) return false;
         const int rowTop = qRound(rect.top()) - (controls ? controlOffset : 0);
         const auto tile = owner->tiles.constFind(rowTop);
         if (tile == owner->tiles.cend() || qAbs(rect.bottom() - QRectF(tile->bounds).bottom()) > 1)

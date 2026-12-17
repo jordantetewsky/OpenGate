@@ -13,7 +13,6 @@
 #include "fairlight-graphics-paint-probe.h"
 #include "fairlight-color-context-probe.h"
 #include "../../../src/platforms/macos/nativelanedocument.h"
-#include "../../../src/platforms/macos/nativeeditlaneowner.h"
 #include <QDynamicPropertyChangeEvent>
 #include <QShortcut>
 #include <QMouseEvent>
@@ -126,7 +125,7 @@ private:
 
     static bool laneProjectEnabled() {
 #ifdef OPENGATE_LANE_COLOR_ALL_PROJECTS
-        return MacNativeImageVerification::supportedImage().valid;
+        return MacNativeTimelineLaneRecord::canEdit();
 #else
         return disposableProject();
 #endif
@@ -569,7 +568,7 @@ private:
             if (!track.header) continue;
             const auto identity = MacNativeEditTrackIdentity::inspect(track.header, true);
             QString ownerStatus;
-            const auto owner = MacNativeEditLaneOwner::inspect(identity.model, ownerStatus);
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(identity.model, ownerStatus);
             const auto manifestHash = owner && owner->manifest ? QString::fromLatin1(
                 QCryptographicHash::hash(*owner->manifest, QCryptographicHash::Sha256).toHex()) : QString{};
             identities.append(QJsonObject{{"database_id", identity.databaseId},
@@ -600,7 +599,7 @@ private:
         for (const auto &row : TimelineEditLaneRows::trackOrder(root)) {
             const auto track = MacNativeEditTrackIdentity::inspect(row.header, true).model;
             QString status;
-            const auto owner = MacNativeEditLaneOwner::inspect(track, status);
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(track, status);
             if (!owner || !owner->manifest) continue;
             ownerRow = row;
             ownerTrack = track;

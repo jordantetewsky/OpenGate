@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativeimageverification.h"
+#include "nativecolordocumenttypes.h"
 #include <QApplication>
 #include <QPointer>
 #include <QThread>
 #include <QVector>
+#include <dlfcn.h>
 #include <optional>
 
 namespace Unbound::MacNativeActiveTimeline {
@@ -15,9 +16,9 @@ inline std::uintptr_t pointerAt(std::uintptr_t address) {
     return address && copyMemory(address, &value, sizeof(value)) ? value : 0;
 }
 
-inline std::uintptr_t weakTarget(std::uintptr_t handle) {
+inline std::uintptr_t weakTarget(std::uintptr_t handle, quint8 expiredMask = 1) {
     quint8 flags = 1;
-    return handle && copyMemory(handle + 0x20, &flags, sizeof(flags)) && !(flags & 1)
+    return handle && copyMemory(handle + 0x20, &flags, sizeof(flags)) && !(flags & expiredMask)
         ? pointerAt(handle) : 0;
 }
 
@@ -25,32 +26,50 @@ inline std::uintptr_t weakTarget(std::uintptr_t handle) {
 // document sequence as the native Fairlight Change Track Color command.
 inline QPointer<QObject> sequence() {
     if (!qApp || QThread::currentThread() != qApp->thread()) return {};
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!image.valid) return {};
-    const auto state = pointerAt(image.slide + 0x11d2b3088ULL);
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    if (!types) return {};
+    static const auto state = std::uintptr_t(dlsym(RTLD_MAIN_ONLY,
+        "_ZZN11BtSingletonI9UiServiceE8GetStateEvE7s_State"));
     const auto service = state ? pointerAt(state + 8) : 0;
-    if (!service || pointerAt(service) != image.slide + 0x11d4d8650ULL) return {};
+    if (!service || pointerAt(service) != types->slide + types->serviceVtable) return {};
     const auto controller = pointerAt(service + 0x48);
     if (!controller) return {};
-    const auto timeline = weakTarget(pointerAt(controller + 0x28));
-    if (timeline && pointerAt(timeline) != image.slide + 0x11d2da0c8ULL) return {};
-    const auto address = timeline ? weakTarget(pointerAt(timeline + 0x118))
-                                  : weakTarget(pointerAt(controller + 0x30));
-    if (!address || pointerAt(address) != image.slide + MacNativeImageVerification::documentSequenceVtable)
+    const auto timeline = weakTarget(pointerAt(controller + 0x28), types->expiredMask);
+    if (timeline && pointerAt(timeline) != types->slide + types->timelineVtable) return {};
+    const auto address = timeline ? weakTarget(pointerAt(timeline + 0x118), types->expiredMask)
+                                  : weakTarget(pointerAt(controller + 0x30), types->expiredMask);
+    if (!address || pointerAt(address) != types->slide + types->sequenceVtable)
         return {};
     return reinterpret_cast<QObject *>(address);
 }
 
 enum class TrackKind { Video, Audio, Subtitle };
 
+inline std::uintptr_t trackCollection(const QPointer<QObject> &sequence,
+                                      const MacNativeColorDocumentTypes::Types &types) {
+    if (!sequence || !qApp || QThread::currentThread() != qApp->thread()) return 0;
+    const auto address = std::uintptr_t(sequence.data());
+    if (pointerAt(address) != types.slide + types.sequenceVtable) return 0;
+    const auto collection = weakTarget(pointerAt(address + 0x470), types.expiredMask);
+    return collection && pointerAt(collection) == types.slide + types.sequenceCollectionVtable
+        ? collection : 0;
+}
+
+inline QPointer<QObject> documentTrack(std::uintptr_t handle, std::uintptr_t sequence,
+                                      const MacNativeColorDocumentTypes::Types &types) {
+    const auto track = weakTarget(handle, types.expiredMask);
+    if (!track || pointerAt(track) != types.slide + types.trackVtable ||
+        weakTarget(pointerAt(track + types.trackSequenceOffset), types.expiredMask) != sequence)
+        return {};
+    return reinterpret_cast<QObject *>(track);
+}
+
 inline std::optional<QVector<QPointer<QObject>>> tracks(const QPointer<QObject> &sequenceObject,
                                                         TrackKind kind) {
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!image.valid || !sequenceObject || !qApp ||
-        QThread::currentThread() != qApp->thread()) return {};
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    const auto collection = types ? trackCollection(sequenceObject, *types) : 0;
+    if (!collection) return {};
     const auto address = std::uintptr_t(sequenceObject.data());
-    const auto collection = weakTarget(pointerAt(address + 0x470));
-    if (!collection || pointerAt(collection) != image.slide + 0x11d2d73c8ULL) return {};
     // Sm2SequenceContainer's VideoTrackVec, AudioTrackVec and SubtitleTrackVec.
     const std::size_t offset = 0x108 + std::size_t(kind) * 0x18;
     struct Range { std::uintptr_t begin, end; } range{};
@@ -63,27 +82,23 @@ inline std::optional<QVector<QPointer<QObject>>> tracks(const QPointer<QObject> 
     QVector<QPointer<QObject>> result;
     result.reserve(int(count));
     for (const auto handle : handles) {
-        const auto track = weakTarget(handle);
-        if (!track || pointerAt(track) != image.slide + MacNativeImageVerification::documentTrackVtable ||
-            weakTarget(pointerAt(track + 0x158)) != address) return {};
-        result.append(reinterpret_cast<QObject *>(track));
+        const auto track = documentTrack(handle, address, *types);
+        if (!track) return {};
+        result.append(track);
     }
     return result;
 }
 
 inline QPointer<QObject> audioTrack(const QPointer<QObject> &sequenceObject, int index) {
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!image.valid || index < 0 || !sequenceObject) return {};
+    if (index < 0) return {};
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    const auto collection = types ? trackCollection(sequenceObject, *types) : 0;
+    if (!collection) return {};
     const auto address = std::uintptr_t(sequenceObject.data());
-    const auto collection = weakTarget(pointerAt(address + 0x470));
-    if (!collection || pointerAt(collection) != image.slide + 0x11d2d73c8ULL) return {};
     struct Range { std::uintptr_t begin, end; } range{};
     if (!copyMemory(collection + 0x120, &range, sizeof(range)) || !range.begin ||
         range.end < range.begin || (range.end - range.begin) % sizeof(std::uintptr_t) ||
         std::size_t(index) >= (range.end - range.begin) / sizeof(std::uintptr_t)) return {};
-    const auto track = weakTarget(pointerAt(range.begin + std::size_t(index) * sizeof(std::uintptr_t)));
-    if (!track || pointerAt(track) != image.slide + MacNativeImageVerification::documentTrackVtable ||
-        weakTarget(pointerAt(track + 0x158)) != address) return {};
-    return reinterpret_cast<QObject *>(track);
+    return documentTrack(pointerAt(range.begin + std::size_t(index) * sizeof(std::uintptr_t)), address, *types);
 }
 } // namespace Unbound::MacNativeActiveTimeline
