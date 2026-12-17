@@ -10,6 +10,10 @@ namespace Unbound::MacNativeFairlightBusIdentity {
 using Channel = QPair<qint32, qint32>;
 inline constexpr qint32 flexBusKind = 25;
 
+inline qint32 canonicalKind(qint32 nativeKind, qint32 nativeFlexKind) {
+    return nativeKind == nativeFlexKind ? flexBusKind : nativeKind;
+}
+
 inline QString key(Channel channel) {
     if (channel.first == flexBusKind)
         return QStringLiteral("fairlight-flexbus-") + QString::number(channel.second);
@@ -52,15 +56,16 @@ inline std::optional<Channel> fromTrack(std::uintptr_t track,
     if (!groupTrack && table != binding.slide + binding.mixer) return {};
     const auto expectedKind = binding.slide + (groupTrack ? binding.groupKind : binding.mixerKind);
     const auto expectedId = binding.slide + (groupTrack ? binding.groupChannel : binding.mixerChannel);
-    if (!copyMemory(table + 0x1c0, &kindGetter, sizeof(kindGetter)) || kindGetter != expectedKind ||
-        !copyMemory(table + 0x398, &channelGetter, sizeof(channelGetter)) || channelGetter != expectedId)
+    if (!copyMemory(table + binding.kindSlot, &kindGetter, sizeof(kindGetter)) || kindGetter != expectedKind ||
+        !copyMemory(table + binding.channelSlot, &channelGetter, sizeof(channelGetter)) || channelGetter != expectedId)
         return {};
     using Getter = int (*)(std::uintptr_t);
     const auto rowKind = reinterpret_cast<Getter>(kindGetter)(track);
-    if (groupTrack && rowKind != 9) return {};
+    if (groupTrack && rowKind != binding.flexRowKind) return {};
     // This is the same conversion that Resolve's lane renderer uses before
     // looking up the DSP channel. Rows with other kinds are handled elsewhere.
-    const auto kind = reinterpret_cast<int (*)(int)>(binding.slide + binding.channelKind)(rowKind);
+    const auto nativeKind = reinterpret_cast<int (*)(int)>(binding.slide + binding.channelKind)(rowKind);
+    const auto kind = canonicalKind(nativeKind, binding.flexDspKind);
     if (!isBusKind(kind)) return {};
     const auto id = reinterpret_cast<Getter>(channelGetter)(track);
     if (id < 0) return {};

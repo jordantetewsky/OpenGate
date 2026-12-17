@@ -28,8 +28,9 @@ inline QPointer<QObject> sequence() {
     if (!qApp || QThread::currentThread() != qApp->thread()) return {};
     const auto types = MacNativeColorDocumentTypes::resolve();
     if (!types) return {};
-    static const auto state = std::uintptr_t(dlsym(RTLD_MAIN_ONLY,
+    static const auto exportedState = std::uintptr_t(dlsym(RTLD_MAIN_ONLY,
         "_ZZN11BtSingletonI9UiServiceE8GetStateEvE7s_State"));
+    const auto state = types->serviceState ? types->slide + types->serviceState : exportedState;
     const auto service = state ? pointerAt(state + 8) : 0;
     if (!service || pointerAt(service) != types->slide + types->serviceVtable) return {};
     const auto controller = pointerAt(service + 0x48);

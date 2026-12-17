@@ -34,11 +34,11 @@ inline int audioIndex(std::uintptr_t track, const MacNativeFairlightRowBinding::
     if (!copyMemory(track, &type, sizeof(type))) return -1;
     if (type == binding.slide + binding.audio) ordinal = binding.slide + binding.audioOrdinal;
     else if (type == binding.slide + binding.group) {
-        if (!copyMemory(type + 0x1c0, &getter, sizeof(getter)) || getter != binding.slide + binding.groupKind ||
+        if (!copyMemory(type + binding.kindSlot, &getter, sizeof(getter)) || getter != binding.slide + binding.groupKind ||
             reinterpret_cast<int (*)(std::uintptr_t)>(getter)(track) != 0) return -1;
         ordinal = binding.slide + binding.groupOrdinal;
     } else return -1;
-    if (!copyMemory(type + 0x390, &getter, sizeof(getter)) || getter != ordinal) return -1;
+    if (!copyMemory(type + binding.ordinalSlot, &getter, sizeof(getter)) || getter != ordinal) return -1;
     return reinterpret_cast<int (*)(std::uintptr_t)>(getter)(track);
 }
 
@@ -50,14 +50,11 @@ inline std::optional<QVector<Row>> read(const QPointer<QWidget> &controls) {
     if (!binding) return {};
     using MacNativeImageVerification::copyMemory;
     const auto view = std::uintptr_t(controls.data());
-    constexpr std::size_t delegateMember = 0xc8;
     constexpr std::size_t rowsMember = 0x48;
-    constexpr std::size_t trackMember = 0x110;
-    constexpr std::size_t selectedMember = 0x128;
     struct Range { std::uintptr_t begin, end, capacity; } range{}, after{};
     std::uintptr_t type = 0, delegatePart = 0, delegate = 0;
     if (!copyMemory(view, &type, sizeof(type)) || type != binding->slide + binding->controls ||
-        !copyMemory(view + delegateMember, &delegatePart, sizeof(delegatePart)) ||
+        !copyMemory(view + binding->controlsDelegate, &delegatePart, sizeof(delegatePart)) ||
         !copyMemory(delegatePart, &type, sizeof(type))) return {};
     constexpr std::array<std::uintptr_t, 4> adjustments{0, 0x10, 0x18, 0x30};
     for (std::size_t index = 0; index < adjustments.size(); ++index) {
@@ -80,9 +77,9 @@ inline std::optional<QVector<Row>> read(const QPointer<QWidget> &controls) {
         std::uintptr_t track = 0;
         quint8 flags[2]{};
         qint32 edges[4]{};
-        if (!row || !copyMemory(row + trackMember, &track, sizeof(track)) || !track ||
-            !copyMemory(row + selectedMember, flags, sizeof(flags)) || flags[0] > 1 || flags[1] > 1 ||
-            !copyMemory(row + 0x100, edges, sizeof(edges))) return {};
+        if (!row || !copyMemory(row + binding->rowTrack, &track, sizeof(track)) || !track ||
+            !copyMemory(row + binding->rowSelection, flags, sizeof(flags)) || flags[0] > 1 || flags[1] > 1 ||
+            !copyMemory(row + binding->rowBounds, edges, sizeof(edges))) return {};
         QRect bounds;
         if (flags[1] && edges[2] > edges[0] && edges[3] > edges[1])
             bounds = QRect(edges[0], edges[1], edges[2] - edges[0], edges[3] - edges[1]);
@@ -90,7 +87,7 @@ inline std::optional<QVector<Row>> read(const QPointer<QWidget> &controls) {
         rows.append({track, flags[0] == 1, bounds, bus ? -1 : audioIndex(track, *binding), bus});
     }
     std::uintptr_t afterDelegate = 0;
-    if (!controls || !copyMemory(view + delegateMember, &afterDelegate, sizeof(afterDelegate)) ||
+    if (!controls || !copyMemory(view + binding->controlsDelegate, &afterDelegate, sizeof(afterDelegate)) ||
         afterDelegate != delegatePart || !copyMemory(delegate + rowsMember, &after, sizeof(after)) ||
         after.begin != range.begin || after.end != range.end || after.capacity != range.capacity) return {};
     return rows;

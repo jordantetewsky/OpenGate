@@ -101,7 +101,8 @@ class MacNativeMixerLaneTint : public QObject {
         if (address >= 16 && copyMemory(address, &table, sizeof(table)) &&
             table == owner->native->slide + owner->native->trackVtable &&
             copyMemory(address - 16 + 0x258, channel, sizeof(channel))) {
-            const auto assignment = owner->channels.find({channel[0], channel[1]});
+            const auto kind = MacNativeFairlightBusIdentity::canonicalKind(channel[0], owner->native->flexDspKind);
+            const auto assignment = owner->channels.find({kind, channel[1]});
             if (assignment != owner->channels.end()) {
                 int edges[4]{};
                 // The verified geometry getter returns the four inclusive QRect edges.

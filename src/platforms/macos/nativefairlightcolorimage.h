@@ -8,7 +8,7 @@
 #include <optional>
 
 namespace Unbound::MacNativeFairlightColorImage {
-enum class ImageKind { Baseline, Beta21, Studio20 };
+enum class ImageKind { Baseline, Beta21, Studio20, Studio2122 };
 
 struct Binding {
     ImageKind kind;
@@ -17,6 +17,7 @@ struct Binding {
     std::uintptr_t paintSlot;
     std::uintptr_t paint;
     std::array<std::uintptr_t, 4> backgroundCalls;
+    qint32 flexDspKind = 25;
 
     bool isBackgroundCall(std::uintptr_t call) const {
         return call &&
@@ -52,7 +53,13 @@ inline std::optional<Binding> resolve() {
         "690ecf08f083837f2a100034a21b4baf482b6513d7fcc517b758f00fa9a0f510", 32390288, *index);
     if (studio20.valid)
         return Binding{ImageKind::Studio20, studio20.slide, 0x1b4cb30, 0x1b4cb88, 0x1dc9e8,
-                       {0x1dc7e4, 0x1dc858, 0x1dc958}};
+                       {0x1dc7e4, 0x1dc858, 0x1dc958}, 7};
+
+    static const auto studio2122 = verifyImage(
+        "336b186d4d6c49f031a60be12aad3a5c8b41ad496b14410b10253c7ad398b9e0", 32437680, *index);
+    if (studio2122.valid)
+        return Binding{ImageKind::Studio2122, studio2122.slide, 0x1b78c98, 0x1b78cf0, 0x1d9e38,
+                       {0x1d9a3c, 0x1d9aac, 0x1d9bc4, 0x1d9c38}};
     return std::nullopt;
 }
 } // namespace Unbound::MacNativeFairlightColorImage

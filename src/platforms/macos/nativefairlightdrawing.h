@@ -42,10 +42,13 @@ inline QWidget *timelineView(QWidget *page) {
     if (!host || !host->inherits("FLTimelineWidget")) return nullptr;
     using MacNativeImageVerification::copyMemory;
     std::uintptr_t view = 0, table = 0;
-    if (!copyMemory(std::uintptr_t(host) + 0x38, &view, sizeof(view)) ||
-        !copyMemory(view, &table, sizeof(table)) ||
-        table != binding->slide + binding->viewVtable) return nullptr;
-    return reinterpret_cast<QWidget *>(view);
+    if (copyMemory(std::uintptr_t(host) + 0x38, &view, sizeof(view)) &&
+        copyMemory(view, &table, sizeof(table)) && table == binding->slide + binding->viewVtable)
+        return reinterpret_cast<QWidget *>(view);
+    for (auto *child : host->findChildren<QWidget *>())
+        if (copyMemory(std::uintptr_t(child), &table, sizeof(table)) &&
+            table == binding->slide + binding->viewVtable) return child;
+    return nullptr;
 }
 
 enum class Damage { ClipGraphics, LaneBackground };
@@ -57,20 +60,22 @@ inline bool invalidate(QWidget *viewport, Damage damage) {
     using MacNativeImageVerification::copyMemory;
     const auto view = std::uintptr_t(viewport);
     std::uintptr_t table = 0, update = 0;
+    const auto expectedUpdate = binding->update ? binding->slide + binding->update :
+        std::uintptr_t(dlsym(RTLD_DEFAULT, "_ZN8BmdDavUI22UiGraphicsRenderWidget6UpdateEv"));
     if (!copyMemory(view, &table, sizeof(table)) || table != binding->slide + binding->viewVtable ||
-        !copyMemory(table + 0x1e0, &update, sizeof(update)) || update != binding->slide + binding->update)
+        !expectedUpdate || !copyMemory(table + binding->updateSlot, &update, sizeof(update)) ||
+        update != expectedUpdate)
         return false;
     // The resize path sets this byte before the next frame. The native
     // frame builder checks it before rebuilding the cached timeline background
     // and clears it after that pass. A normal QWidget update reuses the layer.
-    constexpr std::uintptr_t backgroundDirty = 0xbd0;
     constexpr std::uintptr_t clipGraphicsDirty = 0x181048;
-    const auto offset = damage == Damage::LaneBackground ? backgroundDirty : clipGraphicsDirty;
+    const auto offset = damage == Damage::LaneBackground ? binding->backgroundDirty : clipGraphicsDirty;
     quint8 dirty = 0;
     if (!copyMemory(view + offset, &dirty, sizeof(dirty)) || dirty > 1) return false;
     __atomic_store_n(reinterpret_cast<quint8 *>(view + offset), 1, __ATOMIC_RELEASE);
     using MarkDirty = void (*)(std::uintptr_t, unsigned);
-    reinterpret_cast<MarkDirty>(binding->slide + binding->markDirty)(view, 1);
+    if (binding->markDirty) reinterpret_cast<MarkDirty>(binding->slide + binding->markDirty)(view, 1);
     reinterpret_cast<void (*)(std::uintptr_t)>(update)(view);
     // This exact view is the QWidget passed to the native update path. The
     // surrounding frame is a separate widget and cannot flush the GL view.

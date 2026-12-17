@@ -19,6 +19,15 @@ struct Binding {
     std::uintptr_t mixerKind;
     std::uintptr_t mixerChannel;
     std::uintptr_t channelKind;
+    std::size_t ordinalSlot = 0x390;
+    std::size_t channelSlot = 0x398;
+    std::size_t kindSlot = 0x1c0;
+    std::size_t controlsDelegate = 0xc8;
+    std::size_t rowBounds = 0x100;
+    std::size_t rowTrack = 0x110;
+    std::size_t rowSelection = 0x128;
+    qint32 flexRowKind = 9;
+    qint32 flexDspKind = 25;
 };
 
 inline std::optional<Binding> resolve() {
@@ -34,8 +43,15 @@ inline std::optional<Binding> resolve() {
         return Binding{image->slide, 0x1b5e498, {0x1b5e718, 0x1b5e800, 0x1b5e888, 0x1b5e8c0},
                        0x1bd4550, 0x1bdc030, 0x1bd9140, 0xc5eb3c, 0xc54f00,
                        0xc551e4, 0xc54fa0, 0xc0b6fc, 0xc0b724, 0xdd07b4};
+    case ImageKind::Studio2122:
+        return Binding{image->slide, 0x1b7e5f8, {0x1b7e878, 0x1b7e960, 0x1b7e9e8, 0x1b7ea20},
+                       0x1bf5328, 0x1bfcdd0, 0x1bf9ec0, 0xc70538, 0xc66834,
+                       0xc66b18, 0xc668d4, 0xc1ce8c, 0xc1ceb4, 0xde2288, 0x398, 0x3a0};
     case ImageKind::Studio20:
-        return {};
+        return Binding{image->slide, 0x1b52558, {0x1b52858, 0x1b52938, 0x1b529b8, 0x1b529f0},
+                       0x1bc6600, 0x1bcdea0, 0x1bcb030, 0xc60ca0, 0xc58d20,
+                       0xc58fb4, 0xc58dc0, 0xc10d84, 0xc10dac, 0xdd7414,
+                       0x358, 0x360, 0x198, 0xd8, 0xf8, 0x108, 0x120, 7, image->flexDspKind};
     }
     return {};
 }

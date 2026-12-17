@@ -6,7 +6,7 @@
 #include <optional>
 
 namespace Unbound::MacNativeColorDocumentTypes {
-enum class Layout { Baseline, Beta21, Studio20 };
+enum class Layout { Baseline, Beta21, Studio20, Studio2122 };
 
 struct Types {
     Layout layout;
@@ -24,9 +24,10 @@ struct Types {
     std::size_t metadataAccessorSlot;
     std::uintptr_t metadataAccessor;
     std::uintptr_t emptyMetadata;
-    std::uintptr_t prepareMetadataRead;
+    std::uintptr_t prepareMetadataWrite;
     std::uintptr_t editLayerVtable;
     std::array<std::uintptr_t, 3> timelineItemTables;
+    std::uintptr_t serviceState = 0;
 };
 
 inline std::optional<Types> resolve() {
@@ -36,7 +37,7 @@ inline std::optional<Types> resolve() {
         return Types{Layout::Baseline, current.slide, documentTrackVtable, documentSequenceVtable, 0x11d2d73c8ULL,
                      0x11d2da0c8ULL, 0x11d4d8650ULL, 0x158, 1,
                      0x11d2d5710ULL, 0x11d2ba650ULL,
-                     0x258, 0x400, 0x1007bdcc8ULL, 0x11d8b4b28ULL, 0, 0x11d4779b0ULL,
+                     0x258, 0x400, 0x1007bdcc8ULL, 0x11d8b4b28ULL, 0x10410cd44ULL, 0x11d4779b0ULL,
                      {0x11d2d78f0ULL, 0x11d2d9908ULL, 0x11d2d8938ULL}};
 
     // Class identity comes from the Qt metaobjects behind both vtables. The
@@ -47,7 +48,7 @@ inline std::optional<Types> resolve() {
         return Types{Layout::Beta21, beta.slide, 0x11b3efeb8ULL, 0x11b3edd30ULL, 0x11b3ee078ULL,
                      0x11b3f0d60ULL, 0x11b5e5ed0ULL, 0x150, 1,
                      0x11b3ec3c0ULL, 0x11b3d16f0ULL,
-                     0x258, 0x400, 0x1007a4a00ULL, 0x11b986ae8ULL, 0x1001266b0ULL, 0x11b5879d8ULL,
+                     0x258, 0x400, 0x1007a4a00ULL, 0x11b986ae8ULL, 0x103fb8d74ULL, 0x11b5879d8ULL,
                      {0x11b3ee5a0ULL, 0x11b3f05a8ULL, 0x11b3ef5e0ULL}};
 
     static const auto studio20 = verifyImage(
@@ -56,8 +57,20 @@ inline std::optional<Types> resolve() {
         return Types{Layout::Studio20, studio20.slide, 0x11cd02a10ULL, 0x11cd008f0ULL, 0x11cd00c30ULL,
                      0x11cd03888ULL, 0x11ced84d8ULL, 0x150, 0xff,
                      0x11ccfefb0ULL, 0x11cce5d10ULL,
-                     0x298, 0x3e0, 0x10093c034ULL, 0x11d20fec8ULL, 0x100130750ULL, 0x11ce6c9b0ULL,
+                     0x298, 0x3e0, 0x10093c034ULL, 0x11d20fec8ULL, 0x105477e1cULL, 0x11ce6c9b0ULL,
                      {0x11cd01148ULL, 0x11cd030f0ULL, 0x11cd02158ULL}};
+
+    // Resolve Studio 21.2.2 build 9. The Qt property getters confirm the
+    // document links and the media pool item's native metadata accessor.
+    static const auto studio2122 = verifyImage(
+        "1b336fb883c11971204af3428da2db8a0fb3407978c49a824db3cd6359511258", 499343984);
+    if (studio2122.valid)
+        return Types{Layout::Studio2122, studio2122.slide, 0x11d3f3450ULL, 0x11d3f12b8ULL, 0x11d3f1600ULL,
+                     0x11d3f4300ULL, 0x11d5f38d8ULL, 0x158, 1,
+                     0x11d3ef948ULL, 0x11d3d4888ULL,
+                     0x258, 0x400, 0x1007c3ef0ULL, 0x11d9cd7d0ULL,
+                     0x104138bd8ULL, 0x11d592708ULL, {0x11d3f1b28ULL, 0x11d3f3b40ULL, 0x11d3f2b70ULL},
+                     0x11d812a58ULL};
     return std::nullopt;
 }
 } // namespace Unbound::MacNativeColorDocumentTypes

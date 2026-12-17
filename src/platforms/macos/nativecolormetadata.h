@@ -2,7 +2,6 @@
 #pragma once
 #include "nativeclipidentitysnapshot.h"
 #include <QByteArray>
-#include <cstring>
 
 namespace Unbound::MacNativeColorMetadata {
 
@@ -27,47 +26,6 @@ inline bool operator==(const Value &a, const Value &b) {
     return a.valid && b.valid && a.present == b.present && a.bytes == b.bytes;
 }
 
-// The lane document uses the ThirdParty tree observed on all supported
-// document layouts. The key comparator orders strings by length, then bytes.
-inline Value readLaneRecord(std::uintptr_t metadata, const QByteArray &key, int limit,
-                            const NativeClipIdentity::Reader &reader,
-                            const std::function<bool()> &current) {
-    if (!current()) return {};
-    using NativeClipIdentity::read;
-    std::uintptr_t node = 0;
-    if (!read(reader, metadata, 0x40, node)) return {};
-    for (int depth = 0; node && depth < 128; ++depth) {
-        qint32 length = 0;
-        if (!read(reader, node, 0x4c, length) || length < 0) return {};
-        int order = length - key.size();
-        if (!order) {
-            std::uintptr_t data = 0;
-            QByteArray candidate(length, Qt::Uninitialized);
-            if (!read(reader, node, 0x20, data) ||
-                (length && !reader(data, candidate.data(), std::size_t(length)))) return {};
-            order = std::memcmp(candidate.constData(), key.constData(), std::size_t(length));
-        }
-        if (order) {
-            if (!read(reader, node, order < 0 ? 8 : 0, node)) return {};
-            continue;
-        }
-        std::uintptr_t data = 0;
-        if (!read(reader, node, 0x58, data) || !read(reader, node, 0x84, length) ||
-            length < 0 || length > limit || (length && !data)) return {};
-        QByteArray value(length, Qt::Uninitialized);
-        for (int at = 0; at < length; at += 256) {
-            if (std::uintptr_t(at) > std::numeric_limits<std::uintptr_t>::max() - data ||
-                !reader(data + std::uintptr_t(at), value.data() + at,
-                        std::size_t(qMin(256, length - at)))) return {};
-        }
-        std::uintptr_t finalData = 0;
-        qint32 finalLength = 0;
-        if (!current() || !read(reader, node, 0x58, finalData) || finalData != data ||
-            !read(reader, node, 0x84, finalLength) || finalLength != length) return {};
-        return {true, true, std::move(value)};
-    }
-    return !node && current() ? Value{true, false, {}} : Value{};
-}
 
 // One bounded native BtString temporary. Allocation/constructor/destructor ABI
 // comes from the retained exact-image canonical carrier, not a Qt shadow field.

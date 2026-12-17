@@ -35,6 +35,14 @@ inline std::optional<MacNativeColorMetadata::Functions> writableMetadata(
         return MacNativeColorMetadata::Functions{types.slide, 0x1001591a8ULL, 0x1001593c0ULL,
             0x100127144ULL, 0x11b976ec8ULL, 0x100127234ULL, 0x1001270fcULL,
             0x100e3ecb8ULL, 0x100126908ULL, 0x30};
+    if (types.layout == Layout::Studio2122)
+        return MacNativeColorMetadata::Functions{types.slide, 0x10015b854ULL, 0x10015ba6cULL,
+            0x1001290b4ULL, 0x11d9bd7a0ULL, 0x1001291a4ULL, 0x10012906cULL,
+            0x100e81a08ULL, 0x100128878ULL, 0x30};
+    if (types.layout == Layout::Studio20)
+        return MacNativeColorMetadata::Functions{types.slide, 0x100168c30ULL, 0x100168e40ULL,
+            0x100131244ULL, 0x11d1a8c88ULL, 0x10013137cULL, 0x1001311fcULL,
+            0x101291af0ULL, 0x1001309b8ULL, 0x30};
     return {};
 }
 
@@ -54,7 +62,7 @@ inline std::optional<Identity> inspect(const QPointer<QObject> &sequenceObject, 
     const auto types = MacNativeColorDocumentTypes::resolve();
     if (!types) return {};
     const auto writeFunctions = writableMetadata(*types);
-    if (change && !writeFunctions) {
+    if (!writeFunctions) {
         status = "timeline-native-write-unavailable";
         return {};
     }
@@ -124,7 +132,7 @@ inline std::optional<Identity> inspect(const QPointer<QObject> &sequenceObject, 
     const auto blob = ownerIsCurrent() ? related(media, types->itemBlobOffset) : 0;
     if (metadata == types->slide + types->emptyMetadata && !blob && ownerIsCurrent()) {
         status = "media-pool-metadata-uninitialized";
-        if (prepareStack && change && change->mediaPoolItemId == result.mediaPoolItemId &&
+        if (types->prepareMetadataWrite && prepareStack && change && change->mediaPoolItemId == result.mediaPoolItemId &&
             change->expected.isEmpty() && !change->next.isEmpty()) {
             // Submit the SDK's metadata action with no fields to change. Its
             // writable-item preparation belongs to the caller's Undo compound.
@@ -135,9 +143,7 @@ inline std::optional<Identity> inspect(const QPointer<QObject> &sequenceObject, 
             const std::map<QString, QString> noFields;
             static_assert(sizeof(noFields) == 24, "Exact-image libc++ tree ABI required");
             using Submit = bool (*)(void *, const ItemRange *, const void *);
-            const auto command = types->layout == MacNativeColorDocumentTypes::Layout::Beta21
-                ? 0x103fb8d74ULL : 0x10410cd44ULL;
-            const bool submitted = reinterpret_cast<Submit>(types->slide + command)(
+            const bool submitted = reinterpret_cast<Submit>(types->slide + types->prepareMetadataWrite)(
                 prepareStack, &items, &noFields);
             if (submitted) return inspect(sequenceObject, status, sequenceIsCurrent);
             status = "media-pool-metadata-preparation-rejected";
@@ -156,20 +162,12 @@ inline std::optional<Identity> inspect(const QPointer<QObject> &sequenceObject, 
         constexpr char key[] = "com.cinewaltz.opengate.lane-color.v1";
         constexpr int limit = 256 * 1024;
         const auto reader = MacNativeImageVerification::copyMemory;
-        MacNativeColorMetadata::Value value;
-        if (writeFunctions) {
-            value = MacNativeColorMetadata::get(*writeFunctions, metadata, key, limit,
-                                                reader, recordIsCurrent);
-        } else {
-            using PrepareRead = void (*)(void *);
-            const auto prepare = reinterpret_cast<PrepareRead>(types->slide + types->prepareMetadataRead);
-            prepare(reinterpret_cast<void *>(metadata));
-            value = MacNativeColorMetadata::readLaneRecord(metadata, key, limit, reader, recordIsCurrent);
-        }
+        const auto value = MacNativeColorMetadata::get(*writeFunctions, metadata, key, limit,
+                                                      reader, recordIsCurrent);
         if (value.valid) {
             result.manifest = value.bytes;
             status = value.present ? "manifest-read" : "manifest-absent";
-            if (change && writeFunctions && !prepareStack && result.mediaPoolItemId == change->mediaPoolItemId &&
+            if (change && !prepareStack && result.mediaPoolItemId == change->mediaPoolItemId &&
                 value.bytes == change->expected) {
                 const MacNativeColorMetadata::Value next{true, !change->next.isEmpty(), change->next};
                 change->applied = MacNativeColorMetadata::replace(*writeFunctions, metadata, key, limit,

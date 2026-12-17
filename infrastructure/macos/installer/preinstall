@@ -15,7 +15,7 @@ if [[ -z "${OPENGATE_TEST_ROOT:-}" ]]; then
  app='/Applications/DaVinci Resolve/DaVinci Resolve.app'
  [[ -d "$app" ]] || fail 'DaVinci Resolve was not found at its supported installation location'
  version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
- [[ "$version" == 21.* ]] || fail 'This prototype requires Resolve 21; tested with @RESOLVE_VERSION@'
+ [[ "$version" == 20.* || "$version" == 21.* ]] || fail 'This prototype requires Resolve 20 or 21'
 fi
 # All current releases preserve schema 1 in place. Refuse a newer writer;
 # never let an older installer silently rewrite data it cannot understand.
