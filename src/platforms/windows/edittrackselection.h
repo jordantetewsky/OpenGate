@@ -57,6 +57,7 @@ class WindowsEditTrackSelection final : public QObject {
     QTimer refresh;
     quint64 nextKey = 0;
     QRect blank;
+    QRectF headerSceneBounds;
     std::optional<QPoint> blankPress;
 
     QString keyFor(QGraphicsObject *row) {
@@ -85,8 +86,20 @@ class WindowsEditTrackSelection final : public QObject {
         if (scene != view->scene()) {
             disconnect(sceneChanged);
             scene = view->scene();
+            headerSceneBounds = {};
             if (scene) sceneChanged = connect(scene, &QGraphicsScene::changed, this,
-                [this] { if (!refresh.isActive()) refresh.start(0); });
+                [this](const QList<QRectF> &damage) {
+                    if (refresh.isActive()) return;
+                    if (damage.isEmpty() || headerSceneBounds.isEmpty()) {
+                        refresh.start(0);
+                        return;
+                    }
+                    for (const auto &rect : damage)
+                        if (rect.intersects(headerSceneBounds)) {
+                            refresh.start(0);
+                            return;
+                        }
+                });
             blankPress.reset();
         }
         if (!surface || !scene) return;
@@ -97,12 +110,15 @@ class WindowsEditTrackSelection final : public QObject {
         selection.sync(scene, order);
 
         auto layout = TimelineTrackHeaderLayout::discover(view);
+        const QRect headerPixels(0, 0, qCeil(layout.nativeWidth), view->viewport()->height());
+        headerSceneBounds = view->mapToScene(headerPixels).boundingRect();
+        const QSet<QString> live(order.cbegin(), order.cend());
         if (!host) layout.configure(surface->size(), 0., 0., true);
         blank = host ? host->blankLaneHeaderSpace() : TimelineLaneHeaderSpace::blankHeaderSpace(layout, 1.);
         QSet<QString> visible;
         for (const auto &row : layout.nativeHeaderRows) {
             const auto key = rowKeys.value(row.header.data());
-            if (key.isEmpty() || !order.contains(key)) continue;
+            if (key.isEmpty() || !live.contains(key)) continue;
             const auto bounds = host ? host->laneSelectionSpace(row.header)
                 : TimelineLaneHeaderSpace::selectionSpace(layout, *view, row.header, 1.);
             if (bounds.isEmpty()) continue;
