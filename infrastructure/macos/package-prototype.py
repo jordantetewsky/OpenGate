@@ -60,11 +60,10 @@ def main():
             '<p>OpenGate has been extensively tested on macOS 27.3 with DaVinci Resolve Studio 21.1.1. '
             'Lane tint availability depends on your version of Resolve.</p>'
             '<p>Your saved color presets and workspace layouts are kept when you upgrade.</p>'
-            '<p>CineWaltz OpenGate by Jordan Tetewsky.</p>'
             '</body></html>',
             encoding='utf-8',
         )
-        (resources / 'conclusion.html').write_text('<html><body><h1>OpenGate installed</h1><p>Open Resolve. New users begin in Resolve Layout; Jordan Tetewsky Preset is optional. Existing users retain their last working state.</p><p>Double-click uninstall and support export in Applications/OpenGate Tools. Recovery records: /Library/Application Support/CineWaltz/OpenGate/Transactions/. Projects and media are not installation targets.</p></body></html>')
+        (resources / 'conclusion.html').write_text('<html><body><h1>OpenGate installed</h1><p>Open Resolve. New users start in Resolve Layout. Existing users keep their last working layout.</p><p>Double-click uninstall and support export in Applications/OpenGate Tools. Recovery records: /Library/Application Support/CineWaltz/OpenGate/Transactions/. Projects and media are not installation targets.</p></body></html>')
         component = work / 'component.plist'
         # The payload has exactly one known app component. Explicit replacement
         # policy avoids inference over helpers and executable maintenance scripts.

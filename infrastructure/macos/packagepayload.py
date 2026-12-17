@@ -66,7 +66,7 @@ def prepare(root, artifacts, inputs, payload, scripts):
         'Compilation and synthetic fixtures do not establish native GPU rendering or real input acceptance.\n'
         'Displayed fixture status: ' + metadata['displayed_verification'] + '.\n\n'
         'Save and quit Resolve before installation, removal or recovery.\n'
-        'Fresh profiles start in Resolve Layout. Jordan Tetewsky Preset is optional.\n'
+        'New users start in Resolve Layout.\n'
         'Existing profiles and user presets are preserved; installing a version does not reset them.\n'
         'Applications/OpenGate Tools contains double-click uninstall and support export.\n'
         'Recovery copies and install diagnostics: /Library/Application Support/CineWaltz/OpenGate/Transactions/.\n'
@@ -74,11 +74,11 @@ def prepare(root, artifacts, inputs, payload, scripts):
         'Support export includes selected event fields and install phases, not raw logs, project/media contents or arbitrary error text. Review before sharing. Nothing is uploaded automatically.\n\n'
         'To report lane tint results, apply a tint on a disposable timeline in Edit, switch to Fairlight, and add a tint to a bus. '
         'Check the lane and mixer, then save and reopen the project. '
-        'Run Export OpenGate Support in Applications/OpenGate Tools and send Jordan the ZIP with the page and steps you tried. '
+        'Run Export OpenGate Support in Applications/OpenGate Tools and send CineWaltz the ZIP with the page and steps you tried. '
         'The report records the installed Resolve version and build.\n\n'
         'Remaining live checks include Mixer custom-title dragging/control lifetime, Index acquisition readiness, native painting, physical/remapped keys and full Native/OpenGate transitions.\n'
         + ('Code and installer use Developer ID signing. Check the accompanying release manifest for notarization acceptance.\n' if inputs.get('signing') else 'The package is ad-hoc signed, unsigned as an installer, and not notarized. Downloaded copies may receive macOS security prompts.\n')
-        + 'CineWaltz OpenGate by Jordan Tetewsky. See LICENSE for license notices.\n')
+        + 'See LICENSE for copyright and license notices.\n')
 
     bundle = json.loads((root / 'src/assets/presets/BundledArrangements.json').read_text())
     chosen = next(e for e in bundle['arrangements'] if e['id'] == bundle['default'])
