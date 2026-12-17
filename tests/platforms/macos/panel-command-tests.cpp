@@ -31,7 +31,14 @@ int main(int argc,char **argv) {
         QKeyEvent press(QEvent::KeyPress,key,Qt::NoModifier,QString(),repeat); QApplication::sendEvent(&main,&press);
         QApplication::processEvents();
     };
-    QApplication::processEvents(); send(Qt::Key_F17); check(source==1 && program==0,"Source command never invokes Program");
+    // Earlier focused tests leave a graphics text editor as the native focus
+    // owner until Qt has processed the destroyed widgets and restored focus.
+    main.setFocusPolicy(Qt::StrongFocus);
+    QApplication::setActiveWindow(&main);
+    main.setFocus(Qt::OtherFocusReason);
+    QApplication::processEvents();
+    check(QApplication::focusWidget()==&main,"global shortcut fixture establishes actual workspace focus");
+    send(Qt::Key_F17); check(source==1 && program==0,"Source command never invokes Program");
     send(Qt::Key_F18); check(source==1 && program==1,"Program command never invokes Source");
     send(Qt::Key_F18,true); check(program==1,"auto-repeat does not toggle doors repeatedly");
     QLineEdit edit(&main); edit.show(); QApplication::setActiveWindow(&main); edit.setFocus(); QApplication::processEvents();

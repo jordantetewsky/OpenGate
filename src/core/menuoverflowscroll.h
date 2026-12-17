@@ -84,7 +84,11 @@ private:
         const auto bounds=menu->screen()->availableGeometry();const auto rows=actions();
         int content=0;for(auto action:menu->actions())if(action->isVisible())content+=menu->actionGeometry(action).height();
         const bool overflow=content>qMin(bounds.height()-8,menu->maximumHeight());
-        if(fitNeeded || !bounds.contains(menu->frameGeometry())) {
+        bool relayout = fitNeeded;
+#ifndef Q_OS_WIN
+        relayout |= !bounds.contains(menu->frameGeometry());
+#endif
+        if(relayout) {
             // Re-run QMenu's public popup layout after late action insertion.
             // This initializes native screen bounds and native scroll flags too.
             fitNeeded=false;menu->popup(menu->pos());if(!menu)return;
