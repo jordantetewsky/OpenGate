@@ -40,6 +40,9 @@ public:
         connect(&refresh,&QTimer::timeout,this,[this]{sync();});
         connect(scroll,&QScrollBar::valueChanged,this,[this](int target){if(!writingWheel)wheelTracking=false;requested=target;if(!dispatch.isActive())dispatch.start();});
         connect(scroll,&QScrollBar::sliderReleased,this,[this]{sync();});
+#ifdef Q_OS_WIN
+        connect(scroll,&QScrollBar::sliderPressed,this,[this]{lastWindowsTarget=offset();});
+#endif
         dispatch.setSingleShot(true);dispatch.setInterval(0);connect(&dispatch,&QTimer::timeout,this,[this]{apply();});
         if(native){connect(native,&QScrollBar::rangeChanged,this,[this]{schedule();});connect(native,&QScrollBar::valueChanged,this,[this]{schedule();});}
         if(qtTabs){
@@ -64,7 +67,12 @@ protected:
             const auto pixels=wheel->pixelDelta();const auto angle=wheel->angleDelta();
             const int delta=!pixels.isNull()?(pixels.x()?pixels.x():pixels.y()):(angle.x()?angle.x():angle.y())/3;
             if(delta){
-                if(!wheelTracking || !wheelClock.isValid() || wheelClock.elapsed()>300 || wheel->phase()==Qt::ScrollBegin)wheelTarget=offset();
+                if(!wheelTracking || !wheelClock.isValid() || wheelClock.elapsed()>300 || wheel->phase()==Qt::ScrollBegin) {
+                    wheelTarget=offset();
+#ifdef Q_OS_WIN
+                    lastWindowsTarget=wheelTarget;
+#endif
+                }
                 wheelTracking=true;wheelClock.restart();
                 wheelTarget=qBound(scroll->minimum(),wheelTarget-delta,scroll->maximum());
                 QScopedValueRollback<bool> guard(writingWheel,true);scroll->setValue(wheelTarget);
@@ -83,11 +91,13 @@ private:
         if(!tabs||!scroll)return;
         int width=tabs->width();
         if(qtTabs)for(auto button:{left,right})if(button&&button->isVisible())width=qMin(width,button->geometry().left());
+#ifndef Q_OS_WIN
         const int span=qtTabs&&qtTabs->count()?qtTabs->tabRect(qtTabs->count()-1).right()-qtTabs->tabRect(0).left()+1:0;
         if(qtTabs && (lastWidth!=tabs->width() || lastCount!=qtTabs->count() || lastSpan!=span)) {
             stops.clear();stops.insert(0);lastWidth=tabs->width();lastCount=qtTabs->count();lastSpan=span;
         }
         if(qtTabs)stops.insert(offset());
+#endif
         int maximum=0;
         if(native)maximum=native->maximum();
         else if(qtTabs&&qtTabs->count())maximum=qMax(0,qtTabs->tabRect(qtTabs->count()-1).right()+1+offset()-width);
@@ -98,7 +108,11 @@ private:
         if(!tabs||!scroll)return;
         if(native){native->setValue(requested);sync();return;}
         // Bounded native arrow steps; selected timeline and tab ordering are untouched.
-        const int selected=qtTabs->currentIndex();int desired=requested;
+        const int selected=qtTabs->currentIndex();
+#ifdef Q_OS_WIN
+        applyWindowsArrows();
+#else
+        int desired=requested;
         // Native arrows expose discrete stops. A pixel target between two stops
         // must not bounce left/right on each valueChanged while the user drags.
         if(!stops.isEmpty()) {
@@ -119,9 +133,30 @@ private:
                 break;
             }
         }
+#endif
         logEvent("timeline.tabs.scroll",{{"requested",requested},{"offset",offset()},
             {"selection_unchanged",qtTabs->currentIndex()==selected}});sync();
     }
+#ifdef Q_OS_WIN
+    void applyWindowsArrows() {
+        // Windows Qt's left and right arrows can land on different boundaries.
+        // Preserve the input direction while a thumb drag or wheel gesture
+        // crosses the gap between those boundaries.
+        const int start=offset();
+        const int previous=scroll->isSliderDown() || wheelTracking ? lastWindowsTarget : start;
+        lastWindowsTarget=requested;
+        if(requested==previous)return;
+        const bool forward=requested>previous;
+        const auto arrow=forward?right:left;
+        for(int i=0;i<16 && qtTabs && arrow && arrow->isEnabled();++i) {
+            const int before=offset();
+            if(forward?before>=requested:before<=requested)break;
+            arrow->click();
+            if(!qtTabs || offset()==before)break;
+        }
+    }
+    int lastWindowsTarget=0;
+#endif
     void inspect(){
         QJsonArray methods,children;
         for(int i=tabs->metaObject()->methodOffset();i<tabs->metaObject()->methodCount()&&methods.size()<64;++i){
@@ -138,8 +173,13 @@ private:
             {"methods",methods},{"children",children},{"native_state_changed",false}});
     }
     QPointer<QWidget> tabs;QPointer<QTabBar> qtTabs;QPointer<QToolButton> left,right;
-    QPointer<QScrollBar> native,scroll;QTimer refresh,dispatch;QSet<int> stops;QElapsedTimer wheelClock;
-    int requested=0,lastWidth=-1,lastCount=-1,lastSpan=-1,wheelTarget=0;bool wheelTracking=false,writingWheel=false;
+    QPointer<QScrollBar> native,scroll;QTimer refresh,dispatch;
+#ifndef Q_OS_WIN
+    QSet<int> stops;
+    int lastWidth=-1,lastCount=-1,lastSpan=-1;
+#endif
+    QElapsedTimer wheelClock;
+    int requested=0,wheelTarget=0;bool wheelTracking=false,writingWheel=false;
 };
 class TimelineTabScrolling : public QObject {
 public:
