@@ -15,14 +15,31 @@ Installer branding is maintained independently.
 | Fairlight track and bus lane, header and Mixer tints, with consistent Edit/Fairlight repaint | The installed Mac build uses dedicated Fairlight native adapters. Windows needs verified track/bus identity and rendering on its Resolve build. Paint changes must preserve native controls, selection and input. |
 | DRP round trip, project-scoped swatches, and tint survival when another track is deleted | The schema, reconciliation and manual recovery are shared. Windows must read and write the same timeline record and prove original UUIDs or safe rebinding. Shared fixtures exercise the rules only. |
 | Timeline tab scrolling without changing the selected timeline | The continuous Qt viewport is shared. The startup discovery of native timeline tab bars and fallback arrow handling currently runs through the Mac service. Windows now starts the same Qt-only adapter. Actual native tab discovery still needs a Windows Resolve check. |
-| Speed Editor personalization | The installed color build has the customization preview disabled. New Speed Editor controls belong to the later release. |
+| Native workflow shortcuts, Source/Media Pool navigation and panel visibility | The Windows workflow bridge and shared command layer are already present. Verify Focus, Find in Media Pool, Match Frame, and grouped/detached targets through their real Windows entry points. Windows has no native command-identity snapshot provider for the contextual customization preview. |
+| Keyboard & Speed Editor customization | The installed color build has the customization preview disabled. The Windows embedded native keyboard-editor factory is a stub, and the installed Mac's HID adapter is platform-specific. These belong to the later customization release. Ordinary Resolve keyboard shortcuts remain a workspace regression check. |
+| Diagnostics and support export | The Windows runtime has its own startup and support export routes. Mac also starts the responsiveness sampler and several opt-in probes. These assist verification and are not requirements for matching the user-facing color workflow. |
 
 The public Resolve scripting API exposes third-party metadata on the timeline's
 Media Pool item. A read-only call on the installed Mac build retrieved the existing lane record
 for the open timeline through that API. It does not by itself establish track and bus paint routing, stable
 track identity, per-instance clip metadata, or native Undo behavior.
 
-## Acceptance before merge
+## Native color adapter coverage
+
+- **Clip:** Resolve selection and graphics-to-document identity in Edit and Fairlight,
+  the existing per-instance `com.cinewaltz.opengate.clip-paint.v1` record,
+  native stock fallback and Undo/Redo, drawing and cache invalidation.
+- **Track:** Edit row and Index identity, vertical range selection and context
+  menu routing, the existing timeline-level `com.cinewaltz.opengate.lane-color.v1`
+  record, native Undo/Redo, and immediate Edit/Fairlight refresh.
+- **Fairlight:** Clip paint, track and bus lane paint, headers and Mixer tint
+  are distinct surfaces. Confirm one assignment follows the same underlying
+  track or bus across the surfaces that represent it.
+- **Compatibility:** Use the live project schema and resolution rules from the
+  installed build. Verify stock Resolve round trips, reordered and deleted
+  tracks, unrecognized versions, and ordinary page or timeline changes.
+
+## Acceptance before release
 
 1. On Windows, run the native build and the existing shared fixtures. Verify the
    Color Manager from ordinary Resolve startup, then apply, undo, redo and reopen
