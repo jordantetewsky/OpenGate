@@ -106,6 +106,12 @@ try {
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePinnedHeaderTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePageNavigationTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @()
+    $env:OPENGATE_TEST_DOCK_PARITY='1'
+    try { Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @() }
+    finally { Remove-Item Env:OPENGATE_TEST_DOCK_PARITY }
+    Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
+    Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
+    Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateFirstOpenTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePanelCallerFlowTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateKeyframesFlowTests.exe') @()

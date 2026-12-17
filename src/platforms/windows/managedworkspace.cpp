@@ -12,6 +12,9 @@
 #include "../../core/workflowcommandresults.h"
 #include "../../core/controllaunchrequests.h"
 #include "../../core/bundledpresetseed.h"
+// The tab adapter uses public Qt APIs. Keep one implementation while the
+// installed macOS source tree stays fixed.
+#include "../macos/timelinetabscrolling.h"
 namespace {
 // Windows bootstrap/lifetime only. The accepted shared PanelControls owns all
 // layout, panel commands, native return and persistence; no second controller.
@@ -35,7 +38,14 @@ public:
         });
         const auto seedError=Unbound::seedBundledPresets(Unbound::settingsProfilePath("Arrangements.json"),":/OpenGate/BundledArrangements.json");
         if(!seedError.isEmpty())Unbound::logEvent("workspace.preset.seed.failed",{{"error",seedError}});
+        // The palette editor and its profile storage are platform-independent.
+        // Clip assignment and lane paint are enabled by their native adapters.
+        if (!qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_MANAGER"))
+            qputenv("OPENGATE_EXPERIMENTAL_COLOR_MANAGER", "1");
         controls=new PanelControls;
+        const auto tabScrolling=qEnvironmentVariable("OPENGATE_TIMELINE_TAB_SCROLLING");
+        if(tabScrolling.isEmpty() || tabScrolling=="1" || tabScrolling=="smooth")
+            new Unbound::TimelineTabScrolling(this);
         Unbound::logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","managed-workspace"}});
         new Unbound::WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls&&controls->invokeWorkflowCommand(id);
