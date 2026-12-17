@@ -3,7 +3,7 @@
 OpenGate by CineWaltz gives DaVinci Resolve movable panels, split/tab groups and
 saved workspaces while preserving Resolve's real native content, as well as additional clip color paints, and track lane paints.
 
-**[CineWaltz OpenGate 0.0.3.5 — macOS and Windows tester release](https://github.com/jordantetewsky/OpenGate/releases/tag/v0.0.3.5)**
+**CineWaltz OpenGate 0.0.3.5 — coming later today, pending compatibility testing.** Downloads are currently unavailable.
 
 ## See OpenGate in action
 
