@@ -8,6 +8,7 @@ struct Identity {
     QString mediaPoolItemId;
     QPointer<QObject> mediaPoolItem;
     quintptr mediaPoolHandle = 0;
+    QPointer<QObject> sequence;
 };
 
 inline quintptr linked(quintptr owner, size_t offset) {
@@ -63,6 +64,7 @@ inline Identity inspect(const QPointer<QObject> &track) {
     if (mediaId.isEmpty() || !stillCurrent()) return {};
     quintptr currentHandle = 0;
     if (!read(timeline, 0x108, currentHandle) || currentHandle != mediaHandle) return {};
-    return {sequenceId, mediaId, reinterpret_cast<QObject *>(media), mediaHandle};
+    return {sequenceId, mediaId, reinterpret_cast<QObject *>(media), mediaHandle,
+            reinterpret_cast<QObject *>(sequence)};
 }
 } // namespace Unbound::WindowsNativeTimelineIdentity

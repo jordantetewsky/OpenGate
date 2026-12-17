@@ -22,13 +22,14 @@ class WindowsEditLanePaint final : public QObject {
 
   private:
     QPointer<QGraphicsView> view;
+    QPointer<QGraphicsScene> observedScene;
 
     void observeBackground() {
         const auto bounds = view->viewport()->size();
         if (bounds.isEmpty() || qint64(bounds.width()) * bounds.height() > 16LL * 1024 * 1024) return;
         if (!view->property("openGateLaneProbeEnabled").toBool())
             view->setProperty("openGateLaneProbeEnabled", true);
-        if (!view->property("openGateLaneBackgroundEvidence").isValid()) {
+        if (observedScene != view->scene() || !view->property("openGateLaneBackgroundEvidence").isValid()) {
             bool invertible = false;
             const auto transform = view->viewportTransform();
             const auto area = transform.inverted(&invertible).mapRect(QRectF(QPointF{}, bounds));
@@ -41,15 +42,11 @@ class WindowsEditLanePaint final : public QObject {
             capture.render(view, &painter, [this, area](QPainter *target) {
                 if (view && view->scene()) view->scene()->render(target, area, area, Qt::IgnoreAspectRatio);
             }, nullptr, area);
+            if (view) observedScene = view->scene();
         }
         if (NativeTimelineClipPaint::usesOriginalViewport(view) &&
             !view->viewport()->findChild<QWidget *>("openGateNativeClipPaint", Qt::FindDirectChildrenOnly))
             new NativeTimelineClipPaint(view);
-    }
-
-    static QString trackKey(QGraphicsObject *header) {
-        const auto track = WindowsNativeEditTrackIdentity::inspect(header);
-        return track.portableId.isEmpty() ? track.databaseId : track.portableId;
     }
 
     QVector<TimelineEditLanePaint::LaneBounds> visibleLanes() const {
@@ -59,7 +56,7 @@ class WindowsEditLanePaint final : public QObject {
         const auto layout = TimelineTrackHeaderLayout::discover(view);
         const auto append = [&](QGraphicsObject *header, const QRectF &bounds, QColor color, bool isHeader) {
             if (!header) return;
-            const auto key = trackKey(header);
+            const auto key = WindowsNativeEditTrackIdentity::inspect(header).key();
             if (key.isEmpty()) return;
             const auto candidates = TimelineEditLaneBackgroundProbe::evidence(*view, *header, isHeader)
                 ["opaque_fill_candidates"].toArray();

@@ -14,6 +14,7 @@ struct Identity {
     QString databaseId;
     QString portableId;
     QPointer<QObject> model;
+    QString key() const { return portableId.isEmpty() ? databaseId : portableId; }
 };
 
 // Resolve Studio 21.1.1 x64. Unknown images may still use session-only Edit
@@ -68,6 +69,27 @@ inline quintptr trackForLayer(quintptr layer, quintptr image) {
     return track;
 }
 
+inline Identity inspectModel(quintptr track, bool includePortableId = true) {
+    const auto image = supportedImageBase();
+    quintptr table = 0;
+    if (!image || !qApp || QThread::currentThread() != qApp->thread() ||
+        !read(track, 0, table) || table != image + trackVtable) return {};
+    Identity result{databaseUuid(track), {}, {}};
+    if (result.databaseId.isEmpty() || !includePortableId) return result;
+    QPointer<QObject> model = reinterpret_cast<QObject *>(track);
+    const auto meta = model->metaObject();
+    if (qstrcmp(meta->className(), "Sm2TiTrack") != 0) return {};
+    const auto index = meta->indexOfProperty("UniqueTrackId");
+    if (index < 0) return {};
+    const auto property = meta->property(index);
+    if (!property.isReadable() || property.userType() != QMetaType::QString) return {};
+    const QUuid portable(property.read(model).toString());
+    if (!model) return {};
+    if (!portable.isNull()) result.portableId = portable.toString(QUuid::WithoutBraces);
+    result.model = model;
+    return result;
+}
+
 inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) {
     const auto image = supportedImageBase();
     if (!image || !qApp || QThread::currentThread() != qApp->thread() || !header ||
@@ -86,23 +108,8 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId = true) 
         matchedTrack = track;
         matchedLayer = layer;
     }
-    Identity result{databaseUuid(matchedTrack), {}, {}};
-    if (result.databaseId.isEmpty()) return result;
-    if (!includePortableId) return result;
-
-    QPointer<QObject> model = reinterpret_cast<QObject *>(matchedTrack);
-    const auto meta = model->metaObject();
-    if (qstrcmp(meta->className(), "Sm2TiTrack") != 0) return {};
-    const auto index = meta->indexOfProperty("UniqueTrackId");
-    if (index < 0) return {};
-    const auto property = meta->property(index);
-    if (!property.isReadable() || property.userType() != QMetaType::QString) return {};
-    const QUuid portable(property.read(model).toString());
-    if (!model || !matchedLayer || trackForLayer(quintptr(matchedLayer.data()), image) != matchedTrack)
-        return {};
-    if (!portable.isNull()) result.portableId = portable.toString(QUuid::WithoutBraces);
-    result.model = model;
-    return result;
+    const auto result = inspectModel(matchedTrack, includePortableId);
+    return matchedLayer && trackForLayer(quintptr(matchedLayer.data()), image) == matchedTrack ? result : Identity{};
 }
 
 inline bool establishPortableId(QGraphicsObject *header, const QString &key) {
