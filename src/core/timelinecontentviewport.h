@@ -14,6 +14,7 @@
 #include "timelinesceneupdates.h"
 #include "timelinecommandpaintevidence.h"
 #include "timelinepainttiming.h"
+#include "timelinedragpaintprobe.h"
 #include "timelinelayouttiming.h"
 
 namespace Unbound {
@@ -36,6 +37,7 @@ public:
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
             return geometry.toNative(point / factor);
         }, [this] { return factor; });
+        dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
             requestedWidth = geometry.nominalWidth/geometry.ratio + delta / headerScale();
             arrange();
@@ -194,6 +196,9 @@ private:
     }
     void paint(QWidget *surface,const QRegion &region) {
         if(rendering){updates->schedulePaint(region);return;}
+        TimelineSceneRenderer::CaptureStats capture;
+        QElapsedTimer dragPaint;
+        if (dragPaintProbe->measuring()) dragPaint.start();
         updates->presented(region);
         QPainter painter(surface);
         painter.fillRect(surface->rect(), palette().window());
@@ -204,7 +209,8 @@ private:
         const auto source = view->mapToScene(view->viewport()->rect()).boundingRect();
         const double backing = factor * surface->devicePixelRatioF();
         TimelinePaintTiming::Sample timing(paintTiming);
-        if(!renderer.render(view->scene(),source,backing,geometry.sectionTops))return;
+        if(!renderer.render(view->scene(),source,backing,geometry.sectionTops,
+            dragPaint.isValid() ? &capture : nullptr))return;
         timing.sceneRendered();
         if(evidence.waiting() && !renderer.pendingDamage())evidence.presented(renderer.revision(),renderer.sampledFingerprint(),factor,headerScale(),view);
         for(const auto &slice:geometry.slices()) {
@@ -229,8 +235,12 @@ private:
                     QRectF((hit.topLeft()-bounds.topLeft())*backing,hit.size()*backing));
             }
         }
+        if (dragPaint.isValid())
+            dragPaintProbe->painted(dragPaint.nsecsElapsed(), capture.pixels, capture.canvasPixels,
+                capture.regions, capture.sceneRenders, lanes && !lanes->current().isEmpty());
     }
     QPointer<QGraphicsView> view;
+    TimelineDragPaintProbe *dragPaintProbe = nullptr;
     TimelineSceneRenderer renderer;
     TimelineClipColorPaint clipPaint;
     LaneBackgroundReplay laneBackground;
