@@ -16,8 +16,8 @@ version_relation() {
  local i left right
  IFS=. read -r -a installed <<< "$1"
  IFS=. read -r -a offered <<< "$2"
- for i in 0 1 2; do
-  left=$((10#${installed[$i]})); right=$((10#${offered[$i]}))
+ for i in 0 1 2 3; do
+  left=$((10#${installed[$i]:-0})); right=$((10#${offered[$i]:-0}))
   if [[ "$right" -gt "$left" ]]; then echo upgrade; return; fi
   if [[ "$right" -lt "$left" ]]; then echo downgrade; return; fi
  done

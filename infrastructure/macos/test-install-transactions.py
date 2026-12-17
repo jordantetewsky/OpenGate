@@ -50,7 +50,9 @@ with tempfile.TemporaryDirectory(prefix='opengate-install-') as temporary:
         (old/'paths.txt').write_text('\n'.join(inventory)+'\n')
         (scripts/'hashes.tsv').write_text(hashlib.sha256(data).hexdigest()+'\t'+app+'/Contents/MacOS/OpenGate\n')
     # Upgrade, same-version reinstall and downgrade use exactly the same transaction.
-    for version,relation in [('0.1.0','upgrade'),('0.1.0','reinstall'),('0.0.1','downgrade')]:
+    for version,relation in [('0.0.3','upgrade'),('0.0.3.5','upgrade'),
+                             ('0.0.3.5','reinstall'),('0.0.3.6','upgrade'),
+                             ('0.0.3.5','downgrade'),('0.0.3','downgrade')]:
         render(version)
         transaction=prepare();payload(version.encode(),version);run('postinstall')
         assert 'action='+relation in (transaction/'events.log').read_text()

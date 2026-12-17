@@ -24,7 +24,7 @@ if [[ -f "$previous" ]]; then
  schema=$(/usr/bin/plutil -extract settings_schema_written raw -o - "$previous") || fail 'Cannot read installed settings compatibility metadata'
  [[ "$schema" == 1 ]] || fail 'Installed OpenGate uses a newer data schema; use its recovery or compatible installer'
  installed=$(/usr/bin/plutil -extract version raw -o - "$previous") || fail 'Cannot read installed OpenGate version'
- [[ "$installed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Installed version metadata is invalid'
+ [[ "$installed" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail 'Installed version metadata is invalid'
  relation=$(version_relation "$installed" '@VERSION@')
  log "detected installed=$installed target=@VERSION@ action=$relation"
 fi
