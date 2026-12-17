@@ -5,6 +5,8 @@
 #include "timelineclipcolorpreview.h"
 #include "timelinelanepresentation.h"
 #include "timelineproxyexposure.h"
+#include "timelinesceneupdates.h"
+#include <QScopedValueRollback>
 #include <QPaintEvent>
 #include <QScrollBar>
 
@@ -20,33 +22,27 @@ class NativeTimelineClipPaint : public QWidget {
         setFocusPolicy(Qt::NoFocus);
         pending.setSingleShot(true);
         connect(&pending, &QTimer::timeout, this, [this] { refresh(); });
-        view->installEventFilter(this);
-        view->viewport()->installEventFilter(this);
-        for (auto bar : {view->horizontalScrollBar(), view->verticalScrollBar()})
-            connect(bar, &QScrollBar::valueChanged, this, [this] { schedule(); });
-        if (auto activity = NativeCommandActivity::shared())
-            activityToken = activity->subscribe(this, [this](const QString &) { schedule(); });
-        if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &bounds) {
-            if (!usesOriginalViewport(this->view)) return;
-            if (!pending.isActive()) {
-                fullUpdate = false;
-                pending.start(0);
-            }
-            if (!fullUpdate) {
-                for (const auto &rect : bounds)
-                    laneDamage += this->view->viewportTransform().mapRect(rect).toAlignedRect();
-            }
+        updates = new TimelineSceneUpdates(view, this);
+        updates->observeViewportPaint = false;
+        updates->capturing = [this] { return capturing; };
+        updates->damaged = [this](const QList<QRectF> &) { schedule(); };
+        updates->layoutChanged = [this] {
+            updates->geometryObserved();
+            schedule();
+        };
+        updates->suspended = [this] { schedule(); };
+        if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &) {
+            if (usesOriginalViewport(this->view)) schedule();
         });
+        updates->refresh();
         schedule();
     }
-    ~NativeTimelineClipPaint() override {
-        if (auto activity = NativeCommandActivity::existing()) activity->unsubscribe(activityToken);
-    }
+    ~NativeTimelineClipPaint() override { updates->stop(); }
+
     void schedule() {
-        fullUpdate = true;
-        laneDamage = {};
         if (!pending.isActive()) pending.start(0);
     }
+
     static bool usesOriginalViewport(QGraphicsView *view) {
         if (!view || !view->isVisible() || view->objectName() != "m_TiTimelineView" ||
             !view->scene() || !PanelCommandContext::capture(view, {"frameConformTimelines"}).surface)
@@ -57,111 +53,95 @@ class NativeTimelineClipPaint : public QWidget {
     }
 
   protected:
-    bool eventFilter(QObject *object, QEvent *event) override {
-        switch (event->type()) {
-        case QEvent::ParentChange:
-        case QEvent::Show:
-        case QEvent::Hide:
-        case QEvent::Resize:
-            schedule();
-            break;
-        case QEvent::Paint:
-            if (view && object == view->viewport() && scene != view->scene()) schedule();
-            break;
-        default:
-            break;
-        }
-        return false;
-    }
-    void paintEvent(QPaintEvent *event) override {
-        if (!view || !scene || scene != view->scene()) return;
-        const auto area = event->rect().intersected(rect());
-        if (area.isEmpty()) return;
-
-        const auto ratio = devicePixelRatioF();
-        const QSize size(qCeil(area.width() * ratio), qCeil(area.height() * ratio));
-        if (qint64(size.width()) * size.height() > 16LL * 1024 * 1024) return;
-        if (replay.size() != size) replay = QImage(size, QImage::Format_ARGB32_Premultiplied);
-        if (replay.isNull()) return;
-        replay.setDevicePixelRatio(ratio);
-        replay.fill(Qt::transparent);
-
-        const auto viewport = view->viewportTransform();
-        bool invertible = false;
-        const auto sceneArea = viewport.inverted(&invertible).mapRect(QRectF(area));
-        if (!invertible) return;
-        laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
-        bool painted = false;
-        {
-            QPainter staging(&replay);
-            staging.setRenderHints(view->renderHints());
-            staging.setWorldTransform(viewport * QTransform::fromTranslate(-area.x(), -area.y()));
-            painted = paint.render(view, &staging, [this, sceneArea](QPainter *target) {
-                scene->render(target, sceneArea, sceneArea, Qt::IgnoreAspectRatio);
-            }, &laneBackground, sceneArea);
-        }
-        if (lastReplay != painted) {
-            lastReplay = painted;
-            logEvent("clip-color.original.replay", {{"color_replaced", painted}});
-        }
-        if (painted) {
-            QPainter painter(this);
-            painter.drawImage(area.topLeft(), replay);
-        }
+    void paintEvent(QPaintEvent *) override {
+        if (!view || !scene || scene != view->scene() || replay.isNull()) return;
+        QPainter painter(this);
+        painter.drawImage(QPoint{}, replay);
     }
 
   private:
     QPointer<QGraphicsView> view;
     QPointer<QGraphicsScene> scene;
     QPointer<TimelineLanePresentation> lanes;
-    QMetaObject::Connection damage;
+    TimelineSceneUpdates *updates = nullptr;
     QTimer pending;
-    QRegion laneDamage;
-    bool fullUpdate = true;
     TimelineClipColorPaint paint;
     QImage replay;
     TimelineProxyExposure exposure;
-    std::optional<bool> lastReplay;
     LaneBackgroundReplay laneBackground;
-    quint64 activityToken = 0;
+    bool capturing = false;
+
+    void clearPresentation() {
+        hide();
+        replay = {};
+    }
+
     void refresh() {
-        const auto damageThisFrame = std::exchange(laneDamage, {});
-        const bool repaintAll = std::exchange(fullUpdate, true);
         if (!usesOriginalViewport(view) || parentWidget() != view->viewport()) {
-            hide();
+            clearPresentation();
             exposure.reset();
-            replay = {};
-            lastReplay.reset();
             return;
         }
         if (scene != view->scene()) {
-            disconnect(damage);
             exposure.reset();
-            lastReplay.reset();
             scene = view->scene();
-            damage = connect(scene, &QGraphicsScene::changed, this, [this] { schedule(); });
+            updates->refresh();
         }
-        const auto bindings = TimelineClipColorBindings::find(view);
+
+        const bool hasProjection = lanes && lanes->refreshProjection();
+        const auto viewport = view->viewportTransform();
         QRegion affected;
-        if (bindings)
+        if (const auto bindings = TimelineClipColorBindings::find(view))
             for (const auto &region : bindings->regions())
-                affected += view->viewportTransform().mapRect(region.visible).toAlignedRect();
+                affected += viewport.mapRect(region.visible).toAlignedRect();
         laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
         for (const auto &bounds : laneBackground.visibleBounds())
-            affected += view->viewportTransform().mapRect(bounds).toAlignedRect();
-        affected &= parentWidget()->rect();
-        if (affected.isEmpty()) {
-            hide();
+            affected += viewport.mapRect(bounds).toAlignedRect();
+        const auto area = parentWidget()->rect();
+        affected &= area;
+        if (affected.isEmpty() && !hasProjection) {
+            clearPresentation();
             exposure.reset();
-            replay = {};
             return;
         }
-        exposure.apply(*scene);
-        const bool coverageChanged = geometry() != parentWidget()->rect() || mask() != affected || isHidden();
-        if (geometry() != parentWidget()->rect()) setGeometry(parentWidget()->rect());
+        if (!capture(area, viewport) || affected.isEmpty()) {
+            clearPresentation();
+            return;
+        }
+        if (geometry() != area) setGeometry(area);
         if (mask() != affected) setMask(affected);
         if (isHidden()) { show(); raise(); }
-        update(repaintAll || coverageChanged ? affected : affected & damageThisFrame);
+        update(affected);
+    }
+
+    bool capture(const QRect &area, const QTransform &viewport) {
+        // Qt can paint embedded track views in separate damage rectangles
+        // while they scroll. Replay one viewport snapshot so the mask, lane
+        // fills and native controls all use the same scroll coordinates.
+        const auto ratio = devicePixelRatioF();
+        const QSize size(qCeil(area.width() * ratio), qCeil(area.height() * ratio));
+        if (size.isEmpty() || qint64(size.width()) * size.height() > 16LL * 1024 * 1024) return false;
+        bool invertible = false;
+        const auto sceneArea = viewport.inverted(&invertible).mapRect(QRectF(area));
+        if (!invertible) return false;
+        if (replay.size() != size) replay = QImage(size, QImage::Format_ARGB32_Premultiplied);
+        if (replay.isNull()) return false;
+        replay.setDevicePixelRatio(ratio);
+        replay.fill(Qt::transparent);
+        bool painted = false;
+        {
+            QScopedValueRollback<bool> guard(capturing, true);
+            exposure.apply(*scene);
+            QPainter staging(&replay);
+            staging.setRenderHints(view->renderHints());
+            staging.setWorldTransform(viewport);
+            painted = paint.render(view, &staging, [this, sceneArea](QPainter *target) {
+                scene->render(target, sceneArea, sceneArea, Qt::IgnoreAspectRatio);
+            }, &laneBackground, sceneArea);
+        }
+        updates->captureFinished();
+        if (lanes) lanes->refreshProjection();
+        return painted;
     }
 };
 

@@ -16,7 +16,10 @@ class WindowsEditLanePaint final : public QObject {
     void present(const LaneColorMetadata::Assignments &assignments) {
         if (!view || !view->scene() || !view->isVisible()) return;
         if (!assignments.isEmpty()) observeBackground();
-        auto bind = TimelineEditLanePaint::bind(*view, [this] { return visibleLanes(); });
+        const QPointer<WindowsEditLanePaint> alive(this);
+        auto bind = TimelineEditLanePaint::bind(*view, [alive] {
+            return alive ? alive->visibleLanes() : QVector<TimelineEditLanePaint::LaneBounds>{};
+        });
         bind(assignments);
     }
 

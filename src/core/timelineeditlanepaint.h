@@ -57,17 +57,24 @@ inline auto bind(QGraphicsView &root, VisibleLanes visibleLanes) {
     return [view, scene, visibleLanes = std::move(visibleLanes)](
                const LaneColorMetadata::Assignments &assignments) {
         if (!view || !scene || view->scene() != scene) return;
-        LaneBackgroundReplay::Underlays underlays;
-        if (!assignments.isEmpty()) {
+        const auto presentation = TimelineLanePresentation::ensure(view);
+        if (assignments.isEmpty()) {
+            presentation->setProjection(scene, {});
+            presentation->publish(scene, {});
+            return;
+        }
+        presentation->setProjection(scene, [view, scene, visibleLanes, assignments] {
+            if (!view || !scene || view->scene() != scene) return;
+            LaneBackgroundReplay::Underlays underlays;
             for (const auto &lane : visibleLanes()) {
                 const auto paint = assignments.constFind(lane.key);
                 if (paint != assignments.cend())
                     underlays.append({lane.background, lane.bounds, lane.nativeColor, lane.trackHeader
                         ? laneSurfaceTint(paint.value(), LaneTintSurface::TrackHeader) : paint.value()});
             }
-        }
-        if (view && scene && view->scene() == scene)
             TimelineLanePresentation::ensure(view)->publish(scene, std::move(underlays));
+        });
+        presentation->refreshProjection();
     };
 }
 

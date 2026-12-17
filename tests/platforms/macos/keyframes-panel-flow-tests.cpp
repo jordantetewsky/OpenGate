@@ -63,6 +63,29 @@ int main(int argc,char **argv){
  press(buttons["KeyframeEditor"]);
  check(binding->contains("frameEditPageKeyframeEditor")&&checked("Keyframes")&&buttons["KeyframeEditor"]->isChecked(),"header acquires real Keyframes content into OpenGate instead of exposing parked native UI");
  check(editor->isVisible()&&editor->window()==&main&&keyframes->isHidden(),"Keyframes uses existing content lease and leaves no native placeholder");
+ auto keyDoor = buttons["KeyframeEditor"];
+ auto sendKey = [keyDoor](Qt::Key key) {
+    QKeyEvent pressEvent(QEvent::KeyPress, key, Qt::NoModifier);
+    QKeyEvent releaseEvent(QEvent::KeyRelease, key, Qt::NoModifier);
+    QApplication::sendEvent(keyDoor, &pressEvent);
+    QApplication::sendEvent(keyDoor, &releaseEvent);
+    settle(250);
+ };
+ // Resolve can handle the press as a playback shortcut and still deliver
+ // the release to the focused Keyframes door.
+ keyDoor->setFocus();
+ QKeyEvent spaceRelease(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier);
+ QApplication::sendEvent(keyDoor, &spaceRelease);
+ settle(250);
+ check(editor->isVisible() && checked("Keyframes") && keyDoor->isChecked(),
+       "Space release on a focused Keyframes door leaves docked visibility and highlight unchanged");
+ sendKey(Qt::Key_Return);
+ check(!editor->isVisible() && !checked("Keyframes") && !keyDoor->isChecked(),
+       "Enter hides the docked editor and clears both callers");
+ sendKey(Qt::Key_Space);
+ check(!editor->isVisible() && !checked("Keyframes") && !keyDoor->isChecked(),
+       "Space leaves the closed docked editor and both callers off");
+ press(keyDoor);
  press(nativeDetach);
  Unbound::ManagedPanelSession *keySession=nullptr;for(auto session:controls.findChildren<QObject *>())if(auto candidate=dynamic_cast<Unbound::ManagedPanelSession *>(session))if(candidate->window()&&candidate->window()->objectName()=="unboundFloating_frameEditPageKeyframeEditor")keySession=candidate;
  check(nativeKeyframeDetaches==0,"native Keyframes float control uses OpenGate placement instead of a parallel native tray");

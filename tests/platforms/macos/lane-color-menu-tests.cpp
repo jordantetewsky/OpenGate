@@ -244,11 +244,13 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     audio.name = "Audio Blue";
     audio.color = Qt::blue;
     if (!metadata.apply({"neighbor"}, Unbound::LaneColor{audio, 30, {}})) return reject(__LINE__);
+    QColor laneEvidence = gray;
     Unbound::TimelineLaneCommands::Context context{selection, metadata,
         [&] { return Unbound::TimelineEditLaneRows::controlsFor(view.scene(), ownerRow); },
         Unbound::TimelineEditLanePaint::bind(view, [&] {
             return QVector<Unbound::TimelineEditLanePaint::LaneBounds>{
-                {"clicked", lane, lane, gray}, {"neighbor", neighbor, neighbor, gray}};
+                {"clicked", lane, lane.translated(0, -controls->verticalScrollBar()->value()), laneEvidence},
+                {"neighbor", neighbor, neighbor, laneEvidence}};
         })};
     Unbound::PanelCommands commands(&window);
     QWidget header(&panel);
@@ -353,15 +355,34 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     const auto audioPixel = (QPointF(view.mapFromScene(neighbor.center())) * both.devicePixelRatio()).toPoint();
     if (!both.valid(audioPixel) || both.pixelColor(audioPixel).blue() <= gray.blue())
         return reject(__LINE__);
-    const auto verified = projection->current();
-    auto unmatched = verified;
-    for (auto &underlay : unmatched) underlay.nativeColor = Qt::cyan;
-    if (!projection->publish(&scene, unmatched)) return reject(__LINE__);
+    laneEvidence = Qt::cyan;
+    if (!projection->refreshProjection()) return reject(__LINE__);
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (!checkPaint(*view.viewport(), false)) return reject(__LINE__);
-    if (!projection->publish(&scene, verified)) return reject(__LINE__);
+    laneEvidence = gray;
+    if (!projection->refreshProjection()) return reject(__LINE__);
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (!checkPaint(overlay)) return reject(__LINE__);
+
+    // Scroll the nested view directly. No root scroll or assignment write
+    // should be needed to update the overlay mask in native-tray mode.
+    controls->setSceneRect(0, 0, 100, 1000);
+    controls->verticalScrollBar()->setValue(0);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    const auto beforeScroll = overlay.mask();
+    controls->verticalScrollBar()->setValue(8);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    const auto scrolled = projection->current();
+    if (scrolled.isEmpty() || scrolled.first().laneBounds != lane.translated(0, -8) ||
+        overlay.mask() == beforeScroll) {
+        qWarning() << "Nested scroll" << controls->verticalScrollBar()->value()
+                   << "lane" << (scrolled.isEmpty() ? QRectF{} : scrolled.first().laneBounds)
+                   << "mask" << beforeScroll << overlay.mask();
+        return reject(__LINE__);
+    }
+    controls->verticalScrollBar()->setValue(0);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (overlay.mask() != beforeScroll || !checkPaint(overlay)) return reject(__LINE__);
 
     bool managedPainted = false;
     {

@@ -48,6 +48,16 @@ class TimelineLanePresentation : public QObject {
         return scene && view && view->scene() == scene ? underlays : LaneBackgroundReplay::Underlays{};
     }
 
+    void setProjection(QGraphicsScene *expected, std::function<void()> next) {
+        projectionScene = expected;
+        project = std::move(next);
+    }
+    bool refreshProjection() {
+        if (!project || !view || !projectionScene || view->scene() != projectionScene) return false;
+        project();
+        return true;
+    }
+
     void subscribe(QObject *owner, Changed changed) {
         if (owner && changed) listeners.append({owner, std::move(changed)});
     }
@@ -81,5 +91,7 @@ class TimelineLanePresentation : public QObject {
     QPointer<QGraphicsScene> scene;
     LaneBackgroundReplay::Underlays underlays;
     QVector<Listener> listeners;
+    QPointer<QGraphicsScene> projectionScene;
+    std::function<void()> project;
 };
 } // namespace Unbound

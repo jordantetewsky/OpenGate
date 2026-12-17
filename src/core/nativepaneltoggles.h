@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QPointer>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTimer>
 #include <functional>
 #include <memory>
@@ -47,6 +48,7 @@ protected:
         if(!button || !observed.contains(button))return false;
         const int i=observed.value(button);
         if(!entries[i].managed() || nativePanelActivationDepth || !currentNativePanelControl(button,nativeRoot ? nativeRoot->window() : nullptr))return false;
+        const bool keyframes = entries[i].toggle == QStringLiteral("KeyframeEditor");
         // Keep native press/release handlers from operating on leased slots.
         // PanelTitleGesture still observes the press and owns threshold drags.
         if(event->type()==QEvent::MouseButtonPress) {
@@ -54,11 +56,34 @@ protected:
             if(mouse->button()==Qt::LeftButton){button->setDown(true);return true;}
         } else if(event->type()==QEvent::MouseButtonRelease) {
             auto mouse=static_cast<QMouseEvent *>(event);
-            if(mouse->button()==Qt::LeftButton){const bool invoke=button->isDown() && button->rect().contains(mouse->pos());button->setDown(false);if(invoke)activate(button,i);return true;}
+            if (mouse->button() == Qt::LeftButton) {
+                const bool invoke = button->isDown() && button->rect().contains(mouse->pos());
+                button->setDown(false);
+                if (invoke) {
+                    if (keyframes && button->hasFocus()) button->clearFocus();
+                    activate(button,i);
+                }
+                return true;
+            }
         } else if(event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease) {
             auto key=static_cast<QKeyEvent *>(event);
-            if(key->key()==Qt::Key_Space){if(event->type()==QEvent::KeyRelease && !key->isAutoRepeat())activate(button,i);return true;}
-        } else if(event->type()==QEvent::Shortcut){activate(button,i);return true;}
+            if (keyframes && key->key() == Qt::Key_Space) {
+                // Resolve handles playback through its window shortcut. A Space
+                // release on the still-focused toolbar button is not another click.
+                button->setDown(false);
+                return true;
+            }
+            if (key->key() == Qt::Key_Space ||
+                (keyframes && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter))) {
+                if (event->type() == QEvent::KeyRelease && !key->isAutoRepeat()) activate(button,i);
+                return true;
+            }
+        } else if (event->type() == QEvent::Shortcut) {
+            if (keyframes && static_cast<QShortcutEvent *>(event)->key() == QKeySequence(Qt::Key_Space))
+                return true;
+            activate(button,i);
+            return true;
+        }
         return false;
     }
 private:
@@ -111,7 +136,16 @@ private:
         for (auto button:controls) {
             const auto index=observed.value(button);
             if (!shown.contains(index)) shown.insert(index,entries[index].shown());
-            button->setChecked(shown.value(index));
+            const bool visible = shown.value(index);
+            if (button->isChecked() == visible) continue;
+            button->setChecked(visible);
+            if (entries[index].toggle == QStringLiteral("KeyframeEditor")) {
+                button->style()->unpolish(button);
+                button->style()->polish(button);
+                button->update();
+                logEvent("panel.caller.keyframes-state", {{"button", button->objectName()},
+                    {"shown", visible}, {"checkable", button->isCheckable()}, {"checked", button->isChecked()}});
+            }
         }
         for(auto button:exclusiveButtons)button->setAutoExclusive(true);
         for(auto group:exclusiveGroups)group->setExclusive(true);
