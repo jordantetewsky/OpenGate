@@ -1,12 +1,7 @@
 # OpenGate
 
-> **Development branch — incomplete features, not a release.** Start with the
-> [current task list, findings and bug reports](doc/platforms/opengate-current-work.md)
-> and [work-in-progress status](WORK_IN_PROGRESS.md). Audio-channel commands are
-> not working end to end; the unified native UI is not implemented.
-
 OpenGate by CineWaltz gives DaVinci Resolve movable panels, split/tab groups and
-saved workspaces while preserving Resolve's real native content.
+saved workspaces while preserving Resolve's real native content, as well as additional clip color paints, and track lane paints.
 
 **CineWaltz OpenGate 0.0.3.5** is being prepared for macOS and Windows. Downloads will appear on the [Releases page](https://github.com/jordantetewsky/OpenGate/releases) after publication.
 
