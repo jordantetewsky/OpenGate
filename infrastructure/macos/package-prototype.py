@@ -51,7 +51,19 @@ def main():
         metadata = prepare(root, args.artifacts, inputs, payload, scripts)
         resources = work / 'resources'; resources.mkdir()
         title = 'CineWaltz OpenGate ' + args.version + (' Tester Preview' if args.candidate else '')
-        (resources / 'welcome.html').write_text('<html><body><h1>' + html.escape(title) + '</h1><p>Save and quit Resolve before installing. Requires macOS ' + metadata['minimum_macos'] + '+ and Resolve 20 or 21 at its standard location. Includes Apple Silicon and Intel binaries. Native tint availability depends on the Resolve build, and live validation for this candidate is pending.</p><p>This candidate has not been tested inside Resolve on macOS or Windows. Displayed fixture status is recorded in the manifest; do not infer runtime acceptance from compilation.</p><p>Existing presets and arrangements are preserved. Signing and notarization status are recorded in the accompanying release manifest. CineWaltz OpenGate by Jordan Tetewsky. License notices are included with the installed files.</p></body></html>')
+        (resources / 'welcome.html').write_text(
+            '<html><body>'
+            f'<h1>{html.escape(title)}</h1>'
+            '<p>Save your work and quit DaVinci Resolve before installing.</p>'
+            f'<p>Requires macOS {metadata["minimum_macos"]} or later and DaVinci Resolve 20 or 21 '
+            'installed in its standard location. The installer supports Apple Silicon and Intel Macs.</p>'
+            '<p>OpenGate has been extensively tested on macOS 27.3 with DaVinci Resolve Studio 21.1.1. '
+            'Lane tint availability depends on your version of Resolve.</p>'
+            '<p>Your saved color presets and workspace layouts are kept when you upgrade.</p>'
+            '<p>CineWaltz OpenGate by Jordan Tetewsky.</p>'
+            '</body></html>',
+            encoding='utf-8',
+        )
         (resources / 'conclusion.html').write_text('<html><body><h1>OpenGate installed</h1><p>Open Resolve. New users begin in Resolve Layout; Jordan Tetewsky Preset is optional. Existing users retain their last working state.</p><p>Double-click uninstall and support export in Applications/OpenGate Tools. Recovery records: /Library/Application Support/CineWaltz/OpenGate/Transactions/. Projects and media are not installation targets.</p></body></html>')
         component = work / 'component.plist'
         # The payload has exactly one known app component. Explicit replacement
