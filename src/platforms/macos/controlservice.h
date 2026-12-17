@@ -31,6 +31,12 @@ public:
     explicit ControlService(QObject *parent) : QObject(parent)
     {
         setObjectName(QStringLiteral("unboundControlService"));
+        // Initialize the shared color commands before constructing PanelControls.
+        // The native lane and clip adapters validate the running Resolve image.
+        for (const char *setting : {"OPENGATE_EXPERIMENTAL_COLOR_MANAGER",
+                                    "OPENGATE_EXPERIMENTAL_COLOR_PAINT",
+                                    "OPENGATE_PERSISTENT_CLIP_COLORS"})
+            if (!qEnvironmentVariableIsSet(setting)) qputenv(setting, "1");
         journal=new CrashSession(this);
         new InteractionDiagnostics(this);
         new ResolveActivationBridge(this);
