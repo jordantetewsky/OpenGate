@@ -42,9 +42,9 @@ We've also added the ability to tint your track lanes and add custom clip paint 
 
 <img width="924" height="1019" alt="Screenshot 2026-12-16 at 8 58 06 PM" src="https://github.com/user-attachments/assets/c7fa8588-a9a9-49ae-9d7f-283fbf6c7474" />
 
-<img width="2052" height="1113" alt="Screenshot 2026-12-16 at 8 57 27 PM" src="https://github.com/user-attachments/assets/1f7cc0eb-7784-4478-a498-3fffae96bb09" />
-
 <img width="1122" height="1166" alt="Screenshot 2026-12-16 at 8 58 29 PM" src="https://github.com/user-attachments/assets/e3dbba34-3003-4200-ad85-90e9dba2f928" />
+
+<img width="2052" height="1113" alt="Screenshot 2026-12-16 at 8 57 27 PM" src="https://github.com/user-attachments/assets/1f7cc0eb-7784-4478-a498-3fffae96bb09" />
 
 <img width="2042" height="1255" alt="Screenshot 2026-12-16 at 8 57 10 PM" src="https://github.com/user-attachments/assets/131dbf79-2de1-4ff1-8e3e-8d38e6a5f365" />
 
