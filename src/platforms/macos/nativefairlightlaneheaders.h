@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "nativefairlightheadercontrolsurface.h"
 #include "nativefairlightlanecontext.h"
 #include <QTimer>
 
@@ -56,6 +57,7 @@ class MacNativeFairlightLaneHeaders : public QObject {
 
   private:
     struct Header {
+        QPointer<MacNativeFairlightHeaderControlSurface> host;
         QPointer<LaneColorMenu> control;
         QVector<int> selectedAudio;
         QVector<MacNativeFairlightBusIdentity::Channel> selectedBuses;
@@ -71,9 +73,9 @@ class MacNativeFairlightLaneHeaders : public QObject {
     bool pending = false, reload = true;
 
     static void remove(Header &header) {
-        if (header.control) {
-            header.control->hide();
-            header.control->deleteLater();
+        if (header.host) {
+            header.host->hide();
+            header.host->deleteLater();
         }
         header = {};
     }
@@ -113,10 +115,14 @@ class MacNativeFairlightLaneHeaders : public QObject {
         QSet<std::uintptr_t> visible;
         for (const auto &row : *rows) {
             if ((!row.busChannel && row.audioIndex < 0) || row.bounds.isEmpty()) continue;
-            // At expanded height the clip count sits above this area. Keep the
-            // native left color strip and the right-side meter clear.
-            const auto free = row.bounds.adjusted(26, 108, -43, -6);
-            if (free.width() < 128 || free.height() < 48 || !surface->rect().intersects(free))
+            // Reserve the clip count on audio tracks and the full Loudness
+            // History section on buses. These offsets are local to the row.
+            constexpr int belowClipCount = 108;
+            constexpr int belowLoudnessHistory = 212;
+            const int top = row.busChannel ? belowLoudnessHistory : belowClipCount;
+            const auto free = row.bounds.adjusted(26, top, -43, -6);
+            const QRect minimumArea(free.topLeft(), QSize(free.width(), 48));
+            if (free.width() < 128 || !free.contains(minimumArea) || !surface->rect().contains(minimumArea))
                 continue;
             QVector<int> targets;
             QVector<MacNativeFairlightBusIdentity::Channel> buses;
@@ -130,7 +136,8 @@ class MacNativeFairlightLaneHeaders : public QObject {
             auto &header = headers[row.track];
             if (header.selectedAudio != targets || header.selectedBuses != buses || header.track != row.track)
                 remove(header);
-            if (!header.control) {
+            if (!header.host || !header.control) {
+                remove(header);
                 const auto refresh = [self = QPointer<MacNativeFairlightLaneHeaders>(this)] {
                     if (self) self->documentChanged();
                 };
@@ -139,19 +146,25 @@ class MacNativeFairlightLaneHeaders : public QObject {
                     : MacNativeFairlightLaneContext::forTrack(surface, sequence, targets,
                         row.audioIndex, refresh, present, true);
                 if (!context) continue;
-                header = {create(*surface, *context), targets, buses, row.track};
+                auto host = new MacNativeFairlightHeaderControlSurface(*surface);
+                auto controls = create(*host, *context);
+                if (!controls) {
+                    delete host;
+                    continue;
+                }
+                host->attach(*controls);
+                header = {host, controls, targets, buses, row.track};
             }
-            if (!header.control) continue;
             const auto minimum = header.control->minimumSizeHint();
             const QRect bounds(free.topLeft(), QSize(free.width(), minimum.height()));
-            if (minimum.width() > free.width() || !free.contains(bounds) || !surface->rect().intersects(bounds))
+            if (minimum.width() > free.width() || !free.contains(bounds) || !surface->rect().contains(bounds))
                 continue;
             visible.insert(row.track);
             if (reload) header.control->reload();
-            if (header.control->geometry() != bounds) header.control->setGeometry(bounds);
-            if (header.control->isHidden()) {
-                header.control->raise();
-                header.control->show();
+            if (header.host->geometry() != bounds) header.host->setGeometry(bounds);
+            if (header.host->isHidden()) {
+                header.host->raise();
+                header.host->show();
             }
         }
         for (auto it = headers.begin(); it != headers.end();) {
