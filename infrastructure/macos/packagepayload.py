@@ -34,6 +34,12 @@ def prepare(root, artifacts, inputs, payload, scripts):
                 'displayed_verification': 'pending' if inputs.get('candidate') else 'passed',
                 'live_macos_verified': False, 'live_windows_verified': False, 'windows_artifact_built': False,
                 'license_file': 'LICENSE'}
+    if inputs.get('tester_preview'):
+        metadata['validation'] = 'Tester preview. Actual Resolve acceptance remains separate.'
+        metadata['failed_fixtures'] = [
+            test for receipt in inputs['verification'] for test in receipt['tests']
+            if test.get('status') != 'PASS' or test.get('exit_code') != 0
+        ]
     copy(inputs['bundle'], payload / RESOLVE / 'IOPlugins/Unbound.dvcp.bundle')
     copy(artifacts / 'OpenGate.app', payload / 'Applications/OpenGate.app')
     info = payload / 'Applications/OpenGate.app/Contents/Info.plist'

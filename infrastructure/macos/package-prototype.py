@@ -24,16 +24,20 @@ def main():
     parser.add_argument('--hidden-receipt', type=pathlib.Path, required=True)
     parser.add_argument('--displayed-receipt', type=pathlib.Path)
     parser.add_argument('--candidate', action='store_true', help='Build a local candidate with displayed checks explicitly pending; never a verified release.')
+    parser.add_argument('--tester-preview', action='store_true', help='Retain completed fixture failures in a downloadable tester preview.')
     parser.add_argument('--sign', action='store_true', help='Use the unique matching Developer ID Application and Installer identities.')
     parser.add_argument('--notary-profile', help='Existing notarytool Keychain profile name; never a password or API key.')
     parser.add_argument('--version', default=(root / 'VERSION').read_text().strip())
     args = parser.parse_args()
+    if args.tester_preview:
+        args.candidate = True
     if args.notary_profile and not args.sign: parser.error('--notary-profile requires --sign')
     if not args.candidate and not (args.sign and args.notary_profile):
         parser.error('Distribution packages require --sign and --notary-profile; local candidates may remain unnotarized.')
     receipts = [args.hidden_receipt] + ([args.displayed_receipt] if args.displayed_receipt else [])
-    inputs = load_inputs(root, args.artifacts, receipts, args.version, candidate=args.candidate)
+    inputs = load_inputs(root, args.artifacts, receipts, args.version, candidate=args.candidate, tester_preview=args.tester_preview)
     inputs['candidate'] = args.candidate
+    inputs['tester_preview'] = args.tester_preview
     inputs['signing'] = identities() if args.sign else None
     inputs['notary_profile'] = args.notary_profile
     packaging = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
