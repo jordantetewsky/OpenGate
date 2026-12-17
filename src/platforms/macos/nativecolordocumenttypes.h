@@ -6,7 +6,7 @@
 #include <optional>
 
 namespace Unbound::MacNativeColorDocumentTypes {
-enum class Layout { Baseline, Beta21, Studio20, Studio2122 };
+enum class Layout { Baseline, Beta21, Studio20, Studio2122, Studio2100 };
 
 struct Types {
     Layout layout;
@@ -71,6 +71,15 @@ inline std::optional<Types> resolve() {
                      0x258, 0x400, 0x1007c3ef0ULL, 0x11d9cd7d0ULL,
                      0x104138bd8ULL, 0x11d592708ULL, {0x11d3f1b28ULL, 0x11d3f3b40ULL, 0x11d3f2b70ULL},
                      0x11d812a58ULL};
+    // Resolve Studio 21.0 build 48, distinct from the public beta.
+    static const auto studio2100 = verifyImage(
+        "50d482305d511bfd5ed097c5014aa7ce6bd00d20730cdd57509699d97453bae0", 480054352);
+    if (studio2100.valid)
+        return Types{Layout::Studio2100, studio2100.slide, 0x11b55c6e0ULL, 0x11b55a558ULL,
+                     0x11b55a8a0ULL, 0x11b55d588ULL, 0x11b755ba8ULL, 0x150, 1,
+                     0x11b558be8ULL, 0x11b53dc08ULL, 0x258, 0x400, 0x1007ae398ULL,
+                     0x11bafc6e8ULL, 0x10400af0cULL, 0x11b6f75d8ULL,
+                     {0x11b55be08ULL, 0x11b55adc8ULL, 0x11b55cdd0ULL}};
     return std::nullopt;
 }
 } // namespace Unbound::MacNativeColorDocumentTypes
