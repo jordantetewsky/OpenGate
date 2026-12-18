@@ -79,6 +79,7 @@ class NativeTimelineClipPaint : public QWidget {
     TimelineProxyExposure exposure;
     LaneBackgroundReplay laneBackground;
 #ifdef Q_OS_WIN
+    QImage previousReplay;
     TimelinePaintTiming paintTiming{QStringLiteral("native-viewport-replay")};
 #endif
     bool capturing = false;
@@ -86,6 +87,9 @@ class NativeTimelineClipPaint : public QWidget {
     void clearPresentation() {
         hide();
         replay = {};
+#ifdef Q_OS_WIN
+        previousReplay = {};
+#endif
     }
 
     void refresh() {
@@ -113,7 +117,9 @@ class NativeTimelineClipPaint : public QWidget {
             return;
         }
 #ifdef Q_OS_WIN
-        const QImage previous = replay;
+        // Reuse the two buffers across refreshes instead of forcing a full
+        // image detachment and allocation on every native paint.
+        replay.swap(previousReplay);
         TimelinePaintTiming::Sample timing(paintTiming);
 #endif
         if (!capture(area, viewport)) {
@@ -139,7 +145,7 @@ class NativeTimelineClipPaint : public QWidget {
 #ifdef Q_OS_WIN
         // Repainting a child overlay can itself damage its parent viewport.
         // Do not republish identical pixels and provoke another native paint.
-        if (!coverageChanged && previous == replay) return;
+        if (!coverageChanged && previousReplay == replay) return;
 #endif
         update(affected);
     }
