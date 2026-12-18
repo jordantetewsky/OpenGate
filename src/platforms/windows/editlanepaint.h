@@ -59,7 +59,7 @@ class WindowsEditLanePaint final : public QObject {
         using namespace TimelineEditLaneFill;
         const auto layout = TimelineTrackHeaderLayout::discover(view);
         TimelineEditLaneFillEvidence evidence(*view);
-        const auto append = [&](QGraphicsObject *header, const QRectF &bounds, Surface surface, QGraphicsView *section) {
+        const auto append = [&](QGraphicsObject *header, const QRectF &bounds, Surface surface, QGraphicsView *section, const QRectF &nativeBounds = {}) {
             if (!header) return;
             const auto key = WindowsNativeEditTrackIdentity::inspect(header).key();
             if (key.isEmpty()) return;
@@ -67,7 +67,7 @@ class WindowsEditLanePaint final : public QObject {
             const auto fill = evidence.match(*header, bounds, surface, section);
             if (!fill.rect.isEmpty()) result.append({key, fill.rect, bounds, fill.color, isHeader});
             if (isHeader) {
-                const auto gutter = evidence.match(*header, bounds, surface, section, true);
+                const auto gutter = evidence.match(*header, bounds, surface, section, true, nativeBounds);
                 if (!gutter.rect.isEmpty()) result.append({key, gutter.rect, bounds, gutter.color, true});
             }
         };
@@ -78,7 +78,8 @@ class WindowsEditLanePaint final : public QObject {
         if (invertible)
             for (const auto &row : layout.nativeHeaderRows)
                 append(row.header, sceneFromViewport.mapRect(row.viewportBounds), Surface::Header,
-                    row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr);
+                    row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr,
+                    sceneFromViewport.mapRect(row.unclippedBounds));
         return result;
     }
 };

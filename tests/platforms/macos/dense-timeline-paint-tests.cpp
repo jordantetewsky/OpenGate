@@ -38,6 +38,8 @@ static bool materialChecks() {
     ColorPreset preset;
     preset.color = QColor(80, 135, 155);
     preset.texture = "grain";
+    preset.stops = {{QColor(31, 90, 110), 0., 1.}, {QColor(180, 80, 70), 1., 1.}};
+    preset.angle = 31;
     preset.strength = .75;
     LaneColor lane = LaneColor::fromSwatch(preset);
     for (double dpr : {1., 1.5, 2.}) {
@@ -93,6 +95,12 @@ static bool sectionAndClipChecks() {
         !evidence.match(*next, QRectF(260, 32, 740, 32), Surface::Body, nullptr).rect.isEmpty() ||
         !evidence.match(*next, QRectF(260, 32, 740, 32), Surface::Header, &section).rect.isEmpty()) return false;
 
+    auto stored = view.property("openGateLaneBackgroundEvidence").toJsonObject();
+    stored[key(first) + "-header"] = QJsonObject{{"native_strip", QJsonArray{0, 64, 260, 32}},
+        {"opaque_fill_candidates", QJsonArray{QJsonObject{{"rect", QJsonArray{4, 64, 7, 31}}, {"color", "#212126"}}}}};
+    view.setProperty("openGateLaneBackgroundEvidence", stored);
+    const auto gutter = evidence.match(*first, QRectF(0, 100, 260, 59), Surface::Header, &section, true, QRectF(0, 100, 260, 60));
+    if (gutter.rect != QRectF(4, 100, 7, 59)) return false;
     auto bindings = TimelineClipColorBindings::ensure(&view);
     {
         auto batch = TimelineClipColorBindings::RepaintBatch(bindings);

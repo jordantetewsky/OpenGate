@@ -126,7 +126,8 @@ private:
                 const auto section = row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr;
                 const auto match = evidence.match(*row.header, bounds, Surface::Header, section);
                 if (!match.rect.isEmpty()) result.append({id, match.rect, bounds, match.color, true});
-                const auto gutter = evidence.match(*row.header, bounds, Surface::Header, section, true);
+                const auto gutter = evidence.match(*row.header, bounds, Surface::Header, section, true,
+                    sceneFromViewport.mapRect(row.unclippedBounds));
                 if (!gutter.rect.isEmpty()) result.append({id, gutter.rect, bounds, gutter.color, true});
             }
         }
