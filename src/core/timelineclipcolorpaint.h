@@ -20,12 +20,15 @@ class TimelineClipColorPaint {
                          const QRectF &area) {
         if (!presentation) return render(view, target, native, nullptr, area);
         const bool hasProjection = presentation->refreshProjection();
-        lanes.setUnderlays(presentation->current());
+        const auto initial = presentation->current();
+        lanes.setUnderlays(initial);
         const auto before = presentation->revision();
         const bool painted = render(view, target, native, &lanes, area);
         if (!hasProjection) return painted;
         presentation->refreshProjection();
         if (before == presentation->revision()) return painted;
+        const auto updated = presentation->current();
+        if (TimelineLanePresentation::samePaintIn(area, initial, updated)) return painted;
 
         // The first replay observed a native background in its new geometry.
         // Replace the capture before presenting it, including translucent pixels.
@@ -33,7 +36,7 @@ class TimelineClipColorPaint {
         target->setCompositionMode(QPainter::CompositionMode_Source);
         target->fillRect(area, Qt::transparent);
         target->restore();
-        lanes.setUnderlays(presentation->current());
+        lanes.setUnderlays(updated);
         return render(view, target, native, &lanes, area);
     }
 
@@ -41,7 +44,7 @@ class TimelineClipColorPaint {
                 const std::function<void(QPainter *)> &native,
                 LaneBackgroundReplay *lanes = nullptr, const QRectF &probeArea = {}) {
         auto bindings = TimelineClipColorBindings::find(view);
-        const auto regions = bindings ? bindings->regions() : QVector<ClipFillRegion>();
+        const auto regions = bindings ? bindings->regions(probeArea) : QVector<ClipFillRegion>();
         bool invertible = false;
         const auto inverse = target->deviceTransform().inverted(&invertible);
         if (lanes && lanes->isEmpty()) lanes = nullptr;

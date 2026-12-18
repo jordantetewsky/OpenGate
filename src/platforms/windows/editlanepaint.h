@@ -2,6 +2,7 @@
 #pragma once
 #include "../../core/nativetimelineclippaint.h"
 #include "../../core/timelineeditlanepaint.h"
+#include "../../core/timelineeditlanefillevidence.h"
 #include "nativeedittrackidentity.h"
 
 namespace Unbound {
@@ -57,27 +58,27 @@ class WindowsEditLanePaint final : public QObject {
         QVector<LaneBounds> result;
         using namespace TimelineEditLaneFill;
         const auto layout = TimelineTrackHeaderLayout::discover(view);
-        const auto append = [&](QGraphicsObject *header, const QRectF &bounds, Surface surface) {
+        TimelineEditLaneFillEvidence evidence(*view);
+        const auto append = [&](QGraphicsObject *header, const QRectF &bounds, Surface surface, QGraphicsView *section) {
             if (!header) return;
             const auto key = WindowsNativeEditTrackIdentity::inspect(header).key();
             if (key.isEmpty()) return;
             const bool isHeader = surface == Surface::Header;
-            const auto candidates = TimelineEditLaneBackgroundProbe::evidence(*view, *header, isHeader)
-                ["opaque_fill_candidates"].toArray();
-            const auto fill = last(bounds, candidates, surface);
+            const auto fill = evidence.match(*header, bounds, surface, section);
             if (!fill.rect.isEmpty()) result.append({key, fill.rect, bounds, fill.color, isHeader});
             if (isHeader) {
-                const auto gutter = last(bounds, candidates, surface, true);
+                const auto gutter = evidence.match(*header, bounds, surface, section, true);
                 if (!gutter.rect.isEmpty()) result.append({key, gutter.rect, bounds, gutter.color, true});
             }
         };
         for (const auto &row : TimelineEditLaneRows::discover(*view, layout.nativeHeaderRows))
-            append(row.header, row.sceneBounds, Surface::Body);
+            append(row.header, row.sceneBounds, Surface::Body, row.body);
         bool invertible = false;
         const auto sceneFromViewport = view->viewportTransform().inverted(&invertible);
         if (invertible)
             for (const auto &row : layout.nativeHeaderRows)
-                append(row.header, sceneFromViewport.mapRect(row.viewportBounds), Surface::Header);
+                append(row.header, sceneFromViewport.mapRect(row.viewportBounds), Surface::Header,
+                    row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr);
         return result;
     }
 };

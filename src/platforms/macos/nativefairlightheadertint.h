@@ -69,10 +69,7 @@ class MacNativeFairlightHeaderTint {
         tiles = std::move(next);
         changed |= !tiles.isEmpty() && owner != this;
         if ((!tiles.isEmpty() || artwork.available(view)) && !attach()) return;
-        if (changed && view) {
-            view->update();
-            view->repaint();
-        }
+        if (changed && view) view->update();
     }
 
     void presentControls(QWidget *controls, QVector<MacNativeFairlightHeaderArtwork::Row> rows) {
@@ -84,10 +81,7 @@ class MacNativeFairlightHeaderTint {
         const bool changed = artwork.publish(controls, std::move(rows));
         if (controls && artwork.available(controls) && !attach()) return;
         if (changed) {
-            if (view && view->isVisible()) {
-                view->update();
-                view->repaint();
-            }
+            if (view && view->isVisible()) view->update();
             if (previous && previous != view && previous->isVisible()) previous->update();
         }
     }

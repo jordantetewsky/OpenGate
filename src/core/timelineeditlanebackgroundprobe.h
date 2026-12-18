@@ -36,7 +36,8 @@ class TimelineEditLaneBackgroundProbe {
         if (invertible) {
             for (const auto &row : layout.nativeHeaderRows)
                 sample(sceneFromViewport.mapRect(row.viewportBounds), area,
-                       QStringLiteral("UiTiTrackControlItem"), row.header, true);
+                       QStringLiteral("UiTiTrackControlItem"), row.header, true,
+                       row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr);
         }
         if (rows.isEmpty()) return false;
         inverse = sceneFromDevice;

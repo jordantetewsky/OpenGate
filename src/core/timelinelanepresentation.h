@@ -51,6 +51,26 @@ class TimelineLanePresentation : public QObject {
 
     quint64 revision() const { return paintRevision; }
 
+    // Geometry discovery elsewhere in the scene cannot invalidate the pixels
+    // of a different capture. Preserve the conservative replay for any change
+    // that can reach this capture, including removal and drawing order.
+    static bool samePaintIn(const QRectF &area, const LaneBackgroundReplay::Underlays &before,
+                            const LaneBackgroundReplay::Underlays &after) {
+        if (area.isEmpty()) return false;
+        const auto relevant = [&area](const auto &entry) {
+            return entry.lane.opacity > 0 && entry.nativeBackground.intersected(entry.laneBounds).intersects(area);
+        };
+        auto left = before.cbegin(), right = after.cbegin();
+        while (true) {
+            while (left != before.cend() && !relevant(*left)) ++left;
+            while (right != after.cend() && !relevant(*right)) ++right;
+            if (left == before.cend() || right == after.cend())
+                return left == before.cend() && right == after.cend();
+            if (!equivalent(*left, *right)) return false;
+            ++left; ++right;
+        }
+    }
+
     void setProjection(QGraphicsScene *expected, std::function<void()> next) {
         projectionScene = expected;
         project = std::move(next);

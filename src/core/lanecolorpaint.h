@@ -3,6 +3,9 @@
 #include "colorpresetpaint.h"
 #include "lanecolor.h"
 #include <QImage>
+#include <QCache>
+#include <QDataStream>
+#include <QJsonDocument>
 
 namespace Unbound {
 // Keep the saved gradient on controls at a fixed presentation strength.
@@ -58,17 +61,34 @@ class LaneColorPaint {
         const auto pixels = QRectF(visible.topLeft() * scale, visible.size() * scale).toAlignedRect();
         if (pixels.isEmpty() || qint64(pixels.width()) * pixels.height() > 8 * 1024 * 1024)
             return;
-        QImage layer(pixels.size(), QImage::Format_ARGB32_Premultiplied);
-        if (layer.isNull()) return;
-        layer.setDevicePixelRatio(scale);
-        layer.fill(Qt::transparent);
         const QPointF origin = QPointF(pixels.topLeft()) / scale;
-        {
-            QPainter painter(&layer);
-            painter.translate(-origin);
-            if (material == Material::Complete)
-                preset.fill(painter, visible, style, laneBounds, false);
-            preset.texture(painter, visible, style, laneBounds, {}, lane.textureScale / 100.0);
+        const auto localLane = laneBounds.translated(-origin);
+        const auto localVisible = visible.translated(-origin);
+        // The raster material is independent of opacity and absolute row
+        // position. Preserve the exact fractional pixel phase in the key.
+        QByteArray key;
+        QDataStream stream(&key, QIODevice::WriteOnly);
+        stream << QJsonDocument(style.json()).toJson(QJsonDocument::Compact)
+               << pixels.size() << localLane << localVisible << scale
+               << lane.textureScale << int(material);
+        auto cached = materialCache.object(key);
+        QImage layer;
+        if (cached) {
+            layer = *cached;
+        } else {
+            layer = QImage(pixels.size(), QImage::Format_ARGB32_Premultiplied);
+            if (layer.isNull()) return;
+            layer.setDevicePixelRatio(scale);
+            layer.fill(Qt::transparent);
+            {
+                QPainter painter(&layer);
+                if (material == Material::Complete)
+                    preset.fill(painter, localVisible, style, localLane, false);
+                preset.texture(painter, localVisible, style, localLane, {}, lane.textureScale / 100.0);
+            }
+            // QCache costs are KiB. Bound retained material across dense lanes
+            // and changing track sizes to 32 MiB per painter.
+            materialCache.insert(key, new QImage(layer), int((layer.sizeInBytes() + 1023) / 1024));
         }
         target.save();
         target.setClipRect(visible, Qt::IntersectClip);
@@ -79,5 +99,6 @@ class LaneColorPaint {
 
   private:
     ColorPresetPaint preset;
+    QCache<QByteArray, QImage> materialCache{32 * 1024};
 };
 } // namespace Unbound

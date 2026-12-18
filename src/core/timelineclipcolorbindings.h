@@ -133,7 +133,7 @@ class TimelineClipColorBindings : public QObject {
         if (before != entries.size())
             changed();
     }
-    QVector<ClipFillRegion> regions() const {
+    QVector<ClipFillRegion> regions(const QRectF &capture = {}) const {
         QVector<ClipFillRegion> result;
         QHash<QGraphicsView *, QRectF> exposures;
         for (auto &entry : entries)
@@ -149,7 +149,8 @@ class TimelineClipColorBindings : public QObject {
                 if (exposed.isEmpty())
                     continue;
                 const auto bounds = inRootScene(entry, full), visible = inRootScene(entry, exposed);
-                if (!bounds.isEmpty() && !visible.isEmpty()) {
+                if (!bounds.isEmpty() && !visible.isEmpty() &&
+                    (capture.isEmpty() || capture.intersects(visible))) {
                     ClipFillRegion region{bounds, entry.color, visible, entry.style};
                     region.graphicsIdentity = quintptr(entry.clip.data());
                     if (entry.style) {

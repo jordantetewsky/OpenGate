@@ -3,6 +3,7 @@
 // Connect Edit lane color commands, native selection and timeline presentation.
 #include "../../core/timelineeditlaneselection.h"
 #include "../../core/timelineeditlanepaint.h"
+#include "../../core/timelineeditlanefillevidence.h"
 #include "../../core/timelinelaneselectionbutton.h"
 #include "../../core/timelineindexlanerows.h"
 #include <QScopedValueRollback>
@@ -106,10 +107,10 @@ private:
         const auto layout = TimelineTrackHeaderLayout::discover(&view);
         QVector<TimelineEditLanePaint::LaneBounds> result;
         using namespace TimelineEditLaneFill;
+        TimelineEditLaneFillEvidence evidence(view);
         for (const auto &row : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
             if (!row.header) continue;
-            const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
-            const auto match = last(row.sceneBounds, evidence["opaque_fill_candidates"].toArray(), Surface::Body);
+            const auto match = evidence.match(*row.header, row.sceneBounds, Surface::Body, row.body);
             if (match.rect.isEmpty()) continue;
             const auto id = key(row.header);
             if (!id.isEmpty()) result.append({id, match.rect, row.sceneBounds, match.color});
@@ -122,11 +123,10 @@ private:
                 const auto id = key(row.header);
                 if (id.isEmpty()) continue;
                 const auto bounds = sceneFromViewport.mapRect(row.viewportBounds);
-                const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header, true);
-                const auto candidates = evidence["opaque_fill_candidates"].toArray();
-                const auto match = last(bounds, candidates, Surface::Header);
+                const auto section = row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr;
+                const auto match = evidence.match(*row.header, bounds, Surface::Header, section);
                 if (!match.rect.isEmpty()) result.append({id, match.rect, bounds, match.color, true});
-                const auto gutter = last(bounds, candidates, Surface::Header, true);
+                const auto gutter = evidence.match(*row.header, bounds, Surface::Header, section, true);
                 if (!gutter.rect.isEmpty()) result.append({id, gutter.rect, bounds, gutter.color, true});
             }
         }
