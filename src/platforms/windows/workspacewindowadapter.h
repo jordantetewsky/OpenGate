@@ -8,7 +8,8 @@ namespace Unbound {
 class WorkspaceHostWindow : public PaneFloatingWindow {
 public:
     WorkspaceHostWindow(QWidget *owner,Qt::WindowFlags flags) {
-        flags=(flags & ~Qt::WindowType_Mask)|Qt::Window|Qt::CustomizeWindowHint|Qt::WindowSystemMenuHint;
+        flags=(flags & ~Qt::WindowType_Mask)|Qt::Window|Qt::CustomizeWindowHint|Qt::WindowSystemMenuHint|
+            Qt::WindowCloseButtonHint|Qt::WindowMinimizeButtonHint|Qt::WindowMaximizeButtonHint;
         setParent(owner,flags);setNativeTitleBarEnabled(true);
         if(owner)inheritPaneTaskbarIdentity(this,owner);
     }

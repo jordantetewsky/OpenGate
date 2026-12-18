@@ -90,6 +90,25 @@ jobs:
             if (!$runtime.HasExited) { Stop-Process -Id $runtime.Id -Force }
           }
           Write-Host 'PASS: tester installer, Resolve plugin and Color Manager workflow files, installed launcher'
+      - name: Verify uninstall removes the OpenGate startup bundle
+        if: ${{ inputs.tester_preview && !inputs.build_only }}
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'OpenGate-preview'
+          $support = Join-Path $env:ProgramData 'Blackmagic Design/DaVinci Resolve/Support'
+          $plugins = Join-Path $support 'IOPlugins'
+          $bundle = Join-Path $plugins 'OpenGate.dvcp.bundle'
+          $outside = Join-Path $plugins 'UnrelatedPlugin.fixture'
+          Set-Content -LiteralPath (Join-Path $bundle 'previous-preview.fixture') -Value 'leftover'
+          Set-Content -LiteralPath $outside -Value 'preserve'
+          $uninstaller = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' | Select-Object -First 1
+          if (!$uninstaller) { throw 'OpenGate uninstaller is missing' }
+          $result = Start-Process $uninstaller.FullName -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Uninstall failed: $($result.ExitCode)" }
+          if ((Test-Path -LiteralPath $bundle) -or (Test-Path -LiteralPath (Join-Path $root 'Unbound.dll')) -or (Test-Path -LiteralPath (Join-Path $support 'Workflow Integration Plugins/OpenGate - Clips & Tracks Color Manager.py'))) { throw 'OpenGate runtime or workflow files remain after uninstall' }
+          if (!(Test-Path -LiteralPath $outside)) { throw 'Uninstall removed an unrelated plugin' }
+          Remove-Item -LiteralPath $outside
+          Write-Host 'PASS: uninstall removes OpenGate-owned runtime and stale startup bundle without removing other plugins'
       - name: Verify support export without changing settings or stopping Resolve
         if: ${{ !inputs.build_only }}
         shell: powershell

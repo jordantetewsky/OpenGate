@@ -37,6 +37,9 @@ int main(int argc,char **argv) {
     Unbound::WorkspaceHostWindow host(&main,Qt::Tool);host.resize(320,240);host.show();
     Unbound::WorkspaceHostWindow hidden(&main,Qt::Tool);hidden.resize(300,200);hidden.show();hidden.hide();settle();
     check((Unbound::nativeChromeFlags(&host)&3)==3,"managed host retains actual Windows caption and resize border");
+    check(host.windowFlags().testFlag(Qt::WindowCloseButtonHint),"managed host requests a native close button");
+    const auto closeState=GetMenuState(GetSystemMenu(reinterpret_cast<HWND>(host.winId()),FALSE),SC_CLOSE,MF_BYCOMMAND);
+    check(closeState!=UINT(-1)&&!(closeState&(MF_DISABLED|MF_GRAYED)),"native close command is enabled");
     const auto originalOwner=GetWindow(reinterpret_cast<HWND>(host.winId()),GW_OWNER);
     check(originalOwner==reinterpret_cast<HWND>(main.winId()),"managed host retains native Resolve ownership");
     check(Unbound::setNativeBackgroundHidden(&main,{&host,&hidden},true),"native background hide succeeds with retained owned hosts");settle();

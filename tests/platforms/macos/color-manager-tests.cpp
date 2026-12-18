@@ -188,6 +188,18 @@ int main(int argc, char **argv) {
         check(commands.invoke("fixture.texture-display","opengate-command-toolbar")&&explicitClicks==1&&line->hasFocus()&&line->text()==text,
               "explicit toolbar operation preserves active text editor and caret without enabling typed commands");
     }
+    const auto retainedHost = session.window();
+    retainedHost->close();
+    QApplication::processEvents();
+    check(session.active() && session.hiddenByUser() && !retainedHost->isVisible(),
+          "closing Color Manager hides its retained host");
+    page.hide();
+    page.show();
+    QApplication::processEvents();
+    check(!retainedHost->isVisible(), "page return does not reopen a dismissed Color Manager");
+    session.setHiddenByUser(false);
+    check(session.window() == retainedHost && retainedHost->isVisible(),
+          "explicit recall reuses the existing Color Manager host");
     check(session.dock().isEmpty() && !session.active() && !widget->isVisible(),
           "native return parks the manager without leaving a native slot footprint");
     {

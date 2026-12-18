@@ -56,6 +56,10 @@ Name: "{group}\OpenGate"; Filename: "{app}\Unbound.exe"
 Name: "{group}\Export OpenGate Support Logs"; Filename: "{app}\Export OpenGate Support Logs.cmd"
 Name: "{group}\Prototype limitations"; Filename: "{app}\README.txt"
 Name: "{group}\Uninstall OpenGate"; Filename: "{uninstallexe}"
+[UninstallDelete]
+; Remove the entire OpenGate-owned startup bundle, including leftovers from
+; older previews. Preserve Resolve's other plugins and the user's presets.
+Type: filesandordirs; Name: "{commonappdata}\Blackmagic Design\DaVinci Resolve\Support\IOPlugins\OpenGate.dvcp.bundle"
 [Code]
 function ResolveStopReason(): String;
 var Locator, Services, Processes: Variant;

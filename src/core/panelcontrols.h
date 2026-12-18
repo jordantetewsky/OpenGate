@@ -224,8 +224,13 @@ public:
             {"Timeline Toolbar", "frameEditToolbarTop", "", false},
             {"Workspace Toolbar", "unboundWorkspaceToolbar", "", false}
         };
-        if(colorManagerEnabled)
-            panels.append(Panel{Unbound::ColorManagerPanel::label(),Unbound::ColorManagerPanel::id(),"",false});
+        if(colorManagerEnabled) {
+            Panel manager{Unbound::ColorManagerPanel::label(),Unbound::ColorManagerPanel::id(),"",false};
+#ifdef Q_OS_WIN
+            manager.layoutIndependent=true;
+#endif
+            panels.append(manager);
+        }
         if(inputCustomizationEnabled) {
             Panel input{Unbound::InputCustomizationPanel::label(),Unbound::InputCustomizationPanel::id(),"",false};
             input.layoutIndependent=true;panels.append(input);
@@ -289,6 +294,12 @@ public:
         for (int i = 0; i < panels.size(); ++i) {
             auto &panel = panels[i];
             panel.saved = savedPanels[panel.name].toObject();
+#ifdef Q_OS_WIN
+            // The Windows utility retains placement, but is only opened on request
+            // after a new process starts (including after reinstalling OpenGate).
+            if (panel.name==Unbound::ColorManagerPanel::id() && !panel.saved.isEmpty())
+                panel.saved["hidden"]=true;
+#endif
             panel.desired = panel.saved["floating"].toBool();
             panel.session = new Unbound::ManagedPanelSession(this);
             panel.session->beforeLayoutTransfer=[this] {return releaseWorkspaceBands();};
