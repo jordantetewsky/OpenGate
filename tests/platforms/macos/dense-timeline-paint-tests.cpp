@@ -38,7 +38,7 @@ static bool materialChecks() {
     ColorPreset preset;
     preset.color = QColor(80, 135, 155);
     preset.texture = "grain";
-    preset.stops = {{QColor(31, 90, 110), 0., 1.}, {QColor(180, 80, 70), 1., 1.}};
+    preset.stops = {{"left", QColor(31, 90, 110), 0., 1.}, {"right", QColor(180, 80, 70), 1., 1.}};
     preset.angle = 31;
     preset.strength = .75;
     LaneColor lane = LaneColor::fromSwatch(preset);
