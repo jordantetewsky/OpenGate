@@ -56,6 +56,10 @@ class MacNativeFairlightLanePaint : public QObject {
         prepare();
     }
 
+    void presentHeaderControls(QWidget *surface, QVector<MacNativeFairlightHeaderArtwork::Row> rows) {
+        headerTint.presentControls(surface, std::move(rows));
+    }
+
   protected:
     bool eventFilter(QObject *object, QEvent *event) override {
         switch (event->type()) {

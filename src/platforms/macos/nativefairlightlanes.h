@@ -19,7 +19,10 @@ public:
                 if (!self) return;
                 self->refreshPaint();
                 if (refreshEdit) refreshEdit();
-            }, presentation());
+            }, presentation(),
+            [paint = paint](QWidget *surface, QVector<MacNativeFairlightHeaderArtwork::Row> rows) {
+                if (paint) paint->presentHeaderControls(surface, std::move(rows));
+            });
     }
 
     void documentChanged() {

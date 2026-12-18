@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include <QPaintEvent>
-#include <QPainter>
+#include "nativefairlightheaderartwork.h"
+#include <QImage>
 #include <QVBoxLayout>
 #include <QWidget>
 
 namespace Unbound {
-// Give the controls their own opaque surface above Resolve's GPU track headers.
+// Lay out the shared widgets off screen and rasterize only their foreground.
+// The native Fairlight header pass owns all visible pixels.
 class MacNativeFairlightHeaderControlSurface final : public QWidget {
   public:
     explicit MacNativeFairlightHeaderControlSurface(QWidget &parent) : QWidget(&parent) {
-        setAttribute(Qt::WA_DontCreateNativeAncestors);
-        setAttribute(Qt::WA_NativeWindow);
-        setAttribute(Qt::WA_OpaquePaintEvent);
+        hide();
     }
 
     void attach(QWidget &controls) {
@@ -21,12 +20,15 @@ class MacNativeFairlightHeaderControlSurface final : public QWidget {
         layout->addWidget(&controls);
     }
 
-  protected:
-    void paintEvent(QPaintEvent *event) override {
-        auto background = palette().color(QPalette::Window);
-        background.setAlpha(255);
-        QPainter painter(this);
-        painter.fillRect(event->rect(), background);
+    QImage renderControls() {
+        ensurePolished();
+        layout()->activate();
+        QImage raster(size(), QImage::Format_ARGB32_Premultiplied);
+        if (!raster.isNull()) {
+            raster.fill(Qt::transparent);
+            render(&raster, QPoint(), QRegion(), QWidget::DrawChildren);
+        }
+        return raster;
     }
 };
 } // namespace Unbound
