@@ -10,6 +10,7 @@
 #include "../../../src/core/timelinecontentviewport.h"
 #include "../../../src/core/latencystats.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../core/workspace-callers/trackheightdamagechecks.h"
 
 class DenseClip : public QGraphicsItem {
 public:
@@ -42,6 +43,7 @@ public:
 };
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir temporary;
+    if (!OpenGateTest::trackHeightDamageChecks()) { std::fprintf(stderr, "FAIL track height damage\n"); return 1; }
     qputenv("UNBOUND_DIAGNOSTICS_DIR",temporary.path().toUtf8());
     QJsonObject results{{"kind","synthetic Qt Timeline UI workload; no media decoding or native GPU playback"}};
     for(double factor:{.7,1.,1.47,2.13,3.}) {

@@ -44,6 +44,15 @@ int main(int argc,char **argv) {
     });
     ok &= !Unbound::nativeHeaderMenuFrameForTest(&main).isEmpty()&&Unbound::nativeHeaderMenuFrameForTest(&first).isEmpty()&&Unbound::nativeHeaderMenuFrameForTest(&second).isEmpty();
     toolbar.hide();headers.schedule();settle();ok &= !Unbound::nativeHeaderMenuFrameForTest(&main).isEmpty();toolbar.show();
+    QWidget page(&main);
+    const auto editFrame=Unbound::nativeHeaderMenuFrameForTest(&main);
+    for (const auto name : {"WStackPage_Audio", "WStackPage_Fusion", "WStackPage_Color", "WStackPage_Deliver", "WStackPage_FirstCut", "WStackPage_Browse"}) {
+        page.hide();page.setObjectName(name);page.show();settle();
+        ok &= Unbound::nativeHeaderMenuFrameForTest(&main).isEmpty();
+    }
+    page.hide();page.setObjectName("WStackPage_Conform");page.show();settle();
+    ok &= Unbound::nativeHeaderMenuFrameForTest(&main)==editFrame;
+    page.hide();settle();
     project->hide();project->setText("Project B");headers.schedule();settle();do { const bool passed=(first.windowTitle()=="Timeline"); if(!passed)std::fprintf(stderr,"FAIL header line %d\n",__LINE__); ok &= passed; } while(false);
     QMenu local;headers.populate(&local,&second);do { const bool passed=(local.actions().size()==3 && local.actions()[1]->text()=="Source Monitor"); if(!passed)std::fprintf(stderr,"FAIL header line %d\n",__LINE__); ok &= passed; } while(false);
     local.actions()[1]->trigger();settle();do { const bool passed=(!source && calls==1); if(!passed)std::fprintf(stderr,"FAIL header line %d\n",__LINE__); ok &= passed; } while(false);
