@@ -34,9 +34,22 @@ class NativeTimelineClipPaint : public QWidget {
         updates->observeViewportPaint = false;
 #endif
         updates->capturing = [this] { return capturing; };
-        updates->damaged = [this](const QList<QRectF> &) { schedule(); };
+        updates->damaged = [this](const QList<QRectF> &rects) {
+#ifdef Q_OS_WIN
+            requestNativeDamage(rects);
+#else
+            Q_UNUSED(rects);
+#endif
+            schedule();
+        };
+#ifdef Q_OS_WIN
+        updates->viewportDamaged = [this](const QList<QRectF> &) { schedule(); };
+#endif
         updates->layoutChanged = [this] {
             updates->geometryObserved();
+#ifdef Q_OS_WIN
+            requestNativeDamage({});
+#endif
             schedule();
         };
         updates->suspended = [this] { schedule(); };
@@ -84,6 +97,20 @@ class NativeTimelineClipPaint : public QWidget {
 #endif
     bool capturing = false;
 
+#ifdef Q_OS_WIN
+    void requestNativeDamage(const QList<QRectF> &rects) {
+        if (capturing || isHidden() || !usesOriginalViewport(view)) return;
+        auto native = view->viewport();
+        QRegion damage;
+        if (rects.isEmpty()) damage = native->rect();
+        else for (const auto &rect : rects) damage += view->mapFromScene(rect).boundingRect();
+        // Repaint the real, uncovered timeline wherever its scene has changed.
+        // Native paint notifications themselves never re-request this damage.
+        damage &= native->rect();
+        damage -= mask();
+        if (!damage.isEmpty()) native->update(damage);
+    }
+#endif
     void clearPresentation() {
         hide();
         replay = {};

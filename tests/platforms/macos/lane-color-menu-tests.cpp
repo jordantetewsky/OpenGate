@@ -425,6 +425,33 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     view.viewport()->repaint();
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (markerPixel(10) == QColor(Qt::red) || markerPixel(90) != QColor(Qt::red)) return reject(__LINE__);
+    // A native view with deferred automatic updates must still receive damage
+    // outside the colored replay. Merely moving the replay leaves a split line.
+    class NativeDamageProbe : public QObject {
+    public:
+        QRect uncovered;
+        int paints = 0;
+    protected:
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::Paint && static_cast<QPaintEvent *>(event)->region().intersects(uncovered))
+                ++paints;
+            return false;
+        }
+    } nativeDamage;
+    auto outside = scene.addRect(QRectF(122, 5, 5, 10), Qt::NoPen, gray);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    const auto mode = view.viewportUpdateMode();
+    view.setViewportUpdateMode(QGraphicsView::NoViewportUpdate);
+    nativeDamage.uncovered = view.mapFromScene(outside->rect()).boundingRect().intersected(view.viewport()->rect());
+    if (nativeDamage.uncovered.isEmpty()) return reject(__LINE__);
+    view.viewport()->installEventFilter(&nativeDamage);
+    outside->setBrush(Qt::blue);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    view.viewport()->removeEventFilter(&nativeDamage);
+    view.setViewportUpdateMode(mode);
+    if (!nativeDamage.paints) return reject(__LINE__);
+    scene.removeItem(outside);
+    delete outside;
     scene.removeItem(marker);
     delete marker;
     for (int i = 0; i < 8; ++i) QApplication::processEvents();

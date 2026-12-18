@@ -56,12 +56,15 @@ public:
         pendingPaint-=region;if(pendingPaint.isEmpty())paint.stop();
     }
     std::function<void(const QList<QRectF> &)> damaged;
+    // A native paint already in progress is distinct from new scene damage.
+    // By default both continue to use the existing damage callback.
+    std::function<void(const QList<QRectF> &)> viewportDamaged;
     void commandCompleted(){if(!stopped && view && view->isVisible() && damaged)damaged({});}
     void stop() {
         if(auto activity=NativeCommandActivity::existing())activity->unsubscribe(commandSubscription);
         commandSubscription=0;
         stopped=true;layout.stop();paint.stop();pendingPaint=QRegion();
-        layoutChanged={};repaint={};suspended={};damaged={};paintReady={};headerMovesWithTime={};commandObserved={};capturing={};
+        layoutChanged={};repaint={};suspended={};damaged={};viewportDamaged={};paintReady={};headerMovesWithTime={};commandObserved={};capturing={};
         if(view){view->removeEventFilter(this);if(view->viewport())view->viewport()->removeEventFilter(this);}
         for(auto editor:editors)if(editor)editor->removeEventFilter(this);
         for(const auto &connection:connections)disconnect(connection);
@@ -119,13 +122,14 @@ protected:
         if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
             QList<QRectF> rects;
             for(const auto &rect:static_cast<QPaintEvent *>(event)->region())rects.append(view->mapToScene(rect).boundingRect());
-            if(damaged)damaged(rects);
+            const auto &callback=viewportDamaged?viewportDamaged:damaged;
+            if(callback)callback(rects);
         } else if(observeViewportPaint && event->type()==QEvent::Paint && !view->viewport()->testAttribute(Qt::WA_WState_InPaintEvent)) {
             // Child paints caused by the parent's paint are already covered by
             // that parent's damage; they are not new full-widget invalidations.
             for(const auto &entry:nestedViews)if(entry.view && object==entry.view->viewport()) {
                 if(entry.view->scene()!=entry.scene)requestLayout();
-                mappedDamage(entry.view,entry.proxy,static_cast<QPaintEvent *>(event)->region());
+                mappedDamage(entry.view,entry.proxy,static_cast<QPaintEvent *>(event)->region(),true);
                 break;
             }
         }
@@ -155,12 +159,13 @@ private:
         }
         nestedViews.clear();
     }
-    void mappedDamage(QGraphicsView *nested,QGraphicsProxyWidget *proxy,const QRegion &region) {
-        if(!damaged || !nested || !proxy || proxy->widget()!=nested)return;
+    void mappedDamage(QGraphicsView *nested,QGraphicsProxyWidget *proxy,const QRegion &region,bool viewportPaint=false) {
+        const auto &callback=viewportPaint&&viewportDamaged?viewportDamaged:damaged;
+        if(!callback || !nested || !proxy || proxy->widget()!=nested)return;
         QList<QRectF> rects;
         for(const auto &rect:region)rects.append(proxy->mapRectToScene(QRectF(rect).translated(nested->viewport()->pos())));
         if(rects.isEmpty())rects.append(proxy->sceneBoundingRect());
-        damaged(rects);
+        callback(rects);
     }
     void watchNested(QGraphicsView *nested,QGraphicsProxyWidget *proxy) {
         int index=0;while(index<nestedViews.size() && nestedViews[index].view!=nested)++index;
