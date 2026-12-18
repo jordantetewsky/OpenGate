@@ -274,6 +274,9 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     scene.addRect(clip, Qt::NoPen, gray)->setZValue(1.);
     view.setScene(&scene);
     view.resize(150, 60);
+    // Give the native viewport a visible parent, including the uncovered
+    // region used to verify native paint delivery beyond the tint mask.
+    panel.resize(view.size());
     window.show();
     Unbound::NativeTimelineClipPaint overlay(&view);
     auto projection = Unbound::TimelineLanePresentation::ensure(&view);
