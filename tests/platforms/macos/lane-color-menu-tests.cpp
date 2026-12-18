@@ -400,6 +400,35 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
             pixel(clip.center()) == gray;
     };
     if (!checkPaint(overlay)) return reject(__LINE__);
+#ifdef Q_OS_WIN
+    // Resolve can change paint-only state such as a playhead without modifying
+    // scene items. The native viewport's damage must refresh the tinted replay.
+    class PaintOnlyMarker : public QGraphicsRectItem {
+    public:
+        explicit PaintOnlyMarker(const QRectF &bounds) : QGraphicsRectItem(bounds) {}
+        void paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *) override {
+            painter->fillRect(QRectF(position, 0, 2, 38), Qt::red);
+        }
+        int position = 10;
+    };
+    auto marker = new PaintOnlyMarker(lane);
+    marker->setZValue(20);
+    scene.addItem(marker);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    const auto markerPixel = [&](int x) {
+        const auto image = overlay.grab().toImage();
+        const auto point = (QPointF(view.mapFromScene(QPointF(x, 5))) * image.devicePixelRatio()).toPoint();
+        return image.valid(point) ? image.pixelColor(point) : QColor{};
+    };
+    if (markerPixel(10) != QColor(Qt::red)) return reject(__LINE__);
+    marker->position = 90;
+    view.viewport()->repaint();
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (markerPixel(10) == QColor(Qt::red) || markerPixel(90) != QColor(Qt::red)) return reject(__LINE__);
+    scene.removeItem(marker);
+    delete marker;
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+#endif
     const auto both = overlay.grab().toImage();
     const auto audioPixel = (QPointF(view.mapFromScene(neighbor.center())) * both.devicePixelRatio()).toPoint();
     if (!both.valid(audioPixel) || both.pixelColor(audioPixel).blue() <= gray.blue())

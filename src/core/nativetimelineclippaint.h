@@ -6,6 +6,9 @@
 #include "timelinelanepresentation.h"
 #include "timelineproxyexposure.h"
 #include "timelinesceneupdates.h"
+#ifdef Q_OS_WIN
+#include "timelinepainttiming.h"
+#endif
 #include <QScopedValueRollback>
 #include <QPaintEvent>
 #include <QScrollBar>
@@ -23,7 +26,13 @@ class NativeTimelineClipPaint : public QWidget {
         pending.setSingleShot(true);
         connect(&pending, &QTimer::timeout, this, [this] { refresh(); });
         updates = new TimelineSceneUpdates(view, this);
+#ifdef Q_OS_WIN
+        // Windows can repaint the playhead or a nested track view without
+        // emitting a scene change. Follow that native damage as well.
+        updates->observeViewportPaint = true;
+#else
         updates->observeViewportPaint = false;
+#endif
         updates->capturing = [this] { return capturing; };
         updates->damaged = [this](const QList<QRectF> &) { schedule(); };
         updates->layoutChanged = [this] {
@@ -69,6 +78,9 @@ class NativeTimelineClipPaint : public QWidget {
     QImage replay;
     TimelineProxyExposure exposure;
     LaneBackgroundReplay laneBackground;
+#ifdef Q_OS_WIN
+    TimelinePaintTiming paintTiming{QStringLiteral("native-viewport-replay")};
+#endif
     bool capturing = false;
 
     void clearPresentation() {
@@ -100,10 +112,17 @@ class NativeTimelineClipPaint : public QWidget {
             exposure.reset();
             return;
         }
+#ifdef Q_OS_WIN
+        const QImage previous = replay;
+        TimelinePaintTiming::Sample timing(paintTiming);
+#endif
         if (!capture(area, viewport)) {
             clearPresentation();
             return;
         }
+#ifdef Q_OS_WIN
+        timing.sceneRendered();
+#endif
         for (const auto &bounds : laneBackground.visibleBounds())
             affected += viewport.mapRect(bounds).toAlignedRect();
         affected &= area;
@@ -111,9 +130,17 @@ class NativeTimelineClipPaint : public QWidget {
             clearPresentation();
             return;
         }
+#ifdef Q_OS_WIN
+        const bool coverageChanged = geometry() != area || mask() != affected || isHidden();
+#endif
         if (geometry() != area) setGeometry(area);
         if (mask() != affected) setMask(affected);
         if (isHidden()) { show(); raise(); }
+#ifdef Q_OS_WIN
+        // Repainting a child overlay can itself damage its parent viewport.
+        // Do not republish identical pixels and provoke another native paint.
+        if (!coverageChanged && previous == replay) return;
+#endif
         update(affected);
     }
 

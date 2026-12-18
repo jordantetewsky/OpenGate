@@ -6,6 +6,7 @@
 #include "fairlightclipspaint.h"
 #include "fairlightmixerpaint.h"
 #include <QStyle>
+#include <QMouseEvent>
 #include <QTimer>
 
 namespace Unbound {
@@ -33,6 +34,13 @@ class WindowsFairlightTimelinePaint final : public QObject {
   protected:
     bool eventFilter(QObject *object, QEvent *event) override {
         switch (event->type()) {
+        case QEvent::MouseMove:
+            // Native track-height changes can happen within the controls' own
+            // renderer without resizing a QWidget. Sample after the input turn.
+            if ((object == controls || object == canvas) &&
+                static_cast<QMouseEvent *>(event)->buttons().testFlag(Qt::LeftButton))
+                refreshSoon();
+            break;
         case QEvent::Show: case QEvent::Hide: case QEvent::Resize:
         case QEvent::Wheel: case QEvent::MouseButtonRelease: case QEvent::KeyRelease:
             if (const auto widget = qobject_cast<QWidget *>(object);

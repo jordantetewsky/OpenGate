@@ -8,6 +8,7 @@ namespace Unbound {
 // repaint requests or polling timer; the existing paint drives collection.
 class TimelinePaintTiming {
 public:
+    explicit TimelinePaintTiming(QString surface = {}) : surface(std::move(surface)) {}
     class Sample {
     public:
         explicit Sample(TimelinePaintTiming &owner):owner(owner){timer.start();}
@@ -25,12 +26,15 @@ public:
     ~TimelinePaintTiming(){flush();}
     void flush(){
         if(total.empty())return;
-        logEvent("timeline.paint.timing",{{"scene_render",scene.summary()},
+        QJsonObject event{{"scene_render",scene.summary()},
             {"composition",composite.summary()},{"total",total.summary()},
-            {"scope","CPU native scene rendering and overlay composition; not GPU presentation"}});
+            {"scope","CPU native scene rendering and overlay composition; not GPU presentation"}};
+        if (!surface.isEmpty()) event["surface"]=surface;
+        logEvent("timeline.paint.timing",event);
         scene.clear();composite.clear();total.clear();interval.restart();
     }
 private:
+    QString surface;
     LatencyStats scene,composite,total;QElapsedTimer interval;
 };
 }
