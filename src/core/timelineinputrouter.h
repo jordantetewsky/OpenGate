@@ -36,6 +36,7 @@ public:
     }
     void geometryChanged(){coordinates.geometryChanged();}
     std::function<void(QEvent::Type)> edited;
+    std::function<void(const QMouseEvent &, QPointF)> beforePointer;
     // Align through native queued handlers; no command replay or OS pointer warp.
     bool dispatchPointerShortcut(QObject *receiver,QEvent *event) {
         if(!native || !display || !receiver)return false;
@@ -156,6 +157,7 @@ private:
         QPointer<TimelineInputRouter> alive=this;
         QMouseEvent mapped(event->type(), position, position + target->mapTo(target->window(), QPoint()),
                            native->mapToGlobal(point.toPoint()), event->button(), event->buttons(), event->modifiers(), event->source());
+        if (beforePointer) beforePointer(*event, point);
         const bool result = send(target, mapped, event);
         if(!alive)return result;
         if (event->type() == QEvent::MouseButtonRelease && event->buttons() == Qt::NoButton)
