@@ -10,6 +10,7 @@
 #include "../../../src/core/timelinecontentviewport.h"
 #include "../../../src/core/latencystats.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../core/workspace-callers/trackheightdamagechecks.h"
 
 class DenseClip : public QGraphicsItem {
 public:
@@ -42,13 +43,16 @@ public:
 };
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir temporary;
+    if (!OpenGateTest::trackHeightDamageChecks()) { std::fprintf(stderr, "FAIL track height damage\n"); return 1; }
     qputenv("UNBOUND_DIAGNOSTICS_DIR",temporary.path().toUtf8());
     QJsonObject results{{"kind","synthetic Qt Timeline UI workload; no media decoding or native GPU playback"}};
+    const int rowCount = qBound(24, qEnvironmentVariableIntValue("OPENGATE_DENSE_TRACKS"), 80);
     for(double factor:{.7,1.,1.47,2.13,3.}) {
         OpenGateTest::TimelineViewportFixture fixture;fixture.timeline.resize(1440,900);
-        for(int row=0;row<24;++row)for(int clip=0;clip<120;++clip) {
+        for(int row=0;row<rowCount;++row)for(int clip=0;clip<120;++clip) {
             auto item=new DenseClip;item->setPos(clip*32,row*40);fixture.view->tracksScene->addItem(item);
         }
+        fixture.view->tracksScene->setSceneRect(0, 0, 4000, qMax(400, rowCount * 40));
         auto paintOnly=new PaintOnlyDrag(fixture.view->viewport());fixture.view->tracksScene->addItem(paintOnly);
         Unbound::TimelineContentViewport viewport(fixture.view,&fixture.timeline);
         viewport.setGeometry(0,31,1440,850);viewport.show();viewport.configure(factor,240,0,true);
@@ -115,11 +119,23 @@ int main(int argc,char **argv) {
         for(double fps:{23.976,24.,25.,29.97,30.,50.,59.94,60.,100.,119.88,120.,144.,240.})
             budgets.append(QJsonObject{{"fps",fps},{"budget_ms",1000./fps},{"measured_ui_p95_budget_share",loops.summary()["p95_ms"].toDouble()*fps/1000.}});
         QJsonObject row{{"scale",factor},{"display",QJsonArray{layer->width(),layer->height()}},{"dpr",layer->devicePixelRatioF()},
-            {"dense_clips",2880},{"header_width_source_units",240},{"expose",exposes.summary()},{"playhead",moves.summary()},{"event_loop_and_paint",loops.summary()},{"input",inputs.summary()},{"panning",panning.summary()},{"paint_only_drag",drag.summary()},{"current_drag_frames",currentDragFrames},{"drag_state_changes",paintOnly->changes},{"pan_layer_paints",panPaintCount},{"pan_clip_paints",double(panClipCount)},
+            {"dense_clips",rowCount*120},{"header_width_source_units",240},{"expose",exposes.summary()},{"playhead",moves.summary()},{"event_loop_and_paint",loops.summary()},{"input",inputs.summary()},{"panning",panning.summary()},{"paint_only_drag",drag.summary()},{"current_drag_frames",currentDragFrames},{"drag_state_changes",paintOnly->changes},{"pan_layer_paints",panPaintCount},{"pan_clip_paints",double(panClipCount)},
             {"expose_clip_paints",double(exposePaints)},{"playhead_clip_paints",double(movePaints)},{"frame_budgets",budgets}};
         row["resize_event_loop_and_paint"]=resizing.summary();
         row["resize_dispatch"]=resizeDispatch.summary();row["resize_event_drain"]=resizeDrain.summary();row["resize_forced_capture"]=resizeCapture.summary();
         row["resize_clip_paints"]=double(DenseClip::paints-resizePaintsBefore);
+        if (factor == 1.) {
+            Unbound::LatencyStats scaling;
+            for (double next : {.85, 1.25, 1.75, 1., 1.5, .85, 1.25, 1.75, 1., 1.5}) {
+                QElapsedTimer timer; timer.start(); viewport.configure(next, 240, 0, true);
+                for (int event = 0; event < 3; ++event) QApplication::processEvents();
+                canvas = QImage(layer->size() * layer->devicePixelRatioF(), QImage::Format_ARGB32_Premultiplied);
+                canvas.setDevicePixelRatio(layer->devicePixelRatioF()); paint(layer->rect());
+                scaling.add(timer.nsecsElapsed());
+            }
+            row["ui_scale_change"] = scaling.summary();
+            std::printf("%d-track OpenGate UI scale change p95 %.3f ms\n", rowCount, scaling.summary()["p95_ms"].toDouble());
+        }
         results[QString::number(factor)]=row;
         std::printf("scale %.2f resize p95 %.3f ms max %.3f ms\n",factor,
             resizing.summary()["p95_ms"].toDouble(),resizing.summary()["max_ms"].toDouble());

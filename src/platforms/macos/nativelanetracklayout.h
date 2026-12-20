@@ -12,12 +12,14 @@ using MacNativeActiveTimeline::pointerAt;
 using MacNativeActiveTimeline::weakTarget;
 using MacNativeImageVerification::copyMemory;
 
-// Sm2TiTrack::Items is a libc++ tree of weak item handles on the verified
-// image. Read the actual timeline item properties, never its database UUID.
-inline QString clipSignature(const QPointer<QObject> &track, std::uintptr_t slide, std::size_t &remaining) {
+// The verified Sm2TiTrack::Items storage follows its Sequence reference.
+// Collect content signatures from live timeline items.
+inline QString clipSignature(const QPointer<QObject> &track,
+                             const MacNativeColorDocumentTypes::Types &types, std::size_t &remaining) {
     struct Tree { std::uintptr_t first, root, count; } tree{};
     const auto address = std::uintptr_t(track.data());
-    if (!copyMemory(address + 0x160, &tree, sizeof(tree)) || !tree.count) return {};
+    const auto itemsOffset = types.trackSequenceOffset + sizeof(std::uintptr_t);
+    if (!copyMemory(address + itemsOffset, &tree, sizeof(tree)) || !tree.count) return {};
     if (tree.count >= remaining) {
         remaining = 0;
         return {};
@@ -37,10 +39,12 @@ inline QString clipSignature(const QPointer<QObject> &track, std::uintptr_t slid
         visited.insert(next);
         if (node.left) pending.append(node.left);
         if (node.right) pending.append(node.right);
-        const auto item = weakTarget(node.weak);
+        const auto item = weakTarget(node.weak, types.expiredMask);
         const auto type = pointerAt(item);
-        if (type != slide + 0x11d2d78f0ULL && type != slide + 0x11d2d9908ULL &&
-            type != slide + 0x11d2d8938ULL) continue;
+        if (type < types.slide) continue;
+        const auto table = type - types.slide;
+        if (std::find(types.timelineItemTables.begin(), types.timelineItemTables.end(), table) ==
+            types.timelineItemTables.end()) continue;
         const auto object = reinterpret_cast<QObject *>(item);
         const auto start = object->property("Start").toString();
         const auto duration = object->property("Duration").toString();
@@ -61,8 +65,8 @@ inline QString clipSignature(const QPointer<QObject> &track, std::uintptr_t slid
 
 inline LaneColorTrackBindings::Layout inspect(const QPointer<QObject> &sequence) {
     using Kind = MacNativeActiveTimeline::TrackKind;
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!image.valid || !sequence) return {};
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    if (!types || !sequence) return {};
     LaneColorTrackBindings::Layout layout;
     QSet<QString> seen;
     std::size_t remaining = 4096;
@@ -81,7 +85,7 @@ inline LaneColorTrackBindings::Layout inspect(const QPointer<QObject> &sequence)
             if (!type.isValid() || !subtype.isValid()) return {};
             layout.append({uuid, group + '/' + type.toString() + '/' + subtype.toString(),
                            track->property("UserDefinedName").toString().trimmed().left(180),
-                           clipSignature(track, image.slide, remaining), group + QString::number(i + 1)});
+                           clipSignature(track, *types, remaining), group + QString::number(i + 1)});
         }
     }
     // An incomplete scan cannot establish that clip contents are unique.

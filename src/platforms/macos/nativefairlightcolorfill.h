@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativeimageverification.h"
+#include "nativefairlightcolorimage.h"
 #include "nativepointerlease.h"
 #include <QApplication>
 #include <QColor>
@@ -18,24 +18,25 @@ class MacNativeFairlightColorFill {
 
     ~MacNativeFairlightColorFill() { detach(); }
 
-    bool attach(Handler handler) {
+    bool attach(Handler handler, std::uintptr_t slide) {
         if (registered) return registered == handler;
         auto &binding = state();
         auto &slot = binding.handlers[binding.handlers[0] ? 1 : 0];
         if (slot) return false;
         if (!binding.lease.hasLease()) {
-            const auto image = MacNativeImageVerification::supportedFairlightImage();
-            if (!image.valid) return false;
             const auto stock = reinterpret_cast<Fill>(dlsym(RTLD_DEFAULT,
                 "_ZN8BmdDavUI17UiGraphicsPainter8fillRectERK6QRectFRK6QColor"));
             Dl_info module{};
             if (!stock || !dladdr(reinterpret_cast<const void *>(dispatch), &module) ||
                 !dlopen(module.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE)) return false;
+            const auto fillSlot = MacNativeFairlightColorImage::importSlot(std::uintptr_t(stock));
+            if (!fillSlot) return false;
             binding.original = stock;
-            binding.slide = image.slide;
-            if (!binding.lease.acquire(image.slide + 0x1c9e590,
+            binding.slide = slide;
+            if (!binding.lease.acquire(fillSlot,
                     std::uintptr_t(stock), std::uintptr_t(dispatch)).ok()) return false;
         }
+        if (binding.slide != slide) return false;
         slot = registered = handler;
         return true;
     }

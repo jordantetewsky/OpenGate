@@ -5,6 +5,9 @@ endif()
 # machine-dependent ANSI source charset corrupts non-ASCII labels and cannot
 # round-trip a QStringLiteral against the same UTF-8 command/status text.
 add_compile_options(/utf-8)
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_CURRENT_LIST_DIR}/windowsheaders.h>")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/bigobj>")
+add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
 enable_language(RC)
 foreach(value UNBOUND_VERSION UNBOUND_BUILD UNBOUND_BUILD_ID)
     if(NOT DEFINED ${value})
@@ -101,7 +104,12 @@ target_link_libraries(OpenGateOwnershipTests PRIVATE Qt5::Widgets)
 add_executable(OpenGateColorManagerTests "${UNBOUND_ROOT}/tests/platforms/macos/color-manager-tests.cpp")
 add_executable(OpenGateLaneColorMenuTests "${UNBOUND_ROOT}/tests/platforms/macos/lane-color-menu-tests.cpp")
 add_executable(OpenGateTimelineTabScrollingTests "${UNBOUND_ROOT}/tests/platforms/macos/timeline-tab-scrolling-tests.cpp")
-foreach(target OpenGateColorManagerTests OpenGateLaneColorMenuTests OpenGateTimelineTabScrollingTests)
+target_include_directories(OpenGateTimelineTabScrollingTests PRIVATE "${UNBOUND_ROOT}/src/platforms/macos")
+add_executable(OpenGateWindowsEditTrackSelectionTests
+    "${UNBOUND_ROOT}/tests/platforms/windows/edit-track-selection-tests.cpp"
+    "${UNBOUND_ROOT}/tests/core/workspace-callers/timelineviewportfixtures.h")
+set_target_properties(OpenGateWindowsEditTrackSelectionTests PROPERTIES AUTOMOC ON)
+foreach(target OpenGateColorManagerTests OpenGateLaneColorMenuTests OpenGateTimelineTabScrollingTests OpenGateWindowsEditTrackSelectionTests)
     target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNBOUND_NATIVE_TESTS)
     target_link_libraries(${target} PRIVATE UnboundWindowsWindowing)
     set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")

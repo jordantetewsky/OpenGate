@@ -11,9 +11,11 @@
 #include "timelinetrackheaderlayout.h"
 #include "timelinetrackheadercontrols.h"
 #include "timelineinputrouter.h"
+#include "timelinetrackheightdamage.h"
 #include "timelinesceneupdates.h"
 #include "timelinecommandpaintevidence.h"
 #include "timelinepainttiming.h"
+#include "timelinedragpaintprobe.h"
 #include "timelinelayouttiming.h"
 
 namespace Unbound {
@@ -36,6 +38,7 @@ public:
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
             return geometry.toNative(point / factor);
         }, [this] { return factor; });
+        dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
             requestedWidth = geometry.nominalWidth/geometry.ratio + delta / headerScale();
             arrange();
@@ -59,8 +62,7 @@ public:
         };
         lanes=TimelineLanePresentation::ensure(view);
         renderer.paintNative=[this](QPainter *p,const std::function<void(QPainter *)> &native,const QRectF &area){
-            laneBackground.setUnderlays(lanes ? lanes->current() : LaneBackgroundReplay::Underlays{});
-            clipPaint.render(view,p,native,&laneBackground,area);
+            clipPaint.renderProjected(view, p, native, laneBackground, lanes, area);
         };
         updates=new TimelineSceneUpdates(view,this);
         if (lanes)
@@ -85,8 +87,13 @@ public:
         };
         updates->repaint=[this]{if(!arranging)updates->schedulePaint(QRegion(layer->rect()));};
         updates->paintReady=[this](const QRegion &region){layer->update(region);};
+        input->beforePointer = [this](const QMouseEvent &event, QPointF point) {
+            if (view) trackHeightDamage.beforePointer(event, point, *view, geometry);
+        };
         input->edited=[this](QEvent::Type type){
-            updates->commandCompleted();
+            const auto damage = view ? trackHeightDamage.afterPointer(type, *view) : std::nullopt;
+            if (damage && updates->damaged) updates->damaged({*damage});
+            else updates->commandCompleted();
             if(type==QEvent::Drop && updates->commandObserved)updates->commandObserved(QStringLiteral("native-timeline-drop"));
         };
         updates->refresh();
@@ -94,7 +101,7 @@ public:
     }
     ~TimelineContentViewport() override {
         updates->stop();
-        input->edited={};
+        input->edited={}; input->beforePointer={};
         disconnect(controls.bar,nullptr,this,nullptr);
         disconnect(controls.pin,nullptr,this,nullptr);
         controls.retire();changed={};layer->retire();
@@ -195,6 +202,9 @@ private:
     }
     void paint(QWidget *surface,const QRegion &region) {
         if(rendering){updates->schedulePaint(region);return;}
+        TimelineSceneRenderer::CaptureStats capture;
+        QElapsedTimer dragPaint;
+        if (dragPaintProbe->measuring()) dragPaint.start();
         updates->presented(region);
         QPainter painter(surface);
         painter.fillRect(surface->rect(), palette().window());
@@ -205,7 +215,8 @@ private:
         const auto source = view->mapToScene(view->viewport()->rect()).boundingRect();
         const double backing = factor * surface->devicePixelRatioF();
         TimelinePaintTiming::Sample timing(paintTiming);
-        if(!renderer.render(view->scene(),source,backing,geometry.sectionTops))return;
+        if(!renderer.render(view->scene(),source,backing,geometry.sectionTops,
+            dragPaint.isValid() ? &capture : nullptr))return;
         timing.sceneRendered();
         if(evidence.waiting() && !renderer.pendingDamage())evidence.presented(renderer.revision(),renderer.sampledFingerprint(),factor,headerScale(),view);
         for(const auto &slice:geometry.slices()) {
@@ -230,8 +241,12 @@ private:
                     QRectF((hit.topLeft()-bounds.topLeft())*backing,hit.size()*backing));
             }
         }
+        if (dragPaint.isValid())
+            dragPaintProbe->painted(dragPaint.nsecsElapsed(), capture.pixels, capture.canvasPixels,
+                capture.regions, capture.sceneRenders, lanes && !lanes->current().isEmpty());
     }
     QPointer<QGraphicsView> view;
+    TimelineDragPaintProbe *dragPaintProbe = nullptr;
     TimelineSceneRenderer renderer;
     TimelineClipColorPaint clipPaint;
     LaneBackgroundReplay laneBackground;
@@ -244,6 +259,7 @@ private:
     TimelineInputRouter *input = nullptr;
     TimelineTrackHeaderControls controls;
     TimelineTrackHeaderLayout geometry;
+    TimelineTrackHeightDamage trackHeightDamage;
     double factor = 1., requestedWidth = 0., requestedOffset = 0.,requestedHeaderScale=0.;
     bool pinned = true, arranging = false, rendering = false;
 };

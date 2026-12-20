@@ -2,6 +2,10 @@
 #include <QApplication>
 #include <QPointer>
 #include <atomic>
+#include "clipcolorassignmentbackend.h"
+#include "edittrackselection.h"
+#include "editlanecolors.h"
+#include "nativehistoryobserver.h"
 #include "../../core/controller.h"
 #include "../../core/panelcontrols.h"
 #include "../../core/crashsession.h"
@@ -42,7 +46,22 @@ public:
         // Clip assignment and lane paint are enabled by their native adapters.
         if (!qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_MANAGER"))
             qputenv("OPENGATE_EXPERIMENTAL_COLOR_MANAGER", "1");
+        const bool nativeLaneColor = bool(Unbound::WindowsNativeImageIdentity::document());
+        const bool nativeClipColor = Unbound::WindowsNativeEditTrackIdentity::supportedImageBase();
+        if (nativeLaneColor && !qEnvironmentVariableIsSet("OPENGATE_EXPERIMENTAL_COLOR_PAINT"))
+            qputenv("OPENGATE_EXPERIMENTAL_COLOR_PAINT", "1");
+        if (nativeClipColor)
+            Unbound::sessionClipColorAssignmentBackend() = new Unbound::WindowsClipColorAssignmentBackend(this);
         controls=new PanelControls;
+        new Unbound::WindowsEditTrackSelectionDiscovery(this);
+        if (nativeLaneColor) {
+            new Unbound::WindowsNativeHistoryObserver(this);
+            for (auto child : controls->children())
+                if (auto commands = dynamic_cast<Unbound::ClipColorPreviewCommands *>(child)) {
+                    new Unbound::WindowsEditLaneColors(this, *commands);
+                    break;
+                }
+        }
         const auto tabScrolling=qEnvironmentVariable("OPENGATE_TIMELINE_TAB_SCROLLING");
         if(tabScrolling.isEmpty() || tabScrolling=="1" || tabScrolling=="smooth")
             new Unbound::TimelineTabScrolling(this);

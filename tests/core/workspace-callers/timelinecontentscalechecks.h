@@ -40,6 +40,41 @@ template<class Check> void timelineContentScaleChecks(Check check) {
     scale.setValue(1.);
     check(scale.apply(&timeline) && !timeline.findChildren<QWidget *>("openGateTimelineContentViewport").isEmpty(),
           "reset to 100 percent retains draggable header controls");
+    QPushButton trayToggle("Show Keyframe Tray", &timeline);
+    trayToggle.setObjectName("btnShowKeyframeTray");
+    trayToggle.setCheckable(true);
+    layout->insertWidget(1, &trayToggle);
+    QWidget tray(&timeline);
+    layout->addWidget(&tray);
+    tray.setFixedHeight(72);
+    tray.hide();
+    trayToggle.show();
+    int nativeTrayCalls = 0;
+    bool keptPresentationOnPress = false;
+    QObject::connect(&trayToggle, &QAbstractButton::pressed, &tray, [&] {
+        if (!trayToggle.isChecked())
+            keptPresentationOnPress = view->parentWidget() != &timeline && timeline.updatesEnabled();
+    });
+    QObject::connect(&trayToggle, &QAbstractButton::clicked, &tray, [&](bool checked) {
+        ++nativeTrayCalls;
+        tray.setVisible(checked && view->parentWidget() == &timeline);
+    });
+    check(scale.apply(&timeline), "the restored Timeline discovers its native tray toggle");
+    trayToggle.click();
+    QApplication::processEvents();
+    check(keptPresentationOnPress, "mouse-down alone does not switch or blank the Timeline view");
+    check(nativeTrayCalls == 1 && tray.isVisible() && tray.height() == 72 && timeline.updatesEnabled() &&
+              view->parentWidget() == &timeline && stacked->parentWidget() == &timeline &&
+              timeline.findChildren<QWidget *>("openGateTimelineContentViewport").isEmpty(),
+          "one native button click opens a full-height tray with the original Timeline views");
+    check(scale.setValue(1.5) && scale.apply(&timeline) && view->parentWidget() == &timeline,
+          "changing the saved scale while the tray is open preserves the original Timeline layout");
+    trayToggle.click();
+    for (int i = 0; i < 6; ++i) QApplication::processEvents();
+    check(nativeTrayCalls == 2 && tray.isHidden() && scale.value() == 1.5 && timeline.updatesEnabled() &&
+              timeline.findChildren<QWidget *>("openGateTimelineContentViewport").size() == 2 &&
+              view->scene() == &scene,
+          "closing the tray restores the same stacked scenes and the retained scale");
     check(scale.suspend(), "final native restoration succeeds");
 }
 }

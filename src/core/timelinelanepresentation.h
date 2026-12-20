@@ -36,6 +36,7 @@ class TimelineLanePresentation : public QObject {
         scene = expected;
         underlays = std::move(next);
         if (damage.isEmpty()) return true;
+        ++paintRevision;
         for (int i = listeners.size() - 1; i >= 0; --i)
             if (!listeners.at(i).owner) listeners.removeAt(i);
         const auto current = listeners;
@@ -46,6 +47,41 @@ class TimelineLanePresentation : public QObject {
 
     LaneBackgroundReplay::Underlays current() const {
         return scene && view && view->scene() == scene ? underlays : LaneBackgroundReplay::Underlays{};
+    }
+
+    quint64 revision() const { return paintRevision; }
+
+    // Geometry discovery elsewhere in the scene cannot invalidate the pixels
+    // of a different capture. Preserve the conservative replay for any change
+    // that can reach this capture, including removal and drawing order.
+    static bool samePaintIn(const QRectF &area, const LaneBackgroundReplay::Underlays &before,
+                            const LaneBackgroundReplay::Underlays &after) {
+        if (area.isEmpty()) return false;
+        const auto relevant = [&area](const auto &entry) {
+            return entry.lane.opacity > 0 && entry.nativeBackground.intersected(entry.laneBounds).intersects(area);
+        };
+        auto left = before.cbegin(), right = after.cbegin();
+        while (true) {
+            while (left != before.cend() && !relevant(*left)) ++left;
+            while (right != after.cend() && !relevant(*right)) ++right;
+            if (left == before.cend() || right == after.cend())
+                return left == before.cend() && right == after.cend();
+            if (!equivalent(*left, *right)) return false;
+            ++left; ++right;
+        }
+    }
+
+    void setProjection(QGraphicsScene *expected, std::function<void()> next) {
+        projectionScene = expected;
+        project = std::move(next);
+    }
+    bool hasProjection() const {
+        return project && view && projectionScene && view->scene() == projectionScene;
+    }
+    bool refreshProjection() {
+        if (!hasProjection()) return false;
+        project();
+        return true;
     }
 
     void subscribe(QObject *owner, Changed changed) {
@@ -81,5 +117,8 @@ class TimelineLanePresentation : public QObject {
     QPointer<QGraphicsScene> scene;
     LaneBackgroundReplay::Underlays underlays;
     QVector<Listener> listeners;
+    quint64 paintRevision = 0;
+    QPointer<QGraphicsScene> projectionScene;
+    std::function<void()> project;
 };
 } // namespace Unbound

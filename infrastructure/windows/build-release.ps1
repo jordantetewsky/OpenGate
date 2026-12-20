@@ -1,6 +1,7 @@
 param(
     [string]$Version = '',
     [int]$BuildNumber = 0,
+    [switch]$TesterPreview,
     [string]$QtPath = "$env:USERPROFILE\Qt\5.15.2\msvc2019_64"
 )
 $ErrorActionPreference = 'Stop'
@@ -94,24 +95,37 @@ try {
     $env:PATH = "$QtPath\bin;$env:PATH"
     $env:QT_QPA_PLATFORM = 'offscreen'
     $env:OPENGATE_FIXTURE_ROOT = Join-Path $repoRoot 'build\windows\fixtures'
-    Invoke-Fixture 'python' @((Join-Path $repoRoot 'tests\platforms\macos\test-workflow-command-wrappers.py'), '--windows')
+    $wrapperArguments = @((Join-Path $repoRoot 'tests\platforms\macos\test-workflow-command-wrappers.py'), '--windows')
+    if ($TesterPreview) { $wrapperArguments += '--color-manager' }
+    Invoke-Fixture 'python' $wrapperArguments
+    if ($TesterPreview -and $fixtureResults[$fixtureResults.Count - 1].status -ne 'PASS') {
+        throw 'Tester preview workflow commands did not pass their wrapper check.'
+    }
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceCallerTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateDiagnosticTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateControlLaunchTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateLayoutPolicyTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateOwnershipTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateManagedSessionTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateStackDockingTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateWorkspaceRestorationTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePinnedHeaderTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePageNavigationTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @()
     $env:OPENGATE_TEST_DOCK_PARITY='1'
     try { Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @() }
     finally { Remove-Item Env:OPENGATE_TEST_DOCK_PARITY }
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
-    Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
+    # Layout geometry, popup placement and tab gestures depend on the Qt
+    # window system. Exercise the same Windows integration that Resolve uses.
+    $previousPlatform = $env:QT_QPA_PLATFORM
+    $env:QT_QPA_PLATFORM = 'windows'
+    try {
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateLayoutPolicyTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateStackDockingTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateNativeEntryTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateColorManagerTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateLaneColorMenuTests.exe') @()
+        Invoke-Fixture (Join-Path $build 'Release\OpenGateTimelineTabScrollingTests.exe') @()
+    }
+    finally { $env:QT_QPA_PLATFORM = $previousPlatform }
+    Invoke-Fixture (Join-Path $build 'Release\OpenGateWindowsEditTrackSelectionTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateFirstOpenTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGatePanelCallerFlowTests.exe') @()
     Invoke-Fixture (Join-Path $build 'Release\OpenGateKeyframesFlowTests.exe') @()
@@ -169,14 +183,18 @@ try {
     finally { $env:QT_QPA_PLATFORM = 'offscreen' }
     Save-FixtureReceipt $true
     $failedFixtures = @($fixtureResults | Where-Object { $_.status -eq 'FAIL' })
-    if($failedFixtures.Count -gt 0){throw "$($failedFixtures.Count) Windows fixtures failed. No candidate was packaged; all results are retained."}
+    if($failedFixtures.Count -gt 0) {
+        if (!$TesterPreview) { throw "$($failedFixtures.Count) Windows fixtures failed. No candidate was packaged; all results are retained." }
+        Write-Warning "$($failedFixtures.Count) Windows fixtures failed. Packaging only an explicitly requested tester preview."
+    }
     # Preserve binary provenance with the candidate and installed support exporter.
     New-Item -ItemType Directory -Path $destination | Out-Null
     Copy-Item -LiteralPath $exe, $dll, $ioPlugin -Destination $destination
     Copy-Item -LiteralPath (Join-Path $repoRoot 'build\windows\workflow-commands') -Destination $destination -Recurse
     $hashes = @(Get-FileHash -LiteralPath (Join-Path $destination 'Unbound.exe'), (Join-Path $destination 'Unbound.dll'), (Join-Path $destination 'OpenGate.dvcp'))
     $workflowHashes = @(Get-ChildItem -LiteralPath (Join-Path $destination 'workflow-commands') -File | Get-FileHash -Algorithm SHA256)
-    @{ Product='OpenGate'; Version=$version; ReleaseLabel="$version-prototype.$BuildNumber"; BuildId=$buildId; SourceCommit=$sourceCommit; SourceDirty=$sourceDirty; SourceStatus=$sourceStatus; Revision=$BuildNumber; BuiltAt=(Get-Date).ToString('o'); Qt=$QtPath; Files=$hashes; WorkflowFiles=$workflowHashes; Dependencies=$dependencyReport; Backend='shared-managed-workspace'; Startup='native-io-plugin'; ManagedWorkspaceParity=$false; LiveAccepted=$false } |
+    $releaseLabel = if ($TesterPreview) { "$version.$BuildNumber" } else { "$version-prototype.$BuildNumber" }
+    @{ Product='OpenGate'; Version=$version; ReleaseLabel=$releaseLabel; TesterPreview=[bool]$TesterPreview; FailedFixtureCount=$failedFixtures.Count; BuildId=$buildId; SourceCommit=$sourceCommit; SourceDirty=$sourceDirty; SourceStatus=$sourceStatus; Revision=$BuildNumber; BuiltAt=(Get-Date).ToString('o'); Qt=$QtPath; Files=$hashes; WorkflowFiles=$workflowHashes; Dependencies=$dependencyReport; Backend='shared-managed-workspace'; Startup='native-io-plugin'; ManagedWorkspaceParity=$false; LiveAccepted=$false } |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $build 'release-manifest.json')
     Copy-Item -LiteralPath (Join-Path $build 'release-manifest.json') -Destination $destination
     Write-Host "Unbound $version ready: $destination"

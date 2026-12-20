@@ -33,6 +33,9 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
     auto original=page->layout();
     const auto margins=original->contentsMargins();
     QWidget strip(&main);strip.setObjectName("UiProjectsMainBarImp");
+#ifdef Q_OS_WIN
+    new QHBoxLayout(&strip);
+#endif
     strip.setGeometry(0,page->mapTo(&main,QPoint()).y(),main.width(),36);strip.show();settle(300);
     check(page->layout()==original && source->parentWidget()==page,
           "native header clearance preserves original layout and panel ownership");
@@ -40,9 +43,23 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
           "native layout reserves the real header region before any arrangement is loaded");
     check(source->mapTo(&main,QPoint()).y()>=strip.geometry().bottom()+1,
           "native panels cannot overlap the OpenGate header region");
-    check(!nativeHeaderMenuFrameForTest(&main).isEmpty(),"native workspace exposes OpenGate Panels in its title bar");
+    const auto titlePanelsAvailable = [&] {
+#ifdef Q_OS_WIN
+        const auto button = strip.findChild<QToolButton *>("openGateTitlePanels", Qt::FindDirectChildrenOnly);
+        return button && button->isVisibleTo(&main) && !button->geometry().isEmpty();
+#else
+        return !nativeHeaderMenuFrameForTest(&main).isEmpty();
+#endif
+    };
+    check(titlePanelsAvailable(),"native workspace exposes OpenGate Panels in its title bar");
     strip.hide();settle(300);
     check(original->contentsMargins()==margins,"header clearance releases only its own reserved space");
+#ifdef Q_OS_WIN
+    // The Windows title button lives in an actual Resolve project strip.
+    // Keep the simulated strip visible above the page for the restore checks.
+    strip.move(0, page->mapTo(&main, QPoint()).y() - strip.height());
+    strip.show();settle(300);
+#endif
     auto toggle=[&](const QString &label) {
         QMenu menu;headers->populate(&menu,&main);
         for(auto action:menu.actions())if(action->text()==label){action->trigger();settle(300);return true;}
@@ -87,7 +104,7 @@ void checkUnifiedNativeWorkspace(PanelControls &controls,QWidget &main,QWidget *
         nativeReturn->trigger();settle(500);
         check(page->layout()==original && source->parentWidget()==page && timeline->parentWidget()==page,
               "original native layout restores exact owners after every edge drop");
-        check(!nativeHeaderMenuFrameForTest(&main).isEmpty(),"OpenGate header remains accessible after native restoration");
+        check(titlePanelsAvailable(),"OpenGate header remains accessible after native restoration");
         checkHeader();
     }
     // A page with no eligible visible leaves must still offer its content edges.

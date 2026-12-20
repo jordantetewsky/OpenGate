@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace Unbound::MacNativeImageVerification {
 inline constexpr std::uintptr_t documentTrackVtable = 0x11d2d9218ULL;
@@ -101,15 +102,18 @@ inline const Image &supportedImage() {
         "801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9",511507696);
     return verified;
 }
-inline Image supportedFairlightImage() {
+inline std::optional<uint32_t> fairlightImageIndex() {
     for (uint32_t index = 0; index < _dyld_image_count(); ++index) {
         const auto path = QString::fromUtf8(_dyld_get_image_name(index));
-        if (path.endsWith("/Contents/Libraries/libFairlightPage.dylib")) {
-            static const auto verified = verifyImage(
-                "a4ad42c46ddc6a6e0ebba382cf039c81fbb3945e6a8e9c36b8c0abef8f84c720", 32353584, index);
-            return verified;
-        }
+        if (path.endsWith("/Contents/Libraries/libFairlightPage.dylib")) return index;
     }
     return {};
+}
+inline Image supportedFairlightImage() {
+    const auto index = fairlightImageIndex();
+    if (!index) return {};
+    static const auto verified = verifyImage(
+        "a4ad42c46ddc6a6e0ebba382cf039c81fbb3945e6a8e9c36b8c0abef8f84c720", 32353584, *index);
+    return verified;
 }
 } // namespace Unbound::MacNativeImageVerification

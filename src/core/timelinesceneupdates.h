@@ -38,6 +38,7 @@ public:
     std::function<void()> layoutChanged,repaint,suspended;
     std::function<bool()> headerMovesWithTime;
     std::function<bool()> capturing;
+    bool observeViewportPaint = true;
     std::function<void(const QString &)> commandObserved;
     std::function<void(const QRegion &)> paintReady;
     void schedulePaint(const QRegion &region) {
@@ -115,11 +116,11 @@ protected:
             NativeCommandActivity::shared()->completed(QStringLiteral("native-timeline-input"));
         refresh();
         if(event->type()==QEvent::Paint && captureActive())return false;
-        if(object==view->viewport() && event->type()==QEvent::Paint) {
+        if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
             QList<QRectF> rects;
             for(const auto &rect:static_cast<QPaintEvent *>(event)->region())rects.append(view->mapToScene(rect).boundingRect());
             if(damaged)damaged(rects);
-        } else if(event->type()==QEvent::Paint && !view->viewport()->testAttribute(Qt::WA_WState_InPaintEvent)) {
+        } else if(observeViewportPaint && event->type()==QEvent::Paint && !view->viewport()->testAttribute(Qt::WA_WState_InPaintEvent)) {
             // Child paints caused by the parent's paint are already covered by
             // that parent's damage; they are not new full-widget invalidations.
             for(const auto &entry:nestedViews)if(entry.view && object==entry.view->viewport()) {

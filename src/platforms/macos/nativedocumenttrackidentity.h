@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativeimageverification.h"
+#include "nativecolordocumenttypes.h"
 #include <QApplication>
 #include <QMetaProperty>
 #include <QPointer>
@@ -32,11 +32,12 @@ inline QString databaseUuid(std::uintptr_t address) {
 }
 
 inline Identity inspect(std::uintptr_t track, bool includePortableId = true) {
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!track || !image.valid || !qApp || QThread::currentThread() != qApp->thread()) return {};
+    if (!track || !qApp || QThread::currentThread() != qApp->thread()) return {};
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    if (!types) return {};
     std::uintptr_t vtable = 0;
     if (!MacNativeImageVerification::copyMemory(track, &vtable, sizeof(vtable)) ||
-        vtable != image.slide + MacNativeImageVerification::documentTrackVtable) return {};
+        vtable != types->slide + types->trackVtable) return {};
     const auto id = databaseUuid(track);
     if (id.isEmpty()) return {};
     Identity result{id, {}, {}};

@@ -41,18 +41,15 @@ inline QString displayedNumber(QGraphicsObject *header, const QString &prefix) {
 
 using MacNativeDocumentTrackIdentity::Identity;
 
-inline constexpr std::uintptr_t trackVtable = 0x11d2d9218ULL;
-
 // Exact-image read of the document track behind an Edit header. Only explicit
 // identity probes invoke the native Qt property getter.
 inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
     if (!qApp || QThread::currentThread() != qApp->thread() || !header ||
         !header->inherits("UiTiTrackControlItem"))
         return {};
-    const auto &image = MacNativeImageVerification::supportedImage();
-    if (!image.valid) return {};
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    if (!types) return {};
 
-    constexpr std::uintptr_t layerVtable = 0x11d4779b0ULL;
     const auto read = [](std::uintptr_t base, std::size_t offset, auto &value) {
         return base && offset <= std::numeric_limits<std::uintptr_t>::max() - base &&
             MacNativeImageVerification::copyMemory(base + offset, &value, sizeof(value));
@@ -66,15 +63,16 @@ inline Identity inspect(QGraphicsObject *header, bool includePortableId) {
             continue;
         std::uintptr_t vtable = 0, weak = 0, track = 0;
         quint8 flags = 1;
-        if (!read(quintptr(layer.data()), 0, vtable) || vtable != image.slide + layerVtable ||
+        if (!read(quintptr(layer.data()), 0, vtable) || vtable != types->slide + types->editLayerVtable ||
             !read(quintptr(layer.data()), 0x30, weak) ||
-            !read(weak, 0x20, flags) || (flags & 1) || !read(weak, 0, track))
+            !read(weak, 0x20, flags) || (flags & types->expiredMask) || !read(weak, 0, track))
             continue;
         auto candidate = MacNativeDocumentTrackIdentity::inspect(track, includePortableId);
         if (candidate.databaseId.isEmpty()) continue;
         std::uintptr_t sameWeak = 0, sameTrack = 0;
         if (!layer || !read(quintptr(layer.data()), 0x30, sameWeak) || sameWeak != weak ||
-            !read(weak, 0x20, flags) || (flags & 1) || !read(weak, 0, sameTrack) || sameTrack != track)
+            !read(weak, 0x20, flags) || (flags & types->expiredMask) ||
+            !read(weak, 0, sameTrack) || sameTrack != track)
             return {};
         if (!matched.databaseId.isEmpty() &&
             (matched.databaseId != candidate.databaseId || matched.portableId != candidate.portableId ||

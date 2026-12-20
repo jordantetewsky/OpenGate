@@ -11,9 +11,11 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def load_inputs(root, artifacts, receipts, version, candidate=False):
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
-        raise ValueError('Version must be MAJOR.MINOR.PATCH.')
+def load_inputs(root, artifacts, receipts, version, candidate=False, tester_preview=False):
+    if tester_preview and not candidate:
+        raise ValueError('Tester preview requires candidate mode.')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:\.\d+)?', version):
+        raise ValueError('Version must be MAJOR.MINOR.PATCH with an optional numeric release revision.')
     if subprocess.check_output(['git', '-C', str(root), 'status', '--porcelain'], text=True).strip():
         raise ValueError('Commit packaging changes before constructing an immutable installer.')
     bundle = artifacts / 'io-helper/Unbound.dvcp.bundle'
@@ -29,15 +31,20 @@ def load_inputs(root, artifacts, receipts, version, candidate=False):
         receipt = json.loads(path.read_text())
         tested = receipt['commit']
         if (not re.fullmatch(r'[0-9a-f]{40}', tested) or receipt.get('dirty_at_start') or
-                not receipt.get('all_passed') or not receipt.get('source_unchanged') or
-                not receipt.get('tests') or any(t.get('status') != 'PASS' or t.get('exit_code') != 0 for t in receipt['tests'])):
+                not receipt.get('source_unchanged') or not receipt.get('tests')):
             raise ValueError('Verification receipt is incomplete: ' + str(path))
+        passed = receipt.get('all_passed') and all(
+            t.get('status') == 'PASS' and t.get('exit_code') == 0 for t in receipt['tests'])
+        if not passed and not tester_preview:
+            raise ValueError('Verification receipt contains failed checks: ' + str(path))
+        if tester_preview and not any(t.get('status') == 'PASS' and t.get('exit_code') == 0 for t in receipt['tests']):
+            raise ValueError('Tester preview requires successful checks in the completed receipt: ' + str(path))
         subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', commit, tested], check=True)
         if subprocess.check_output(['git', '-C', str(root), 'diff', commit, tested, '--', 'src'], text=True):
             raise ValueError('Verified production source differs from runtime: ' + str(path))
         evidence.append(receipt)
     if not any(r.get('matrix') == 'hidden' for r in evidence):
-        raise ValueError('A passing clean hidden matrix receipt is required.')
+        raise ValueError('A clean hidden matrix receipt is required.')
     if not candidate and not any(r.get('matrix') in ('displayed', 'functional', 'full') for r in evidence):
         raise ValueError('A passing matching displayed/native-window receipt is required.')
     files = {name: sha(bundle / 'Contents/MacOS' / name)

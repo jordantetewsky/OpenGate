@@ -243,7 +243,15 @@ int main(int argc,char **argv){
  Unbound::WorkspaceSettings duringNativeMaximize;check(duringNativeMaximize.data["layout_mode"]=="native","temporary maximize does not enter OpenGate mode");
  if(expandSource)expandSource->click();settle();check(nativePanels["widgetEditSourcePlayer"]->parentWidget()==page,"Native maximize restores the exact native panel parent");
  sendTitle(QEvent::MouseButtonPress,{5,5},Qt::LeftButton,Qt::LeftButton);sendTitle(QEvent::MouseMove,{90,5},Qt::NoButton,Qt::LeftButton);sendTitle(QEvent::MouseButtonRelease,{90,5},Qt::LeftButton,Qt::NoButton);settle();
- Unbound::WorkspaceSettings gestureState;check(gestureState.data["layout_mode"]=="managed"&&page->layout()==native,"Native title drag enters OpenGate without loading the default or moving unrelated native slots");
+ // Wait for the debounced workspace write after the synchronous drag.
+ QElapsedTimer gestureSave;gestureSave.start();
+ bool managedGesture=false;
+ do {
+  const Unbound::WorkspaceSettings state;
+  managedGesture=state.data["layout_mode"]=="managed";
+  if(!managedGesture)settle(20);
+ } while(!managedGesture && gestureSave.elapsed()<2000);
+ check(managedGesture&&page->layout()==native,"Native title drag enters OpenGate without loading the default or moving unrelated native slots");
  check(nativePanels["frameEditPageMediaPool"]->isHidden(),"Native-origin drag also leaves no visible empty slot");
  if(choices&&!choices->actions().isEmpty())choices->actions().first()->trigger();settle(1800);
  check(binding&&binding->active(),"choosing Resolve Layout re-enters OpenGate through existing restoration");

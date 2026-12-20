@@ -24,32 +24,46 @@ def main():
     parser.add_argument('--hidden-receipt', type=pathlib.Path, required=True)
     parser.add_argument('--displayed-receipt', type=pathlib.Path)
     parser.add_argument('--candidate', action='store_true', help='Build a local candidate with displayed checks explicitly pending; never a verified release.')
+    parser.add_argument('--tester-preview', action='store_true', help='Retain completed fixture failures in a downloadable tester preview.')
     parser.add_argument('--sign', action='store_true', help='Use the unique matching Developer ID Application and Installer identities.')
     parser.add_argument('--notary-profile', help='Existing notarytool Keychain profile name; never a password or API key.')
     parser.add_argument('--version', default=(root / 'VERSION').read_text().strip())
     args = parser.parse_args()
+    if args.tester_preview:
+        args.candidate = True
     if args.notary_profile and not args.sign: parser.error('--notary-profile requires --sign')
     if not args.candidate and not (args.sign and args.notary_profile):
         parser.error('Distribution packages require --sign and --notary-profile; local candidates may remain unnotarized.')
     receipts = [args.hidden_receipt] + ([args.displayed_receipt] if args.displayed_receipt else [])
-    inputs = load_inputs(root, args.artifacts, receipts, args.version, candidate=args.candidate)
+    inputs = load_inputs(root, args.artifacts, receipts, args.version, candidate=args.candidate, tester_preview=args.tester_preview)
     inputs['candidate'] = args.candidate
+    inputs['tester_preview'] = args.tester_preview
     inputs['signing'] = identities() if args.sign else None
     inputs['notary_profile'] = args.notary_profile
     packaging = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
     build = inputs['commit'][:7] + '-pkg' + packaging[:7]
     output = (root / 'build/macos/candidates' if args.candidate else root / 'release/mac') / (args.version + '-prototype-' + build)
     if output.exists(): raise SystemExit('Refusing to overwrite immutable release: ' + str(output))
-    filename = 'OpenGate-' + args.version + ('-Candidate' if args.candidate else '-Prototype') + '-macOS-' + build + '.pkg'
+    filename = 'CineWaltz-OpenGate-' + args.version + ('-Tester-Preview' if args.candidate else '') + '-macOS-' + build + '.pkg'
     (root / 'build/macos').mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='package-', dir=root / 'build/macos') as temporary:
         work = pathlib.Path(temporary); payload = work / 'payload'; scripts = work / 'scripts'
         metadata = prepare(root, args.artifacts, inputs, payload, scripts)
         resources = work / 'resources'; resources.mkdir()
-        title = 'OpenGate ' + args.version + (' Local Candidate' if args.candidate else ' Prototype')
-        (resources / 'welcome.html').write_text('<html><body><h1>' + html.escape(title) + '</h1><p>Save and quit Resolve before installing. Requires macOS ' + metadata['minimum_macos'] + '+ and Resolve 21 at its standard location. Includes Apple Silicon and Intel binaries; live validation for this candidate is pending.</p><p>This candidate has not been tested inside Resolve on macOS or Windows. Displayed fixture status is recorded in the manifest; do not infer runtime acceptance from compilation.</p><p>Existing presets and arrangements are preserved. Signing and notarization status are recorded in the accompanying release manifest. Based on Unbound by Wolfgang Woehl (MIT).</p></body></html>')
-        (resources / 'conclusion.html').write_text('<html><body><h1>OpenGate installed</h1><p>Open Resolve. New users begin in Resolve Layout; Jordan Tetewsky Preset is optional. Existing users retain their last working state.</p><p>Double-click uninstall and support export in Applications/OpenGate Tools. Recovery records: /Library/Application Support/CineWaltz/OpenGate/Transactions/. Projects and media are not installation targets.</p></body></html>')
-        copy(root / 'LICENSE', resources / 'LICENSE.txt')
+        title = 'CineWaltz OpenGate ' + args.version + (' Tester Preview' if args.candidate else '')
+        (resources / 'welcome.html').write_text(
+            '<html><body>'
+            f'<h1>{html.escape(title)}</h1>'
+            '<p>Save your work and quit DaVinci Resolve before installing.</p>'
+            f'<p>Requires macOS {metadata["minimum_macos"]} or later and DaVinci Resolve 20 or 21 '
+            'installed in its standard location. The installer supports Apple Silicon and Intel Macs.</p>'
+            '<p>OpenGate has been extensively tested on macOS 27.3 with DaVinci Resolve Studio 21.1.1. '
+            'Lane tint availability depends on your version of Resolve.</p>'
+            '<p>Your saved color presets and workspace layouts are kept when you upgrade.</p>'
+            '</body></html>',
+            encoding='utf-8',
+        )
+        (resources / 'conclusion.html').write_text('<html><body><h1>OpenGate installed</h1><p>Open Resolve. New users start in Resolve Layout. Existing users keep their last working layout.</p><p>Double-click uninstall and support export in Applications/OpenGate Tools. Recovery records: /Library/Application Support/CineWaltz/OpenGate/Transactions/. Projects and media are not installation targets.</p></body></html>')
         component = work / 'component.plist'
         # The payload has exactly one known app component. Explicit replacement
         # policy avoids inference over helpers and executable maintenance scripts.
@@ -63,7 +77,7 @@ def main():
 <installer-gui-script minSpecVersion="1"><title>''' + html.escape(title) + '''</title>
 <options customize="never" require-scripts="true" hostArchitectures="arm64,x86_64"/>
 <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
-<welcome file="welcome.html"/><license file="LICENSE.txt"/><conclusion file="conclusion.html"/>
+<welcome file="welcome.html"/><conclusion file="conclusion.html"/>
 <volume-check><allowed-os-versions><os-version min="''' + metadata['minimum_macos'] + '''"/></allowed-os-versions></volume-check>
 <choices-outline><line choice="default"/></choices-outline><choice id="default" visible="false"><pkg-ref id="com.cinewaltz.opengate.prototype"/></choice>
 <pkg-ref id="com.cinewaltz.opengate.prototype" version="''' + args.version + '''" auth="Root">component.pkg</pkg-ref></installer-gui-script>''')

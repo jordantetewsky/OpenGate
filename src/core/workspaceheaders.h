@@ -12,6 +12,7 @@
 #include "diagnostics.h"
 #include "nativeprojectselectorinspection.h"
 #include "workspaceheaderclearance.h"
+#include "pagecontext.h"
 #include "../platform/nativewindowcontract.h"
 namespace Unbound {
 // Existing native title-bar accessories only: no extra row, window, or copy of
@@ -117,7 +118,9 @@ private:
             // Panels belongs to the main title bar, independently of Header.
             // Native title-bar layout reserves space; never overlay panel input.
             QPointer<WorkspaceHeaders> alive(this);QPointer<QWidget> window(host);
-            setNativeHeaderMenu(host,true,[alive,window] {
+            const auto page = currentWorkspacePage(host);
+            const bool panelsAvailable = page.isEmpty() || page == QStringLiteral("edit");
+            setNativeHeaderMenu(host,panelsAvailable,[alive,window] {
                 if (!alive || alive->stopped || !window || QApplication::activeModalWidget()) return;
                 auto menu=window->findChild<QMenu *>("openGateWindowPanels",Qt::FindDirectChildrenOnly);
                 if (!menu) { menu=new QMenu(window);menu->setObjectName("openGateWindowPanels");menu->setProperty("unboundOwnMenu",true); }

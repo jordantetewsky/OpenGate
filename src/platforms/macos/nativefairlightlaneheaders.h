@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "nativefairlightheadercontrolsurface.h"
+#include "nativefairlightheaderinput.h"
 #include "nativefairlightlanecontext.h"
 #include <QTimer>
 
@@ -9,11 +11,13 @@ namespace Unbound {
 class MacNativeFairlightLaneHeaders : public QObject {
   public:
     using CreateControls = std::function<LaneColorMenu *(QWidget &, const TimelineLaneCommands::Context &)>;
+    using PresentControls = std::function<void(QWidget *, QVector<MacNativeFairlightHeaderArtwork::Row>)>;
     MacNativeFairlightLaneHeaders(QObject *parent, CreateControls create,
                                  std::function<bool()> enabled, std::function<void()> refreshPaint,
-                                 TimelineLaneCommands::Present present)
+                                 TimelineLaneCommands::Present present, PresentControls presentControls)
         : QObject(parent), create(std::move(create)), enabled(std::move(enabled)),
-          refreshPaint(std::move(refreshPaint)), present(std::move(present)) {
+          refreshPaint(std::move(refreshPaint)), present(std::move(present)),
+          presentControls(std::move(presentControls)) {
         qApp->installEventFilter(this);
         for (auto window : QApplication::topLevelWidgets())
             for (auto widget : window->findChildren<QWidget *>("FL TrackControls"))
@@ -28,6 +32,26 @@ class MacNativeFairlightLaneHeaders : public QObject {
 
   protected:
     bool eventFilter(QObject *object, QEvent *event) override {
+        if (surface && object == surface) {
+            if (event->type() == QEvent::Hide) {
+                clear();
+                return false;
+            }
+            switch (event->type()) {
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonDblClick:
+            case QEvent::MouseMove:
+            case QEvent::MouseButtonRelease:
+                if (input.handle(*surface, *static_cast<QMouseEvent *>(event),
+                    [this](QPoint point) { return hit(point); })) {
+                    redrawControls = true;
+                    schedule();
+                    return true;
+                }
+                break;
+            default: break;
+            }
+        }
         switch (event->type()) {
         case QEvent::Show:
         case QEvent::Resize: {
@@ -36,6 +60,11 @@ class MacNativeFairlightLaneHeaders : public QObject {
                 widget->inherits("UiFLGLViewAdaptor")) observe(widget);
             break;
         }
+        case QEvent::Paint:
+            // Resolve can commit row geometry during a later native paint,
+            // after the wheel event or resize drag has already returned.
+            if (object == surface) schedule();
+            break;
         case QEvent::MouseButtonRelease:
         case QEvent::Wheel:
         case QEvent::KeyRelease:
@@ -51,31 +80,55 @@ class MacNativeFairlightLaneHeaders : public QObject {
 
   private:
     struct Header {
+        QPointer<MacNativeFairlightHeaderControlSurface> host;
         QPointer<LaneColorMenu> control;
         QVector<int> selectedAudio;
         QVector<MacNativeFairlightBusIdentity::Channel> selectedBuses;
         std::uintptr_t track = 0;
+        QRect rowBounds;
+        QImage raster;
+        MacNativeFairlightPixmap::Pixmap pixmap;
     };
     CreateControls create;
     std::function<bool()> enabled;
     std::function<void()> refreshPaint;
     TimelineLaneCommands::Present present;
+    PresentControls presentControls;
     QPointer<QWidget> surface, page;
     QPointer<QObject> sequence;
     QHash<std::uintptr_t, Header> headers;
-    bool pending = false, reload = true;
+    MacNativeFairlightHeaderInput input;
+    bool pending = false, reload = true, redrawControls = false;
 
-    static void remove(Header &header) {
-        if (header.control) {
-            header.control->hide();
-            header.control->deleteLater();
+    void remove(Header &header) {
+        if (header.host) {
+            input.cancelFor(*header.host);
+            header.host->deleteLater();
         }
         header = {};
     }
 
     void clear() {
+        input.cancel();
         for (auto &header : headers) remove(header);
         headers.clear();
+        presentControls(nullptr, {});
+    }
+
+    QWidget *hit(QPoint point) {
+        const auto rows = MacNativeFairlightTrackSelection::read(surface);
+        if (!rows || sequence != MacNativeActiveTimeline::sequence()) return nullptr;
+        for (const auto &row : *rows) {
+            const auto header = headers.constFind(row.track);
+            if (header == headers.cend() || !header->host || !header->control ||
+                !header->pixmap.resource || header->rowBounds != row.bounds ||
+                !header->host->geometry().contains(point)) continue;
+            for (auto child : header->control->findChildren<QWidget *>()) {
+                if (!qobject_cast<QAbstractButton *>(child) && !qobject_cast<QSlider *>(child)) continue;
+                if (child->rect().contains(child->mapFrom(surface, point))) return child;
+            }
+        }
+        return nullptr;
     }
 
     void observe(QWidget *widget) {
@@ -106,12 +159,17 @@ class MacNativeFairlightLaneHeaders : public QObject {
         if (!surface || !rows || !sequence) return;
 
         QSet<std::uintptr_t> visible;
+        QVector<MacNativeFairlightHeaderArtwork::Row> artwork;
         for (const auto &row : *rows) {
             if ((!row.busChannel && row.audioIndex < 0) || row.bounds.isEmpty()) continue;
-            // At expanded height the clip count sits above this area. Keep the
-            // native left color strip and the right-side meter clear.
-            const auto free = row.bounds.adjusted(26, 108, -43, -6);
-            if (free.width() < 128 || free.height() < 48 || !surface->rect().contains(free))
+            // Reserve the clip count on audio tracks and the full Loudness
+            // History section on buses. These offsets are local to the row.
+            constexpr int belowClipCount = 108;
+            constexpr int belowLoudnessHistory = 212;
+            const int top = row.busChannel ? belowLoudnessHistory : belowClipCount;
+            const auto free = row.bounds.adjusted(26, top, -43, -6);
+            const QRect minimumArea(free.topLeft(), QSize(free.width(), 48));
+            if (free.width() < 128 || !free.contains(minimumArea) || !surface->rect().contains(minimumArea))
                 continue;
             QVector<int> targets;
             QVector<MacNativeFairlightBusIdentity::Channel> buses;
@@ -125,7 +183,8 @@ class MacNativeFairlightLaneHeaders : public QObject {
             auto &header = headers[row.track];
             if (header.selectedAudio != targets || header.selectedBuses != buses || header.track != row.track)
                 remove(header);
-            if (!header.control) {
+            if (!header.host || !header.control) {
+                remove(header);
                 const auto refresh = [self = QPointer<MacNativeFairlightLaneHeaders>(this)] {
                     if (self) self->documentChanged();
                 };
@@ -134,18 +193,39 @@ class MacNativeFairlightLaneHeaders : public QObject {
                     : MacNativeFairlightLaneContext::forTrack(surface, sequence, targets,
                         row.audioIndex, refresh, present, true);
                 if (!context) continue;
-                header = {create(*surface, *context), targets, buses, row.track};
+                auto host = new MacNativeFairlightHeaderControlSurface(*surface);
+                auto controls = create(*host, *context);
+                if (!controls) {
+                    delete host;
+                    continue;
+                }
+                host->attach(*controls);
+                header.host = host;
+                header.control = controls;
+                header.selectedAudio = targets;
+                header.selectedBuses = buses;
+                header.track = row.track;
             }
-            if (!header.control) continue;
             const auto minimum = header.control->minimumSizeHint();
-            if (minimum.width() > free.width() || minimum.height() > free.height()) continue;
+            const QRect bounds(free.topLeft(), QSize(free.width(), minimum.height()));
+            if (minimum.width() > free.width() || !free.contains(bounds) || !surface->rect().contains(bounds))
+                continue;
             visible.insert(row.track);
             if (reload) header.control->reload();
-            header.control->setGeometry(QRect(free.topLeft(), QSize(free.width(), minimum.height())));
-            if (header.control->isHidden()) {
-                header.control->raise();
-                header.control->show();
+            const bool resized = header.host->size() != bounds.size();
+            if (header.host->geometry() != bounds) header.host->setGeometry(bounds);
+            header.rowBounds = row.bounds;
+            if (reload || redrawControls || resized || !header.pixmap.resource) {
+                const auto rendered = header.host->renderControls();
+                if (rendered != header.raster || !header.pixmap.resource) {
+                    header.raster = rendered;
+                    const auto api = MacNativeFairlightPixmap::api();
+                    header.pixmap = api.available() && !rendered.isNull()
+                        ? api.create(rendered, 0) : MacNativeFairlightPixmap::Pixmap{};
+                }
             }
+            if (header.pixmap.resource)
+                artwork.append({row.bounds, bounds, header.pixmap, row.busChannel.has_value()});
         }
         for (auto it = headers.begin(); it != headers.end();) {
             if (visible.contains(it.key())) ++it;
@@ -155,6 +235,8 @@ class MacNativeFairlightLaneHeaders : public QObject {
             }
         }
         reload = false;
+        redrawControls = false;
+        presentControls(surface, std::move(artwork));
     }
 };
 } // namespace Unbound

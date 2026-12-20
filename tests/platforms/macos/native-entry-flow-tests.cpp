@@ -144,7 +144,9 @@ int main(int argc,char **argv) {
   const auto margins=host->isWindow() && host->windowHandle()?host->windowHandle()->frameMargins():QMargins();
   const auto expected=Unbound::workspaceViewportBounds(owner,nativeBody).adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
   const auto actual=host->isWindow()?host->geometry():QRect(host->mapToGlobal(QPoint()),host->size());
-  if(actual!=expected)qWarning()<<"maximize bounds mismatch"<<host->objectName()<<actual<<expected;
+  if(actual!=expected)std::fprintf(stderr,"maximize bounds mismatch %s actual %d,%d %dx%d expected %d,%d %dx%d\n",
+      qPrintable(host->objectName()),actual.x(),actual.y(),actual.width(),actual.height(),
+      expected.x(),expected.y(),expected.width(),expected.height());
   return actual==expected;
  };
  check(expanded!=&main&&matchesViewport(expanded,&main,page),"maximize exactly fills native workspace content rather than monitor");

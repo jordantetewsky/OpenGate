@@ -20,6 +20,7 @@ namespace Unbound {
 // Scene/model ownership stays native; exposure flags are reversible leases.
 class TimelineSceneRenderer {
 public:
+    struct CaptureStats { qint64 pixels = 0, canvasPixels = 0; int regions = 0, sceneRenders = 0; };
     std::function<void(QPainter *,const std::function<void(QPainter *)> &,const QRectF &)> paintNative;
     TimelineSceneRenderer()=default;
     TimelineSceneRenderer(const TimelineSceneRenderer &)=delete;
@@ -65,7 +66,8 @@ public:
         damage+=QRectF(logical.topLeft()*backing,logical.size()*backing).toAlignedRect().intersected(QRect(QPoint(),canvas));
         if(damage.rectCount()>16)damage=QRegion(damage.boundingRect());
     }
-    bool render(QGraphicsScene *next,const QRectF &rect,double scale,const QVector<double> &sections) {
+    bool render(QGraphicsScene *next,const QRectF &rect,double scale,const QVector<double> &sections,
+                CaptureStats *stats = nullptr) {
         if(scene!=next) {reset();scene=next;}
         if(!scene || !valid(rect,scale)) {releasePixels();return false;}
         if(source!=rect || backing!=scale || tops!=sections || bands.isEmpty()) {
@@ -75,6 +77,7 @@ public:
             invalidateAll();
         }
         exposure.apply(*scene);
+        if (stats) stats->canvasPixels = qint64(canvas.width()) * canvas.height();
         auto pending=full?QRegion(QRect(QPoint(),canvas)):damage;
         if(pending.isEmpty())return true;
         if(pending.rectCount()>16)pending=QRegion(pending.boundingRect());
@@ -95,7 +98,14 @@ public:
                     native.translate(-source.x(),-source.y()-band.pixelTop/backing);
                     const auto area=hit.adjusted(-2,-2,2,2)
                         .intersected(band.rect).translated(source.topLeft());
-                    const auto capture=[this,area](QPainter *target){scene->render(target,area,area,Qt::IgnoreAspectRatio);};
+                    if (stats) {
+                        ++stats->regions;
+                        stats->pixels += qint64(clipped.width()) * clipped.height();
+                    }
+                    const auto capture=[this,area,stats](QPainter *target){
+                        if (stats) ++stats->sceneRenders;
+                        scene->render(target,area,area,Qt::IgnoreAspectRatio);
+                    };
                     if(paintNative)paintNative(&native,capture,area);else capture(&native);
                     }
                     engine->setSystemClip(previous);

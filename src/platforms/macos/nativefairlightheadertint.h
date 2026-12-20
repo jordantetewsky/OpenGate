@@ -3,6 +3,8 @@
 #include "../../core/diagnostics.h"
 #include "../../core/lanecolorpaint.h"
 #include "nativefairlightcolorfill.h"
+#include "nativefairlightheaderartwork.h"
+#include "nativefairlightlanebinding.h"
 #include "nativefairlightpixmap.h"
 #include <QHash>
 #include <QPointer>
@@ -29,6 +31,7 @@ class MacNativeFairlightHeaderTint {
         if (!controls) {
             view.clear();
             tiles.clear();
+            artwork.publish(nullptr, {});
             return;
         }
         QHash<int, Tile> next;
@@ -65,10 +68,21 @@ class MacNativeFairlightHeaderTint {
         view = controls;
         tiles = std::move(next);
         changed |= !tiles.isEmpty() && owner != this;
-        if (!tiles.isEmpty() && !attach()) return;
-        if (changed && view) {
-            view->update();
-            view->repaint();
+        if ((!tiles.isEmpty() || artwork.available(view)) && !attach()) return;
+        if (changed && view) view->update();
+    }
+
+    void presentControls(QWidget *controls, QVector<MacNativeFairlightHeaderArtwork::Row> rows) {
+        const auto previous = view;
+        if (controls && view != controls) {
+            tiles.clear();
+            view = controls;
+        }
+        const bool changed = artwork.publish(controls, std::move(rows));
+        if (controls && artwork.available(controls) && !attach()) return;
+        if (changed) {
+            if (view && view->isVisible()) view->update();
+            if (previous && previous != view && previous->isVisible()) previous->update();
         }
     }
 
@@ -84,27 +98,38 @@ class MacNativeFairlightHeaderTint {
     static inline MacNativeFairlightHeaderTint *owner = nullptr;
     QPointer<QWidget> view;
     QHash<int, Tile> tiles;
+    MacNativeFairlightHeaderArtwork artwork;
     LaneColorPaint raster;
     MacNativeFairlightColorFill fill;
     NativePointerLease markerLease;
     static inline Draw drawPixmap = nullptr;
-    std::uintptr_t slide = 0;
-    bool logged = false;
+    std::optional<MacNativeFairlightLaneBinding::Header> binding;
+    bool logged = false, loggedControls = false;
+
+    void paintControls(void *painter, const MacNativeFairlightHeaderArtwork::Row &row,
+                       const QRectF &damage) {
+        if (!damage.intersects(row.controls)) return;
+        MacNativeFairlightHeaderArtwork::paint(drawPixmap, painter, row, damage);
+        if (!loggedControls) {
+            loggedControls = true;
+            logEvent("lane-color.fairlight.header.controls.native-draw");
+        }
+    }
 
     bool attach() {
         if (owner == this) return true;
         if (owner) return false;
         drawPixmap = reinterpret_cast<Draw>(dlsym(RTLD_DEFAULT,
             "_ZN8BmdDavUI17UiGraphicsPainter10drawPixmapERK6QRectFRKNS_8UiPixmapES3_b"));
-        if (!drawPixmap || !fill.attach(draw)) return false;
+        const auto native = MacNativeFairlightLaneBinding::resolveHeader();
+        if (!drawPixmap || !native || !fill.attach(draw, native->slide))
+            return false;
+        binding = native;
         owner = this;
-        const auto image = MacNativeImageVerification::supportedFairlightImage();
-        if (image.valid) {
-            slide = image.slide;
-            if (!markerLease.acquire(slide + 0x1c9e4f8, std::uintptr_t(drawPixmap),
-                                     std::uintptr_t(drawBusMarker)).ok())
-                logEvent("lane-color.fairlight.header.bus-marker-unavailable");
-        }
+        const auto markerSlot = MacNativeFairlightColorImage::importSlot(std::uintptr_t(drawPixmap));
+        if (!markerSlot || !markerLease.acquire(markerSlot, std::uintptr_t(drawPixmap),
+                                 std::uintptr_t(drawBusMarker)).ok())
+            logEvent("lane-color.fairlight.header.bus-marker-unavailable");
         return true;
     }
 
@@ -112,16 +137,21 @@ class MacNativeFairlightHeaderTint {
                               const QRectF &source, bool flag) {
         if (owner && owner->view && owner->view->isVisible() &&
             qApp && QThread::currentThread() == qApp->thread()) {
-            const auto call = std::uintptr_t(__builtin_return_address(0)) - owner->slide;
+            const auto call = std::uintptr_t(__builtin_return_address(0)) - owner->binding->slide;
             // FlexBus draws its marker as a pixmap at the top of the row.
-            if (call == 0x48157c || call == 0x481480 || call == 0x4814b0) {
+            const auto &markers = owner->binding->busMarkers;
+            if (std::find(markers.begin(), markers.end(), call) != markers.end()) {
                 const auto tile = owner->tiles.constFind(qRound(rect.top()));
-                if (tile != owner->tiles.cend() && tile->bus && rect.width() > 0 &&
-                    QRectF(tile->bounds).contains(rect)) {
-                    QRectF area(tile->bounds);
+                const auto controls = owner->artwork.at(qRound(rect.top()), owner->view);
+                const bool tinted = tile != owner->tiles.cend() && tile->bus;
+                const bool painted = controls && controls->bus;
+                const QRect row = tinted ? tile->bounds : painted ? controls->bounds : QRect{};
+                if (!row.isEmpty() && rect.width() > 0 && QRectF(row).contains(rect)) {
+                    QRectF area(row);
                     area.setLeft(qMax(area.left(), rect.right()));
-                    if (!area.isEmpty())
+                    if (tinted && !area.isEmpty())
                         drawPixmap(painter, area, tile->pixmap, area.translated(-tile->bounds.topLeft()), false);
+                    if (painted) owner->paintControls(painter, *controls, area);
                 }
             }
         }
@@ -133,26 +163,31 @@ class MacNativeFairlightHeaderTint {
         // Resolve paints the marker after the selection background. For
         // unselected rows it repaints the controls and, at compact heights,
         // the meter column before drawing their contents.
-        constexpr std::uintptr_t trackMarkerDraw = 0x4812a0;
-        constexpr std::uintptr_t compactMeterDraw = 0x481ae8;
         constexpr int controlOffset = 27;
-        const bool marker = call == trackMarkerDraw && rect.width() == 4;
-        const bool controls = call == 0x4819d8 || call == 0x481a5c || call == 0x481b30;
-        const bool meter = call == compactMeterDraw && rect.width() == 36;
-        if ((!marker && !controls && !meter) || !owner || !owner->view ||
-            !owner->view->isVisible() || rect.height() < 12) return false;
+        if (!owner || !owner->view || !owner->view->isVisible() || rect.height() < 12) return false;
+        const auto &native = *owner->binding;
+        const bool marker = call == native.trackMarker && rect.width() == 4;
+        const bool controls = std::find(native.controls.begin(), native.controls.end(), call) != native.controls.end();
+        const bool meter = call == native.compactMeter && rect.width() == 36;
+        if (!marker && !controls && !meter) return false;
         const int rowTop = qRound(rect.top()) - (controls ? controlOffset : 0);
         const auto tile = owner->tiles.constFind(rowTop);
-        if (tile == owner->tiles.cend() || qAbs(rect.bottom() - QRectF(tile->bounds).bottom()) > 1)
+        const auto art = owner->artwork.at(rowTop, owner->view);
+        const bool tinted = tile != owner->tiles.cend();
+        const QRect row = tinted ? tile->bounds : art ? art->bounds : QRect{};
+        if (row.isEmpty() || qAbs(rect.bottom() - QRectF(row).bottom()) > 1)
             return false;
-        QRectF area(tile->bounds);
+        QRectF area(row);
         if (marker)
             area.setLeft(qMax(area.left(), rect.right()));
         else
             area = area.intersected(rect);
         if (area.isEmpty()) return false;
         stock(painter, rect, background);
-        owner->drawPixmap(painter, area, tile->pixmap, area.translated(-tile->bounds.topLeft()), false);
+        if (tinted)
+            owner->drawPixmap(painter, area, tile->pixmap, area.translated(-tile->bounds.topLeft()), false);
+        if (art && art->bounds == row)
+            owner->paintControls(painter, *art, area);
         if (!owner->logged) {
             owner->logged = true;
             logEvent("lane-color.fairlight.header.native-draw");

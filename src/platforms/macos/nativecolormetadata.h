@@ -8,45 +8,61 @@ namespace Unbound::MacNativeColorMetadata {
 // Access one OpenGate key in the BtMetadata map of a verified native owner.
 struct Value { bool valid = false, present = false; QByteArray bytes; };
 enum class Map { ClipFields, ThirdParty };
+struct Functions {
+    std::uintptr_t slide, construct, destroy, lookup, missing, writer, mapGetter, erase, notify;
+    std::size_t mapOffset;
+};
+
+inline Functions baseline(std::uintptr_t slide, Map map) {
+    const bool thirdParty = map == Map::ThirdParty;
+    return {slide, 0x100158a38ULL, 0x100158c50ULL,
+            thirdParty ? 0x1001268f8ULL : 0x10012649cULL,
+            thirdParty ? 0x11d8a4b28ULL : 0x11d8a4af0ULL,
+            thirdParty ? 0x1001269e8ULL : 0x10012658cULL,
+            thirdParty ? 0x1001268b0ULL : 0x100126394ULL,
+            0x100e73360ULL, 0x1001260bcULL, thirdParty ? std::size_t(0x30) : std::size_t(0x8)};
+}
 inline bool operator==(const Value &a, const Value &b) {
     return a.valid && b.valid && a.present == b.present && a.bytes == b.bytes;
 }
+
 
 // One bounded native BtString temporary. Allocation/constructor/destructor ABI
 // comes from the retained exact-image canonical carrier, not a Qt shadow field.
 class String {
   public:
-    explicit String(std::uintptr_t slide) : slide(slide) {}
+    explicit String(const Functions &functions) : functions(functions) {}
     bool initialize(const QByteArray &bytes) {
         if (initialized) return false;
         using Constructor = void *(*)(void *, const char *, int, bool);
-        const auto result = reinterpret_cast<Constructor>(slide+0x100158a38ULL)(storage, bytes.constData(), bytes.size(), false);
+        const auto result = reinterpret_cast<Constructor>(functions.slide + functions.construct)(
+            storage, bytes.constData(), bytes.size(), false);
         initialized = true;
         return result == storage;
     }
-    ~String() { if (initialized) reinterpret_cast<void (*)(void *)>(slide+0x100158c50ULL)(storage); }
+    ~String() {
+        if (initialized) reinterpret_cast<void (*)(void *)>(functions.slide + functions.destroy)(storage);
+    }
     const void *data() const { return storage; }
   private:
     Q_DISABLE_COPY(String)
-    std::uintptr_t slide;
+    Functions functions;
     alignas(16) unsigned char storage[56]{};
     bool initialized = false;
 };
 
-inline Value get(std::uintptr_t slide, std::uintptr_t metadata, const char *name,
+inline Value get(const Functions &functions, std::uintptr_t metadata, const char *name,
                  int limit, const NativeClipIdentity::Reader &reader,
-                 const std::function<bool()> &current, Map map = Map::ClipFields) {
+                 const std::function<bool()> &current) {
     if (!current()) return {};
-    String key(slide);
+    String key(functions);
     if (!key.initialize(name) || !current()) return {};
-    const auto lookup = map == Map::ThirdParty ? 0x1001268f8ULL : 0x10012649cULL;
-    const auto missing = map == Map::ThirdParty ? 0x11d8a4b28ULL : 0x11d8a4af0ULL;
     using Lookup = const void *(*)(void *, const void *);
-    const auto borrowed = reinterpret_cast<std::uintptr_t>(reinterpret_cast<Lookup>(slide+lookup)(
+    const auto borrowed = reinterpret_cast<std::uintptr_t>(reinterpret_cast<Lookup>(functions.slide + functions.lookup)(
         reinterpret_cast<void *>(metadata), key.data()));
     if (!borrowed || !current()) return {};
     Value value;
-    value.present = borrowed != slide+missing;
+    value.present = borrowed != functions.slide + functions.missing;
     using NativeClipIdentity::read;
     std::uintptr_t data = 0, afterData = 0;
     qint32 length = 0, afterLength = 0;
@@ -64,37 +80,47 @@ inline Value get(std::uintptr_t slide, std::uintptr_t metadata, const char *name
     return value;
 }
 
-inline bool replace(std::uintptr_t slide, std::uintptr_t metadata, const char *name,
+inline Value get(std::uintptr_t slide, std::uintptr_t metadata, const char *name,
+                 int limit, const NativeClipIdentity::Reader &reader,
+                 const std::function<bool()> &current, Map map = Map::ClipFields) {
+    return get(baseline(slide, map), metadata, name, limit, reader, current);
+}
+
+inline bool replace(const Functions &functions, std::uintptr_t metadata, const char *name,
                     int limit, const NativeClipIdentity::Reader &reader,
                     const std::function<bool()> &current,
-                    const Value &expected, const Value &next, Map map = Map::ClipFields) {
-    const auto readValue = [&] { return get(slide, metadata, name, limit, reader, current, map); };
+                    const Value &expected, const Value &next) {
+    const auto readValue = [&] { return get(functions, metadata, name, limit, reader, current); };
     if (!next.valid || next.bytes.size() > limit || next.bytes.contains('\0') ||
         (!next.present && !next.bytes.isEmpty()) || !(readValue() == expected)) return false;
     if (next == expected) return true;
-    String key(slide);
+    String key(functions);
     if (!key.initialize(name) || !current()) return false;
     if (next.present) {
-        String bytes(slide);
+        String bytes(functions);
         if (!bytes.initialize(next.bytes) || !current()) return false;
         using Writer = void (*)(void *, const void *, const void *);
         // The third-party setter is the one called by UiMpUpdateThirdPartyMetadataAction.
-        const auto writer = map == Map::ThirdParty ? 0x1001269e8ULL : 0x10012658cULL;
-        reinterpret_cast<Writer>(slide + writer)(
+        reinterpret_cast<Writer>(functions.slide + functions.writer)(
             reinterpret_cast<void *>(metadata), key.data(), bytes.data());
     } else {
         using MapGetter = void *(*)(void *);
-        const auto getter = map == Map::ThirdParty ? 0x1001268b0ULL : 0x100126394ULL;
-        const auto offset = map == Map::ThirdParty ? 0x30 : 0x8;
         const auto nativeMap = reinterpret_cast<std::uintptr_t>(
-            reinterpret_cast<MapGetter>(slide + getter)(reinterpret_cast<void *>(metadata)));
-        if (nativeMap != metadata + offset || !current()) return false;
+            reinterpret_cast<MapGetter>(functions.slide + functions.mapGetter)(reinterpret_cast<void *>(metadata)));
+        if (nativeMap != metadata + functions.mapOffset || !current()) return false;
         using Erase = std::uint64_t (*)(void *, const void *);
-        if (reinterpret_cast<Erase>(slide + 0x100e73360ULL)(
+        if (reinterpret_cast<Erase>(functions.slide + functions.erase)(
                 reinterpret_cast<void *>(nativeMap + 8), key.data()) != 1 || !current()) return false;
-        reinterpret_cast<void (*)(void *)>(slide + 0x1001260bcULL)(reinterpret_cast<void *>(metadata));
+        reinterpret_cast<void (*)(void *)>(functions.slide + functions.notify)(reinterpret_cast<void *>(metadata));
     }
     return readValue() == next;
+}
+
+inline bool replace(std::uintptr_t slide, std::uintptr_t metadata, const char *name,
+                    int limit, const NativeClipIdentity::Reader &reader,
+                    const std::function<bool()> &current, const Value &expected, const Value &next,
+                    Map map = Map::ClipFields) {
+    return replace(baseline(slide, map), metadata, name, limit, reader, current, expected, next);
 }
 
 } // namespace Unbound::MacNativeColorMetadata

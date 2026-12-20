@@ -3,12 +3,14 @@
 // Connect Edit lane color commands, native selection and timeline presentation.
 #include "../../core/timelineeditlaneselection.h"
 #include "../../core/timelineeditlanepaint.h"
+#include "../../core/timelineeditlanefillevidence.h"
 #include "../../core/timelinelaneselectionbutton.h"
 #include "../../core/timelineindexlanerows.h"
 #include <QScopedValueRollback>
 #include "nativeedittrackidentity.h"
-#include "nativeeditlaneowner.h"
+#include "nativefairlightlanes.h"
 #include "nativelanedocument.h"
+#include "nativetimelinelanerecord.h"
 #include <QDynamicPropertyChangeEvent>
 #include <QShortcut>
 #include <QMouseEvent>
@@ -22,6 +24,16 @@ public:
             for (auto child : widget->findChildren<QObject *>())
                 if (auto commands = dynamic_cast<ClipColorPreviewCommands *>(child)) {
                     menuCommands = commands;
+                    fairlight = new MacNativeFairlightLanes(this,
+                        [commands = QPointer<ClipColorPreviewCommands>(commands)](
+                            QWidget &parent, const TimelineLaneCommands::Context &context) {
+                            return commands ? commands->createLaneHeader(parent, context) : nullptr;
+                        }, laneProjectEnabled, [this] {
+                            for (const auto &state : scenes) {
+                                state->reloadControls = true;
+                                if (state->view && state->view->isVisible()) scheduleRefresh(state);
+                            }
+                        });
                     commands->setLaneContext([this](QWidget &origin, QPoint point) { return resolve(origin, point); });
                     qApp->installEventFilter(this);
                     return;
@@ -75,6 +87,7 @@ private:
     };
     QHash<QGraphicsScene *, std::shared_ptr<SceneSession>> scenes;
     QPointer<ClipColorPreviewCommands> menuCommands;
+    QPointer<MacNativeFairlightLanes> fairlight;
     QPointer<QTreeView> index;
     QMetaObject::Connection indexSelection;
     bool syncingIndex = false;
@@ -82,7 +95,7 @@ private:
     QPoint blankOrigin;
 
     static bool laneProjectEnabled() {
-        return MacNativeImageVerification::supportedImage().valid;
+        return MacNativeTimelineLaneRecord::canEdit();
     }
 
     static QString key(QGraphicsObject *header) {
@@ -93,32 +106,29 @@ private:
     static QVector<TimelineEditLanePaint::LaneBounds> verifiedLanes(QGraphicsView &view) {
         const auto layout = TimelineTrackHeaderLayout::discover(&view);
         QVector<TimelineEditLanePaint::LaneBounds> result;
-        const QColor nativeColor("#28282e");
+        using namespace TimelineEditLaneFill;
+        TimelineEditLaneFillEvidence evidence(view);
         for (const auto &row : TimelineEditLaneRows::discover(view, layout.nativeHeaderRows)) {
             if (!row.header) continue;
-            const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header);
-            const auto match = TimelineEditLanePaint::lastBackgroundFill(row.sceneBounds,
-                evidence["opaque_fill_candidates"].toArray(), nativeColor);
-            if (match.isEmpty()) continue;
+            const auto match = evidence.match(*row.header, row.sceneBounds, Surface::Body, row.body);
+            if (match.rect.isEmpty()) continue;
             const auto id = key(row.header);
-            if (!id.isEmpty()) result.append({id, match, row.sceneBounds, nativeColor});
+            if (!id.isEmpty()) result.append({id, match.rect, row.sceneBounds, match.color});
         }
         bool invertible = false;
         const auto sceneFromViewport = view.viewportTransform().inverted(&invertible);
-        const QColor headerColor("#212126");
         if (invertible) {
             for (const auto &row : layout.nativeHeaderRows) {
                 if (!row.header) continue;
                 const auto id = key(row.header);
                 if (id.isEmpty()) continue;
                 const auto bounds = sceneFromViewport.mapRect(row.viewportBounds);
-                const auto evidence = TimelineEditLaneBackgroundProbe::evidence(view, *row.header, true);
-                const auto match = TimelineEditLanePaint::lastBackgroundFill(bounds,
-                    evidence["opaque_fill_candidates"].toArray(), headerColor);
-                if (!match.isEmpty()) result.append({id, match, bounds, headerColor, true});
-                const auto gutter = TimelineEditLanePaint::headerGutterFill(bounds,
-                    evidence["opaque_fill_candidates"].toArray(), headerColor);
-                if (!gutter.isEmpty()) result.append({id, gutter, bounds, headerColor, true});
+                const auto section = row.section ? qobject_cast<QGraphicsView *>(row.section->widget()) : nullptr;
+                const auto match = evidence.match(*row.header, bounds, Surface::Header, section);
+                if (!match.rect.isEmpty()) result.append({id, match.rect, bounds, match.color, true});
+                const auto gutter = evidence.match(*row.header, bounds, Surface::Header, section, true,
+                    sceneFromViewport.mapRect(row.unclippedBounds));
+                if (!gutter.rect.isEmpty()) result.append({id, gutter.rect, bounds, gutter.color, true});
             }
         }
         return result;
@@ -478,6 +488,8 @@ private:
 
     std::optional<TimelineLaneCommands::Context> resolve(QWidget &origin, QPoint point) {
         if (!laneProjectEnabled()) return {};
+        if (fairlight && MacNativeFairlightTrackSelection::controlView(origin))
+            return fairlight->resolve(origin, point);
         if (const auto tree = TimelineIndexLaneRows::viewFor(origin)) return resolveIndex(*tree, point);
         const auto target = TimelineEditLaneRows::hit(origin, point);
         if (!target || !target->view || !target->lane.header || !target->view->scene()) {
@@ -493,7 +505,7 @@ private:
             if (!track.header) continue;
             const auto identity = MacNativeEditTrackIdentity::inspect(track.header, true);
             QString ownerStatus;
-            const auto owner = MacNativeEditLaneOwner::inspect(identity.model, ownerStatus);
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(identity.model, ownerStatus);
             const auto manifestHash = owner && owner->manifest ? QString::fromLatin1(
                 QCryptographicHash::hash(*owner->manifest, QCryptographicHash::Sha256).toHex()) : QString{};
             identities.append(QJsonObject{{"database_id", identity.databaseId},
@@ -524,7 +536,7 @@ private:
         for (const auto &row : TimelineEditLaneRows::trackOrder(root)) {
             const auto track = MacNativeEditTrackIdentity::inspect(row.header, true).model;
             QString status;
-            const auto owner = MacNativeEditLaneOwner::inspect(track, status);
+            const auto owner = MacNativeTimelineLaneRecord::inspectTrack(track, status);
             if (!owner || !owner->manifest) continue;
             ownerRow = row;
             ownerTrack = track;
@@ -550,6 +562,7 @@ private:
             },
             [owner = QPointer<NativeEditLaneColors>(this), weak] {
                 if (!owner) return;
+                if (owner->fairlight) owner->fairlight->documentChanged();
                 if (const auto active = weak.lock()) {
                     active->reloadControls = true;
                     owner->scheduleRefresh(active);

@@ -131,20 +131,70 @@ static bool paintsOnlyLaneBackground(const Unbound::ColorPreset &swatch) {
         full.pixelColor(clip.center()) == foreground && full.pixelColor(80, 15) == Qt::white;
 }
 
+static bool paintsResizedLaneInFirstCapture(const Unbound::ColorPreset &swatch) {
+    using namespace Unbound;
+    QGraphicsScene scene;
+    QGraphicsView view(&scene);
+    auto presentation = TimelineLanePresentation::ensure(&view);
+    const QRect oldLane(0, 0, 100, 20), resizedLane(0, 15, 100, 30);
+    const QRect area(0, 0, 100, 60), clip(30, 18, 10, 10);
+    const QColor background("#282828"), foreground("#105e79");
+    QRect observed = oldLane;
+    presentation->setProjection(&scene, [&] {
+        presentation->publish(&scene, {{observed, observed, background, {swatch, 45, {}}}});
+    });
+    presentation->refreshProjection();
+
+    int captures = 0;
+    const auto native = [&](QPainter *painter) {
+        ++captures;
+        painter->fillRect(resizedLane, background);
+        painter->fillRect(clip, foreground);
+        observed = resizedLane;
+    };
+    QImage image(area.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter target(&image);
+    TimelineClipColorPaint paint;
+    LaneBackgroundReplay lanes;
+    lanes.setUnderlays(presentation->current());
+    if (paint.render(&view, &target, native, &lanes, area)) return false;
+    observed = oldLane;
+    captures = 0;
+    if (!paint.renderProjected(&view, &target, native, lanes, presentation, area) || captures != 2)
+        return false;
+    target.end();
+    return image.pixelColor(5, 25) != background && image.pixelColor(5, 25).alpha() == 255 &&
+        image.pixelColor(5, 8).alpha() == 0 && image.pixelColor(clip.center()) == foreground;
+}
+
 static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &swatch) {
     const QRect section(0, 0, 120, 52), first(0, 0, 120, 18), second(0, 18, 120, 18);
     const QRect clip(24, 8, 26, 20);
     const QColor gray(42, 42, 46);
+    using namespace Unbound::TimelineEditLaneFill;
     const QColor timelineGray("#28282e");
     const QJsonArray editFills{
         QJsonObject{{"rect", QJsonArray{260, 344, 724, 30}}, {"color", timelineGray.name()}},
         QJsonObject{{"rect", QJsonArray{260, 347, 724, 427}}, {"color", timelineGray.name()}}
     };
     for (const int height : {27, 116}) {
-        const auto match = Unbound::TimelineEditLanePaint::lastBackgroundFill(
-            QRectF(260, 347, 724, height), editFills, timelineGray);
-        if (match != QRectF(260, 347, 724, 427)) return false;
+        const auto match = last(QRectF(260, 347, 724, height), editFills, Surface::Body);
+        if (match.rect != QRectF(260, 347, 724, 427) || match.color != timelineGray) return false;
     }
+    const QRectF neutralLane(260, 41, 1457, 96), neutralHeader(0, 41, 260, 96);
+    const QJsonArray neutralFills{
+        QJsonObject{{"rect", QJsonArray{0, 41, 1728, 96}}, {"color", "#212121"}},
+        QJsonObject{{"rect", QJsonArray{260, 41, 1457, 96}}, {"color", "#282828"}},
+        QJsonObject{{"rect", QJsonArray{0, 41, 5, 96}}, {"color", "#212121"}}
+    };
+    const auto body = last(neutralLane, neutralFills, Surface::Body);
+    const auto header = last(neutralHeader, neutralFills, Surface::Header);
+    const auto gutter = last(neutralHeader, neutralFills, Surface::Header, true);
+    if (body.rect != neutralLane || body.color != QColor("#282828") ||
+        header.color != QColor("#212121") || gutter.rect != QRectF(0, 41, 5, 96) ||
+        !last(neutralLane, neutralFills, Surface::Header).rect.isEmpty())
+        return false;
     // Replay the native audio-section fill recorded above A5 before A5 has a
     // sample of its own. A different body or scene must not inherit the fill.
     QGraphicsScene editScene, otherScene;
@@ -155,8 +205,7 @@ static bool replaysNativeBackgroundBeforeForeground(const Unbound::ColorPreset &
         {"sibling", QJsonObject{{"section", objectKey(audioBody)}, {"opaque_fill_candidates", editFills}}}
     });
     const auto sectionFills = Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, audioBody);
-    if (Unbound::TimelineEditLanePaint::lastBackgroundFill(QRectF(260, 610, 724, 44),
-            sectionFills, timelineGray) != QRectF(260, 347, 724, 427) ||
+    if (last(QRectF(260, 610, 724, 44), sectionFills, Surface::Body).rect != QRectF(260, 347, 724, 427) ||
         !Unbound::TimelineEditLaneBackgroundProbe::sectionCandidates(editView, otherBody).isEmpty())
         return false;
     editView.setScene(&otherScene);
@@ -244,11 +293,13 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     audio.name = "Audio Blue";
     audio.color = Qt::blue;
     if (!metadata.apply({"neighbor"}, Unbound::LaneColor{audio, 30, {}})) return reject(__LINE__);
+    QColor laneEvidence = gray;
     Unbound::TimelineLaneCommands::Context context{selection, metadata,
         [&] { return Unbound::TimelineEditLaneRows::controlsFor(view.scene(), ownerRow); },
         Unbound::TimelineEditLanePaint::bind(view, [&] {
             return QVector<Unbound::TimelineEditLanePaint::LaneBounds>{
-                {"clicked", lane, lane, gray}, {"neighbor", neighbor, neighbor, gray}};
+                {"clicked", lane, lane.translated(0, -controls->verticalScrollBar()->value()), laneEvidence},
+                {"neighbor", neighbor, neighbor, laneEvidence}};
         })};
     Unbound::PanelCommands commands(&window);
     QWidget header(&panel);
@@ -353,15 +404,34 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
     const auto audioPixel = (QPointF(view.mapFromScene(neighbor.center())) * both.devicePixelRatio()).toPoint();
     if (!both.valid(audioPixel) || both.pixelColor(audioPixel).blue() <= gray.blue())
         return reject(__LINE__);
-    const auto verified = projection->current();
-    auto unmatched = verified;
-    for (auto &underlay : unmatched) underlay.nativeColor = Qt::cyan;
-    if (!projection->publish(&scene, unmatched)) return reject(__LINE__);
+    laneEvidence = Qt::cyan;
+    if (!projection->refreshProjection()) return reject(__LINE__);
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (!checkPaint(*view.viewport(), false)) return reject(__LINE__);
-    if (!projection->publish(&scene, verified)) return reject(__LINE__);
+    laneEvidence = gray;
+    if (!projection->refreshProjection()) return reject(__LINE__);
     for (int i = 0; i < 8; ++i) QApplication::processEvents();
     if (!checkPaint(overlay)) return reject(__LINE__);
+
+    // Scroll the nested view directly. No root scroll or assignment write
+    // should be needed to update the overlay mask in native-tray mode.
+    controls->setSceneRect(0, 0, 100, 1000);
+    controls->verticalScrollBar()->setValue(0);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    const auto beforeScroll = overlay.mask();
+    controls->verticalScrollBar()->setValue(8);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    const auto scrolled = projection->current();
+    if (scrolled.isEmpty() || scrolled.first().laneBounds != lane.translated(0, -8) ||
+        overlay.mask() == beforeScroll) {
+        qWarning() << "Nested scroll" << controls->verticalScrollBar()->value()
+                   << "lane" << (scrolled.isEmpty() ? QRectF{} : scrolled.first().laneBounds)
+                   << "mask" << beforeScroll << overlay.mask();
+        return reject(__LINE__);
+    }
+    controls->verticalScrollBar()->setValue(0);
+    for (int i = 0; i < 8; ++i) QApplication::processEvents();
+    if (overlay.mask() != beforeScroll || !checkPaint(overlay)) return reject(__LINE__);
 
     bool managedPainted = false;
     {
@@ -372,6 +442,8 @@ static bool editContextUpdatesLanePaintAcrossLayouts(Unbound::ColorPalette &pale
         for (int i = 0; i < 8; ++i) QApplication::processEvents();
         managedPainted = Unbound::TimelineLanePresentation::ensure(&view) == projection &&
             !overlay.isVisible() && checkPaint(*managed.presentation());
+        // Exercise direct presentation updates separately from the command projection.
+        projection->setProjection(&scene, {});
         const bool cleared = projection->publish(&scene, {});
         for (int i = 0; i < 8; ++i) QApplication::processEvents();
         managedPainted = managedPainted && cleared && checkPaint(*managed.presentation(), false);
@@ -785,6 +857,10 @@ int main(int argc, char **argv) {
     menu.close();
     if (!paintsOnlyLaneBackground(*red)) return 19;
     if (!replaysNativeBackgroundBeforeForeground(*red)) return 20;
+    if (!paintsResizedLaneInFirstCapture(*red)) {
+        std::fprintf(stderr, "FAIL: first capture after Edit lane resize\n");
+        return 20;
+    }
     if (!editContextUpdatesLanePaintAcrossLayouts(palette, *red)) return 21;
     if (!canEditHandedOffSwatchWithoutLocalPreset(palette)) return 23;
     if (!trackContextRetainsSelectionBatch()) return 28;
