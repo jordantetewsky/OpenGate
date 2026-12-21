@@ -92,5 +92,8 @@ int main(int argc,char **argv) {
     assert(Unbound::TrackpadPreferences(path).activeId()==second);
     assert(settings->remove().isEmpty() && settings->activeId()==original);
     assert(settings->value().bindings==originalBindings);
+    const auto exportPath=directory.filePath("Export.json");assert(settings->exportProfile(exportPath).isEmpty());
+    Unbound::TrackpadPreferences imported(directory.filePath("ImportedSettings.json"));
+    assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings);
     std::puts("Trackpad preview profiles, context, command cadence and gesture persistence passed");
 }

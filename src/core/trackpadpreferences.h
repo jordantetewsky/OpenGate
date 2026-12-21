@@ -58,10 +58,25 @@ public:
         next.enabled=current.enabled;return commit(profiles,id,next);
     }
     QString create(QString name,bool duplicate) {
-        name=name.trimmed();const auto error=validName(name);if(!error.isEmpty())return error;
-        if(profiles.size()>=256)return "Too many Trackpad profiles.";
-        const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);Value next=duplicate?current:Value{};next.enabled=current.enabled;
-        auto entries=profiles;entries.append(profile(id,name,next));return commit(entries,id,next);
+        return insert(std::move(name),duplicate?current:Value{});
+    }
+    QString createFrom(QString name,Value value){if(!TrackpadGestureBindings::valid(value.bindings))return "Invalid trackpad gesture assignment.";return insert(std::move(name),value);}
+    QString exportProfile(const QString &destination) const {
+        const int index=find(active);if(index<0)return "Active Trackpad profile is unavailable.";
+        auto saved=profiles[index].toObject();saved.remove("id");
+        return AtomicJsonFile::write(destination,{{"format","opengate-trackpad-profile"},{"version",1},{"profile",saved}})?QString():QString("Could not export Trackpad profile.");
+    }
+    QString importProfile(const QString &source) {
+        QFile file(source);if(!file.open(QIODevice::ReadOnly) || file.size()>4*1024*1024)return "Trackpad profile could not be read.";
+        QJsonParseError parse;const auto document=QJsonDocument::fromJson(file.readAll(),&parse);const auto root=document.object();
+        const auto saved=root["profile"].toObject();Value imported;
+        if(parse.error!=QJsonParseError::NoError || root["format"]!="opengate-trackpad-profile" || root["version"].toInt()!=1 ||
+           !saved["name"].isString() || !saved["settings"].isObject() || !decode(saved["settings"].toObject(),imported))return "Invalid Trackpad profile.";
+        const auto original=saved["name"].toString().trimmed();if(original.isEmpty() || original.size()>100)return "Invalid Trackpad profile name.";
+        auto name=original;
+        for(int suffix=1;!validName(name).isEmpty() && suffix<=256;++suffix)
+            name=original.left(82)+QString(" (imported %1)").arg(suffix);
+        return insert(name,imported);
     }
     QString rename(QString name) {
         name=name.trimmed();const auto error=validName(name,active);if(!error.isEmpty())return error;
@@ -79,6 +94,12 @@ private:
     QString path,failure,active;
     QJsonArray profiles;
     Value current;
+    QString insert(QString name,Value next) {
+        name=name.trimmed();const auto error=validName(name);if(!error.isEmpty())return error;
+        if(profiles.size()>=256)return "Too many Trackpad profiles.";
+        const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);next.enabled=current.enabled;
+        auto entries=profiles;entries.append(profile(id,name,next));return commit(entries,id,next);
+    }
     int find(const QString &id) const {
         for(int i=0;i<profiles.size();++i)if(profiles[i].toObject()["id"].toString()==id)return i;
         return -1;

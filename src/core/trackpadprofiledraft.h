@@ -19,6 +19,10 @@ public:
         const auto error=preferences->save(value);if(error.isEmpty())modified=false;
         return error;
     }
+    QString saveAs(const QString &name) {
+        if(!preferences)return "Trackpad profile is unavailable.";
+        const auto error=preferences->createFrom(name,value);if(error.isEmpty())reload();return error;
+    }
     QString setEnabled(bool enabled) {
         if(!preferences)return "Trackpad profile is unavailable.";
         auto committed=preferences->value();committed.enabled=enabled;

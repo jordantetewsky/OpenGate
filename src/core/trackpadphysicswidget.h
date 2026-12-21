@@ -13,6 +13,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSplitter>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -25,16 +26,23 @@ class TrackpadPhysicsWidget : public QWidget {
 public:
     explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr)
         :QWidget(parent),preferences(std::move(preferences)),draft(std::make_shared<TrackpadProfileDraft>(this->preferences)) {
-        auto *layout=new QVBoxLayout(this);
-        auto *profiles=new TrackpadProfileControls(this->preferences,this);layout->addWidget(profiles);
-        auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");
-        layout->addWidget(enabled);
-        auto *body=new QHBoxLayout;layout->addLayout(body,1);
-        auto *left=new QVBoxLayout;body->addLayout(left,3);
-        auto *right=new QVBoxLayout;body->addLayout(right,2);
-        auto *assignments=new TrackpadGestureAssignmentWidget(draft,editor,this);left->addWidget(assignments);
+        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
+        auto *header=new QHBoxLayout;header->addWidget(new QLabel(tr("Trackpad Physics"),this));header->addStretch();
+        auto *profiles=new TrackpadProfileControls(this->preferences,this);header->addWidget(profiles);layout->addLayout(header);
+        auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->insertWidget(1,enabled);
+        auto *splitter=new QSplitter(Qt::Vertical,this);splitter->setObjectName("openGateTrackpadDivider");
+        splitter->setProperty("openGatePersistSplitter",true);splitter->setHandleWidth(7);splitter->setChildrenCollapsible(false);layout->addWidget(splitter,1);
+        auto *upper=new QWidget(splitter);auto *body=new QHBoxLayout(upper);body->setContentsMargins(0,0,0,0);
+        auto *left=new QVBoxLayout;body->addLayout(left,2);
+        auto *right=new QVBoxLayout;body->addLayout(right,3);
         auto *form=new QFormLayout;left->addLayout(form);
-        auto *preview=new TrackpadMotionPreview(this);right->addWidget(preview,1);
+        auto *preview=new TrackpadMotionPreview(upper);right->addWidget(preview,1);
+        auto *lower=new QWidget(splitter);auto *lowerLayout=new QHBoxLayout(lower);lowerLayout->setContentsMargins(0,0,0,0);
+        auto *active=new QWidget(lower);auto *activeLayout=new QVBoxLayout(active);activeLayout->setContentsMargins(0,0,0,0);
+        activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
+        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
+        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower);lowerLayout->addWidget(commandBrowser,3);
+        assignments->setCommandBrowser(commandBrowser);splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
         speed->setCurrentIndex(1);right->addWidget(speed);
         auto *play=new QPushButton(tr("Preview Jog Motion"),this);right->addWidget(play);
@@ -106,6 +114,8 @@ public:
             return false;
         };
         profiles->beforeChange=resolveDraft;
+        profiles->saveAsRequested=[=](const QString &name){return draft->saveAs(name);};
+        profiles->discardRequested=[=]{draft->reload();restore();assignments->reloadProfile();status->setText(tr("Pending changes discarded"));};
         connect(closeButton,&QPushButton::clicked,this,[=]{if(resolveDraft() && closeRequested)closeRequested();});
         assignments->changed=refreshDirty;
         if(!this->preferences || !this->preferences->error().isEmpty()) {
@@ -129,8 +139,11 @@ public:
         left->addStretch();
     }
     std::function<void()> closeRequested;
+    bool bindNativeCommands(){return assignments && assignments->bindNativeCommands();}
 private:
     std::shared_ptr<TrackpadPreferences> preferences;
     std::shared_ptr<TrackpadProfileDraft> draft;
+    TrackpadGestureAssignmentWidget *assignments=nullptr;
+    NativeCommandBrowser *commandBrowser=nullptr;
 };
 }

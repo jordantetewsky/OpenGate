@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <memory>
 
 namespace Unbound {
@@ -42,11 +43,13 @@ public:
         const QStringList labels{tr("Left"),tr("Right"),tr("Up"),tr("Down"),tr("Clockwise"),tr("Counterclockwise")};
         const auto gestures=TrackpadGestureBindings::gestures();
         for(int i=0;i<gestures.size();++i) {
-            auto *button=new QPushButton(this);auto *repeat=new QCheckBox(this);
+            auto *button=new QPushButton(this);auto *repeat=new QCheckBox(this);auto *options=new QToolButton(this);
+            options->setText(QString::fromUtf8("•••"));button->setCheckable(true);
             button->setObjectName("trackpadAssignment_"+gestures[i]);repeat->setObjectName("trackpadRepeat_"+gestures[i]);
-            grid->addWidget(new QLabel(labels[i],this),i+1,0);grid->addWidget(button,i+1,1);grid->addWidget(repeat,i+1,2);
-            rows.append({gestures[i],button,repeat});
-            connect(button,&QPushButton::clicked,this,[this,i]{choose(rows[i]);});
+            grid->addWidget(new QLabel(labels[i],this),i+1,0);grid->addWidget(button,i+1,1);grid->addWidget(repeat,i+1,2);grid->addWidget(options,i+1,3);
+            rows.append({gestures[i],button,repeat,options});
+            connect(button,&QPushButton::clicked,this,[this,i]{selectRow(i);});
+            connect(options,&QToolButton::clicked,this,[this,i]{choose(rows[i]);});
             connect(repeat,&QCheckBox::toggled,this,[this,i](bool checked){
                 auto binding=effective(rows[i].gesture);
                 if(binding["type"]=="command"){binding["repeat"]=checked;save(rows[i].gesture,binding);}
@@ -54,21 +57,28 @@ public:
         }
         grid->setColumnStretch(1,1);layout->addLayout(grid);
         status=new QLabel(tr("Enable directional + circular recognition for all six assignments. The selected context stays fixed for each gesture."),this);status->setWordWrap(true);layout->addWidget(status);
-        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
-        connect(context,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
-        connect(page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
-        connect(panel,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
+        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{cancelChoice();refresh();});
+        connect(context,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{cancelChoice();refresh();});
+        connect(page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{cancelChoice();refresh();});
+        connect(panel,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{cancelChoice();refresh();});
         refresh();
     }
 public:
-    void reloadProfile(){refresh();}
+    void reloadProfile(){cancelChoice();refresh();}
+    void setCommandBrowser(NativeCommandBrowser *value) {
+        browser=value;if(!browser)return;
+        browser->assignRequested=[this]{assignSelected();};
+    }
+    bool bindNativeCommands(){return browser && editor && browser->bind(editor);}
     std::function<void()> changed;
 private:
-    struct Row {QString gesture;QPushButton *button;QCheckBox *repeat;};
+    struct Row {QString gesture;QPushButton *button;QCheckBox *repeat;QToolButton *options;};
     std::shared_ptr<TrackpadProfileDraft> draft;
     QPointer<QWidget> editor;
     QComboBox *fingers,*page,*panel,*context;
     QLabel *status;
+    QPointer<NativeCommandBrowser> browser;
+    int selectedRow=-1,chosenFingers=0;QString chosenScope;
     QList<Row> rows;
     int count() const{return fingers->currentIndex()==0?3:4;}
     QString scope() const{return TrackpadGestureBindings::contextKey(page->currentData().toString(),panel->currentData().toString(),context->currentData().toString());}
@@ -82,10 +92,28 @@ private:
             QString label=type=="jog"?tr("Native jog"):type=="none"?tr("Off"):type=="audio-level"?tr("Audio Level (continuous)"):binding["label"].toString();
             if(draft && scope()!="default" && TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(),row.gesture).isEmpty())
                 label=tr("Inherited: %1").arg(label);
-            row.button->setText(label);row.button->setEnabled(bool(draft));
+            row.button->setText(label);row.button->setEnabled(bool(draft));row.options->setEnabled(bool(draft));
             row.repeat->setEnabled(row.button->isEnabled() && type=="command");row.repeat->setChecked(binding["repeat"].toBool());
             row.repeat->setToolTip(tr("While moving, repeat the chosen native command at a limited rate."));
         }
+    }
+    void cancelChoice(){selectedRow=-1;for(const auto &row:rows)row.button->setChecked(false);if(browser)browser->cancelChoosing();}
+    void selectRow(int index) {
+        selectedRow=index;chosenFingers=count();chosenScope=scope();
+        for(int i=0;i<rows.size();++i)rows[i].button->setChecked(i==index);
+        if(browser)browser->chooseFor(rows[index].gesture,false);else choose(rows[index]);
+    }
+    void assignSelected() {
+        if(!browser || selectedRow<0 || chosenFingers!=count() || chosenScope!=scope())return;
+        const auto id=browser->selectedCommand(),gesture=rows[selectedRow].gesture;
+        if(id=="speed-editor.native.audio-level" && page->currentData()=="edit" && context->currentData()=="audio" && (gesture=="up" || gesture=="down")) {
+            save(gesture,{{"type","audio-level"}});return;
+        }
+        if(id=="speed-editor.native.jog" && page->currentData()=="edit") {save(gesture,{{"type","jog"}});return;}
+        if(!NativeCommandDispatch::supports(browser->commandDescriptor(id))) {
+            status->setText(tr("This command needs a supported native gesture or held operation."));return;
+        }
+        save(gesture,{{"type","command"},{"id",id},{"label",browser->commandLabel(id)},{"repeat",false}});
     }
     void save(const QString &gesture,const QJsonObject &binding) {
         if(!draft)return;
@@ -100,12 +128,12 @@ private:
         audio->setEnabled(page->currentData()=="edit" && context->currentData()=="audio" &&
             (row.gesture=="up" || row.gesture=="down"));
         auto *command=menu.addAction(tr("Choose Resolve command…"));command->setEnabled(bool(editor));
-        const auto choice=menu.exec(row.button->mapToGlobal(QPoint(0,row.button->height())));
+        const auto choice=menu.exec(row.options->mapToGlobal(QPoint(0,row.options->height())));
         if(choice==inherit)save(row.gesture,{});
         else if(choice==jog)save(row.gesture,{{"type","jog"}});
         else if(choice==off)save(row.gesture,{{"type","none"}});
         else if(choice==audio)save(row.gesture,{{"type","audio-level"}});
-        else if(choice==command)chooseCommand(row);
+        else if(choice==command){if(browser){for(int i=0;i<rows.size();++i)if(rows[i].gesture==row.gesture){selectRow(i);break;}}else chooseCommand(row);}
     }
     void chooseCommand(const Row &row) {
         QDialog dialog(this);dialog.setWindowTitle(tr("Assign trackpad gesture"));dialog.resize(780,520);

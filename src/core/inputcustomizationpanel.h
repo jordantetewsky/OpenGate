@@ -96,6 +96,9 @@ public:
         tabConnection=QObject::connect(tabs,&QTabWidget::currentChanged,tabs,[this,device](int index){
             if(index==0 && keyboard)keyboard->show();
             if(index==1 && keyboard)device->bindNativeCommands(keyboard);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+            if(index==2 && trackpadWidget)trackpadWidget->bindNativeCommands();
+#endif
         });
         tabs->resize(nativeSize.width(),nativeSize.height()+tabs->tabBar()->sizeHint().height());
         tabs->setProperty("openGateFloatingMinimumSize",tabs->size());
