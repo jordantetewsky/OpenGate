@@ -17,10 +17,16 @@ public:
         if(page=="edit" && panel=="any")return scope;
         return page+":"+panel+":"+scope;
     }
-    static bool validScope(const QString &key) {
+    static bool validLayer(const QString &key){
         if(scopes().contains(key))return true;
+        const auto parts=key.split('+');const QStringList modifiers{"shift","control","option","command"};QStringList canonical;
+        for(const auto &modifier:modifiers)if(parts.contains(modifier))canonical.append(modifier);
+        return canonical.size()>1 && canonical.join("+")==key;
+    }
+    static bool validScope(const QString &key) {
+        if(validLayer(key))return true;
         const auto parts=key.split(':');
-        return parts.size()==3 && pages().contains(parts[0]) && panels().contains(parts[1]) && scopes().contains(parts[2]);
+        return parts.size()==3 && pages().contains(parts[0]) && panels().contains(parts[1]) && validLayer(parts[2]);
     }
     static QString group(int fingers){return fingers==4?QStringLiteral("four"):QStringLiteral("three");}
     static QJsonObject nativeDefault(const QString &gesture) {
@@ -62,7 +68,7 @@ public:
                 for(auto gesture=group.begin();gesture!=group.end();++gesture) {
                     if(!gestures().contains(gesture.key()) || !gesture.value().isObject())return false;
                     const auto binding=gesture.value().toObject();const auto type=binding["type"].toString();
-                    if(type=="none" || type=="jog" || type=="audio-level" || type=="move-clips") {if(binding.size()!=1)return false;}
+                    if(type=="none" || type=="jog" || type=="audio-level" || type=="move-clips" || type=="roll" || type=="trim-in" || type=="trim-out") {if(binding.size()!=1)return false;}
                     else if(type=="command") {
                         if(binding.size()!=4 || !binding["id"].isString() || binding["id"].toString().isEmpty() ||
                            binding["id"].toString().size()>2048 || !binding["label"].isString() || !binding["repeat"].isBool())return false;

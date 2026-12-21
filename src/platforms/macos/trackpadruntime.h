@@ -17,7 +17,7 @@ namespace Unbound {
 class TrackpadRuntime : public QObject {
 public:
     TrackpadRuntime(std::shared_ptr<TrackpadPreferences> preferences,QObject *parent)
-        :QObject(parent),preferences(std::move(preferences)),physics(this->preferences->value().motion),hardware(this),audio(this) {
+        :QObject(parent),preferences(std::move(preferences)),physics(this->preferences->value().motion),hardware(this),continuous(this) {
         timer.setInterval(16);timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{flush();});
         hardware.frames=[this](const auto *frames,std::size_t count){receive(frames,count);};
@@ -34,15 +34,17 @@ private:
     TrackpadPhysics physics;
     TrackpadHardware hardware;
     TrackpadCommandRouter commands;
-    TrackpadAudioOperation audio;
+    TrackpadContinuousOperation continuous;
+    using Operation=MacSpeedEditorNativeOperation::Operation;
+    Operation activeOperation=Operation::Invalid;
     QTimer timer;
-    int pending=0,pendingAudio=0;
+    int pending=0,pendingContinuous=0;
     QString pendingCommand;
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
-    bool blockedUntilLift=false,audioGesture=false,clipGesture=false;
+    bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction;
-    void cancel(){timer.stop();audio.finish();pending=0;pendingAudio=0;audioGesture=false;clipGesture=false;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void cancel(){timer.stop();continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
         const auto phase=static_cast<QWheelEvent *>(event)->phase();
@@ -89,7 +91,7 @@ private:
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                gesturePage=page;monitorAction.clear();audio.finish();audioGesture=false;clipGesture=false;pendingAudio=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
+                gesturePage=page;monitorAction.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
@@ -101,21 +103,21 @@ private:
                 delta,page,monitorAction,sample.monitorPoints,sample.monitorCount});
             if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
-        if((pending || pendingAudio || audioGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
+        if((pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
     }
     void flush() {
         const auto now=TrackpadHardware::now();
         if(commands.page()!=gesturePage || QApplication::activeModalWidget()){blockedUntilLift=contactCount!=0;cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
-        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;clipGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const auto coast=physics.tick(now);
         if(coast && gestureRouted && !commands.usedCustom())route(coast,now);
-        if(pendingAudio) {
-            const auto delta=pendingAudio;pendingAudio=0;
-            const auto error=audio.move(delta,clipGesture);
+        if(pendingContinuous) {
+            const auto delta=pendingContinuous;pendingContinuous=0;
+            const auto error=continuous.move(delta,activeOperation);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
         }
-        if(audioGesture && !contactCount){audio.finish();audioGesture=false;clipGesture=false;}
+        if(continuousGesture && !contactCount){continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;}
         if(!pendingCommand.isEmpty()) {
             const auto id=pendingCommand;pendingCommand.clear();
             const auto error=commands.execute(id);
@@ -127,11 +129,11 @@ private:
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
         }
-        if(!physics.moving() && pendingCommand.isEmpty() && !pendingAudio)timer.stop();
+        if(!physics.moving() && pendingCommand.isEmpty() && !pendingContinuous)timer.stop();
     }
     void route(int delta,double now) {
         const bool heldNow=heldEditActive && heldEditActive();
-        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;clipGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         if(heldNow){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
         if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
@@ -144,16 +146,27 @@ private:
         const auto action=commands.resolve(gesture,now);
         if(TrackpadMonitorFeed::observed() && !action.label.isEmpty())monitorAction=action.label;
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
-            if(audioGesture)return;
+            if(continuousGesture)return;
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);
-        } else if((action.kind==TrackpadCommandRouter::Route::AudioLevel || action.kind==TrackpadCommandRouter::Route::MoveClips) && gesturePage=="edit") {
-            const bool clips=action.kind==TrackpadCommandRouter::Route::MoveClips;
-            if(audioGesture && clips!=clipGesture)return;
-            clipGesture=clips;pending=0;pendingCommand.clear();audioGesture=true;
-            pendingAudio=std::clamp(pendingAudio+(positive?std::abs(delta):-std::abs(delta)),-120,120);
+        } else if(gesturePage=="edit" && operationFor(action.kind)!=Operation::Invalid) {
+            const auto operation=operationFor(action.kind);
+            if(continuousGesture && operation!=activeOperation)return;
+            activeOperation=operation;pending=0;pendingCommand.clear();continuousGesture=true;
+            pendingContinuous=std::clamp(pendingContinuous+(positive?std::abs(delta):-std::abs(delta)),-120,120);
         } else if(action.kind==TrackpadCommandRouter::Route::Command) {
-            if(audioGesture)return;
+            if(continuousGesture)return;
             pending=0;pendingCommand=action.id;
+        }
+    }
+    static Operation operationFor(TrackpadCommandRouter::Route::Kind kind) {
+        using Route=TrackpadCommandRouter::Route;
+        switch(kind){
+            case Route::AudioLevel:return Operation::AudioLevel;
+            case Route::MoveClips:return Operation::Move;
+            case Route::Roll:return Operation::Roll;
+            case Route::TrimIn:return Operation::TrimIn;
+            case Route::TrimOut:return Operation::TrimOut;
+            default:return Operation::Invalid;
         }
     }
     void report(const QString &failure) {

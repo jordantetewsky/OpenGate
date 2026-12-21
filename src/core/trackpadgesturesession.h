@@ -7,9 +7,9 @@ namespace Unbound {
 // and explicitly enabled repeat cadence. No host command executes here.
 class TrackpadGestureSession {
 public:
-    struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips} kind=None;QString id;QString label;};
-    void begin(QJsonObject bindings,int fingers,QString scope) {
-        end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);
+    struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips,Roll,TrimIn,TrimOut} kind=None;QString id;QString label;};
+    void begin(QJsonObject bindings,int fingers,QString scope,QString selection={}) {
+        end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last():selection;
     }
     void end(){bindings={};fingers=0;scope="default";invoked.clear();lastCommandTime=0;custom=false;}
     bool usedCustom() const {return custom;}
@@ -20,13 +20,20 @@ public:
         if(type=="jog")return {Route::Jog,{},"Timeline Jog"};
         if(type=="audio-level") {
             custom=true;
-            if((scope=="audio" || scope.endsWith(":audio")) && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{},"Audio Level"};
+            if((selection=="audio" || selection=="selected") && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{},"Audio Level"};
             return {};
         }
         if(type=="move-clips") {
-            custom=true;const auto context=scope.split(':').last();
+            custom=true;const auto context=selection;
             if((context=="selected" || context=="audio" || context=="video") && (gesture=="left" || gesture=="right"))return {Route::MoveClips,{},"Drag Selected Clips"};
             return {};
+        }
+        if(type=="roll" || type=="trim-in" || type=="trim-out"){
+            custom=true;
+            if(gesture=="up" || gesture=="down")return {};
+            if(type=="roll")return {Route::Roll,{},"Roll"};
+            if(type=="trim-in")return {Route::TrimIn,{},"Trim In"};
+            return {Route::TrimOut,{},"Trim Out"};
         }
         if(type!="command")return {};
         custom=true;
@@ -38,7 +45,7 @@ public:
 private:
     QJsonObject bindings;
     int fingers=0;
-    QString scope="default";
+    QString scope="default",selection="default";
     QSet<QString> invoked;
     double lastCommandTime=0;
     bool custom=false;

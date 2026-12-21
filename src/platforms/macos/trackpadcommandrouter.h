@@ -25,18 +25,17 @@ public:
         QString scope="default";
         const auto page=context.page(),panel=context.panel();
         const auto flags=CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
-        const QPair<CGEventFlags,QString> modifiers[]={{kCGEventFlagMaskShift,"shift"},{kCGEventFlagMaskAlternate,"option"},
-            {kCGEventFlagMaskControl,"control"},{kCGEventFlagMaskCommand,"command"}};
-        QString modifier;
-        for(const auto &candidate:modifiers)if(flags&candidate.first) {
-            if(!modifier.isEmpty()){modifier.clear();break;}modifier=candidate.second;
-        }
+        const QPair<CGEventFlags,QString> modifiers[]={{kCGEventFlagMaskShift,"shift"},{kCGEventFlagMaskControl,"control"},
+            {kCGEventFlagMaskAlternate,"option"},{kCGEventFlagMaskCommand,"command"}};
+        QStringList held;for(const auto &candidate:modifiers)if(flags&candidate.first)held.append(candidate.second);
+        const auto modifier=held.join("+");
         const auto modifierScope=TrackpadGestureBindings::contextKey(page,panel,modifier);
         const auto pageModifier=TrackpadGestureBindings::contextKey(page,"any",modifier);
         const auto group=bindings[TrackpadGestureBindings::group(fingers)].toObject();
         if(!modifier.isEmpty() && (group.contains(modifierScope) || group.contains(pageModifier)))scope=modifier;
-        else if(TrackpadGestureBindings::hasSelectionContext(bindings,fingers))scope=context.selection();
-        session.begin(bindings,fingers,TrackpadGestureBindings::contextKey(page,panel,scope));
+        const auto selected=context.selection();
+        if(scope=="default" && TrackpadGestureBindings::hasSelectionContext(bindings,fingers))scope=selected;
+        session.begin(bindings,fingers,TrackpadGestureBindings::contextKey(page,panel,scope),selected);
     }
     void end(){session.end();}
     bool usedCustom() const {return session.usedCustom();}

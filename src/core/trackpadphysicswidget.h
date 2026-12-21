@@ -24,7 +24,7 @@ namespace Unbound {
 // Hardware lifetime and gesture processing belong to the runtime.
 class TrackpadPhysicsWidget : public QWidget {
 public:
-    explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr)
+    explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot)
         :QWidget(parent),preferences(std::move(preferences)),draft(std::make_shared<TrackpadProfileDraft>(this->preferences)) {
         auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
         auto *header=new QHBoxLayout;header->addWidget(new QLabel(tr("Trackpad Physics"),this));header->addStretch();
@@ -33,15 +33,17 @@ public:
         auto *splitter=new QSplitter(Qt::Vertical,this);splitter->setObjectName("openGateTrackpadDivider");
         splitter->setProperty("openGatePersistSplitter",true);splitter->setHandleWidth(7);splitter->setChildrenCollapsible(false);layout->addWidget(splitter,1);
         auto *upper=new QWidget(splitter);auto *body=new QHBoxLayout(upper);body->setContentsMargins(0,0,0,0);
-        auto *left=new QVBoxLayout;body->addLayout(left,2);
-        auto *right=new QVBoxLayout;body->addLayout(right,3);
-        auto *form=new QFormLayout;left->addLayout(form);
+        auto *left=new QVBoxLayout;body->addLayout(left,3);
+        auto *right=new QVBoxLayout;body->addLayout(right,2);
+        auto *physicsSettings=new QWidget(upper);auto *form=new QFormLayout(physicsSettings);
+        auto *settingsToggle=new QPushButton(tr("Physics Settings"),upper);settingsToggle->setCheckable(true);left->addWidget(settingsToggle);left->addWidget(physicsSettings);physicsSettings->hide();
+        connect(settingsToggle,&QPushButton::toggled,physicsSettings,&QWidget::setVisible);
         auto *preview=new TrackpadMotionPreview(upper);right->addWidget(preview,1);
         auto *lower=new QWidget(splitter);auto *lowerLayout=new QHBoxLayout(lower);lowerLayout->setContentsMargins(0,0,0,0);
         auto *active=new QWidget(lower);auto *activeLayout=new QVBoxLayout(active);activeLayout->setContentsMargins(0,0,0,0);
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
-        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
-        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower);lowerLayout->addWidget(commandBrowser,3);
+        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);left->insertWidget(0,assignments->gestureSelector(),1);
+        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);
         assignments->setCommandBrowser(commandBrowser);assignments->previewChanged=[preview](QString gesture,QString action){preview->selectGesture(gesture,action);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
         speed->setCurrentIndex(1);right->addWidget(speed);
@@ -66,12 +68,11 @@ public:
         form->addRow(tr("Flick decay"),flick);
         auto *invert=new QCheckBox(tr("Reverse jog direction"),this);
         form->addRow(invert);
-        auto *direction=new QLabel(tr("Select a gesture, then choose its assignment from Commands."),this);
-        direction->setWordWrap(true);layout->addWidget(direction);
+
         auto *status=new QLabel(this);
         status->setWordWrap(true);layout->addWidget(status);
         auto *saveButton=new QPushButton(tr("Save"),this);saveButton->setObjectName("trackpadSave");
-        auto *closeButton=new QPushButton(tr("Close"),this);closeButton->setObjectName("trackpadClose");
+        auto *closeButton=new QPushButton(tr("Cancel"),this);closeButton->setObjectName("trackpadClose");
         auto *buttons=new QHBoxLayout;buttons->addStretch();buttons->addWidget(closeButton);buttons->addWidget(saveButton);layout->addLayout(buttons);
         saveButton->setEnabled(false);
         const auto refreshDirty=[=] {saveButton->setEnabled(draft->dirty());};
@@ -116,7 +117,7 @@ public:
         profiles->beforeChange=resolveDraft;
         profiles->saveAsRequested=[=](const QString &name){return draft->saveAs(name);};
         profiles->discardRequested=[=]{draft->reload();restore();assignments->reloadProfile();status->setText(tr("Pending changes discarded"));};
-        connect(closeButton,&QPushButton::clicked,this,[=]{if(resolveDraft() && closeRequested)closeRequested();});
+        connect(closeButton,&QPushButton::clicked,this,[=]{draft->reload();restore();assignments->reloadProfile();if(closeRequested)closeRequested();});
         assignments->changed=refreshDirty;
         if(!this->preferences || !this->preferences->error().isEmpty()) {
             enabled->setEnabled(false);three->setEnabled(false);four->setEnabled(false);

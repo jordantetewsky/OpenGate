@@ -28,7 +28,9 @@ protected:
         const auto paint=[&](int index) {
             QStyleOptionTab option;initStyleOption(&option,index);
             const auto text=option.text;option.text.clear();
+            const bool selected=index==currentIndex();option.state &= ~QStyle::State_Selected;
             painter.drawControl(QStyle::CE_TabBarTab,option);
+            if(selected){painter.setPen(QPen(QColor(232,61,60),1));painter.setBrush(Qt::NoBrush);painter.drawRect(tabRect(index).adjusted(1,1,-2,-2));}
             painter.setFont(font());
             const auto inset=qMax(8,fontMetrics().height()/2);
             style()->drawItemText(&painter,tabRect(index).adjusted(inset,0,-inset,0),

@@ -9,3 +9,8 @@ public:
 signals:
     void KeySelectionChanged(int shortcut,int modifiers);
 };
+class UiActionsEditorCommandsWidgetImp : public QWidget {
+    Q_OBJECT
+public:
+    using QWidget::QWidget;
+};

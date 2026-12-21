@@ -26,13 +26,14 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         p.fillRect(rect(),palette().color(QPalette::Window));
-        const QRectF pad(12,12,width()*.46-18,height()-48);
-        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(40,44,50));p.drawRoundedRect(pad,9,9);
+        const QRectF canvas(12,12,width()-24,height()-48);
+        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(40,44,50));p.drawRoundedRect(canvas,9,9);
+        const QRectF pad(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16);
         const auto center=pad.center();const double radius=std::min(pad.width(),pad.height())*.25;
         const auto point=center+QPointF(radius*(gesture.contains("clockwise")?std::cos(angle):horizontal()*progress()),radius*(gesture.contains("clockwise")?std::sin(angle):vertical()*progress()));
         p.setPen(Qt::NoPen);p.setBrush(QColor(98,179,244));
         for(int i=-1;i<=1;++i)p.drawEllipse(point+QPointF(i*15,0),6,6);
-        TrackpadGestureArt::draw(p,QRectF(width()*.48,12,width()*.52-12,height()-48),action,angle);
+        TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),action,angle,false);
         p.setPen(QColor(218,223,230));p.drawText(QRect(0,height()-32,width(),24),Qt::AlignCenter,action);
 
     }

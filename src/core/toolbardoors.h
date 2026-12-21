@@ -118,7 +118,7 @@ private:
             const int origin=row->mapToGlobal(QPoint(start,0)).x();available=qMin(available,qMax(0,titleRect.left()-origin-nativeWorkspaceTitleGap(row)));
         }
         const auto buttons=strip->findChildren<QToolButton *>();
-        int labeled=0;for(auto button:buttons)if(button->objectName()!="openGateToolbarOverflow")labeled+=button->fontMetrics().horizontalAdvance(button->text())+30;
+        int labeled=0;for(auto button:buttons)if(button->objectName()!="openGateToolbarOverflow")labeled+=button->fontMetrics().horizontalAdvance(button->text())+48;
         const int icons=doors.size()*28+qMax(0,doors.size()-1)*5;
         labeled+=qMax(0,doors.size()-1)*5;
         const QString old=strip->property("openGateDoorMode").toString();
@@ -126,7 +126,7 @@ private:
         const int width=mode=="labels"?labeled:mode=="icons"?icons:28;
         auto controls=strip->findChild<QWidget *>("openGateDoorControls");controls->setFixedWidth(qMin(qMin(available,strip->width()),width));controls->setVisible(available>=28);
         for(auto divider:strip->findChildren<QFrame *>("openGateDoorDivider"))divider->setVisible(mode!="overflow");
-        for(auto button:buttons){const bool more=button->objectName()=="openGateToolbarOverflow";button->setVisible(more?mode=="overflow":mode!="overflow");if(!more)button->setToolButtonStyle(mode=="labels"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);}
+        for(auto button:buttons){const bool more=button->objectName()=="openGateToolbarOverflow";button->setVisible(more?mode=="overflow":mode!="overflow");if(!more){button->setToolButtonStyle(mode=="labels"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);button->setMinimumWidth(mode=="labels"?button->fontMetrics().horizontalAdvance(button->text())+42:24);}}
         if(old!=mode || strip->property("openGateDoorAvailable").toInt()!=available){
             strip->setProperty("openGateDoorMode",mode);strip->setProperty("openGateDoorAvailable",available);
             logEvent("header.controls.mode",{{"mode",mode},{"available",available},{"slot_width",strip->width()},

@@ -32,7 +32,7 @@ public:
         profileLabel=new QLabel(tr("Double Tap Active Key"),this);
         profileLabel->setStyleSheet("font-weight: 600; color: #87bcf4;");heading->addWidget(profileLabel);heading->addStretch();
         keyBadge=new QLabel(this);keyBadge->setStyleSheet("QLabel { border: 1px solid #579bdf; border-radius: 4px; padding: 6px; color: #b6d8ff; }");heading->addWidget(keyBadge);layout->addLayout(heading);
-        setStyleSheet("QWidget#openGateKeyboardGestureLayer { background: #293747; }");
+        setStyleSheet("QWidget#openGateKeyboardGestureLayer { background: #293747; border: 1px solid #365675; }");
         behavior=new QComboBox(this);behavior->setObjectName("keyboardLayerBehavior");behavior->addItems({tr("Double Tap"),tr("Hold + Jog")});layout->addWidget(behavior);
         form=new QFormLayout;layout->addLayout(form);
         key=new QKeySequenceEdit(this);key->setObjectName("keyboardLayerSelectedKey");key->hide();
@@ -52,10 +52,10 @@ public:
         assignmentsTable=new QTreeWidget(this);assignmentsTable->setHeaderLabels({tr("Panel"),tr("Commands")});
         assignmentsTable->setRootIsDecorated(false);assignmentsTable->setAlternatingRowColors(true);
         assignmentsTable->header()->setSectionResizeMode(0,QHeaderView::Stretch);assignmentsTable->header()->setSectionResizeMode(1,QHeaderView::Stretch);
-        assignmentsTable->setStyleSheet("QTreeWidget { background: #233140; alternate-background-color: #293a4b; }");
+        assignmentsTable->setStyleSheet("QTreeWidget, QTreeWidget::item { background: #26272c; alternate-background-color: #222328; } QTreeWidget::item:alternate { background: #222328; } QTreeWidget::item:selected { background: #191a1d; }");
         layout->addWidget(assignmentsTable,1);
         assign=new QPushButton(tr("Choose command…"),this);clear=new QPushButton(tr("Remove command"),this);clear->setObjectName("keyboardLayerClearCommand");
-        auto *actions=new QHBoxLayout;actions->addWidget(assign);actions->addWidget(clear);layout->addLayout(actions);
+        auto *actions=new QHBoxLayout;actions->addWidget(assign);actions->addWidget(clear);layout->addLayout(actions);assign->hide();
         removeHold=new QPushButton(tr("Remove held operation"),this);removeHold->setObjectName("keyboardLayerRemoveHold");layout->addWidget(removeHold);
         reset=new QPushButton(tr("Reset Double Tap layer"),this);layout->addWidget(reset);
         status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);
@@ -75,6 +75,7 @@ public:
             }
         });
         connect(assign,&QPushButton::clicked,this,[this]{choose();});
+        connect(assignmentsTable,&QTreeWidget::itemClicked,this,[this](QTreeWidgetItem *,int){choose();});
         connect(clear,&QPushButton::clicked,this,[this]{
             auto &value=draft.entry(this->profile());
             if(isHold()){auto hold=value.holds.value(keyText()).toObject(),chords=hold["chords"].toObject();
@@ -102,7 +103,7 @@ public:
     }
     void selectKey(const QKeySequence &sequence){if(sequence.count()==1){key->setKeySequence(sequence);refresh();if(browser && browser->isVisible() && browser->assignmentAvailable())choose();}}
     void refresh() {
-        const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(isHold()?tr("Hold + Jog Active Key"):tr("Double Tap Active Key"));keyBadge->setText(key->keySequence().toString(QKeySequence::NativeText));
+        const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(isHold()?tr("Hold + Jog Active Key"):tr("Double Tap Active Key"));profileLabel->setToolTip(active.isEmpty()?tr("Select a saved keyboard preset."):active);keyBadge->setText(key->keySequence().toString(QKeySequence::PortableText).replace("Ctrl+","Cmd  ").replace("Meta+","Ctrl  ").replace("Alt+","Opt  ").replace("Shift+","Shift  "));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
         operation->setVisible(hold);chord->setVisible(hold);
         interval->setVisible(!hold);interval->setEnabled(!active.isEmpty());
@@ -118,7 +119,7 @@ public:
         assignmentsTable->clear();QStringList panels{tr("Application")};
         if(browser)for(const auto &scope:browser->contexts())if(!scope.label.isEmpty() && !panels.contains(scope.label))panels.append(scope.label);
         for(const auto &panel:panels)new QTreeWidgetItem(assignmentsTable,{panel,panel==tr("Application") && !selected.isEmpty()?selected["label"].toString():QString()});
-        assign->setEnabled(valid);
+        assign->setEnabled(valid);if(!valid && active.isEmpty())status->setText(tr("Select a saved keyboard preset."));
         clear->setEnabled(!selected.isEmpty());removeHold->setVisible(hold);removeHold->setEnabled(valid && !binding.isEmpty());reset->setVisible(!hold);saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
     }
 private:
@@ -147,6 +148,7 @@ private:
         const QStringList operations{"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level"};
         const int selected=operations.indexOf(id);
         if(selected<0)return false;
+        if(profile().isEmpty() || keyText().isEmpty())return false;
         if(!draft.entry(profile()).doubles.value(keyText()).toObject().isEmpty()) {report(tr("Remove this key's Double Tap assignment before assigning a held operation."));return true;}
         behavior->setCurrentIndex(1);operation->setCurrentIndex(selected+1);return true;
     }
@@ -162,7 +164,7 @@ private:
         report({});
     }
     void choose() {
-        if(!editor)return;
+        if(!editor || profile().isEmpty() || key->keySequence().isEmpty())return;
         if(!isHold() && !draft.entry(profile()).holds.value(keyText()).toObject().isEmpty()){report(tr("Remove the held operation before assigning Double Tap to this key."));return;}
         if(browser && browser->isVisible() && browser->assignmentAvailable()) {
             choosingPreset=profile();choosingKey=keyText();choosingHold=isHold();choosingChord=chord->keySequence().toString(QKeySequence::PortableText);

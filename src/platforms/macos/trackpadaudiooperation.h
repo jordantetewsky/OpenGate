@@ -6,17 +6,17 @@
 namespace Unbound {
 // Owns one gesture's native continuous edit transaction and retires it on release.
 // The normal jog queue remains independent of this operation.
-class TrackpadAudioOperation : public QObject {
+class TrackpadContinuousOperation : public QObject {
 public:
-    explicit TrackpadAudioOperation(QObject *parent):QObject(parent) {
+    explicit TrackpadContinuousOperation(QObject *parent):QObject(parent) {
         cleanup.setInterval(16);
         connect(&cleanup,&QTimer::timeout,this,[this]{finish();});
     }
-    ~TrackpadAudioOperation() override {finish();}
-    QString move(int delta, bool clips=false) {
+    ~TrackpadContinuousOperation() override {finish();}
+    QString move(int delta, MacSpeedEditorNativeOperation::Operation operation) {
         if(finishing)return "Previous continuous edit gesture is still ending.";
         if(!session.pending()) {
-            const auto result=session.begin(clips?MacSpeedEditorNativeOperation::Operation::Move:MacSpeedEditorNativeOperation::Operation::AudioLevel);
+            const auto result=session.begin(operation);
             if(!result.ok || !result.active){finish();return result.reason.isEmpty()?QString("Native continuous edit operation unavailable."):result.reason;}
         }
         const auto result=session.update(std::clamp(delta,-120,120)*4096,1.0);
