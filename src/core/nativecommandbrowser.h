@@ -18,6 +18,7 @@
 #include <QAction>
 #include "nativecommandmodel.h"
 #include "commandassignmentdelegate.h"
+#include "commandsearchedit.h"
 
 namespace Unbound {
 // Borrows the complete native command tree through separate read-only proxies.
@@ -34,13 +35,7 @@ public:
         filter=new QComboBox(this);filter->addItems({"Show All","Assigned","Unassigned"});
         filter->setObjectName("openGateDeviceCommandFilter");filter->setEnabled(false);
         heading->addWidget(filter);
-        search=new QLineEdit(this);search->setPlaceholderText("Search");search->setClearButtonEnabled(false);
-        QPixmap clearIcon(24,24);clearIcon.setDevicePixelRatio(2);clearIcon.fill(Qt::transparent);
-        {QPainter painter(&clearIcon);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(QColor(160,160,160),1.3));
-         painter.drawLine(QPointF(3,3),QPointF(9,9));painter.drawLine(QPointF(9,3),QPointF(3,9));}
-        auto *clearSearch=search->addAction(QIcon(clearIcon),QLineEdit::TrailingPosition);clearSearch->setVisible(false);clearSearch->setToolTip("Clear search");
-        connect(clearSearch,&QAction::triggered,search,&QLineEdit::clear);
-        connect(search,&QLineEdit::textChanged,clearSearch,[clearSearch](const QString &value){clearSearch->setVisible(!value.isEmpty());});
+        search=new CommandSearchEdit(this);search->setPlaceholderText("Search");
         search->setObjectName("openGateDeviceCommandSearch");heading->addWidget(search);
         layout->addLayout(heading);
         auto *panes=new QHBoxLayout;panes->setSpacing(5);layout->addLayout(panes,1);

@@ -48,3 +48,4 @@ The recordings were made on live runtime `d1d009ab`, which was incorrectly bundl
 - [ ] Jog reversal follows the new physical direction without delayed increments or a visual time-warp; flick begins only on lift, only for jogging, and only when enabled. Verify no UI responsiveness loss or playhead repaint glitches. E (Extend Edit) should execute on key-down while editing or jogging an edit point. Verify the native chord with and without Double Tap binding and native keyboard-held operations.
 
 - [ ] Entering Double Tap with a key already selected converts its red native outline to blue on the first click, retaining the complete modifier combination and matching the command prompt. Returning to the ordinary keyboard restores native red.
+- [ ] Command search clear X uses a fixed logical-pixel painted control and remains compact at Retina scale and under Resolve styling.

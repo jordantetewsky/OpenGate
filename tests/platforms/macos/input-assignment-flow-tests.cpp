@@ -60,6 +60,10 @@ int main(int argc,char **argv){
     auto *browser=dynamic_cast<NativeCommandBrowser *>(trackpad.findChild<QWidget *>("openGateDeviceCommandBrowser"));
     assert(browser);browser->bindModel(&source);settle();
     trackpad.findChild<QPushButton *>("trackpadAssignment_down")->click();choose(browser,"split","Split Clips");
+    auto *searchField=browser->findChild<QLineEdit *>("openGateDeviceCommandSearch");
+    auto *clearSearch=searchField->findChild<QToolButton *>("openGateCommandClearSearch");
+    assert(clearSearch && clearSearch->isVisible() && clearSearch->size()==QSize(18,18));
+    clearSearch->click();settle();assert(searchField->text().isEmpty() && !clearSearch->isVisible());
     auto *save=trackpad.findChild<QPushButton *>("trackpadSave");assert(save->isEnabled() && prefs->value().bindings.isEmpty());
     save->click();assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","down")["id"]=="fixture.0");
     auto *trackpadFilter=browser->findChild<QComboBox *>("openGateDeviceCommandFilter");auto *trackpadResults=browser->findChild<QTreeView *>("openGateDeviceCommands");
