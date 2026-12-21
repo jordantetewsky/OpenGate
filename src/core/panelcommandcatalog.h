@@ -4,6 +4,7 @@
 #include "panelshortcuteditor.h"
 #include "nativekeyboardnavigation.h"
 #include "nativepresetbindings.h"
+#include "nativespeededitorkeyboardbindings.h"
 #include "nativeshortcutcontext.h"
 #include "pagecontext.h"
 #include "timelineshortcutcoordinates.h"
@@ -69,6 +70,8 @@ public:
             logEvent("keyboard.native.unavailable",{{"origin","opengate-command-menu"},{"duplicate_editor_opened",false}});
     }
     std::function<void()> customizationPanelRequested,keyboardPresetChanged;
+    QJsonObject nativeSpeedEditorKeyboardActions() const {return preset?NativeSpeedEditorKeyboardBindings::actions(preset->snapshot()):QJsonObject{};}
+    QJsonObject nativeHeldKeyboardBindings() const {return preset?NativeSpeedEditorKeyboardBindings::bindings(preset->snapshot()):QJsonObject{};}
     QString activeKeyboardPreset() const {return preset && preset->snapshot().error.isEmpty()?preset->snapshot().preset:QString();}
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {
         if(!preset || currentWorkspacePage(resolveMainWindow())!="edit" ||

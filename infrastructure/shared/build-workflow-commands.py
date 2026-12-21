@@ -7,6 +7,7 @@ root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--platform',choices=('macos','windows'),default='macos')
 parser.add_argument('--output',type=Path)
+parser.add_argument('--input-customization-preview',action='store_true',help='Register native keyboard targets for held Speed Editor operations on macOS')
 parser.add_argument('--color-manager',action='store_true',help='Include experimental Color Manager and texture-display shortcut targets')
 args=parser.parse_args()
 output=args.output or root/('build/'+args.platform+'/workflow-commands')
@@ -25,6 +26,14 @@ commands += [('panel.scale.'+operation.lower(),'Panel Content Scale-'+operation)
 commands += [('clip-color.'+surface+'.'+operation,label+' Clip Color-'+title)
              for surface,label in [('timeline','Timeline'),('media-pool','Media Pool')]
              for operation,title in [('red','Preview Red (Temporary)'),('clear','Clear Temporary Preview')]]
+if args.input_customization_preview and args.platform=='macos':
+    commands += [('keyboard.held.'+id,'Speed Editor - '+label+' (Hold + Jog)')
+                 for id,label in [('roll','Roll'),('trim-in','Trim In'),('trim-out','Trim Out'),('audio-level','Audio Level'),('move','Move'),('slip-source','Slip Source'),('slip-destination','Slip Destination'),
+                                  ('transition-duration','Transition Duration'),('slide','Slide')]]
+    commands += [('keyboard.speed-editor.'+id,'Speed Editor - '+label)
+                 for id,label in [('smart-insert','Smart Insert'),('append','Append'),('ripple-overwrite','Ripple Overwrite'),
+                                  ('close-up','Close Up'),('place-on-top','Place on Top'),('source-overwrite','Source Overwrite'),
+                                  ('shuttle','Shuttle'),('jog','Jog'),('scroll','Scroll')]]
 if args.color_manager:
     commands += [('color-manager.open','Clips & Tracks Color Manager'),
                  ('color-display.toggle-textures','Toggle Clip Textures')]

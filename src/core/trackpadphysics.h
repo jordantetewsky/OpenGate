@@ -93,12 +93,17 @@ public:
         const auto available=std::min(turnCount,turns.size());
         for(std::size_t i=0;i<available;++i){curve+=turns[i];absoluteCurve+=std::abs(turns[i]);}
         const double efficiency=path>0?std::hypot(travelX,travelY)/path:0;
-        const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=0.18 &&
-            std::abs(curve)>=0.75*absoluteCurve && (!lockAxis || efficiency<0.999);
+        // A mapped directional edit must survive small bends in an ordinary
+        // swipe. Require consistent curvature and real loss of straight-line
+        // efficiency before committing the circular route. Free jog retains
+        // the existing tactile recognition constants.
+        const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=(lockAxis?0.26:0.18) &&
+            std::abs(curve)>=0.75*absoluteCurve && (!lockAxis || efficiency<0.9975);
         if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
-            } else if(path>=(lockAxis?0.045:0.035) && (!lockAxis || (efficiency>=0.94 && std::abs(curve)<0.16))) {
+            } else if((lockAxis && path>=0.032 && efficiency>=0.985 && std::abs(curve)<0.09) ||
+                      (path>=(lockAxis?0.045:0.035) && (!lockAxis || (efficiency>=0.94 && std::abs(curve)<0.16)))) {
                 selected=Mode::Linear;motion=0;
                 linearAxis=verticalEnabled && std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
             }

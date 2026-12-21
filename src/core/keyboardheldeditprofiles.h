@@ -59,7 +59,9 @@ public:
         auto entries=assignments(preset);entries.remove(key.toString(QKeySequence::PortableText));return write(preset,entries);
     }
     KeyboardHeldEditSession::Binding binding(const QString &preset,const QKeySequence &key) const {
-        const auto hold=assignments(preset)[key.toString(QKeySequence::PortableText)].toObject();
+        return decodeBinding(assignments(preset)[key.toString(QKeySequence::PortableText)].toObject());
+    }
+    static KeyboardHeldEditSession::Binding decodeBinding(const QJsonObject &hold) {
         if(!validHold(hold))return {};
         KeyboardHeldEditSession::Binding result;result.operation=KeyboardHeldEditSession::Operation(hold["operation"].toInt());
         const auto chords=hold["chords"].toObject();
@@ -78,7 +80,7 @@ private:
     }
     static bool validHold(const QJsonObject &hold) {
         const auto operation=hold["operation"].toInt();
-        if(hold.size()!=2 || operation<1 || operation>int(KeyboardHeldEditSession::Operation::AudioLevel) || !hold["chords"].isObject())return false;
+        if(hold.size()!=2 || operation<1 || operation>int(KeyboardHeldEditSession::Operation::Slide) || !hold["chords"].isObject())return false;
         const auto chords=hold["chords"].toObject();
         for(auto it=chords.begin();it!=chords.end();++it)if(!validKey(it.key()) || !validCommand(it.value().toObject()))return false;
         return true;

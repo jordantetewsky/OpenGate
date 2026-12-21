@@ -43,9 +43,13 @@ public:
         form->addRow(tr("Single-tap delay"),interval);
         connect(interval,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
             auto &value=draft.entry(this->profile());
-            if(interval->value()!=value.interval){value.interval=interval->value();report({});}
+            if(interval->value()!=value.interval){
+                value.interval=interval->value();
+                status->setText(tr("Unsaved profile changes"));saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
+                if(artworkChanged)artworkChanged();
+            }
         });
-        operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out"),tr("Audio Level")});
+        operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out"),tr("Audio Level"),tr("Move"),tr("Slip Source"),tr("Slip Destination"),tr("Transition Duration"),tr("Slide")});
         form->addRow(tr("Held operation"),operation);
         chord=new QKeySequenceEdit(this);chord->setObjectName("keyboardLayerChordKey");form->addRow(tr("Secondary key"),chord);
         assignment=new QLabel(this);assignment->hide();
@@ -161,7 +165,7 @@ private:
     QPushButton *saveButton,*revertButton;
     static QString displayKey(const QString &key){return QKeySequence::fromString(key,QKeySequence::PortableText).toString(QKeySequence::NativeText);}
     static QString chordLabel(const QString &first,const QString &second){return displayKey(first)+QString::fromUtf8(" → ")+displayKey(second);}
-    static QString heldOperationId(int operation){const QStringList ids{QString(),"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level"};return ids.value(operation); }
+    static QString heldOperationId(int operation){const QStringList ids{QString(),"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};return ids.value(operation); }
     bool isHold() const{return behavior->currentIndex()==1;}
     QString keyText() const{return key->keySequence().toString(QKeySequence::PortableText);}
     void report(const QString &error){status->setText(error.isEmpty()?(dirty()?tr("Unsaved profile changes"):tr("Profile unchanged")):error);refresh();if(artworkChanged)artworkChanged();}
@@ -174,7 +178,7 @@ private:
         choose();
     }
     bool assignNativeOperation(const QString &id) {
-        const QStringList operations{"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level"};
+        const QStringList operations{"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};
         const int selected=operations.indexOf(id);
         if(selected<0)return false;
         if(profile().isEmpty() || keyText().isEmpty())return false;
@@ -201,7 +205,7 @@ private:
                 const auto &entry=draft.entry(choosingPreset);QString id;
                 if(choosingHold){const auto hold=entry.holds.value(choosingKey).toObject();id=choosingChord.isEmpty()?heldOperationId(hold["operation"].toInt()):hold["chords"].toObject()[choosingChord].toObject()["command"].toString();}
                 else id=entry.doubles.value(choosingKey).toObject()["command"].toString();
-                if(!id.isEmpty())browser->revealCommand(id);
+                if(!id.isEmpty())browser->revealCommand(id);else browser->clearCommandSelection();
             }
             browser->chooseFor(keyText(),false);return;
         }

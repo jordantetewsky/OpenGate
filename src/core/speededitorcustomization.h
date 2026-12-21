@@ -57,6 +57,14 @@ public:
         };
         connect(contextChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{rows->selectContext(contextChoice->currentData().toString());});
         browser->assignRequested=[this]{assignCommand();};
+        browser->setRemoveAssignment([this](const QString &id,const QString &label){
+            if(!profileOwner->writable())return;
+            for(const auto &reference:speedEditorAssignmentReferences(profileOwner->current())) {
+                if(reference.command==id && reference.label==label) {
+                    profileControls->report(profileOwner->assign(reference.key,reference.gesture,{{"unassigned",true}},reference.modifier,reference.context));return;
+                }
+            }
+        });
         rows->chooseCommandRequested=[this]{
             auto target=speedEditorControlName(diagram->selectedKey())+" · "+SpeedEditorProfile::gestureLabel(rows->selectedGesture());
             if(!rows->selectedModifier().isEmpty())target+=" · while "+speedEditorControlName(rows->selectedModifier())+" held";

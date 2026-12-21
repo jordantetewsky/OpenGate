@@ -33,7 +33,13 @@ public:
         filter=new QComboBox(this);filter->addItems({"Show All","Assigned","Unassigned"});
         filter->setObjectName("openGateDeviceCommandFilter");filter->setEnabled(false);
         heading->addWidget(filter);
-        search=new QLineEdit(this);search->setPlaceholderText("Search");search->setClearButtonEnabled(true);
+        search=new QLineEdit(this);search->setPlaceholderText("Search");search->setClearButtonEnabled(false);
+        QPixmap clearIcon(24,24);clearIcon.setDevicePixelRatio(2);clearIcon.fill(Qt::transparent);
+        {QPainter painter(&clearIcon);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(QColor(160,160,160),1.3));
+         painter.drawLine(QPointF(3,3),QPointF(9,9));painter.drawLine(QPointF(9,3),QPointF(3,9));}
+        auto *clearSearch=search->addAction(QIcon(clearIcon),QLineEdit::TrailingPosition);clearSearch->setVisible(false);clearSearch->setToolTip("Clear search");
+        connect(clearSearch,&QAction::triggered,search,&QLineEdit::clear);
+        connect(search,&QLineEdit::textChanged,clearSearch,[clearSearch](const QString &value){clearSearch->setVisible(!value.isEmpty());});
         search->setObjectName("openGateDeviceCommandSearch");heading->addWidget(search);
         layout->addLayout(heading);
         auto *panes=new QHBoxLayout;panes->setSpacing(5);layout->addLayout(panes,1);
@@ -69,6 +75,13 @@ public:
         };
         connect(commandView,&QTreeView::clicked,this,accept);
         connect(commandView,&QTreeView::activated,this,accept);
+        assignmentDelegate=new CommandAssignmentDelegate(commandView,[this](const QModelIndex &index,const QString &label){
+            const auto id=commands->commandIdentity(index);if(!id.isEmpty() && removeAssignment)removeAssignment(id,label);
+        });
+        assignmentDelegate->canRemove=[this]{return bool(removeAssignment);};
+        assignmentDelegate->canAdd=[this](const QModelIndex &index){return choosing && !commands->commandIdentity(index).isEmpty();};
+        assignmentDelegate->add=[this,accept](const QModelIndex &index){const auto command=index.sibling(index.row(),0);commandView->setCurrentIndex(command);accept(command);};
+        commandView->setItemDelegateForColumn(1,assignmentDelegate);
         auto cancel=new QShortcut(QKeySequence(Qt::Key_Escape),this);
         cancel->setContext(Qt::WidgetWithChildrenShortcut);
         connect(cancel,&QShortcut::activated,this,[this]{cancelChoosing();if(choiceCanceled)choiceCanceled();});
@@ -101,10 +114,11 @@ public:
     QModelIndex nativeIndex(const QString &id) const{return catalog->index(id);}
     QString selectedCommand() const {return commands->commandIdentity(commandView->currentIndex());}
     void chooseFor(const QString &target,bool focusSearch=true) {
-        choosing=catalog->available();destination=target;updatePrompt();
+        choosing=catalog->available();destination=target;updatePrompt();commandView->viewport()->update();
         if(choosing && focusSearch){search->setFocus(Qt::OtherFocusReason);search->selectAll();}
     }
-    void cancelChoosing() {choosing=false;updatePrompt();}
+    void cancelChoosing() {choosing=false;updatePrompt();commandView->viewport()->update();}
+    void clearCommandSelection(){commandView->selectionModel()->clear();}
     bool choosingCommand() const {return choosing;}
     bool revealCommand(const QString &id) {
         auto source=combined->preferredSource(catalog->index(id));
@@ -115,8 +129,15 @@ public:
             }
         }
         if(!source.isValid())return false;
-        search->clear();filter->setCurrentIndex(0);commandView->setRootIndex({});
-        const auto index=commands->mapFromSource(source);if(!index.isValid())return false;
+        auto index=commands->mapFromSource(source);
+        const auto root=commandView->rootIndex();
+        bool inRoot=!root.isValid();
+        for(auto parent=index.parent();parent.isValid();parent=parent.parent())if(parent==root){inRoot=true;break;}
+        if(!index.isValid() || !inRoot) {
+            search->clear();filter->setCurrentIndex(0);commandView->setRootIndex({});
+            index=commands->mapFromSource(source);
+        }
+        if(!index.isValid())return false;
         for(auto parent=index.parent();parent.isValid();parent=parent.parent())commandView->expand(parent);
         commandView->setCurrentIndex(index);commandView->scrollTo(index,QAbstractItemView::PositionAtCenter);
         return true;
@@ -128,12 +149,7 @@ public:
     QString commandLabel(const QString &id) const {const auto own=combined->ownLabel(id);if(!own.isEmpty())return own;const auto source=combined->preferredSource(catalog->index(id));return source.isValid()?source.data().toString():catalog->label(id);}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
     void setAssignments(QHash<QString,QStringList> labels){commands->setAssignments(std::move(labels));}
-    void setRemoveAssignment(std::function<void(QString,QString)> remove) {
-        auto *delegate=new CommandAssignmentDelegate(commandView,[this,remove=std::move(remove)](const QModelIndex &index,const QString &label){
-            const auto id=commands->commandIdentity(index);if(!id.isEmpty() && remove)remove(id,label);
-        });
-        commandView->setItemDelegateForColumn(1,delegate);
-    }
+    void setRemoveAssignment(std::function<void(QString,QString)> remove) {removeAssignment=std::move(remove);}
     std::function<void()> assignRequested,catalogChanged,choiceCanceled;
     bool bind(QWidget *nativeEditor) {
         auto source=nativeCommandModel(nativeEditor);
@@ -160,6 +176,8 @@ public:
     }
 private:
     bool choosing=false;
+    CommandAssignmentDelegate *assignmentDelegate=nullptr;
+    std::function<void(QString,QString)> removeAssignment;
     QString destination;
     void updatePrompt() {
         unavailable->setText(!catalog->available()?"Command assignment is unavailable for this Resolve session.":

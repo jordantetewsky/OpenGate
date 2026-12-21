@@ -88,6 +88,14 @@ int main(int argc,char **argv){
     fingers->setCurrentIndex(0);shift->click();assert(context->isEnabled());context->setCurrentIndex(context->findData("selected"));
     auto *clockwise=trackpad.findChild<QPushButton *>("trackpadAssignment_clockwise");clockwise->click();choose(browser,"audio level","Audio Level");save->click();
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"shift+selected","clockwise")["type"]=="audio-level");
+    // A mapping in Timeline is revealed when the user selects the direction
+    // from Application; an unrelated result must not remain selected.
+    auto *table=trackpad.findChild<QTreeWidget *>("trackpadActiveGestureAssignments");assert(table);
+    table->setCurrentItem(table->topLevelItem(1));up->click();choose(browser,"audio level","Audio Level");save->click();
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"edit:timeline:shift+selected","up")["type"]=="audio-level");
+    up->click();table->setCurrentItem(table->topLevelItem(0));up->click();settle();
+    assert(table->currentItem()==table->topLevelItem(1) && up->text().contains("Audio Level"));
+    assert(browser->selectedCommand()=="speed-editor.native.audio-level");
     if(const auto path=qEnvironmentVariable("OPENGATE_TRACKPAD_FLOW_SNAPSHOT");!path.isEmpty())assert(trackpad.grab().save(path));
     QDialog editor;editor.setAttribute(Qt::WA_DontShowOnScreen);editor.resize(1300,950);
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1250,240);

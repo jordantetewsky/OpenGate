@@ -36,6 +36,7 @@ public:
     }
     void end(){session.end();editSelection={};}
     bool hasNativeEdit() const{return editSelection.kind!=Route::None;}
+    int nativeEditPointCount()const{return editSelection.points.size();}
     bool nativeEditUnchanged() const{return !hasNativeEdit() || TrackpadNativeEditSelection::capture()==editSelection;}
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}

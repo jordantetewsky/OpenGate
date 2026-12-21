@@ -43,6 +43,22 @@ inline QString capability() {
     return "unsupported-native-operation-architecture";
 #endif
 }
+// Only an explicitly admitted edit may initialize the native keyboard owner.
+inline QString ensureOwner() {
+    if(!MacSpeedEditorOperationReader::guiThread())return "native-operation-requires-gui-thread";
+    const auto status=capability();if(!status.isEmpty())return status;
+    const auto &image=MacNativeImageVerification::supportedImage();
+    if(MacSpeedEditorOperationReader::initializedOwner(image.slide))return {};
+    static const bool getterVerified=[] {
+        QByteArray code(128,Qt::Uninitialized);
+        const auto &image=MacNativeImageVerification::supportedImage();
+        return MacNativeImageVerification::copyMemory(image.slide+0x102bfcda0ULL,code.data(),code.size()) &&
+            QCryptographicHash::hash(code,QCryptographicHash::Sha256).toHex()=="8d69aca4e8b2e084de23deffbfcec86d87430a3e12b531f46ff33839fa6baad5";
+    }();
+    if(!getterVerified)return "Native keyboard edit owner is unavailable.";
+    reinterpret_cast<void *(*)()>(image.slide+0x102bfcda0ULL)();
+    return MacSpeedEditorOperationReader::initializedOwner(image.slide)?QString():QString("Native keyboard edit owner could not be initialized.");
+}
 inline bool supports(const QString &id) {return operation(id)!=Operation::Invalid && capability().isEmpty();}
 struct Result {bool ok=false,active=false;QString reason;};
 struct Delta {qint32 integer=0,padding=0;double fraction=0;};

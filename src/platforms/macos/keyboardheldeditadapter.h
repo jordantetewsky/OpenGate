@@ -29,25 +29,13 @@ public:
         finishing=false;lastFailure.clear();
         if(currentWorkspacePage(resolveMainWindow())!="edit" || QApplication::activeModalWidget())return "Open the Edit timeline first.";
         namespace Native=MacSpeedEditorNativeOperation;
-        const auto capability=Native::capability();if(!capability.isEmpty())return capability;
-        const auto &image=MacNativeImageVerification::supportedImage();
-        if(!MacSpeedEditorOperationReader::initializedOwner(image.slide)) {
-            // The original native consumer lazily creates this UI owner. Only
-            // the explicit user hold may initialize it, on Resolve's GUI thread.
-            static const bool getterVerified=[] {
-                QByteArray code(128,Qt::Uninitialized);
-                const auto &image=MacNativeImageVerification::supportedImage();
-                return MacNativeImageVerification::copyMemory(image.slide+0x102bfcda0ULL,code.data(),code.size()) &&
-                    QCryptographicHash::hash(code,QCryptographicHash::Sha256).toHex()=="8d69aca4e8b2e084de23deffbfcec86d87430a3e12b531f46ff33839fa6baad5";
-            }();
-            if(!getterVerified)return "Native keyboard edit owner is unavailable.";
-            reinterpret_cast<void *(*)()>(image.slide+0x102bfcda0ULL)();
-            if(!MacSpeedEditorOperationReader::initializedOwner(image.slide))return "Native keyboard edit owner could not be initialized.";
-        }
+        const auto owner=Native::ensureOwner();if(!owner.isEmpty())return owner;
         const auto jog=prepareJog?prepareJog():QString("Physical jog admission unavailable.");
         if(!jog.isEmpty())return jog;
         const auto selected=operation==Operation::Roll?Native::Operation::Roll:
-            operation==Operation::TrimIn?Native::Operation::TrimIn:operation==Operation::TrimOut?Native::Operation::TrimOut:operation==Operation::AudioLevel?Native::Operation::AudioLevel:Native::Operation::Invalid;
+            operation==Operation::TrimIn?Native::Operation::TrimIn:operation==Operation::TrimOut?Native::Operation::TrimOut:operation==Operation::AudioLevel?Native::Operation::AudioLevel:operation==Operation::Move?Native::Operation::Move:
+            operation==Operation::SlipSource?Native::Operation::SlipSource:operation==Operation::SlipDestination?Native::Operation::SlipDestination:
+            operation==Operation::TransitionDuration?Native::Operation::TransitionDuration:operation==Operation::Slide?Native::Operation::Slide:Native::Operation::Invalid;
         const auto result=session.begin(selected);
         if(!result.ok || !result.active){finish();return result.reason.isEmpty()?QString("Native edit could not begin."):result.reason;}
         KeyboardHeldJogCapture::begin();timer.start();logEvent("keyboard-held-edit.begin",{{"operation",int(operation)}});return {};

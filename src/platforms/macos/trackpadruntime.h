@@ -6,6 +6,7 @@
 #include "trackpadcommandrouter.h"
 #include "trackpadaudiooperation.h"
 #include "trackpadplaybacksession.h"
+#include "trackpadkeyboardmode.h"
 #include "../../core/trackpadpreferences.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
@@ -30,6 +31,7 @@ public:
     }
     std::function<bool()> heldEditActive;
     std::function<bool(int)> heldEditMotion;
+    bool selectKeyboardMode(const QString &id){if(!preferences->value().enabled)return false;cancel();return keyboardMode.select(id); }
     ~TrackpadRuntime() override {preferences->changed={};if(qApp)qApp->removeEventFilter(this);cancel();hardware.stop();}
 private:
     std::shared_ptr<TrackpadPreferences> preferences;
@@ -40,17 +42,18 @@ private:
     TrackpadCommandRouter commands;
     TrackpadContinuousOperation continuous;
     TrackpadPlaybackSession playback;
+    TrackpadKeyboardMode keyboardMode;
     bool playbackGesture=false,monitorCoasting=false;
     using Operation=MacSpeedEditorNativeOperation::Operation;
     Operation activeOperation=Operation::Invalid;
     QTimer timer;
     int pending=0,pendingContinuous=0;
     QString pendingCommand;
-    bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
+    bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false,routeLogged=false;
     int contactCount=0;
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
-    void cancel(){timer.stop();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void cancel(){timer.stop();keyboardMode.finish();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *receiver,QEvent *event) override {
         if(event->type()==QEvent::Show && receiver->objectName()=="widgetEditTimelinePlayer")QTimer::singleShot(0,this,[this]{if(!playbackGesture)playback.discover();});
         if(playbackGesture && event->type()==QEvent::KeyPress)playback.cancelResume();
@@ -69,7 +72,7 @@ private:
                 return true;
             }
         }
-        if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
+        if(event->type()!=QEvent::Wheel || keyboardMode.deliveringWheel() || QApplication::activeModalWidget())return false;
         const auto phase=static_cast<QWheelEvent *>(event)->phase();
         const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd,phase==Qt::ScrollMomentum);
         if(!fingers)return false;
@@ -119,7 +122,7 @@ private:
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
             if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
-                gestureRouted=true;commands.begin(contactCount);
+                gestureRouted=true;routeLogged=false;commands.begin(contactCount);
             }
             if(delta && gestureRouted)route(delta,sample.time);
             if(TrackpadMonitorFeed::observed()){
@@ -127,8 +130,9 @@ private:
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
                 TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,ordinaryJog?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection});
             }
-            if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
+            if(!contactCount && (commands.usedCustom() || heldGesture || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
         }
+        if(!contactCount && !pending)keyboardMode.finish();
         if((pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving() || (playbackGesture && !contactCount)) && !timer.isActive())timer.start();
     }
     void flush() {
@@ -153,13 +157,15 @@ private:
         if(pending) {
             const auto delta=pending;pending=0;
             const bool held=heldEditMotion && heldEditMotion(delta);
-            if(!held && !pendingHeld && !playbackGesture){playbackGesture=true;playback.begin();}
-            const auto error=held?QString():MacTrackpadJogDelivery::send(delta);
+            const bool ordinary=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
+            if(!held && !pendingHeld && ordinary && !playbackGesture){playbackGesture=true;playback.begin();}
+            const auto error=held?QString():ordinary?MacTrackpadJogDelivery::send(delta):keyboardMode.move(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
-            if(!held && !pendingHeld)deliveredJog=delta;
+            if(!held && !pendingHeld && ordinary)deliveredJog=delta;
         }
         if(TrackpadMonitorFeed::observed() && (deliveredJog || monitorCoasting || (!contactCount && physics.moving())))publishJog(deliveredJog);
+        if(!contactCount)keyboardMode.finish();
         if(!physics.moving() && pendingCommand.isEmpty() && !pendingContinuous){
             if(playbackGesture && !contactCount){playback.finish(!commands.usedCustom() && !heldGesture);playbackGesture=false;}
             timer.stop();
@@ -184,10 +190,16 @@ private:
         if(TrackpadMonitorFeed::observed())monitorDirection=gesture=="left"||gesture=="right"||gesture=="up"||gesture=="down"?gesture+" swipe":gesture+" rotation";
         if(heldNow && physics.axis()!=TrackpadPhysics::Axis::Vertical){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
         if(heldNow)return;
-        if(!assignmentsActive && !commands.hasNativeEdit()){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
+        if(!assignmentsActive && !commands.hasNativeEdit()){if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();pending=std::clamp(pending+delta,-120,120);return;}
         const auto action=commands.resolve(gesture,now);
+        if(!routeLogged) {
+            routeLogged=true;
+            const QJsonObject decision{{"gesture",gesture},{"action",action.label},{"kind",int(action.kind)},{"selected_edit_points",commands.nativeEditPointCount()}};
+            QTimer::singleShot(0,this,[decision]{logEvent("trackpad.gesture.route",decision);});
+        }
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
+            if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();
             if(continuousGesture)return;
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);
         } else if(gesturePage=="edit" && operationFor(action.kind)!=Operation::Invalid) {

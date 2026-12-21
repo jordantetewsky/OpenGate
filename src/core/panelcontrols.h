@@ -82,6 +82,8 @@ class PanelControls : public QWidget
         QJsonObject saved = {};
     };
 public:
+    QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
+    QJsonObject nativeHeldKeyboardBindings() const {return commands?commands->nativeHeldKeyboardBindings():QJsonObject{};}
     QString activeKeyboardPreset() const {return commands?commands->activeKeyboardPreset():QString();}
     void setKeyboardLayer(std::function<void(QDialog *)> attach,std::function<void()> changed) {
         inputCustomizationPanel.setKeyboardLayer(std::move(attach));

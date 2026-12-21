@@ -37,7 +37,7 @@ public:
         }
         presets=candidate;timingMs=savedTiming;
     }
-    static constexpr int defaultIntervalMs=180;
+    static constexpr int defaultIntervalMs=120;
     static constexpr int minIntervalMs=80;
     static constexpr int maxIntervalMs=350;
     QString error() const{return failure;}

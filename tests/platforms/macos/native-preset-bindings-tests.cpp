@@ -29,6 +29,11 @@ int main(int argc,char **argv){
  check(!Unbound::NativePresetBindings::decode(config,xml.left(xml.size()/2)).error.isEmpty(),"truncated XML fails closed");
  auto conflict=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{stabilize,{s}},{"nativeConflict",{s}}}));
  check(conflict.owners.value(s.toString(QKeySequence::PortableText)).size()==2,"native conflicts retained");
+ const QString roll="OpenGate - Speed Editor - Roll (Hold + Jog)";
+ const auto held=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{roll,{QKeySequence("R")}}}));
+ check(Unbound::NativeSpeedEditorKeyboardBindings::bindings(held).value("R").toObject()["operation"].toInt()==int(Unbound::KeyboardHeldEditSession::Operation::Roll),"native Roll shortcut maps to the held edit transaction");
+ const auto heldConflict=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{roll,{s}},{stabilize,{s}}}));
+ check(Unbound::NativeSpeedEditorKeyboardBindings::bindings(heldConflict).isEmpty(),"native held operation cannot intercept a conflicting native key");
  auto save=[&](const QString &name,const QByteArray &data){QSaveFile f((name.endsWith(".py")?scriptDirectory:presetDirectory)+'/'+name);f.open(QIODevice::WriteOnly);f.write(data);f.commit();};
  save("config.user.xml",config);save("keyboard.preset.xml",xml);
  qunsetenv("OPENGATE_NATIVE_PRESET_SHORTCUTS");qputenv("OPENGATE_PRESET_DIRECTORY",presetDirectory.toUtf8());

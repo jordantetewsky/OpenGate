@@ -14,7 +14,9 @@
 #include "speededitorruntime.h"
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
 #include "trackpadruntime.h"
+#include "speededitorkeyboarddelivery.h"
 #include "keyboardgestureinput.h"
+#include <QToolTip>
 #include "../../core/keyboardlayerattachment.h"
 #endif
 #include "boundarydiagnostics.h"
@@ -61,6 +63,7 @@ public:
         trackpadPreferences=std::make_shared<TrackpadPreferences>();
         heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
         auto *trackpad=new TrackpadRuntime(trackpadPreferences,this);
+        trackpadRuntime=trackpad;
         trackpad->heldEditActive=[adapter=heldAdapter]{return adapter && adapter->active();};
         trackpad->heldEditMotion=[adapter=heldAdapter](int delta){return adapter && adapter->move(delta);};
 #endif
@@ -75,10 +78,22 @@ public:
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();
         keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this);
+        keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
+        keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
+        keyboardInput->invokeNativeSpeedEditorAction=[this](QString id){return invokeSpeedEditorKeyboardAction(id);};
         connectKeyboardLayers();
 #endif
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
         new WorkflowCommandBridge(this,directory,[this](QString id) {
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+            if(id.startsWith("keyboard.speed-editor."))return invokeSpeedEditorKeyboardAction(id.mid(QStringLiteral("keyboard.speed-editor.").size()));
+            if(id.startsWith("keyboard.held.")) {
+                // Workflow menu invocation has no key-up event. The actual
+                // native shortcut is intercepted by KeyboardGestureInput.
+                QToolTip::showText(QCursor::pos(),QStringLiteral("Assign this command in Keyboard Customization, then hold its key while jogging on the Edit timeline."));
+                return true;
+            }
+#endif
             return controls && controls->invokeWorkflowCommand(id);
         });
         new WorkflowCommandResults(this,directory,[](const QJsonObject &result) {
@@ -123,6 +138,15 @@ private:
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
     QPointer<KeyboardHeldEditAdapter> heldAdapter;
     QPointer<KeyboardGestureInput> keyboardInput;
+    QPointer<TrackpadRuntime> trackpadRuntime;
+    bool invokeSpeedEditorKeyboardAction(const QString &id) {
+        if(id=="jog" || id=="shuttle" || id=="scroll") {
+            const bool success=trackpadRuntime && trackpadRuntime->selectKeyboardMode(id);
+            logEvent("keyboard.speed-editor.mode",{{"mode",id},{"success",success}});return success;
+        }
+        const auto error=MacSpeedEditorKeyboardDelivery::invoke(id);
+        logEvent("keyboard.speed-editor.command",{{"command",id},{"success",error.isEmpty()},{"reason",error}});return error.isEmpty();
+    }
     std::unique_ptr<KeyboardDoubleTapProfiles> keyboardDoubles;
     std::unique_ptr<KeyboardHeldEditProfiles> keyboardHolds;
     void connectKeyboardLayers() {

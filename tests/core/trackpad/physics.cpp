@@ -87,6 +87,16 @@ int main() {
         }
         assert(total*sign>0);
     }
+    for(int fingers:{3,4})for(int sign:{-1,1}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<24;++i) {
+            const auto offset=0.002*std::sin(i*0.45);
+            const auto delta=engine.sample({9+i*0.01,0.5+sign*i*0.009,0.5+offset,fingers,4});
+            if(delta)assert(engine.axis()==Physics::Axis::Horizontal);
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
     for(int fingers:{3,4})for(int sign:{-1,1})for(double radius:{0.06,0.25}) {
         engine.configure(settings);int total=0;
         for(int i=0;i<100;++i) {

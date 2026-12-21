@@ -17,7 +17,7 @@ int main(int argc,char **argv) {
     assert(!profiles.setIntervalMs("Editing",10).isEmpty());
     Unbound::KeyboardDoubleTapProfiles restored(file);
     assert(restored.intervalMs("Editing")==100 && restored.intervalMs("Mixing")==260);
-    assert(restored.intervalMs("Other")==180);
+    assert(restored.intervalMs("Other")==120);
     assert(restored.assignments("Editing")["R"].toObject()["command"]=="editOne");
     assert(restored.assignments("Mixing")["R"].toObject()["command"]=="audioTwo");
     assert(restored.remove("Editing",key).isEmpty());

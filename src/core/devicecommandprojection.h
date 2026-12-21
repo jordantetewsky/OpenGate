@@ -3,6 +3,7 @@
 #include "nativecommandcatalog.h"
 #include "devicenativecommandmodel.h"
 #include "speededitorprofile.h"
+#include "speededitorassignmentreferences.h"
 #include <QJsonObject>
 #include <QSortFilterProxyModel>
 
@@ -21,31 +22,7 @@ public:
     static constexpr int AssignmentLabelsRole=Qt::UserRole+71;
     void setProfile(const QJsonObject &profile) {
         QHash<QString,QStringList> labels;
-        const auto controls=profile["controls"].toObject();
-        visitSpeedEditorControls([&](QString id,QString legend,QString,SpeedEditorTone,qreal,qreal,qreal=1.,qreal=1.){
-            const auto control=controls[id].toObject();
-            const auto append=[&](const QJsonObject &gestures,const QString &layer){
-                for(auto it=gestures.begin();it!=gestures.end();++it) {
-                    const auto command=it.value().toObject()["command"].toString();
-                    if(command.isEmpty())continue;
-                    labels[command].append(legend.simplified()+" · "+SpeedEditorProfile::gestureLabel(it.key())+layer);
-                }
-            };
-            append(control["gestures"].toObject(),control["behavior"]=="modifier"?" (inactive)":"");
-            const auto contexts=control["contexts"].toObject();
-            for(auto context=contexts.begin();context!=contexts.end();++context) {
-                const auto local=context.value().toObject();
-                append(local["gestures"].toObject()," · "+context.key());
-                const auto modified=local["modifiers"].toObject();
-                for(auto layer=modified.begin();layer!=modified.end();++layer)
-                    append(layer.value().toObject()," · "+context.key()+" · while "+speedEditorControlName(layer.key())+" held"+
-                        (controls[layer.key()].toObject()["behavior"]=="modifier" && control["behavior"]!="modifier"?"":" (inactive)"));
-            }
-            const auto layers=control["modifiers"].toObject();
-            for(auto layer=layers.begin();layer!=layers.end();++layer)append(layer.value().toObject(),
-                " · while "+speedEditorControlName(layer.key())+" held"+
-                (controls[layer.key()].toObject()["behavior"]=="modifier" && control["behavior"]!="modifier"?"":" (inactive)"));
-        });
+        for(const auto &reference:speedEditorAssignmentReferences(profile))labels[reference.command].append(reference.label);
         setAssignments(std::move(labels));
     }
     void setAssignments(QHash<QString,QStringList> labels) {

@@ -189,15 +189,24 @@ int nativeWorkspaceTopInset(QWidget *page)
         if(strip->isVisible())top=qMax(top,strip->mapTo(main,QPoint(0,strip->height())).y());
     return qMax(0,top-page->mapTo(main,QPoint()).y());
 }
+// Explicit pin is a native window level. Ordinary panels retain normal level,
+// and deactivating Resolve releases the pin priority without hiding the window.
+static void applyPanelPinLevel(QWidget *widget,NSWindow *window)
+{
+    if(!window || widget->property("unboundExpanded").toBool())return;
+    const bool pinned=widget->property("unboundPinned").toBool() && QGuiApplication::applicationState()==Qt::ApplicationActive;
+    const NSInteger level=pinned?NSFloatingWindowLevel:NSNormalWindowLevel;
+    if(window.level!=level)window.level=level;
+}
 void applyNativeChrome(QWidget *widget, bool compact)
 {
     NSView *view = reinterpret_cast<NSView *>(widget->winId());
     NSWindow *window = view.window;
     if (!window) return;
-    // Qt tool ownership preserves the main window's shortcut scope; native level
-    // stays normal so the explicit hierarchy and optional control pin decide Z.
+    // Qt tool ownership preserves the main window's shortcut scope. Explicit
+    // pins use the native floating level while Resolve is active.
     if (widget->windowType() == Qt::Tool) {
-        if (window.level != NSNormalWindowLevel) window.level = NSNormalWindowLevel;
+        applyPanelPinLevel(widget,window);
         if (window.hidesOnDeactivate) window.hidesOnDeactivate = NO;
     }
     const auto visibility = compact ? NSWindowTitleHidden : NSWindowTitleVisible;
@@ -211,6 +220,7 @@ void applyNativeChrome(QWidget *widget, bool compact)
 bool setNativePin(QWidget *widget, bool pinned, const std::function<void(bool)> &changed)
 {
     NSWindow *window = reinterpret_cast<NSView *>(widget->winId()).window;
+    applyPanelPinLevel(widget,window);
     NSButton *green = [window standardWindowButton:NSWindowZoomButton];
     NSButton *yellow = [window standardWindowButton:NSWindowMiniaturizeButton];
     auto button = (UnboundPinLight *)objc_getAssociatedObject(window, &pinKey);
@@ -396,7 +406,7 @@ void normalizeNativePanel(QWidget *widget)
     if (!widget || widget->windowType() != Qt::Tool) return;
     NSWindow *window = reinterpret_cast<NSView *>(widget->winId()).window;
     if (window.hidesOnDeactivate) window.hidesOnDeactivate = NO;
-    if (window.level != NSNormalWindowLevel) window.level = NSNormalWindowLevel;
+    applyPanelPinLevel(widget,window);
 }
 int nativeVisibilityFlags(QWidget *widget)
 {

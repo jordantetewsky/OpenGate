@@ -28,7 +28,7 @@ public:
         }
         if(type=="move-clips") {
             custom=true;const auto context=selection;
-            if((context=="selected" || context=="audio" || context=="video") && (gesture=="left" || gesture=="right"))return {Route::MoveClips,{},"Drag Selected Clips"};
+            if((context=="selected" || context=="audio" || context=="video") && gesture!="up" && gesture!="down")return {Route::MoveClips,{},"Drag Selected Clips"};
             return {Route::None,{},"Select clips to move"};
         }
         if(type=="roll" || type=="trim-in" || type=="trim-out"){

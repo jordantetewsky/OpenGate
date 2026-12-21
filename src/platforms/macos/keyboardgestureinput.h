@@ -24,6 +24,8 @@ namespace Unbound {
 class KeyboardGestureInput : public QObject {
 public:
     using Profile=std::function<QString()>;
+    std::function<QJsonObject()> nativeHeldBindings,nativeSpeedEditorActions;
+    std::function<bool(QString)> invokeNativeSpeedEditorAction;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent)
         :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter) {
@@ -35,8 +37,13 @@ public:
     }
     ~KeyboardGestureInput() override {if(qApp)qApp->removeEventFilter(this);cancel();}
     void refresh(bool force=true) {
-        const auto next=profile?profile():QString();if(!force && next==preset)return;
+        const auto next=profile?profile():QString();
+        const auto native=nativeHeldBindings?nativeHeldBindings():QJsonObject{};
+        const auto actions=nativeSpeedEditorActions?nativeSpeedEditorActions():QJsonObject{};
+        if(!force && next==preset && native==nativeBindings && actions==nativeActions)return;
+        nativeBindings=native;nativeActions=actions;
         cancel();preset=next;tap=KeyboardDoubleTap(doubles.intervalMs(preset)/1000.0);doubleBindings=doubles.assignments(preset);holdBindings=holds.assignments(preset);
+        for(auto it=nativeBindings.begin();it!=nativeBindings.end();++it)holdBindings[it.key()]=it.value();
         QSet<QString> ids;
         for(const auto &entry:doubleBindings)ids.insert(entry.toObject()["command"].toString());
         for(const auto &entry:holdBindings)for(const auto &chord:entry.toObject()["chords"].toObject())ids.insert(chord.toObject()["command"].toString());
@@ -45,7 +52,7 @@ public:
     }
 protected:
     bool eventFilter(QObject *,QEvent *event) override {
-        if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty()))return false;
+        if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
         if(!eligible() || (profile && profile()!=preset)){cancel();return false;}
@@ -56,9 +63,18 @@ protected:
         if(type==QEvent::KeyRelease)key=heldKeys.value(physical,tapKeys.value(physical,key));
         const QKeySequence sequence{int(key)};const auto name=sequence.toString(QKeySequence::PortableText);
         if(name.isEmpty())return false;
-        const auto holdBinding=holds.binding(preset,sequence);
+        const auto speedEditorAction=nativeActions.value(name).toString();
+        if(type==QEvent::KeyRelease && nativeActionKeys.remove(physical))return true;
+        if(!speedEditorAction.isEmpty() && invokeNativeSpeedEditorAction && !held.active()) {
+            if(type==QEvent::ShortcutOverride){event->accept();return true;}
+            if(type==QEvent::KeyPress){
+                if(!keyEvent->isAutoRepeat() && !nativeActionKeys.contains(physical))invokeNativeSpeedEditorAction(speedEditorAction);
+                nativeActionKeys.insert(physical);return true;
+            }
+        }
+        const auto holdBinding=KeyboardHeldEditProfiles::decodeBinding(holdBindings.value(name).toObject());
         const bool holdAssigned=holdNativeAvailable && holdBinding.operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
-        const auto assigned=doubleBindings[name].toObject()["command"].toString();
+        const auto assigned=doubleBindings.value(name).toObject()["command"].toString();
         const bool doubleAssigned=!holdAssigned && NativeCommandDispatch::supports(descriptors.value(assigned));
         if(type==QEvent::ShortcutOverride) {
             if(held.owns(key) || held.chordAssigned(key) || holdAssigned || (doubleAssigned && (!keyEvent->isAutoRepeat() || tap.interceptRepeat(key)))) {
@@ -93,7 +109,8 @@ private:
     KeyboardHeldEditProfiles &holds;
     KeyboardHeldEditAdapter &adapter;
     QString preset;
-    QJsonObject doubleBindings,holdBindings;
+    QJsonObject doubleBindings,holdBindings,nativeBindings,nativeActions;
+    QSet<int> nativeActionKeys;
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     QHash<int,std::uint32_t> heldKeys,tapKeys;
     NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
@@ -113,7 +130,7 @@ private:
         }
         return resolveMainWindow()!=nullptr;
     }
-    void cancel(){timer.stop();tap.cancel();press={};heldKeys.clear();tapKeys.clear();held.cancel();adapter.finish(false);}
+    void cancel(){timer.stop();tap.cancel();press={};heldKeys.clear();tapKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;

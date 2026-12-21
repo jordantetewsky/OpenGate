@@ -13,7 +13,7 @@ namespace Unbound {
 class KeyboardHeldEditSession {
 public:
     using Key=std::uint32_t;
-    enum class Operation { None,Roll,TrimIn,TrimOut,AudioLevel };
+    enum class Operation { None,Roll,TrimIn,TrimOut,AudioLevel,Move,SlipSource,SlipDestination,TransitionDuration,Slide };
     enum class Kind { None,Begin,Move,Chord,End };
     struct Binding {Operation operation=Operation::None;std::map<Key,std::string> chords;};
     struct Effect {Kind kind=Kind::None;Operation operation=Operation::None;int delta=0;std::string command;};
