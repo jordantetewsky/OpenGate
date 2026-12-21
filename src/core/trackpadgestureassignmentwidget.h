@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadpreferences.h"
+#include "workspacepages.h"
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
 #include <QCheckBox>
@@ -24,11 +25,17 @@ public:
         auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);
         auto *selectors=new QHBoxLayout;
         fingers=new QComboBox(this);fingers->setObjectName("trackpadAssignmentFingers");fingers->addItems({tr("Three fingers"),tr("Four fingers")});
+        page=new QComboBox(this);page->setObjectName("trackpadAssignmentPage");
+        for(const auto &id:TrackpadGestureBindings::pages())page->addItem(workspacePageLabel(id),id);
+        panel=new QComboBox(this);panel->setObjectName("trackpadAssignmentPanel");
+        const QStringList panelLabels{tr("Any panel"),tr("Timeline"),tr("Viewer"),tr("Media Pool"),tr("Inspector"),tr("Mixer"),tr("Color wheels")};
+        const auto panelIds=TrackpadGestureBindings::panels();
+        for(int i=0;i<panelIds.size()-1;++i)panel->addItem(panelLabels[i],panelIds[i]);
         context=new QComboBox(this);context->setObjectName("trackpadAssignmentContext");
         const QPair<QString,QString> contexts[]={{tr("Default"),"default"},{tr("Audio clip selected"),"audio"},{tr("Video clip selected"),"video"},
             {tr("Shift held"),"shift"},{tr("Option held"),"option"},{tr("Control held"),"control"},{tr("Command held"),"command"}};
         for(const auto &entry:contexts)context->addItem(entry.first,entry.second);
-        selectors->addWidget(fingers);selectors->addWidget(context);selectors->addStretch();layout->addLayout(selectors);
+        selectors->addWidget(fingers);selectors->addWidget(page);selectors->addWidget(panel);selectors->addWidget(context);selectors->addStretch();layout->addLayout(selectors);
         auto *grid=new QGridLayout;
         grid->addWidget(new QLabel(tr("Gesture"),this),0,0);grid->addWidget(new QLabel(tr("Assignment"),this),0,1);
         grid->addWidget(new QLabel(tr("Repeat"),this),0,2);
@@ -49,6 +56,8 @@ public:
         status=new QLabel(tr("Enable directional + circular recognition for all six assignments. The selected context stays fixed for each gesture."),this);status->setWordWrap(true);layout->addWidget(status);
         connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
         connect(context,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
+        connect(page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
+        connect(panel,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
         refresh();
     }
 public:
@@ -57,11 +66,11 @@ private:
     struct Row {QString gesture;QPushButton *button;QCheckBox *repeat;};
     std::shared_ptr<TrackpadPreferences> preferences;
     QPointer<QWidget> editor;
-    QComboBox *fingers,*context;
+    QComboBox *fingers,*page,*panel,*context;
     QLabel *status;
     QList<Row> rows;
     int count() const{return fingers->currentIndex()==0?3:4;}
-    QString scope() const{return context->currentData().toString();}
+    QString scope() const{return TrackpadGestureBindings::contextKey(page->currentData().toString(),panel->currentData().toString(),context->currentData().toString());}
     QJsonObject effective(const QString &gesture) const {
         return TrackpadGestureBindings::resolve(preferences?preferences->value().bindings:QJsonObject{},count(),scope(),gesture);
     }
@@ -86,7 +95,7 @@ private:
     void choose(const Row &row) {
         QMenu menu(this);
         auto *inherit=menu.addAction(scope()=="default"?tr("Restore default"):tr("Inherit default"));
-        auto *jog=menu.addAction(tr("Native jog"));auto *off=menu.addAction(tr("Off"));
+        auto *jog=menu.addAction(tr("Native jog"));jog->setEnabled(page->currentData()=="edit");auto *off=menu.addAction(tr("Off"));
         auto *command=menu.addAction(tr("Choose Resolve command…"));command->setEnabled(bool(editor));
         const auto choice=menu.exec(row.button->mapToGlobal(QPoint(0,row.button->height())));
         if(choice==inherit)save(row.gesture,{});

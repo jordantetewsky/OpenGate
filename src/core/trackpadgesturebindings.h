@@ -11,6 +11,17 @@ class TrackpadGestureBindings {
 public:
     static QStringList gestures(){return {"left","right","up","down","clockwise","counterclockwise"};}
     static QStringList scopes(){return {"default","audio","video","shift","option","control","command"};}
+    static QStringList pages(){return {"edit","cut","color","fairlight","media","fusion","deliver","photo"};}
+    static QStringList panels(){return {"any","timeline","viewer","media-pool","inspector","mixer","color-wheels"};}
+    static QString contextKey(const QString &page,const QString &panel,const QString &scope) {
+        if(page=="edit" && panel=="any")return scope;
+        return page+":"+panel+":"+scope;
+    }
+    static bool validScope(const QString &key) {
+        if(scopes().contains(key))return true;
+        const auto parts=key.split(':');
+        return parts.size()==3 && pages().contains(parts[0]) && panels().contains(parts[1]) && scopes().contains(parts[2]);
+    }
     static QString group(int fingers){return fingers==4?QStringLiteral("four"):QStringLiteral("three");}
     static QJsonObject nativeDefault(const QString &gesture) {
         return {{"type",gesture=="up" || gesture=="down"?"none":"jog"}};
@@ -19,9 +30,17 @@ public:
         return bindings[group(fingers)].toObject()[scope].toObject()[gesture].toObject();
     }
     static QJsonObject resolve(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture) {
-        auto selected=explicitBinding(bindings,fingers,scope,gesture);
-        if(selected.isEmpty() && scope!="default")selected=explicitBinding(bindings,fingers,"default",gesture);
-        return selected.isEmpty()?nativeDefault(gesture):selected;
+        const auto parts=scope.split(':');
+        const auto page=parts.size()==3?parts[0]:QString("edit");
+        const auto panel=parts.size()==3?parts[1]:QString("any");
+        const auto context=parts.size()==3?parts[2]:scope;
+        const QStringList candidates{contextKey(page,panel,context),contextKey(page,panel,"default"),
+            contextKey(page,"any",context),contextKey(page,"any","default")};
+        for(const auto &candidate:candidates) {
+            const auto value=explicitBinding(bindings,fingers,candidate,gesture);
+            if(!value.isEmpty())return value;
+        }
+        return page=="edit"?nativeDefault(gesture):QJsonObject{{"type","none"}};
     }
     static void assign(QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,const QJsonObject &value) {
         auto byFinger=bindings[group(fingers)].toObject(),byScope=byFinger[scope].toObject();
@@ -34,7 +53,7 @@ public:
             if((finger.key()!="three" && finger.key()!="four") || !finger.value().isObject())return false;
             const auto byFinger=finger.value().toObject();
             for(auto scope=byFinger.begin();scope!=byFinger.end();++scope) {
-                if(!scopes().contains(scope.key()) || !scope.value().isObject())return false;
+                if(!validScope(scope.key()) || !scope.value().isObject())return false;
                 const auto group=scope.value().toObject();
                 for(auto gesture=group.begin();gesture!=group.end();++gesture) {
                     if(!gestures().contains(gesture.key()) || !gesture.value().isObject())return false;
@@ -51,19 +70,26 @@ public:
     }
     static QSet<QString> commandIds(const QJsonObject &bindings) {
         QSet<QString> ids;
-        for(int fingers:{3,4})for(const auto &scope:scopes())for(const auto &gesture:gestures()) {
+        for(int fingers:{3,4})for(const auto &scope:bindings[group(fingers)].toObject().keys())for(const auto &gesture:gestures()) {
             const auto binding=explicitBinding(bindings,fingers,scope,gesture);
             if(binding["type"]=="command")ids.insert(binding["id"].toString());
         }
         return ids;
     }
     static bool hasVertical(const QJsonObject &bindings,int fingers) {
-        for(const auto &scope:scopes())for(const auto &gesture:{QString("up"),QString("down")})
+        for(const auto &scope:bindings[group(fingers)].toObject().keys())for(const auto &gesture:{QString("up"),QString("down")})
             if(resolve(bindings,fingers,scope,gesture)["type"]!="none")return true;
         return false;
     }
+    static bool hasPage(const QJsonObject &bindings,int fingers,const QString &page) {
+        if(page=="edit")return true;
+        for(const auto &key:bindings[group(fingers)].toObject().keys())if(key.startsWith(page+":"))return true;
+        return false;
+    }
     static bool hasSelectionContext(const QJsonObject &bindings,int fingers) {
-        const auto entry=bindings[group(fingers)].toObject();return entry.contains("audio") || entry.contains("video");
+        const auto entry=bindings[group(fingers)].toObject();
+        for(const auto &scope:entry.keys())if(scope=="audio" || scope=="video" || scope.endsWith(":audio") || scope.endsWith(":video"))return true;
+        return false;
     }
 };
 }

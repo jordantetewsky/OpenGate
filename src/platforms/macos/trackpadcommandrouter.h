@@ -3,8 +3,7 @@
 #include "../../core/trackpadgesturesession.h"
 #include "../../core/nativecommanddescriptors.h"
 #include "../../core/nativecommanddispatch.h"
-#include "../../core/timelineclipselection.h"
-#include "../../core/pagecontext.h"
+#include "trackpadresolvecontext.h"
 #include "nativeimageverification.h"
 #include <CoreGraphics/CoreGraphics.h>
 
@@ -20,9 +19,11 @@ public:
         const auto ids=TrackpadGestureBindings::commandIds(bindings);
         if(!ids.isEmpty())descriptors=NativeCommandDescriptors{}.capture(ids).commands;
     }
+    QString page(){return context.page();}
+    bool hasPage(int fingers,const QString &page) const{return TrackpadGestureBindings::hasPage(bindings,fingers,page);}
     void begin(int fingers) {
         QString scope="default";
-        if(bindings.isEmpty()){session.begin(bindings,fingers,scope);return;}
+        const auto page=context.page(),panel=context.panel();
         const auto flags=CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
         const QPair<CGEventFlags,QString> modifiers[]={{kCGEventFlagMaskShift,"shift"},{kCGEventFlagMaskAlternate,"option"},
             {kCGEventFlagMaskControl,"control"},{kCGEventFlagMaskCommand,"command"}};
@@ -30,9 +31,12 @@ public:
         for(const auto &candidate:modifiers)if(flags&candidate.first) {
             if(!modifier.isEmpty()){modifier.clear();break;}modifier=candidate.second;
         }
-        if(!modifier.isEmpty() && bindings[TrackpadGestureBindings::group(fingers)].toObject().contains(modifier))scope=modifier;
-        else if(TrackpadGestureBindings::hasSelectionContext(bindings,fingers))scope=selectionScope();
-        session.begin(bindings,fingers,scope);
+        const auto modifierScope=TrackpadGestureBindings::contextKey(page,panel,modifier);
+        const auto pageModifier=TrackpadGestureBindings::contextKey(page,"any",modifier);
+        const auto group=bindings[TrackpadGestureBindings::group(fingers)].toObject();
+        if(!modifier.isEmpty() && (group.contains(modifierScope) || group.contains(pageModifier)))scope=modifier;
+        else if(TrackpadGestureBindings::hasSelectionContext(bindings,fingers))scope=context.selection();
+        session.begin(bindings,fingers,TrackpadGestureBindings::contextKey(page,panel,scope));
     }
     void end(){session.end();}
     bool usedCustom() const {return session.usedCustom();}
@@ -49,26 +53,6 @@ private:
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
     TrackpadGestureSession session;
-    static QString selectionScope() {
-        // Require the actual timeline focus. Other panels inherit default jog,
-        // even when the timeline happens to retain an old clip selection.
-        QGraphicsView *view=nullptr;
-        for(auto *widget=QApplication::focusWidget();widget;widget=widget->parentWidget())
-            if(widget->objectName()=="m_TiTimelineView") {view=qobject_cast<QGraphicsView *>(widget);break;}
-        if(!view)return "default";
-        bool audio=false,video=false;
-        for(const auto &clip:TimelineClipSelection::selected(view)) {
-            if(!clip.object)continue;
-            QList<QGraphicsItem *> items{clip.object};
-            for(int visited=0;!items.isEmpty() && visited<64;++visited) {
-                auto *item=items.takeFirst();
-                if(auto *object=item->toGraphicsObject()) {
-                    audio|=object->inherits("UiTiAudioClip");video|=object->inherits("UiTiVideoClip");
-                }
-                for(auto *child:item->childItems())if(items.size()<64)items.append(child);
-            }
-        }
-        return audio!=video?(audio?QStringLiteral("audio"):QStringLiteral("video")):QStringLiteral("default");
-    }
+    TrackpadResolveContext context;
 };
 }

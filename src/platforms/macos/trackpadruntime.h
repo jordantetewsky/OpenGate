@@ -39,11 +39,15 @@ private:
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
     bool blockedUntilLift=false;
-    QString lastFailure;
+    QString lastFailure,gesturePage;
     void cancel(){timer.stop();pending=0;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *,QEvent *event) override {
-        if(event->type()!=QEvent::Wheel || !MacTrackpadJogDelivery::editVisible() || QApplication::activeModalWidget())return false;
-        return hardware.suppressWheel(static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum);
+        if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
+        if(!hardware.suppressWheel(static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum))return false;
+        const auto page=commands.page();return pageSupported(page);
+    }
+    bool pageSupported(const QString &page) const {
+        return commands.hasPage(3,page) || commands.hasPage(4,page);
     }
     void refresh() {
         cancel();blockedUntilLift=false;qApp->removeEventFilter(this);
@@ -66,13 +70,15 @@ private:
         else qApp->installEventFilter(this);
     }
     void receive(const TrackpadPhysics::Sample *frames,std::size_t count) {
+        const auto page=commands.page();
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
-           !MacTrackpadJogDelivery::editVisible() || QApplication::activeModalWidget()){cancel();return;}
+           !pageSupported(page) || QApplication::activeModalWidget()){cancel();return;}
+        if(contactCount && gesturePage!=page){cancel();blockedUntilLift=true;}
         for(std::size_t i=0;i<count;++i) {
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
+                gesturePage=page;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
@@ -86,6 +92,7 @@ private:
     }
     void flush() {
         const auto now=TrackpadHardware::now();
+        if(commands.page()!=gesturePage || QApplication::activeModalWidget()){blockedUntilLift=contactCount!=0;cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const auto coast=physics.tick(now);
@@ -116,7 +123,7 @@ private:
             case TrackpadPhysics::Axis::Circular:gesture=positive?"clockwise":"counterclockwise";break;
         }
         const auto action=commands.resolve(gesture,now);
-        if(action.kind==TrackpadCommandRouter::Route::Jog) {
+        if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);
         } else if(action.kind==TrackpadCommandRouter::Route::Command) {
             pending=0;pendingCommand=action.id;
