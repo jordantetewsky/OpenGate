@@ -100,7 +100,7 @@ private:
             }
             if(delta && gestureRouted)route(delta,sample.time);
             if(TrackpadMonitorFeed::observed())TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,
-                delta,page,monitorAction,sample.monitorPoints,sample.monitorCount});
+                delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,physics.axis()==TrackpadPhysics::Axis::Circular?QString("circular motion"):physics.axis()==TrackpadPhysics::Axis::Vertical?QString("up/down swipe"):QString("left/right swipe")});
             if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
         if((pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();

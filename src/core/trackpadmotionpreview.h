@@ -27,12 +27,19 @@ protected:
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         p.fillRect(rect(),palette().color(QPalette::Window));
         const QRectF canvas(12,12,width()-24,height()-48);
-        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(40,44,50));p.drawRoundedRect(canvas,9,9);
+        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,9,9);
         const QRectF pad(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16);
-        const auto center=pad.center();const double radius=std::min(pad.width(),pad.height())*.25;
-        const auto point=center+QPointF(radius*(gesture.contains("clockwise")?std::cos(angle):horizontal()*progress()),radius*(gesture.contains("clockwise")?std::sin(angle):vertical()*progress()));
-        p.setPen(Qt::NoPen);p.setBrush(QColor(98,179,244));
-        for(int i=-1;i<=1;++i)p.drawEllipse(point+QPointF(i*15,0),6,6);
+        TrackpadGestureArt::Trails trails;
+        for(int finger=0;finger<3;++finger){
+            for(int step=0;step<=24;++step){
+                const double fraction=std::min(1.,time*speed)*step/24.;
+                const double turn=(gesture=="counterclockwise"?1:-1)*fraction*6.283185307179586;
+                const double x=gesture.contains("clockwise")?std::cos(turn):horizontal()*(fraction*2-1);
+                const double y=gesture.contains("clockwise")?std::sin(turn):vertical()*(fraction*2-1);
+                trails[finger].append(QPointF(.5+x*.19+(finger-1)*.16,.5+y*.28+(finger-1)*.09));
+            }
+        }
+        TrackpadGestureArt::drawTouches(p,pad,trails,3);
         TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),action,angle,false);
         p.setPen(QColor(218,223,230));p.drawText(QRect(0,height()-32,width(),24),Qt::AlignCenter,action);
 

@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <QTimer>
 #include <QWidget>
+#include <QCheckBox>
+#include <QResizeEvent>
 
 namespace Unbound {
 // A real-time view of the admitted gesture and command. No timer or feed
@@ -14,37 +16,40 @@ namespace Unbound {
 class TrackpadGestureMonitor : public QWidget {
 public:
     explicit TrackpadGestureMonitor(QWidget *parent):QWidget(parent) {
-        setMinimumSize(220,160);redraw.setSingleShot(true);redraw.setInterval(33);
+        setMinimumSize(240,200);sticky=new QCheckBox(tr("Keep last mapped tool visible"),this);sticky->setChecked(true);connect(sticky,&QCheckBox::toggled,this,[this]{update();});redraw.setSingleShot(true);redraw.setInterval(33);
         connect(&redraw,&QTimer::timeout,this,[this]{update();});
     }
     ~TrackpadGestureMonitor() override {if(subscribed)TrackpadMonitorFeed::subscribe({});}
 protected:
     void showEvent(QShowEvent *) override {
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
+            if(next.fingers>0 && frame.fingers==0)trails={};
             frame=next;angle+=next.delta*0.06;
+            if(!next.action.isEmpty())lastAction=next.action;
+            for(int i=0;i<next.pointCount && i<4;++i){auto &trail=trails[i];trail.append(QPointF(next.points[i*2],1-next.points[i*2+1]));if(trail.size()>48)trail.removeFirst();}
             if(!redraw.isActive())redraw.start();
         });
         update();
     }
     void hideEvent(QHideEvent *) override {
-        if(subscribed)TrackpadMonitorFeed::subscribe({});subscribed=false;redraw.stop();frame={};angle=0;
+        if(subscribed)TrackpadMonitorFeed::subscribe({});subscribed=false;redraw.stop();frame={};angle=0;trails={};lastAction.clear();
     }
+    void resizeEvent(QResizeEvent *event) override {sticky->setGeometry(10,height()-25,width()-20,22);QWidget::resizeEvent(event);}
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.fillRect(rect(),palette().color(QPalette::Window));
-        const auto fg=palette().color(QPalette::WindowText);const QColor accent(98,179,244);
-        const double canvasHeight=std::max(40.,std::min(double(height()-65),width()*.46));
-        const double top=std::max(12.,(height()-53-canvasHeight)/2);
+        const auto fg=palette().color(QPalette::WindowText);
+        const double canvasHeight=std::max(40.,std::min(double(height()-85),width()*.64));
+        const double top=std::max(30.,(height()-45-canvasHeight)/2);
         const QRectF canvas(12,top,width()-24,canvasHeight);
         auto surface=QRectF(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16);
-        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(40,44,50));p.drawRoundedRect(canvas,5,5);
-        TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),frame.action,angle,false);
-        p.setPen(Qt::NoPen);p.setBrush(accent);
-        for(int i=0;i<frame.pointCount;++i)p.drawEllipse(QPointF(surface.left()+frame.points[i*2]*surface.width(),surface.bottom()-frame.points[i*2+1]*surface.height()),5,5);
-        p.setPen(fg);p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,frame.action.isEmpty()?tr("Ready"):frame.action);
-        p.drawText(QRect(10,height()-25,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,tr("%1 fingers   %2").arg(frame.fingers).arg(frame.page));
+        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
+        TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),frame.action.isEmpty() && sticky->isChecked()?lastAction:frame.action,angle,false);
+        if(frame.fingers || sticky->isChecked())TrackpadGestureArt::drawTouches(p,surface,trails,frame.pointCount);
+        p.setPen(fg);p.drawText(QRect(10,4,width()-20,23),Qt::AlignLeft|Qt::AlignVCenter,frame.fingers?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture):tr("Waiting for gesture"));
+        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,(frame.action.isEmpty() && sticky->isChecked()?lastAction:frame.action)+(frame.delta?tr("  ·  %1 increments").arg(frame.delta):QString()));
     }
 private:
-    TrackpadMonitorFeed::Frame frame;
+    TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
     QTimer redraw;
     bool subscribed=false;
     double angle=0;

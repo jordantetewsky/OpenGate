@@ -1,18 +1,33 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QPainter>
+#include <QPainterPath>
+#include <QVector>
+#include <array>
 #include <cmath>
 
 namespace Unbound {
 // Shared illustration of the assigned action; independent of Resolve state.
 class TrackpadGestureArt {
 public:
+    using Trails=std::array<QVector<QPointF>,4>;
+    static void drawTouches(QPainter &p,const QRectF &area,const Trails &trails,int fingers){
+        const QColor blue(87,176,232);
+        const auto point=[&](QPointF normalized){return QPointF(area.left()+normalized.x()*area.width(),area.top()+normalized.y()*area.height());};
+        for(int i=0;i<4;++i){
+            const auto &trail=trails[i];if(trail.isEmpty())continue;
+            QPainterPath path(point(trail.first()));for(const auto &sample:trail)path.lineTo(point(sample));
+            QColor shade=blue;shade.setAlphaF(.45);p.setPen(QPen(shade,2,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.setBrush(Qt::NoBrush);p.drawPath(path);
+            if(i>=fingers)continue;
+            const auto end=point(trail.last());p.setBrush(QColor(10,20,28));p.setPen(QPen(Qt::white,2));p.drawEllipse(end,6,6);p.setPen(Qt::NoPen);p.setBrush(blue);p.drawEllipse(end,3.5,3.5);
+        }
+    }
     static void draw(QPainter &p,QRectF area,const QString &action,double phase,bool frame=true) {
         const QColor accent(98,179,244), muted(85,94,106);
         const auto name=action.toLower();
         const auto center=area.center();
         const double w=area.width(),h=area.height(),shift=std::sin(phase);
-        if(frame){p.setPen(QPen(muted,1));p.setBrush(QColor(37,40,46));p.drawRoundedRect(area,8,8);}
+        if(frame){p.setPen(QPen(muted,1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(area,8,8);}
         if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle")) {
             // ShuttleGlide GestureMonitorCanvasView.drawJogwheel: cyan ring,
             // 32 ticks, gold hub, and signed-motion marker.
@@ -23,11 +38,39 @@ public:
             p.restore();p.setPen(Qt::NoPen);p.setBrush(gold);p.drawEllipse(center,diameter*.28,diameter*.28);
             const auto marker=center+QPointF(std::cos(phase),std::sin(phase))*diameter*.42;p.setBrush(Qt::white);p.drawEllipse(marker,7,7);p.setBrush(blue);p.drawEllipse(marker,5,5);
         } else if(name.contains("split") || name.contains("blade")) {
-            // Port of ShuttleGlide drawRazorBlade.
-            const double size=std::min(w,h)*.34; p.save();p.translate(center);p.rotate(45);
+            // ShuttleGlide monitor-visuals drawSplitSnip: the scissors close
+            // above the separated green clips and the red cut line.
+            const double progress=std::clamp(std::abs(phase)/6.283185307179586,0.,1.);
+            const double size=std::min(w,h)*.30, separation=w*.09*std::clamp((progress-.24)/.42,0.,1.);
+            const double clipHeight=std::max(12.,h*.12),halfWidth=w*.35,railY=area.top()+h*.70;
+            p.setPen(Qt::NoPen);p.setBrush(QColor(64,158,125));
+            p.drawRoundedRect(QRectF(center.x()-separation-halfWidth,railY-clipHeight/2,halfWidth,clipHeight),3,3);
+            p.drawRoundedRect(QRectF(center.x()+separation,railY-clipHeight/2,halfWidth,clipHeight),3,3);
+            p.setPen(QPen(QColor(246,72,61),std::max(2.,w*.018)));p.drawLine(QPointF(center.x(),railY-clipHeight*1.15),QPointF(center.x(),railY+clipHeight*1.15));
+            const double snip=progress<.34?progress/.34:progress<.52?1-(progress-.34)/.18:0;
+            const double spread=size*(.24+(1-snip)*.06),blade=size*(.09+(1-snip)*.10);
+            p.save();p.translate(center.x(),area.top()+h*.34);p.rotate(45);
             p.setPen(QPen(QColor(224,224,224),std::max(3.,size*.045),Qt::SolidLine,Qt::RoundCap));p.setBrush(Qt::NoBrush);
-            const QPointF pivot(size*.04,size*.02);for(int sign:{-1,1}){p.drawLine(QPointF(-size*.34,sign*size*.24),pivot);p.drawLine(pivot,QPointF(size*.46,sign*size*.16));p.drawEllipse(QPointF(-size*.43,sign*size*.29),size*.12,size*.12);}
+            const QPointF pivot(size*.04,size*.02);for(int sign:{-1,1}){p.drawLine(QPointF(-size*.34,sign*spread),pivot);p.drawLine(pivot,QPointF(size*.46,sign*blade));p.drawEllipse(QPointF(-size*.43,sign*spread*1.18),size*.12,size*.12);}
             p.setPen(Qt::NoPen);p.setBrush(QColor(245,168,51));p.drawEllipse(pivot,4,4);p.restore();
+        } else if(name.contains("previous clip") || name.contains("next clip") || name.contains("previous edit") || name.contains("next edit")) {
+            // ShuttleGlide monitor-visuals drawClipNavigation: planted playhead,
+            // scrolling video strip and miniature audio waveforms.
+            const double trackWidth=w*.92,trackHeight=std::min(22.,h*.11),clipWidth=trackWidth*.30,gap=trackWidth*.018;
+            const double direction=name.contains("previous")?1:-1,offset=std::abs(std::sin(phase))*(clipWidth+gap)*direction;
+            const double videoY=center.y()-trackHeight*1.58,audioY=center.y()+trackHeight*.35;
+            const QColor colors[]{QColor(56,138,173),QColor(64,158,125),QColor(110,122,173)};
+            p.save();p.setClipRect(QRectF(center.x()-trackWidth/2,area.top()+h*.20,trackWidth,h*.60));
+            for(int index=-4;index<=4;++index){
+                const double x=center.x()+index*(clipWidth+gap)+offset-clipWidth/2;
+                p.setPen(Qt::NoPen);p.setBrush(colors[(index+6)%3]);p.drawRoundedRect(QRectF(x,videoY,clipWidth,trackHeight),3,3);
+                p.setPen(QPen(QColor(255,255,255,143),1.4));for(double cut:{.36,.72})p.drawLine(QPointF(x+clipWidth*cut,videoY+2),QPointF(x+clipWidth*cut,videoY+trackHeight-2));
+                p.setPen(Qt::NoPen);p.setBrush(QColor(31,133,99,217));p.drawRoundedRect(QRectF(x,audioY,clipWidth,trackHeight*.70),2,2);
+                p.setPen(QPen(QColor(255,255,255,107),1));for(int sample=0;sample<12;++sample){const double xWave=x+sample*clipWidth/12,amplitude=((sample*7+std::abs(index)*3)%8+2)*trackHeight/22;p.drawLine(QPointF(xWave,audioY+trackHeight*.35-amplitude*.5),QPointF(xWave,audioY+trackHeight*.35+amplitude*.5));}
+            }
+            p.restore();const QColor red(245,71,61);p.setPen(QPen(red,2.5));p.drawLine(QPointF(center.x(),center.y()-trackHeight*1.95),QPointF(center.x(),center.y()+trackHeight*1.35));
+            p.setPen(Qt::NoPen);p.setBrush(red);QPolygonF triangle;triangle<<QPointF(center.x()-5,center.y()-trackHeight*1.95)<<QPointF(center.x()+5,center.y()-trackHeight*1.95)<<QPointF(center.x(),center.y()-trackHeight*1.55);p.drawPolygon(triangle);
+            p.setPen(QColor(225,228,231));p.drawText(area.adjusted(0,h*.68,0,0),Qt::AlignCenter,direction>0?QString("‹ Previous clip"):QString("Next clip ›"));
         } else if(name.contains("audio") || name.contains("gain") || name.contains("db")) {
             QRectF meter(center.x()-w*.30,center.y()-h*.11,w*.60,h*.22);
             p.fillRect(meter,QColor(66,72,79));meter.setWidth(meter.width()*(.5+.36*shift));

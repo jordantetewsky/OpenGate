@@ -16,6 +16,7 @@ public:
         QString page,action;
         std::array<float,8> points{};
         int pointCount=0;
+        QString gesture={};
     };
     using Observer=std::function<void(const Frame &)>;
     static bool observed(){return enabled().load(std::memory_order_relaxed);}
