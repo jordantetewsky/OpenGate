@@ -15,6 +15,7 @@
 #include <QVBoxLayout>
 #include "diagnostics.h"
 #include "devicecommandprojection.h"
+#include <QAction>
 #include "nativecommandmodel.h"
 #include "commandassignmentdelegate.h"
 
