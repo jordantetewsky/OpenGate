@@ -82,6 +82,7 @@ public:
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();
         keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this);
+        keyboardInput->nativeEditClipToggleShortcut=[this]{return controls?controls->nativeEditClipToggleShortcut():QKeySequence{};};
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};

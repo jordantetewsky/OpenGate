@@ -31,6 +31,7 @@ int main(int argc,char **argv) {
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1050,240);
     auto *cmd=new QPushButton("Cmd",keyboard);cmd->setGeometry(20,165,100,20);
     auto *selector=new QPushButton("Editing",&editor);selector->setObjectName("buttonListPresets");selector->setGeometry(500,0,130,25);
+    auto *options=new QToolButton(&editor);options->setObjectName("btnKeyboardMappingOptions");auto *presetMenu=new QMenu(options);options->setMenu(presetMenu);
     auto *info=new QWidget(&editor);info->setObjectName("frameKeyboardKeyInfo");info->setGeometry(0,250,480,430);
     int changes=0;
     Unbound::KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[&]{++changes;});
@@ -43,6 +44,24 @@ int main(int argc,char **argv) {
     assert(key && key->keySequence()==QKeySequence(Qt::Key_R|Qt::ShiftModifier|Qt::ControlModifier));
     keyboard->selectKey(Qt::Key_R,0);assert(key->keySequence()==selected);
     auto *save=layer->findChild<QPushButton *>("keyboardLayerSave");assert(save);
+    auto *delay=layer->findChild<QSpinBox *>("keyboardDoubleTapInterval");
+    auto *slider=layer->findChild<QSlider *>("keyboardDoubleTapIntervalSlider");
+    assert(delay && slider && delay->value()==120 && slider->value()==120);
+    slider->setValue(140);assert(delay->value()==140 && save->isEnabled());
+    delay->setValue(155);assert(slider->value()==155);save->click();
+    assert(doubles.keyIntervalMs("Editing","R")==155 && doubles.keyIntervalMs("Mixing","R")==120);
+    auto *useDefault=layer->findChild<QPushButton *>("keyboardUseDefaultDelay");assert(useDefault);useDefault->click();save->click();
+    assert(doubles.keyIntervalMs("Editing","R")==120);
+    auto *defaultAction=presetMenu->findChild<QAction *>("openGateDefaultDoubleTapDelay");assert(defaultAction);
+    QTimer::singleShot(0,&editor,[&]{
+        auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());assert(dialog);
+        auto *defaultSlider=dialog->findChild<QSlider *>("keyboardProfileDefaultIntervalSlider");
+        auto *defaultSpin=dialog->findChild<QSpinBox *>("keyboardProfileDefaultInterval");
+        assert(defaultSlider && defaultSpin && defaultSpin->value()==120);
+        defaultSlider->setValue(170);assert(defaultSpin->value()==170);dialog->accept();
+    });
+    defaultAction->trigger();assert(save->isEnabled() && doubles.intervalMs("Editing")==120);save->click();
+    assert(doubles.intervalMs("Editing")==170 && doubles.keyIntervalMs("Editing","R")==120 && doubles.intervalMs("Mixing")==120);
     layer->removeAssignment("native.edit",selected.toString(QKeySequence::NativeText));assert(doubles.assignments("Editing").size()==1 && save->isEnabled());
     save->click();assert(doubles.assignments("Editing").isEmpty() && doubles.assignments("Mixing").size()==1);
     auto *behavior=layer->findChild<QComboBox *>("keyboardLayerBehavior");behavior->setCurrentIndex(1);

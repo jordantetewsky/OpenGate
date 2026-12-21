@@ -14,6 +14,7 @@
 #include <QPlainTextEdit>
 #include <QTextEdit>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QTimer>
 #include <chrono>
 
@@ -27,6 +28,7 @@ public:
     std::function<QJsonObject()> nativeHeldBindings,nativeSpeedEditorActions;
     std::function<bool(QString)> invokeNativeSpeedEditorAction;
     std::function<bool()> trackpadEditing;
+    std::function<QKeySequence()> nativeEditClipToggleShortcut;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent)
         :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter) {
@@ -43,7 +45,7 @@ public:
         const auto actions=nativeSpeedEditorActions?nativeSpeedEditorActions():QJsonObject{};
         if(!force && next==preset && native==nativeBindings && actions==nativeActions)return;
         nativeBindings=native;nativeActions=actions;
-        cancel();preset=next;tap=KeyboardDoubleTap(doubles.intervalMs(preset)/1000.0);doubleBindings=doubles.assignments(preset);holdBindings=holds.assignments(preset);
+        cancel();preset=next;tap=KeyboardDoubleTap(doubles.intervalMs(preset)/1000.0);doubleBindings=doubles.assignments(preset);doubleKeyTiming=doubles.keyIntervals(preset);holdBindings=holds.assignments(preset);
         for(auto it=nativeBindings.begin();it!=nativeBindings.end();++it)holdBindings[it.key()]=it.value();
         QSet<QString> ids;
         for(const auto &entry:doubleBindings)ids.insert(entry.toObject()["command"].toString());
@@ -94,7 +96,7 @@ protected:
             if(edge.consumed){heldKeys.insert(physical,key);apply(edge.effect);return true;}
             if(held.active())QTimer::singleShot(0,this,[this]{adapter.reconcile();});
         }
-        const auto result=tap.press(key,now(),doubleAssigned,keyEvent->isAutoRepeat());
+        const auto result=tap.press(key,now(),doubleAssigned,keyEvent->isAutoRepeat(),doubleKeyTiming.value(name).toInt(0)/1000.0);
         deliver(result.decision);
         if(result.consumed)tapKeys.insert(physical,key);
         if(result.consumed && result.decision.action!=KeyboardDoubleTap::Action::Double && !keyEvent->isAutoRepeat() && !press.target) {
@@ -111,7 +113,7 @@ private:
     KeyboardHeldEditProfiles &holds;
     KeyboardHeldEditAdapter &adapter;
     QString preset;
-    QJsonObject doubleBindings,holdBindings,nativeBindings,nativeActions;
+    QJsonObject doubleBindings,doubleKeyTiming,holdBindings,nativeBindings,nativeActions;
     QSet<int> nativeActionKeys;
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     QHash<int,std::uint32_t> heldKeys,tapKeys;
@@ -137,7 +139,21 @@ private:
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;
         const auto result=dispatch.execute(command);
-        logEvent("keyboard.gesture.command",{{"command",id},{"status",NativeCommandDispatch::statusName(result.status)},{"reason",result.reason}});
+        const bool replayed=result.status==NativeCommandDispatch::Status::Disabled && command.nativeId=="clipToggleClipEnabled" && replayClipToggle();
+        logEvent("keyboard.gesture.command",{{"command",id},{"status",NativeCommandDispatch::statusName(result.status)},{"reason",result.reason},{"native_shortcut_replayed",replayed}});
+    }
+    bool replayClipToggle() {
+        if(!nativeEditClipToggleShortcut || !eligible() || currentWorkspacePage(resolveMainWindow())!="edit")return false;
+        QPointer<QWidget> target=QApplication::focusWidget();bool timeline=false;
+        for(auto *widget=target.data();widget;widget=widget->parentWidget())if(widget->inherits("UiTiSequenceView") || widget->objectName()=="frameConformTimelines"){timeline=true;break;}
+        if(!timeline)return false;
+        const auto sequence=nativeEditClipToggleShortcut();if(sequence.isEmpty() || sequence.count()!=1)return false;
+        const int combined=sequence[0],key=combined&~int(Qt::KeyboardModifierMask);
+        const auto modifiers=Qt::KeyboardModifiers(combined&int(Qt::KeyboardModifierMask));
+        QScopedValueRollback<bool> replay(replaying,true);
+        QKeyEvent down(QEvent::KeyPress,key,modifiers);QCoreApplication::sendEvent(target,&down);
+        if(target){QKeyEvent up(QEvent::KeyRelease,key,modifiers);QCoreApplication::sendEvent(target,&up);}
+        return true;
     }
     void deliver(KeyboardDoubleTap::Decision decision) {
         if(decision.action==KeyboardDoubleTap::Action::None)return;

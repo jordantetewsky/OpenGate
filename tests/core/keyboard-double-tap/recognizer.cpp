@@ -25,5 +25,11 @@ int main() {
     assert(!other.consumed && other.decision.action==Tap::Action::Single && other.decision.key==2);
     tap.press(2,6,true,false);tap.release(2,6.01);tap.cancel();
     assert(tap.tick(6.5).action==Tap::Action::None);
+    tap.press(2,7,true,false,.08);tap.release(2,7.01);
+    assert(tap.tick(7.10).action==Tap::Action::Single);
+    tap.press(3,8,true,false,.25);tap.release(3,8.01);
+    assert(tap.tick(8.13).action==Tap::Action::None);
+    assert(tap.press(3,8.20,true,false,.08).decision.action==Tap::Action::Double);
+    tap.release(3,8.21);
     std::puts("Keyboard Double Tap timing fixtures passed");
 }

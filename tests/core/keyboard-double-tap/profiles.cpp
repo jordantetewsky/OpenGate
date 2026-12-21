@@ -18,6 +18,15 @@ int main(int argc,char **argv) {
     Unbound::KeyboardDoubleTapProfiles restored(file);
     assert(restored.intervalMs("Editing")==100 && restored.intervalMs("Mixing")==260);
     assert(restored.intervalMs("Other")==120);
+    assert(restored.keyIntervalMs("Editing","R")==120 && restored.keyIntervalMs("Mixing","R")==120);
+    assert(restored.assign("Editing",QKeySequence(Qt::Key_T),"editTwo","Edit two").isEmpty());
+    assert(restored.keyIntervalMs("Editing","T")==100);
+    auto perKey=restored.keyIntervals("Editing");perKey["R"]=180;
+    assert(restored.replace("Editing",restored.assignments("Editing"),150,perKey).isEmpty());
+    assert(restored.keyIntervalMs("Editing","R")==180 && restored.keyIntervalMs("Editing","T")==100);
+    assert(restored.intervalMs("Mixing")==260 && restored.keyIntervalMs("Mixing","R")==120);
+    assert(restored.remove("Editing",QKeySequence(Qt::Key_T)).isEmpty());
+    assert(!restored.keyIntervals("Editing").contains("T"));
     assert(restored.assignments("Editing")["R"].toObject()["command"]=="editOne");
     assert(restored.assignments("Mixing")["R"].toObject()["command"]=="audioTwo");
     assert(restored.remove("Editing",key).isEmpty());
@@ -25,6 +34,11 @@ int main(int argc,char **argv) {
     assert(restored.assignments("Mixing").size()==1);
     assert(restored.clear("Mixing").isEmpty());
     assert(Unbound::KeyboardDoubleTapProfiles(file).assignments("Mixing").isEmpty());
-    assert(Unbound::KeyboardDoubleTapProfiles(file).intervalMs("Editing")==100);
+    assert(Unbound::KeyboardDoubleTapProfiles(file).intervalMs("Editing")==150);
+    const auto legacy=directory.filePath("Legacy.json");
+    assert(Unbound::AtomicJsonFile::write(legacy,{{"version",1},{"presets",QJsonObject{{"Legacy",QJsonObject{{"R",QJsonObject{{"command","editOne"},{"label","Edit one"}}}}}}},{"timingMs",QJsonObject{{"Legacy",210}}}}));
+    Unbound::KeyboardDoubleTapProfiles migrated(legacy);assert(migrated.keyIntervalMs("Legacy","R")==210);
+    assert(migrated.setIntervalMs("Legacy",120).isEmpty());
+    assert(Unbound::KeyboardDoubleTapProfiles(legacy).keyIntervalMs("Legacy","R")==210);
     std::puts("Keyboard Double Tap preset isolation and clear fixtures passed");
 }

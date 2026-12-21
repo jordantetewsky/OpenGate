@@ -29,6 +29,11 @@ int main(int argc,char **argv){
  check(!Unbound::NativePresetBindings::decode(config,xml.left(xml.size()/2)).error.isEmpty(),"truncated XML fails closed");
  auto conflict=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{stabilize,{s}},{"nativeConflict",{s}}}));
  check(conflict.owners.value(s.toString(QKeySequence::PortableText)).size()==2,"native conflicts retained");
+ const QKeySequence toggleClip("Shift+E");
+ auto toggleSnapshot=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{"clipToggleClipEnabled",{toggleClip}},{"FairlightTimeline.editClipEnabled",{toggleClip}},{"nodesToggleCurrent",{toggleClip}}}));
+ check(Unbound::NativePresetBindings::editClipToggleShortcut(toggleSnapshot)==toggleClip,"clip toggle resolves the actual native shortcut with known page-specific owners");
+ toggleSnapshot.owners[toggleClip.toString(QKeySequence::PortableText)].append("unexpectedCommand");
+ check(Unbound::NativePresetBindings::editClipToggleShortcut(toggleSnapshot).isEmpty(),"unexpected shortcut owner disables replay");
  const QString roll="OpenGate - Speed Editor - Roll (Hold + Jog)";
  const auto held=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{roll,{QKeySequence("R")}}}));
  check(Unbound::NativeSpeedEditorKeyboardBindings::bindings(held).value("R").toObject()["operation"].toInt()==int(Unbound::KeyboardHeldEditSession::Operation::Roll),"native Roll shortcut maps to the held edit transaction");

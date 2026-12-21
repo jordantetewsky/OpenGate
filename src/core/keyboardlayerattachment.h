@@ -35,7 +35,7 @@ protected:
         if(object==presetOptions && event->type()==QEvent::MouseButtonPress)QTimer::singleShot(0,this,[this]{
             if(!presetOptions)return;
             auto *menu=qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if(menu && (presetOptions->isAncestorOf(menu) || (presetOptions->parentWidget() && presetOptions->parentWidget()->isAncestorOf(menu))))attachReset(menu);
+            if(menu && (presetOptions->isAncestorOf(menu) || (presetOptions->parentWidget() && presetOptions->parentWidget()->isAncestorOf(menu))))attachProfileOptions(menu);
         });
         if(object==commandsHost && event->type()==QEvent::Show)NativeKeyboardCommandCategories::install(commandsHost,qobject_cast<QWidget *>(parent()));
         if(object==keyboard && event->type()==QEvent::Hide)refresh.stop();
@@ -100,15 +100,16 @@ private:
                               "QPushButton:checked { color: #8cc5ff; border: 1px solid #559cf0; background: #293d52; }");
         presetOptions=editor->findChild<QWidget *>("btnKeyboardMappingOptions");
         if(presetOptions){
-            if(auto *tool=qobject_cast<QToolButton *>(presetOptions.data()))if(tool->menu())attachReset(tool->menu());
-            for(auto *menu:presetOptions->findChildren<QMenu *>())attachReset(menu);
+            if(auto *tool=qobject_cast<QToolButton *>(presetOptions.data()))if(tool->menu())attachProfileOptions(tool->menu());
+            for(auto *menu:presetOptions->findChildren<QMenu *>())attachProfileOptions(menu);
             presetOptions->installEventFilter(this);
         }
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button,&QPushButton::customContextMenuRequested,this,[this](QPoint point){
             if(!layer || !button->isChecked() || layer->selectedProfile().isEmpty())return;
-            QMenu menu(button);auto *reset=menu.addAction(tr("Reset Double Tap layer"));
-            if(menu.exec(button->mapToGlobal(point))==reset && layer)layer->resetDoubleTap();
+            QMenu menu(button);auto *defaults=menu.addAction(tr("Default Double Tap Delay…"));auto *reset=menu.addAction(tr("Reset Double Tap layer"));
+            const auto selected=menu.exec(button->mapToGlobal(point));if(!layer)return;
+            if(selected==defaults)layer->editProfileDefault();else if(selected==reset)layer->resetDoubleTap();
         });
         connect(button,&QPushButton::toggled,this,[this,editor](bool selected){
             if(!layer)return;
@@ -133,8 +134,12 @@ private:
         place();
         logEvent("keyboard.double-tap.layer",{{"native_key_selection_connected",connected},{"inline_commands",bool(browser)}});
     }
-    void attachReset(QMenu *menu) {
+    void attachProfileOptions(QMenu *menu) {
         if(!menu || menu->findChild<QAction *>("openGateResetDoubleTapLayer"))return;
+        auto *defaults=menu->addAction(tr("Default Double Tap Delay…"));defaults->setObjectName("openGateDefaultDoubleTapDelay");
+        const auto defaultVisibility=[this,defaults=QPointer<QAction>(defaults)]{if(defaults)defaults->setVisible(layer && !layer->selectedProfile().isEmpty());};
+        connect(menu,&QMenu::aboutToShow,this,defaultVisibility);defaultVisibility();
+        connect(defaults,&QAction::triggered,this,[this]{if(layer)layer->editProfileDefault();});
         auto *reset=menu->addAction(tr("Reset Double Tap layer"));reset->setObjectName("openGateResetDoubleTapLayer");
         const auto visibility=[this,reset=QPointer<QAction>(reset)]{if(reset)reset->setVisible(button && button->isChecked() && layer && !layer->selectedProfile().isEmpty());};
         connect(menu,&QMenu::aboutToShow,this,visibility);visibility();

@@ -84,6 +84,7 @@ class PanelControls : public QWidget
 public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
     QJsonObject nativeHeldKeyboardBindings() const {return commands?commands->nativeHeldKeyboardBindings():QJsonObject{};}
+    QKeySequence nativeEditClipToggleShortcut() const {return commands?commands->nativeEditClipToggleShortcut():QKeySequence{};}
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {return commands?commands->nativeShortcutOwners(sequence):QStringList{};}
     QString activeKeyboardPreset() const {return commands?commands->activeKeyboardPreset():QString();}
     void setKeyboardLayer(std::function<void(QDialog *)> attach,std::function<void()> changed) {

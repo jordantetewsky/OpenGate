@@ -97,6 +97,23 @@ public:
         connect(&watcher,&QFileSystemWatcher::directoryChanged,this,[this]{invalidate();});
         reload();
     }
+    // The Edit clip toggle shares a shortcut with Color and Fairlight actions.
+    // Reject any additional owner rather than replaying an ambiguous key.
+    static QKeySequence editClipToggleShortcut(const NativePresetSnapshot &snapshot) {
+        if(!snapshot.present || !snapshot.error.isEmpty())return {};
+        const QSet<QString> allowed{"clipToggleClipEnabled","nodesToggleCurrent","FairlightTimeline.editClipEnabled"};
+        QKeySequence result;
+        for(auto it=snapshot.owners.begin();it!=snapshot.owners.end();++it){
+            if(!it.value().contains("clipToggleClipEnabled"))continue;
+            QSet<QString> set(it.value().begin(),it.value().end());
+            if(!set.subtract(allowed).isEmpty())continue;
+            const auto key=QKeySequence::fromString(it.key(),QKeySequence::PortableText);
+            if(key.count()!=1 || key.isEmpty())continue;
+            if(!result.isEmpty() && result!=key)return {};
+            result=key;
+        }
+        return result;
+    }
     const NativePresetSnapshot &snapshot() const {return state;}
     std::function<void()> changed;
     void reload() {

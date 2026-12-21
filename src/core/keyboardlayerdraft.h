@@ -9,7 +9,7 @@ namespace Unbound {
 // Save publishes the sidecar layers to the runtime, including the latency.
 class KeyboardLayerDraft {
 public:
-    struct Entry {QJsonObject doubles,holds;int interval=KeyboardDoubleTapProfiles::defaultIntervalMs;};
+    struct Entry {QJsonObject doubles,holds,keyIntervals;int interval=KeyboardDoubleTapProfiles::defaultIntervalMs;};
     KeyboardLayerDraft(KeyboardDoubleTapProfiles &doubleProfiles,KeyboardHeldEditProfiles &holdProfiles)
         :doubleProfiles(doubleProfiles),holdProfiles(holdProfiles){}
     Entry &entry(const QString &preset) {
@@ -19,12 +19,12 @@ public:
     bool dirty(const QString &preset) const {
         if(!drafts.contains(preset))return false;
         const auto a=drafts.value(preset),b=baselines.value(preset);
-        return a.doubles!=b.doubles || a.holds!=b.holds || a.interval!=b.interval;
+        return a.doubles!=b.doubles || a.holds!=b.holds || a.keyIntervals!=b.keyIntervals || a.interval!=b.interval;
     }
     QString save(const QString &preset) {
         const auto value=entry(preset),before=committed(preset);
-        if(value.doubles!=before.doubles || value.interval!=before.interval) {
-            const auto error=doubleProfiles.replace(preset,value.doubles,value.interval);if(!error.isEmpty())return error;
+        if(value.doubles!=before.doubles || value.keyIntervals!=before.keyIntervals || value.interval!=before.interval) {
+            const auto error=doubleProfiles.replace(preset,value.doubles,value.interval,value.keyIntervals);if(!error.isEmpty())return error;
         }
         if(value.holds!=before.holds) {
             const auto error=holdProfiles.replace(preset,value.holds);if(!error.isEmpty())return error;
@@ -37,7 +37,7 @@ private:
     KeyboardHeldEditProfiles &holdProfiles;
     QHash<QString,Entry> drafts,baselines;
     Entry committed(const QString &preset) const {
-        return {doubleProfiles.assignments(preset),holdProfiles.assignments(preset),doubleProfiles.intervalMs(preset)};
+        return {doubleProfiles.assignments(preset),holdProfiles.assignments(preset),doubleProfiles.keyIntervals(preset),doubleProfiles.intervalMs(preset)};
     }
 };
 }

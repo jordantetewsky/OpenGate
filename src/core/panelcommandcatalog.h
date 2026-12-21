@@ -73,6 +73,9 @@ public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return preset?NativeSpeedEditorKeyboardBindings::actions(preset->snapshot()):QJsonObject{};}
     QJsonObject nativeHeldKeyboardBindings() const {return preset?NativeSpeedEditorKeyboardBindings::bindings(preset->snapshot()):QJsonObject{};}
     QString activeKeyboardPreset() const {return preset && preset->snapshot().error.isEmpty()?preset->snapshot().preset:QString();}
+    QKeySequence nativeEditClipToggleShortcut() const {
+        return preset && currentWorkspacePage(resolveMainWindow())=="edit"?NativePresetBindings::editClipToggleShortcut(preset->snapshot()):QKeySequence{};
+    }
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {
         if(!preset || currentWorkspacePage(resolveMainWindow())!="edit" ||
            !preset->snapshot().error.isEmpty() || !preset->snapshot().present)return {};

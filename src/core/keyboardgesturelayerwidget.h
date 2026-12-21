@@ -3,6 +3,8 @@
 #include "keyboarddoubletapprofiles.h"
 #include "keyboardheldeditprofiles.h"
 #include "keyboardlayerdraft.h"
+#include "keyboarddelaycontrol.h"
+#include <QDialogButtonBox>
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
 #include <QComboBox>
@@ -36,19 +38,12 @@ public:
         behavior=new QComboBox(this);behavior->setObjectName("keyboardLayerBehavior");behavior->addItems({tr("Double Tap"),tr("Hold + Jog")});layout->addWidget(behavior);
         form=new QFormLayout;layout->addLayout(form);
         key=new QKeySequenceEdit(this);key->setObjectName("keyboardLayerSelectedKey");key->hide();
-        interval=new QSpinBox(this);interval->setObjectName("keyboardDoubleTapInterval");
-        interval->setRange(KeyboardDoubleTapProfiles::minIntervalMs,KeyboardDoubleTapProfiles::maxIntervalMs);
-        interval->setSingleStep(10);interval->setSuffix(tr(" ms"));
+        interval=new KeyboardDelayControl("keyboardDoubleTapInterval",this);
         interval->setToolTip(tr("Shorter intervals deliver the single-tap command sooner and require a faster second tap."));
-        form->addRow(tr("Single-tap delay"),interval);
-        connect(interval,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
-            auto &value=draft.entry(this->profile());
-            if(interval->value()!=value.interval){
-                value.interval=interval->value();
-                status->setText(tr("Unsaved profile changes"));saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
-                if(artworkChanged)artworkChanged();
-            }
-        });
+        form->addRow(tr("This key’s delay"),interval);
+        useDefault=new QPushButton(tr("Use Profile Default"),this);useDefault->setObjectName("keyboardUseDefaultDelay");form->addRow(useDefault);
+        interval->changed=[this](int milliseconds){setKeyDelay(milliseconds);};
+        connect(useDefault,&QPushButton::clicked,this,[this]{setKeyDelay(draft.entry(this->profile()).interval);});
         operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out"),tr("Audio Level"),tr("Move"),tr("Slip Source"),tr("Slip Destination"),tr("Transition Duration"),tr("Slide")});
         form->addRow(tr("Held operation"),operation);
         chord=new QKeySequenceEdit(this);chord->setObjectName("keyboardLayerChordKey");form->addRow(tr("Secondary key"),chord);
@@ -93,17 +88,27 @@ public:
         browser->setRemoveAssignment([guard=QPointer<KeyboardGestureLayerWidget>(this)](const QString &id,const QString &label){if(guard)guard->removeAssignment(id,label);});
         browser->assignRequested=[this]{assignInline();};browser->catalogChanged=[this]{refresh();};
     }
+    void editProfileDefault() {
+        const auto preset=profile();if(preset.isEmpty())return;
+        QDialog dialog(this);dialog.setWindowTitle(tr("Default Double Tap Delay"));auto *layout=new QVBoxLayout(&dialog);
+        auto *label=new QLabel(tr("New Double Tap assignments in %1 use this delay. Existing assigned keys keep their own values.").arg(preset),&dialog);
+        label->setWordWrap(true);layout->addWidget(label);
+        auto *control=new KeyboardDelayControl("keyboardProfileDefaultInterval",&dialog);control->setValue(draft.entry(preset).interval);layout->addWidget(control);
+        auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);layout->addWidget(buttons);
+        connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+        if(dialog.exec()==QDialog::Accepted && profile()==preset){draft.entry(preset).interval=control->value();report({});}
+    }
     void resetDoubleTap() {
         if(profile().isEmpty())return;
         if(QMessageBox::question(this,tr("Reset Double Tap"),tr("Remove all Double Tap assignments in this keyboard profile?"))!=QMessageBox::Yes)return;
-        draft.entry(profile()).doubles={};report({});
+        auto &value=draft.entry(profile());value.doubles={};value.keyIntervals={};report({});
     }
     void removeAssignment(const QString &id,const QString &label) {
         if(profile().isEmpty())return;
         const auto value=draft.entry(profile());
         if(!isHold()) {
             for(auto it=value.doubles.begin();it!=value.doubles.end();++it)if(it.value().toObject()["command"]==id && displayKey(it.key())==label) {
-                draft.entry(profile()).doubles.remove(it.key());report({});return;
+                auto &entry=draft.entry(profile());entry.doubles.remove(it.key());entry.keyIntervals.remove(it.key());report({});return;
             }
             return;
         }
@@ -129,9 +134,10 @@ public:
         const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(isHold()?tr("Hold + Jog Active Key"):tr("Double Tap Active Key"));profileLabel->setToolTip(active.isEmpty()?tr("Select a saved keyboard preset."):active);keyBadge->setText(key->keySequence().toString(QKeySequence::PortableText).replace("Ctrl+","Cmd  ").replace("Meta+","Ctrl  ").replace("Alt+","Opt  ").replace("Shift+","Shift  "));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
         operation->setVisible(hold);chord->setVisible(hold);
-        interval->setVisible(!hold);interval->setEnabled(!active.isEmpty());
+        const bool assigned=valid && value.doubles.contains(keyText());
+        interval->setVisible(!hold);interval->setEnabled(assigned);useDefault->setVisible(!hold);useDefault->setEnabled(assigned);
         if(auto *label=form->labelForField(interval))label->setVisible(!hold);
-        const QSignalBlocker intervalBlocker(interval);interval->setValue(value.interval);
+        interval->setValue(value.keyIntervals.value(keyText()).toInt(value.interval));useDefault->setToolTip(tr("Copy this profile’s current default (%1 ms) to the selected key.").arg(value.interval));
         if(auto *label=form->labelForField(operation))label->setVisible(hold);
         if(auto *label=form->labelForField(chord))label->setVisible(hold);
         auto binding=value.holds.value(keyText()).toObject();
@@ -168,13 +174,21 @@ private:
     QFormLayout *form;
     QComboBox *behavior,*operation;
     QKeySequenceEdit *key,*chord;
-    QSpinBox *interval;
-    QPushButton *saveButton,*revertButton;
+    KeyboardDelayControl *interval;
+    QPushButton *saveButton,*revertButton,*useDefault;
     static QString displayKey(const QString &key){return QKeySequence::fromString(key,QKeySequence::PortableText).toString(QKeySequence::NativeText);}
     static QString chordLabel(const QString &first,const QString &second){return displayKey(first)+QString::fromUtf8(" → ")+displayKey(second);}
     static QString heldOperationId(int operation){const QStringList ids{QString(),"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};return ids.value(operation); }
     bool isHold() const{return behavior->currentIndex()==1;}
     QString keyText() const{return key->keySequence().toString(QKeySequence::PortableText);}
+    void setKeyDelay(int milliseconds) {
+        if(profile().isEmpty() || isHold())return;
+        auto &value=draft.entry(profile());const auto selected=keyText();
+        if(!value.doubles.contains(selected) || value.keyIntervals.value(selected).toInt(value.interval)==milliseconds)return;
+        value.keyIntervals[selected]=milliseconds;interval->setValue(milliseconds);
+        status->setText(tr("Unsaved profile changes"));saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
+        if(artworkChanged)artworkChanged();
+    }
     void report(const QString &error){status->setText(error.isEmpty()?(dirty()?tr("Unsaved profile changes"):tr("Profile unchanged")):error);refresh();if(artworkChanged)artworkChanged();}
     void assignInline() {
         if(!browser || choosingPreset!=profile() || choosingKey!=keyText() || choosingHold!=isHold() || (choosingHold && choosingChord!=chord->keySequence().toString(QKeySequence::PortableText)))return;
@@ -200,7 +214,10 @@ private:
             auto hold=value.holds.value(keyText()).toObject(),chords=hold["chords"].toObject();
             if(hold.isEmpty()){report(tr("Select a held operation first."));return;}
             chords[second]=QJsonObject{{"command",id},{"label",label}};hold["chords"]=chords;value.holds[keyText()]=hold;
-        } else value.doubles[keyText()]=QJsonObject{{"command",id},{"label",label}};
+        } else {
+            const auto selected=keyText();if(!value.doubles.contains(selected))value.keyIntervals[selected]=value.interval;
+            value.doubles[selected]=QJsonObject{{"command",id},{"label",label}};
+        }
         report({});
     }
     void choose(bool reveal=false) {

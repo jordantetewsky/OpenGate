@@ -11,8 +11,8 @@ public:
     enum class Action { None,Single,Double };
     struct Decision {Action action=Action::None;Key key=0;};
     struct Edge {bool consumed=false;Decision decision;};
-    explicit KeyboardDoubleTap(double interval=0.23):interval(interval){}
-    Edge press(Key key,double time,bool assigned,bool repeat) {
+    explicit KeyboardDoubleTap(double interval=0.12):interval(interval){}
+    Edge press(Key key,double time,bool assigned,bool repeat,double keyInterval=0) {
         if(repeat)return {state!=State::Idle && state!=State::Held && key==current,{}};
         Decision previous;
         if(state==State::Waiting) {
@@ -28,7 +28,7 @@ public:
         }
         if(state!=State::Idle)return {key==current,previous};
         if(!assigned)return {false,previous};
-        current=key;state=State::FirstDown;deadline=time+interval;
+        activeInterval=keyInterval>0?keyInterval:interval;current=key;state=State::FirstDown;deadline=time+activeInterval;
         return {true,previous};
     }
     Edge release(Key key,double time,bool repeat=false) {
@@ -36,7 +36,7 @@ public:
         if(repeat)return {true,{}};
         if(state==State::FirstDown) {
             if(time>=deadline){const auto result=Decision{Action::Single,current};clear();return {true,result};}
-            state=State::Waiting;released=time;deadline=time+interval;return {true,{}};
+            state=State::Waiting;released=time;deadline=time+activeInterval;return {true,{}};
         }
         if(state==State::SecondDown || state==State::Held){clear();return {true,{}};}
         return {true,{}};
@@ -56,7 +56,7 @@ private:
     enum class State {Idle,FirstDown,Waiting,SecondDown,Held};
     State state=State::Idle;
     Key current=0;
-    double interval,deadline=0,released=0;
+    double interval,activeInterval=0,deadline=0,released=0;
     void clear(){state=State::Idle;current=0;deadline=released=0;}
 };
 }
