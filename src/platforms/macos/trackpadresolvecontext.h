@@ -62,6 +62,7 @@ private:
         if(panelFor(pointed)!="any")return pointed;
         return QApplication::focusWidget();
     }
+public:
     static QString panelFor(QWidget *widget) {
         for(;widget;widget=widget->parentWidget()) {
             const auto name=widget->objectName();

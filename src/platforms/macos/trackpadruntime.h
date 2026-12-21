@@ -2,6 +2,7 @@
 #pragma once
 #include "trackpadhardware.h"
 #include "trackpadjogdelivery.h"
+#include "trackpadtimelinepinch.h"
 #include "trackpadcommandrouter.h"
 #include "trackpadaudiooperation.h"
 #include "../../core/trackpadpreferences.h"
@@ -33,6 +34,8 @@ private:
     std::shared_ptr<TrackpadPreferences> preferences;
     TrackpadPhysics physics;
     TrackpadHardware hardware;
+    TrackpadTimelinePinch pinch;
+    bool pinchEnabled=false;
     TrackpadCommandRouter commands;
     TrackpadContinuousOperation continuous;
     using Operation=MacSpeedEditorNativeOperation::Operation;
@@ -45,7 +48,16 @@ private:
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction;
     void cancel(){timer.stop();continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
-    bool eventFilter(QObject *,QEvent *event) override {
+    bool eventFilter(QObject *receiver,QEvent *event) override {
+        if(event->type()==QEvent::NativeGesture && pinchEnabled && !QApplication::activeModalWidget() &&
+           !QApplication::activePopupWidget() && commands.page()=="edit") {
+            const bool owned=hardware.suppressWheel(false)!=0;
+            if(pinch.handle(qobject_cast<QWidget *>(receiver),QApplication::focusWidget(),
+                *static_cast<QNativeGestureEvent *>(event),owned)) {
+                if(!owned && physics.moving())cancel();
+                return true;
+            }
+        }
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
         const auto phase=static_cast<QWheelEvent *>(event)->phase();
         const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd,phase==Qt::ScrollMomentum);
@@ -56,8 +68,9 @@ private:
         return commands.hasPage(3,page) || commands.hasPage(4,page);
     }
     void refresh() {
-        cancel();blockedUntilLift=false;qApp->removeEventFilter(this);
+        cancel();pinch.reset();blockedUntilLift=false;qApp->removeEventFilter(this);
         const auto preferencesValue=preferences->value();
+        pinchEnabled=preferencesValue.pinchZoom;
         auto motion=preferencesValue.motion;
         if(!preferencesValue.flickEnabled)motion.flickHalfLife=0;
         motion.threeVertical=TrackpadGestureBindings::hasVertical(preferencesValue.bindings,3);

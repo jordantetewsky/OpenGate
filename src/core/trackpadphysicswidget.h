@@ -68,6 +68,8 @@ public:
         form->addRow(tr("Flick decay"),flick);
         auto *flickHelp=new QLabel(tr("Like a physical jog wheel, jogging decelerates after lift. Touch the trackpad again to stop it."),physicsSettings);
         flickHelp->setWordWrap(true);form->addRow(flickHelp);
+        auto *pinchZoom=new QCheckBox(tr("Pinch to zoom the Timeline"),this);pinchZoom->setObjectName("trackpadPinchZoom");
+        form->addRow(pinchZoom);
         auto *invert=new QCheckBox(tr("Reverse jog direction"),this);
         form->addRow(invert);
 
@@ -81,11 +83,11 @@ public:
         const auto restore=[=] {
             if(!this->preferences)return;
             const auto value=draft->value;
-            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled);
+            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom);
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
             flick->setValue(value.motion.flickHalfLife);invert->setChecked(value.motion.invert);
-            precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);flick->setEnabled(value.flickEnabled);preview->configure(value.motion);refreshDirty();
+            precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);flick->setEnabled(value.flickEnabled);preview->configure(value.motion);refreshDirty();
         };
         restore();
         const auto edit=[=] {
@@ -94,14 +96,14 @@ public:
             value.enabled=enabled->isChecked();value.motion.three=TrackpadPhysics::Mode(three->currentIndex());
             value.motion.four=TrackpadPhysics::Mode(four->currentIndex());value.motion.linearSensitivity=linear->value();
             value.motion.circularSensitivity=circular->value();value.motion.flickHalfLife=flick->value();value.motion.invert=invert->isChecked();
-            value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();
+            value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();value.pinchZoom=pinchZoom->isChecked();
             draft->changed();flick->setEnabled(value.flickEnabled);preview->configure(value.motion);
             status->setText(tr("Unsaved profile changes"));refreshDirty();
         };
         connect(enabled,&QCheckBox::toggled,this,[=](bool value){
             const auto error=draft->setEnabled(value);if(!error.isEmpty()){status->setText(error);restore();}
         });
-        connect(flickEnabled,&QCheckBox::toggled,this,edit);connect(invert,&QCheckBox::toggled,this,edit);
+        connect(flickEnabled,&QCheckBox::toggled,this,edit);connect(pinchZoom,&QCheckBox::toggled,this,edit);connect(invert,&QCheckBox::toggled,this,edit);
         connect(three,QOverload<int>::of(&QComboBox::currentIndexChanged),this,edit);
         connect(four,QOverload<int>::of(&QComboBox::currentIndexChanged),this,edit);
         for(auto *box:{linear,circular,flick,precision})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,edit);
@@ -123,7 +125,7 @@ public:
         assignments->changed=refreshDirty;
         if(!this->preferences || !this->preferences->error().isEmpty()) {
             enabled->setEnabled(false);three->setEnabled(false);four->setEnabled(false);
-            linear->setEnabled(false);circular->setEnabled(false);flick->setEnabled(false);flickEnabled->setEnabled(false);precision->setEnabled(false);invert->setEnabled(false);
+            linear->setEnabled(false);circular->setEnabled(false);flick->setEnabled(false);flickEnabled->setEnabled(false);pinchZoom->setEnabled(false);precision->setEnabled(false);invert->setEnabled(false);
             if(this->preferences)status->setText(this->preferences->error());
         }
         auto *check=new QPushButton(tr("Check Native Jog"),this);

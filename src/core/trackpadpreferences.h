@@ -14,7 +14,7 @@ namespace Unbound {
 // Physics profiles. Version 1 settings migrate into the first saved profile.
 class TrackpadPreferences {
 public:
-    struct Value {bool enabled=false;bool flickEnabled=true;TrackpadPhysics::Settings motion;QJsonObject bindings;};
+    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;TrackpadPhysics::Settings motion;QJsonObject bindings;};
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
         profiles.append(profile("default","Default",{}));active="default";
         QFile file(this->path);if(!file.exists())return;
@@ -117,13 +117,13 @@ private:
         profiles=entries;active=id;current=next;if(changed)changed(current);return {};
     }
     static QJsonObject profile(const QString &id,const QString &name,const Value &value) {
-        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"three",int(value.motion.three)},{"four",int(value.motion.four)},
+        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"pinchZoom",value.pinchZoom},{"three",int(value.motion.three)},{"four",int(value.motion.four)},
             {"linear",value.motion.linearSensitivity},{"circular",value.motion.circularSensitivity},{"flick",value.motion.flickHalfLife},
             {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings}};
         return {{"id",id},{"name",name},{"settings",settings}};
     }
     static bool decode(const QJsonObject &data,Value &value) {
-        value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);
+        value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);value.pinchZoom=data["pinchZoom"].toBool(true);
         value.motion.three=mode(data["three"],value.motion.three);value.motion.four=mode(data["four"],value.motion.four);
         value.motion.linearSensitivity=std::clamp(data["linear"].toDouble(180),20.0,600.0);
         value.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);

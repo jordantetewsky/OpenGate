@@ -24,6 +24,8 @@ int main(int argc,char **argv) {
     assert(enabled && !enabled->isChecked());
     auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked());
     assert(settings->value().motion.flickHalfLife==0.28);
+    auto *pinch=trackpad->findChild<QCheckBox *>("trackpadPinchZoom");assert(pinch && pinch->isChecked());
+    pinch->click();assert(settings->value().pinchZoom);
     flick->click();assert(settings->value().flickEnabled);
     auto *save=trackpad->findChild<QPushButton *>("trackpadSave");assert(save && save->isEnabled());
     enabled->click();
@@ -36,7 +38,7 @@ int main(int argc,char **argv) {
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
-    assert(restored.value().enabled && !restored.value().flickEnabled && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
+    assert(restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
     enabled->click();
     assert(!Unbound::TrackpadPreferences(path).value().enabled);
@@ -85,9 +87,10 @@ int main(int argc,char **argv) {
     const auto original=settings->activeId();
     const auto originalBindings=settings->value().bindings;
     assert(settings->create("Editing",false).isEmpty());
+    assert(settings->value().pinchZoom);
     const auto second=settings->activeId();assert(second!=original && settings->value().bindings.isEmpty());
     auto separate=settings->value();separate.motion.circularSensitivity=41;assert(settings->save(separate).isEmpty());
-    assert(settings->select(original).isEmpty());assert(settings->value().bindings==originalBindings);
+    assert(settings->select(original).isEmpty());assert(settings->value().bindings==originalBindings && !settings->value().pinchZoom);
     assert(settings->select(second).isEmpty() && settings->value().motion.circularSensitivity==41);
     assert(settings->rename("Editing two").isEmpty());
     assert(Unbound::TrackpadPreferences(path).activeId()==second);
