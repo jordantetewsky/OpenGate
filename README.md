@@ -99,6 +99,15 @@ arrangements remain. Ordinary uninstall/reinstall does not create a fresh profil
 Keep a verified backup before any separately planned first-user demonstration.
 Removing only the launcher does not remove the resident plugin.
 
+## ROADMAP
+
+Previews of what I'm building next!
+
+Dockable Keyboard & Panel Editor
+
+<img width="2056" height="1263" alt="Screenshot 2026-12-21 at 3 42 37 AM" src="https://github.com/user-attachments/assets/621358cc-ca45-44a2-9f85-893f014feeda" />
+
+
 ## Verification and development
 
 Read the [0.0.3 tester release and expected workflow](https://github.com/jordantetewsky/OpenGate/releases/tag/v0.0.3-prototype.1)
