@@ -3,8 +3,8 @@
 #include <QTemporaryDir>
 #include <cstdio>
 #include "timelinecontrol.h"
-#include "timelineprofilestrip.h"
-#include "grouppanelheader.h"
+#include "../../../src/core/timelineprofilestrip.h"
+#include "../../../src/core/grouppanelheader.h"
 int main(int argc,char **argv) {
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM","1");
     QApplication app(argc,argv); QTemporaryDir files; qputenv("UNBOUND_DIAGNOSTICS_DIR",files.path().toUtf8());
