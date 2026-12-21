@@ -12,17 +12,24 @@ namespace Unbound {
 class TrackpadMotionPreview : public QWidget {
 public:
     explicit TrackpadMotionPreview(QWidget *parent):QWidget(parent),physics(TrackpadPhysics::Settings{}) {
-        setObjectName("trackpadMotionPreview");setMinimumSize(200,130);setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);timer.setInterval(16);
+        setObjectName("trackpadMotionPreview");setMinimumSize(200,112);setMaximumSize(250,142);setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);timer.setInterval(16);
         connect(&timer,&QTimer::timeout,this,[this]{advance();});
     }
-    QSize sizeHint() const override {return QSize(260,172);}
-    void selectGesture(QString value,QString label,int count=3){fingers=count;gesture=std::move(value);action=std::move(label);if(gesture.isEmpty())reset();else play(0.75);update();}
-    void configure(TrackpadPhysics::Settings settings){motion=settings;reset();}
-    void play(double turnsPerSecond) {
-        if(!isVisible() || gesture.isEmpty())return;
-        reset();speed=turnsPerSecond;auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.four=simulation.three;simulation.threeVertical=true;simulation.fourVertical=true;if(!isJog())simulation.flickHalfLife=0;physics.configure(simulation);timer.start();
+    QSize sizeHint() const override {return QSize(230,132);}
+    void selectGesture(QString value,QString label,int count=3){
+        if(gesture==value && action==label && fingers==count)return;
+        fingers=count;gesture=std::move(value);action=std::move(label);restart();
+    }
+    void configure(TrackpadPhysics::Settings settings){motion=settings;restart();}
+    void setPreviewSpeed(double value){speed=value;restart();}
+private:
+    bool assigned() const{return !gesture.isEmpty() && !action.isEmpty() && action!=tr("Unassigned");}
+    void restart() {
+        reset();if(!isVisible() || !assigned())return;
+        auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.four=simulation.three;simulation.threeVertical=true;simulation.fourVertical=true;if(!isJog())simulation.flickHalfLife=0;physics.configure(simulation);timer.start();
     }
 protected:
+    void showEvent(QShowEvent *) override {restart();}
     void hideEvent(QHideEvent *) override {timer.stop();}
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
@@ -31,8 +38,10 @@ protected:
         const auto canvasHeight=std::max(1.,std::min(double(height()-48),canvasWidth*.72));
         const QRectF canvas(12,(height()-32-canvasHeight)/2.,canvasWidth,canvasHeight);
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,9,9);
-        const bool assigned=!action.isEmpty() && action!=tr("Unassigned");
-        const QRectF pad=assigned?QRectF(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16):canvas.adjusted(8,8,-8,-8);
+        if(!assigned()){
+            p.setPen(QColor(160,167,177));p.drawText(canvas,Qt::AlignCenter,gesture.isEmpty()?tr("Select a gesture"):tr("Unassigned"));return;
+        }
+        const QRectF pad=QRectF(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16);
         TrackpadGestureArt::Trails trails;
         for(int finger=0;!gesture.isEmpty() && finger<fingers;++finger){
             for(int step=0;step<=24;++step){
@@ -44,7 +53,7 @@ protected:
             }
         }
         TrackpadGestureArt::drawTouches(p,pad,trails,released?0:fingers);
-        if(assigned)TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),action,angle,false,clickPulse);
+        TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),action,angle,false,clickPulse);
         p.setPen(QColor(218,223,230));p.drawText(QRect(0,height()-32,width(),24),Qt::AlignCenter,action);
 
     }
@@ -52,7 +61,7 @@ private:
     TrackpadPhysics::Settings motion;
     TrackpadPhysics physics;
     QTimer timer;
-    double angle=0,time=0,speed=0.5;
+    double angle=0,time=0,speed=0.75;
     int total=0,fingers=3;
     bool released=false,clickPulse=false;
     QString gesture="clockwise",action="Timeline Jog";

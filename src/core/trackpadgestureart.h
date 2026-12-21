@@ -91,6 +91,19 @@ public:
             p.restore();const QColor red(245,71,61);p.setPen(QPen(red,2.5));p.drawLine(QPointF(center.x(),center.y()-trackHeight*1.95),QPointF(center.x(),center.y()+trackHeight*1.35));
             p.setPen(Qt::NoPen);p.setBrush(red);QPolygonF triangle;triangle<<QPointF(center.x()-5,center.y()-trackHeight*1.95)<<QPointF(center.x()+5,center.y()-trackHeight*1.95)<<QPointF(center.x(),center.y()-trackHeight*1.55);p.drawPolygon(triangle);
             p.setPen(QColor(225,228,231));p.drawText(area.adjusted(0,h*.68,0,0),Qt::AlignCenter,direction>0?QString("‹ Previous clip"):QString("Next clip ›"));
+        } else if(name.contains("undo") || name.contains("redo")) {
+            const bool redo=name.contains("redo");
+            const double radius=std::min(w,h)*.32, direction=redo?-1.:1.;
+            const double start=(redo?140.:40.)+direction*std::abs(phase)*180./3.141592653589793;
+            const double sweep=direction*270.,end=(start+sweep)*3.141592653589793/180.;
+            p.setBrush(Qt::NoBrush);p.setPen(QPen(accent,std::max(2.5,radius*.12),Qt::SolidLine,Qt::RoundCap));
+            p.drawArc(QRectF(center.x()-radius,center.y()-radius,radius*2,radius*2),qRound(start*16),qRound(sweep*16));
+            const QPointF tip=center+QPointF(std::cos(end),-std::sin(end))*radius;
+            const QPointF tangent=QPointF(-std::sin(end),-std::cos(end))*direction;
+            const QPointF normal(-tangent.y(),tangent.x());
+            const double head=radius*.29;
+            QPolygonF arrow;arrow<<tip<<tip-tangent*head+normal*head*.50<<tip-tangent*head-normal*head*.50;
+            p.setPen(Qt::NoPen);p.setBrush(Qt::white);p.drawPolygon(arrow);
         } else if(name.contains("audio") || name.contains("gain") || name.contains("db")) {
             QRectF meter(center.x()-w*.30,center.y()-h*.11,w*.60,h*.22);
             p.fillRect(meter,QColor(66,72,79));meter.setWidth(meter.width()*(.5+.36*continuousShift));

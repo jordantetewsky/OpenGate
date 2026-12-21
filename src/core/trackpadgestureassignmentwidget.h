@@ -27,29 +27,32 @@ public:
         selector=new QWidget(this);auto *selectionLayout=new QVBoxLayout(selector);selectionLayout->setContentsMargins(0,0,0,0);
         fingers=new QComboBox(selector);fingers->setObjectName("trackpadAssignmentFingers");fingers->addItems({tr("Three fingers"),tr("Four fingers")});
         auto *fingerRow=new QHBoxLayout;fingerRow->addWidget(new QLabel(tr("Trackpad Movements"),selector));fingerRow->addWidget(fingers);fingerRow->addStretch();selectionLayout->addLayout(fingerRow);
-        auto *diagramRow=new QHBoxLayout;diagramRow->setSpacing(18);auto *modifierColumn=new QVBoxLayout;modifierColumn->setSpacing(12);diagramRow->addLayout(modifierColumn);
+        auto *diagram=new QWidget(selector);diagram->setMaximumWidth(1250);diagram->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);diagram->setMinimumWidth(760);
+        auto *diagramRow=new QHBoxLayout(diagram);diagramRow->setContentsMargins(0,0,0,0);diagramRow->setSpacing(18);
+        auto *modifierColumn=new QVBoxLayout;modifierColumn->setSpacing(9);diagramRow->addLayout(modifierColumn);
         const QStringList modifierNames{tr("⇧ Shift"),tr("⌃ Control"),tr("⌥ Option"),tr("⌘ Cmd")};
         for(int i=0;i<modifierNames.size();++i){
-            auto *button=new QPushButton(modifierNames[i],selector);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setObjectName("trackpadModifier_"+QStringList{"shift","control","option","command"}.at(i));button->setStyleSheet("QPushButton:checked { border: 1px solid #58aaf1; border-radius: 10px; color: #a7d6ff; background: #293e53; }");modifiers.append(button);modifierColumn->addWidget(button);
+            auto *button=new QPushButton(modifierNames[i],selector);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setObjectName("trackpadModifier_"+QStringList{"shift","control","option","command"}.at(i));button->setFixedSize(112,26);button->setStyleSheet("QPushButton { border: 1px solid #434952; border-radius: 13px; background: transparent; } QPushButton:checked { border: 1px solid #58aaf1; background: #293e53; color: #a7d6ff; }");modifiers.append(button);modifierColumn->addWidget(button);
             connect(button,&QPushButton::toggled,this,[this]{updateModifierLayer();});
         }
         auto *pad=new QWidget(selector);pad->installEventFilter(this);pad->setObjectName("trackpadDirectionPad");
         pad->setStyleSheet("QWidget#trackpadDirectionPad { border: 1px solid #434952; border-radius: 8px; background: transparent; }");
         pad->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
-        auto *grid=new QGridLayout(pad);grid->setContentsMargins(14,12,14,12);grid->setSpacing(12);
+        auto *grid=new QGridLayout(pad);grid->setContentsMargins(14,12,14,12);grid->setSpacing(8);
         for(int column=0;column<3;++column)grid->setColumnStretch(column,1);
         directionGrid=grid;
         const QStringList labels{tr("← Left"),tr("Right →"),tr("↑ Up"),tr("↓ Down"),tr("↻ Clockwise"),tr("↺ Counterclockwise")};
         const auto gestures=TrackpadGestureBindings::gestures();
         const QPoint positions[]={{0,1},{2,1},{1,0},{1,2},{2,3},{0,3}};
         for(int i=0;i<gestures.size();++i){
-            auto *button=new QPushButton(labels[i],pad);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setMinimumHeight(38);directionLabels.append(labels[i]);button->setObjectName("trackpadAssignment_"+gestures[i]);
+            auto *button=new QPushButton(labels[i],pad);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setFixedHeight(38);button->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);directionLabels.append(labels[i]);button->setObjectName("trackpadAssignment_"+gestures[i]);
             button->setStyleSheet("QPushButton:checked { border: 1px solid #58aaf1; border-radius: 10px; color: #a7d6ff; background: #293e53; }");
             grid->addWidget(button,positions[i].y(),positions[i].x());directions.append(button);
             connect(button,&QPushButton::clicked,this,[this,i](bool checked){selectDirection(checked?i:-1);});
         }
         connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm(true);});
-        diagramRow->addWidget(pad,1);selectionLayout->addLayout(diagramRow);
+        diagramRow->addWidget(pad,1);auto *centerRow=new QHBoxLayout;centerRow->addStretch(1);centerRow->addWidget(diagram,100);centerRow->addStretch(1);selectionLayout->addLayout(centerRow);
+        selector->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
 
         layout->addWidget(selector);
         auto *contextRow=new QHBoxLayout;
@@ -190,7 +193,12 @@ private:
             if(id=="speed-editor.native.trim-out"){save({{"type","trim-out"}});return;}
         }
         if(id=="speed-editor.native.jog" && edit){save({{"type","jog"}});return;}
-        if(!NativeCommandDispatch::supports(browser->commandDescriptor(id))){status->setText(tr("This command requires a compatible input or direction. Select another command."));arm();return;}
+        const auto descriptor=browser->commandDescriptor(id);
+        if(!NativeCommandDispatch::supports(descriptor)){
+            status->setText(descriptor.context.id.isEmpty()?tr("This command requires a compatible input or direction. Select another command."):
+                tr("This command belongs to %1. Gesture assignments currently support Application commands. Choose its Application equivalent if available.").arg(descriptor.context.label));
+            arm();return;
+        }
         save({{"type","command"},{"id",id},{"label",browser->commandLabel(id)},{"repeat",false}});
     }
     void save(const QJsonObject &binding){

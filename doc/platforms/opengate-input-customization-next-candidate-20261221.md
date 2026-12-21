@@ -55,3 +55,9 @@ The recordings were made on live runtime `d1d009ab`, which was incorrectly bundl
 - Gesture Monitor must occupy the panel's usable content area in wide docked and tall floating arrangements. Compact dock headers, no fixed-aspect canvas letterbox, keep artwork proportional and remove stale idle contact dots.
 - Straight swipes occasionally begin with an opposite step. The first step must follow the established linear travel; distinguish curvature using consistent spatial evidence, with no fixed recognition delay. Verify physically with both finger counts.
 - E is confirmed as native editNudgeTrimStepExtendEdit in the active Speed Editor Emulator preset; it has no Double Tap assignment. Finish pending continuous edits before the native shortcut is delivered, then re-anchor fresh movement. Verify actual key-down timing while moving an edit point.
+
+## Follow-up gesture assignment layout
+
+- Keep the enable checkbox and advanced disclosure close together. Explain the recognition mode, sensitivity, optional jog inertia, preview speed and live jog test. The preview runs automatically on a selected assigned gesture; unassigned and no selection have clear idle states.
+- Use a centered, width-bounded diagram with compact rounded modifier controls and command tables immediately below. The old adjustable vertical divider allowed empty space between the diagram and tables, so the compact layout removes that divider while the command area expands.
+- Restore directional circular-arrow Undo and Redo illustrations through the shared gesture artwork. Explain why panel-context native commands cannot currently be assigned. Actual marker navigation and intermittent docking-target detection remain live follow-up checks.

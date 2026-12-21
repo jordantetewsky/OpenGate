@@ -13,7 +13,8 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QSplitter>
+#include <QScrollArea>
+#include <QToolButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -26,33 +27,40 @@ class TrackpadPhysicsWidget : public QWidget {
 public:
     explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot)
         :QWidget(parent),preferences(std::move(preferences)),draft(std::make_shared<TrackpadProfileDraft>(this->preferences)) {
-        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
-        auto *header=new QHBoxLayout;header->addWidget(new QLabel(tr("Trackpad Physics"),this));header->addStretch();
+        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);layout->setSpacing(8);
+        auto *header=new QHBoxLayout;
+        auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->addWidget(enabled);header->addStretch();
         auto *profiles=new TrackpadProfileControls(this->preferences,this);header->addWidget(profiles);layout->addLayout(header);
-        auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->insertWidget(1,enabled);
-        auto *splitter=new QSplitter(Qt::Vertical,this);splitter->setObjectName("openGateTrackpadDivider");
-        splitter->setProperty("openGatePersistSplitter",true);splitter->setHandleWidth(7);splitter->setChildrenCollapsible(false);layout->addWidget(splitter,1);
-        auto *upper=new QWidget(splitter);auto *left=new QVBoxLayout(upper);left->setContentsMargins(0,0,0,0);
-        auto *previewControls=new QHBoxLayout;
-        auto *physicsSettings=new QWidget(upper);auto *form=new QFormLayout(physicsSettings);
-        auto *settingsToggle=new QPushButton(tr("Physics Settings"),upper);settingsToggle->setCheckable(true);left->addWidget(settingsToggle);left->addWidget(physicsSettings);physicsSettings->hide();
-        connect(settingsToggle,&QPushButton::toggled,physicsSettings,&QWidget::setVisible);
-        auto *preview=new TrackpadMotionPreview(upper);
-        auto *lower=new QWidget(splitter);auto *lowerLayout=new QHBoxLayout(lower);lowerLayout->setContentsMargins(0,0,0,0);
+        auto *overview=new QLabel(tr("Assign directional swipes and rotations to editing commands. Physics controls how movement translates into editing increments."),this);
+        overview->setWordWrap(true);layout->addWidget(overview);
+        auto *settingsToggle=new QToolButton(this);settingsToggle->setObjectName("trackpadAdvancedToggle");
+        settingsToggle->setText(tr("Advanced Trackpad Physics Controls"));settingsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        settingsToggle->setAutoRaise(true);settingsToggle->setArrowType(Qt::RightArrow);settingsToggle->setCheckable(true);
+        layout->addWidget(settingsToggle,0,Qt::AlignLeft);
+        auto *settingsScroll=new QScrollArea(this);settingsScroll->setObjectName("trackpadAdvancedControls");settingsScroll->setWidgetResizable(true);
+        settingsScroll->setFrameShape(QFrame::NoFrame);settingsScroll->setMaximumHeight(250);settingsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto *physicsSettings=new QWidget(settingsScroll);auto *form=new QFormLayout(physicsSettings);
+        form->setContentsMargins(16,4,12,8);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        settingsScroll->setWidget(physicsSettings);layout->addWidget(settingsScroll);settingsScroll->hide();
+        connect(settingsToggle,&QToolButton::toggled,this,[=](bool expanded){settingsToggle->setArrowType(expanded?Qt::DownArrow:Qt::RightArrow);settingsScroll->setVisible(expanded);});
+        auto *preview=new TrackpadMotionPreview(this);
+        auto *lower=new QWidget(this);auto *lowerLayout=new QHBoxLayout(lower);lowerLayout->setContentsMargins(0,0,0,0);
         auto *active=new QWidget(lower);auto *activeLayout=new QVBoxLayout(active);activeLayout->setContentsMargins(0,0,0,0);
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
-        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);left->insertWidget(0,assignments->gestureSelector());assignments->setMotionPreview(preview);left->insertLayout(1,previewControls);
-        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);
-        assignments->setCommandBrowser(commandBrowser);profiles->canResetGesture=[this]{return assignments->hasSelectedGesture();};profiles->resetGestureRequested=[this]{assignments->resetSelectedGesture();};assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};assignments->reloadProfile();splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
-        auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
-        speed->setCurrentIndex(1);previewControls->addStretch();previewControls->addWidget(speed);
-        auto *play=new QPushButton(tr("Preview Selected Gesture"),this);previewControls->addWidget(play);
-        connect(play,&QPushButton::clicked,this,[=]{preview->play(speed->currentData().toDouble());});
+        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
+        layout->addWidget(assignments->gestureSelector());assignments->setMotionPreview(preview);
+        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);layout->addWidget(lower,1);
+        assignments->setCommandBrowser(commandBrowser);profiles->canResetGesture=[this]{return assignments->hasSelectedGesture();};profiles->resetGestureRequested=[this]{assignments->resetSelectedGesture();};assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};assignments->reloadProfile();
+        const auto settingRow=[&](const QString &name,QWidget *control,const QString &description){
+            auto *row=new QWidget(physicsSettings);auto *fields=new QHBoxLayout(row);fields->setContentsMargins(0,0,0,0);
+            control->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);fields->addWidget(control);
+            auto *help=new QLabel(description,row);help->setWordWrap(true);fields->addWidget(help,1);form->addRow(name,row);
+        };
         auto *three=new QComboBox(this),*four=new QComboBox(this);
         three->setObjectName("trackpadThreeMode");four->setObjectName("trackpadFourMode");
         for(auto *mode:{three,four})mode->addItems({tr("Off"),tr("Directional only"),tr("Circular only"),tr("Directional + circular")});
-        form->addRow(tr("Three fingers"),three);
-        form->addRow(tr("Four fingers"),four);
+        settingRow(tr("Three fingers"),three,tr("Choose which movements are recognized. Directional-only or circular-only avoids ambiguity."));
+        settingRow(tr("Four fingers"),four,tr("Choose independently for four-finger movements."));
         auto spin=[this](double minimum,double maximum,double step,int decimals) {
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };
@@ -60,17 +68,21 @@ public:
         auto *flickEnabled=new QCheckBox(tr("Jog wheel inertia (flick)"),this);flickEnabled->setObjectName("trackpadFlickEnabled");
         auto *precision=spin(10,100,5,0);precision->setSuffix(tr("%"));
         flick->setSuffix(tr(" s"));
-        form->addRow(tr("Linear sensitivity"),linear);
-        form->addRow(tr("Circular sensitivity"),circular);
-        form->addRow(tr("Slow-motion sensitivity"),precision);
+        settingRow(tr("Linear sensitivity"),linear,tr("Higher values move more frames or editing increments per swipe."));
+        settingRow(tr("Circular sensitivity"),circular,tr("Higher values move more frames or editing increments per rotation."));
+        settingRow(tr("Slow-motion sensitivity"),precision,tr("Lower values give finer control when moving slowly."));
         form->addRow(flickEnabled);
-        form->addRow(tr("Flick decay"),flick);
+        settingRow(tr("Flick decay"),flick,tr("Higher values let a timeline jog coast longer after lift."));
         auto *flickHelp=new QLabel(tr("Like a physical jog wheel, jogging decelerates after lift. Touch the trackpad again to stop it."),physicsSettings);
         flickHelp->setWordWrap(true);form->addRow(flickHelp);
         auto *pinchZoom=new QCheckBox(tr("Pinch to zoom the Timeline"),this);pinchZoom->setObjectName("trackpadPinchZoom");
         form->addRow(pinchZoom);
         auto *invert=new QCheckBox(tr("Reverse jog direction"),this);
         form->addRow(invert);
+        auto *speed=new QComboBox(physicsSettings);speed->setObjectName("trackpadPreviewSpeed");
+        speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);speed->setCurrentIndex(1);
+        settingRow(tr("Preview animation speed"),speed,tr("Changes the local illustration only. Your actual gestures keep their configured sensitivity."));
+        connect(speed,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{preview->setPreviewSpeed(speed->currentData().toDouble());});
 
         auto *status=new QLabel(this);
         status->setWordWrap(true);layout->addWidget(status);
@@ -128,11 +140,13 @@ public:
             linear->setEnabled(false);circular->setEnabled(false);flick->setEnabled(false);flickEnabled->setEnabled(false);pinchZoom->setEnabled(false);precision->setEnabled(false);invert->setEnabled(false);
             if(this->preferences)status->setText(this->preferences->error());
         }
-        auto *check=new QPushButton(tr("Check Native Jog"),this);
-        auto *back=new QPushButton(tr("Test Jog Backward"),this);
-        auto *forward=new QPushButton(tr("Test Jog Forward"),this);
-        auto *diagnostics=new QToolButton(this);diagnostics->setText(tr("Diagnostics"));diagnostics->setPopupMode(QToolButton::InstantPopup);auto *menu=new QMenu(diagnostics);diagnostics->setMenu(menu);previewControls->addWidget(diagnostics);previewControls->addStretch();
-        for(auto *button:{check,back,forward}){button->hide();auto *action=menu->addAction(button->text());connect(action,&QAction::triggered,button,&QPushButton::click);}
+        auto *diagnostics=new QWidget(physicsSettings);diagnostics->setObjectName("trackpadJogDiagnostics");auto *tests=new QHBoxLayout(diagnostics);tests->setContentsMargins(0,0,0,0);
+        auto *check=new QPushButton(tr("Check availability"),diagnostics);
+        auto *back=new QPushButton(tr("Jog backward 1 step"),diagnostics);
+        auto *forward=new QPushButton(tr("Jog forward 1 step"),diagnostics);
+        for(auto *button:{check,back,forward})tests->addWidget(button);tests->addStretch();
+        form->addRow(tr("Test Timeline Jog"),diagnostics);
+        auto *testHelp=new QLabel(tr("Check native jog support or send a single jog increment to Resolve’s timeline."),physicsSettings);testHelp->setWordWrap(true);form->addRow(testHelp);
         const auto test=[status](int delta){
             const auto result=trackpadNativeJogSend(delta);
             logEvent("trackpad.jog-test",{{"delta",delta},{"submitted",result.isEmpty()},{"status",result}});
@@ -142,7 +156,6 @@ public:
         connect(back,&QPushButton::clicked,this,[test]{test(-1);});
         connect(forward,&QPushButton::clicked,this,[test]{test(1);});
         profiles->profileChanged=[=](const QString &error){draft->reload();restore();assignments->reloadProfile();status->setText(error.isEmpty()?tr("Trackpad profile active."):error);};
-        left->addStretch();
     }
     std::function<void()> closeRequested;
     bool bindNativeCommands(){return assignments && assignments->bindNativeCommands();}

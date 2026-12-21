@@ -33,7 +33,7 @@ protected:
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
             if(next.fingers>0 && frame.fingers==0){trails={};if(frame.coasting)clickPulse=false;}
             const auto actionName=next.action.toLower();
-            const bool oneShot=actionName.contains("split") || actionName.contains("blade") || actionName.contains("previous clip") || actionName.contains("next clip") || actionName.contains("previous edit") || actionName.contains("next edit");
+            const bool oneShot=actionName.contains("split") || actionName.contains("blade") || actionName.contains("previous clip") || actionName.contains("next clip") || actionName.contains("previous edit") || actionName.contains("next edit") || actionName.contains("undo") || actionName.contains("redo");
             if(!next.action.isEmpty() && next.action!=frame.action){
                 if(next.action!=lastAction)angle=0;
                 animation.invalidate();animationPhase=0;
