@@ -58,7 +58,7 @@ public:
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };
         auto *linear=spin(20,600,10,0),*circular=spin(2,100,1,0),*flick=spin(0,0.8,0.05,2);
-        auto *flickEnabled=new QCheckBox(tr("Continue jogging after lift"),this);flickEnabled->setObjectName("trackpadFlickEnabled");
+        auto *flickEnabled=new QCheckBox(tr("Jog wheel inertia (flick)"),this);flickEnabled->setObjectName("trackpadFlickEnabled");
         auto *precision=spin(10,100,5,0);precision->setSuffix(tr("%"));
         flick->setSuffix(tr(" s"));
         form->addRow(tr("Linear sensitivity"),linear);
@@ -66,6 +66,8 @@ public:
         form->addRow(tr("Slow-motion sensitivity"),precision);
         form->addRow(flickEnabled);
         form->addRow(tr("Flick decay"),flick);
+        auto *flickHelp=new QLabel(tr("Like a physical jog wheel, jogging decelerates after lift. Touch the trackpad again to stop it."),physicsSettings);
+        flickHelp->setWordWrap(true);form->addRow(flickHelp);
         auto *invert=new QCheckBox(tr("Reverse jog direction"),this);
         form->addRow(invert);
 

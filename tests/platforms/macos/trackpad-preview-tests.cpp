@@ -22,8 +22,9 @@ int main(int argc,char **argv) {
     auto *trackpad=tabs->widget(2);
     auto *enabled=trackpad->findChild<QCheckBox *>("trackpadEnabled");
     assert(enabled && !enabled->isChecked());
-    auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && !flick->isChecked());
-    flick->click();assert(!settings->value().flickEnabled);
+    auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked());
+    assert(settings->value().motion.flickHalfLife==0.28);
+    flick->click();assert(settings->value().flickEnabled);
     auto *save=trackpad->findChild<QPushButton *>("trackpadSave");assert(save && save->isEnabled());
     enabled->click();
     assert(settings->value().enabled);
@@ -35,7 +36,7 @@ int main(int argc,char **argv) {
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
-    assert(restored.value().enabled && restored.value().flickEnabled && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
+    assert(restored.value().enabled && !restored.value().flickEnabled && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
     enabled->click();
     assert(!Unbound::TrackpadPreferences(path).value().enabled);

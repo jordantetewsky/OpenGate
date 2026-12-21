@@ -14,7 +14,7 @@ namespace Unbound {
 // Physics profiles. Version 1 settings migrate into the first saved profile.
 class TrackpadPreferences {
 public:
-    struct Value {bool enabled=false;bool flickEnabled=false;TrackpadPhysics::Settings motion;QJsonObject bindings;};
+    struct Value {bool enabled=false;bool flickEnabled=true;TrackpadPhysics::Settings motion;QJsonObject bindings;};
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
         profiles.append(profile("default","Default",{}));active="default";
         QFile file(this->path);if(!file.exists())return;

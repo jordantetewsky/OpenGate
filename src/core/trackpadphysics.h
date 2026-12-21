@@ -15,7 +15,7 @@ public:
     struct Settings {
         Mode three=Mode::Automatic, four=Mode::Off;
         double linearSensitivity=180, circularSensitivity=18;
-        double flickHalfLife=0.18;
+        double flickHalfLife=0.28;
         double precisionGain=0.35;
         bool invert=false;
         bool threeVertical=false,fourVertical=false,threeLockAxis=false,fourLockAxis=false;
