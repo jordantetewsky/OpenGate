@@ -72,6 +72,7 @@ public:
     std::function<void()> customizationPanelRequested,keyboardPresetChanged;
     QJsonObject nativeSpeedEditorKeyboardActions() const {return preset?NativeSpeedEditorKeyboardBindings::actions(preset->snapshot()):QJsonObject{};}
     QJsonObject nativeHeldKeyboardBindings() const {return preset?NativeSpeedEditorKeyboardBindings::bindings(preset->snapshot()):QJsonObject{};}
+    QStringList keyboardPresets() const{return preset && preset->snapshot().error.isEmpty()?preset->snapshot().presets:QStringList{};}
     QString activeKeyboardPreset() const {return preset && preset->snapshot().error.isEmpty()?preset->snapshot().preset:QString();}
     QKeySequence nativeEditClipToggleShortcut() const {
         return preset && currentWorkspacePage(resolveMainWindow())=="edit"?NativePresetBindings::editClipToggleShortcut(preset->snapshot()):QKeySequence{};

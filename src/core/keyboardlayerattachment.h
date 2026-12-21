@@ -140,6 +140,20 @@ private:
         const auto defaultVisibility=[this,defaults=QPointer<QAction>(defaults)]{if(defaults)defaults->setVisible(layer && !layer->selectedProfile().isEmpty());};
         connect(menu,&QMenu::aboutToShow,this,defaultVisibility);defaultVisibility();
         connect(defaults,&QAction::triggered,this,[this]{if(layer)layer->editProfileDefault();});
+        auto *copy=menu->addAction(tr("Copy Double Tap Keys"));copy->setObjectName("openGateCopyDoubleTapKeys");
+        auto *paste=menu->addAction(tr("Paste Double Tap Keys"));paste->setObjectName("openGatePasteDoubleTapKeys");
+        auto *import=menu->addAction(tr("Import Double Tap Keys…"));
+        auto *exportKeys=menu->addAction(tr("Export Double Tap Keys…"));
+        const auto updateTransfer=[this,copy,paste,import,exportKeys]{
+            const bool available=layer && !layer->selectedProfile().isEmpty();
+            for(auto *action:{copy,import,exportKeys})action->setEnabled(available);
+            paste->setEnabled(available && layer->canPasteDoubleTap());
+        };
+        connect(menu,&QMenu::aboutToShow,this,updateTransfer);updateTransfer();
+        connect(copy,&QAction::triggered,this,[this]{if(layer)layer->copyDoubleTap();});
+        connect(paste,&QAction::triggered,this,[this]{if(layer)layer->pasteDoubleTap();});
+        connect(import,&QAction::triggered,this,[this]{if(layer)layer->importDoubleTap();});
+        connect(exportKeys,&QAction::triggered,this,[this]{if(layer)layer->exportDoubleTap();});
         auto *reset=menu->addAction(tr("Reset Double Tap layer"));reset->setObjectName("openGateResetDoubleTapLayer");
         const auto visibility=[this,reset=QPointer<QAction>(reset)]{if(reset)reset->setVisible(button && button->isChecked() && layer && !layer->selectedProfile().isEmpty());};
         connect(menu,&QMenu::aboutToShow,this,visibility);visibility();

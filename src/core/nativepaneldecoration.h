@@ -19,7 +19,11 @@ namespace Unbound {
 using PanelUndockGlyph = PanelPlacementGlyph;
 class NativeUndockButton : public QToolButton {
 public:
-    using QToolButton::QToolButton;
+    explicit NativeUndockButton(QWidget *parent):QToolButton(parent) {
+        // This control already owns its pointer gesture. Native title discovery
+        // must not install another drag filter on it.
+        setProperty("openGatePanelTitleGesture",true);
+    }
     std::function<void(QPoint)> drag;
 protected:
     void mousePressEvent(QMouseEvent *event) override {

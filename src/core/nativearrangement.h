@@ -347,7 +347,7 @@ private:
         auto header=new GroupPanelHeader(cell,session->panelTitle(),[alive]{return alive?alive->interfaceScale():1.;},
             [alive,this](double factor){if(alive)alive->setInterfaceScale(factor);if(restored)restored();},
             [this,id]{if(detachRequested)detachRequested(id);},
-            [this,id]{if(setPanelVisible(id,false)&&restored)restored();},{});
+            [this,id]{if(setPanelVisible(id,false)&&restored)restored();},{},session->headerAccessory);
         header->label->setProperty("groupPanel",id);header->label->setProperty("openGatePanelTitleGesture",true);
         const auto queueDrag=[this,id](QPoint pointer,QPoint press) {
             auto cell=cells.value(id);if(!cell)return;

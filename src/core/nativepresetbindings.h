@@ -12,6 +12,7 @@
 namespace Unbound {
 struct NativePresetSnapshot {
     QString preset,error;
+    QStringList presets;
     bool present=false;
     QHash<QString,QList<QKeySequence>> commands;
     QHash<QString,QStringList> owners;
@@ -67,6 +68,7 @@ public:
             if(name==out.preset){out.present=true;selected=data;}
         }
         if(!outer.finished()){out.error="invalid-preset-container";return out;}
+        out.presets=names.values();out.presets.sort(Qt::CaseInsensitive);if(!out.presets.contains(out.preset))out.presets.prepend(out.preset);
         if(!out.present)return out; // Built-in/unassigned preset: no retained bindings.
         Reader inner{selected};if(inner.integer()!=1){out.error="unsupported-binding-version";return out;}
         const auto records=inner.integer();if(records>100000){out.error="excessive-commands";return out;}

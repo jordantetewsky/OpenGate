@@ -3,6 +3,7 @@
 #include "keyboarddoubletapprofiles.h"
 #include "keyboardheldeditprofiles.h"
 #include "keyboardlayerdraft.h"
+#include "keyboarddoubletaptransfer.h"
 #include "keyboarddelaycontrol.h"
 #include <QDialogButtonBox>
 #include "nativecommandbrowser.h"
@@ -88,6 +89,21 @@ public:
         browser->setRemoveAssignment([guard=QPointer<KeyboardGestureLayerWidget>(this)](const QString &id,const QString &label){if(guard)guard->removeAssignment(id,label);});
         browser->assignRequested=[this]{assignInline();};browser->catalogChanged=[this]{refresh();};
     }
+    void copyDoubleTap() {if(!profile().isEmpty())transfer.copy(profile(),doubleTapLayer());}
+    bool canPasteDoubleTap() const{return transfer.canPaste(profile());}
+    void pasteDoubleTap() {if(canPasteDoubleTap())applyDoubleTap(transfer.clipboard());}
+    void exportDoubleTap() {
+        if(profile().isEmpty())return;
+        const auto path=QFileDialog::getSaveFileName(this,tr("Export Double Tap Keys"),{},tr("Double Tap keys (*.json)"));
+        if(!path.isEmpty())report(KeyboardDoubleTapTransfer::exportFile(path,doubleTapLayer()));
+    }
+    void importDoubleTap() {
+        if(profile().isEmpty())return;
+        const auto path=QFileDialog::getOpenFileName(this,tr("Import Double Tap Keys"),{},tr("Double Tap keys (*.json)"));
+        if(path.isEmpty())return;
+        KeyboardDoubleTapTransfer::Layer value;const auto error=KeyboardDoubleTapTransfer::importFile(path,value);
+        if(error.isEmpty())applyDoubleTap(value);else report(error);
+    }
     void editProfileDefault() {
         const auto preset=profile();if(preset.isEmpty())return;
         QDialog dialog(this);dialog.setWindowTitle(tr("Default Double Tap Delay"));auto *layout=new QVBoxLayout(&dialog);
@@ -167,6 +183,20 @@ public:
 private:
     QPointer<QWidget> editor;
     KeyboardLayerDraft draft;Profile profile;
+    KeyboardDoubleTapTransfer transfer;
+    KeyboardDoubleTapTransfer::Layer doubleTapLayer() {
+        const auto &entry=draft.entry(profile());return {entry.doubles,entry.keyIntervals,entry.interval};
+    }
+    void applyDoubleTap(const KeyboardDoubleTapTransfer::Layer &value) {
+        const auto preset=profile();if(preset.isEmpty())return;
+        auto &entry=draft.entry(preset);
+        for(const auto &key:value.assignments.keys())if(entry.holds.contains(key)) {
+            report(tr("Remove the held operation on %1 before importing this Double Tap layer.").arg(displayKey(key)));return;
+        }
+        if(!entry.doubles.isEmpty() && QMessageBox::question(this,tr("Replace Double Tap keys"),tr("Replace the Double Tap assignments in %1?").arg(preset))!=QMessageBox::Yes)return;
+        if(profile()!=preset)return;
+        auto &target=draft.entry(preset);target.doubles=value.assignments;target.keyIntervals=value.keyIntervals;target.interval=value.interval;report({});
+    }
     QPointer<NativeCommandBrowser> browser;
     QString choosingPreset,choosingKey,choosingChord;bool choosingHold=false;
     QLabel *profileLabel,*assignment,*status,*keyBadge;

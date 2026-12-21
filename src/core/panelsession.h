@@ -86,6 +86,7 @@ public:
     bool dockPending() const { return pendingDock; }
     void resumePagePresentation() { queueRecovery(); }
     QWidget *window() const { return grouped() ? groupContainer.data() : host.data(); }
+    std::function<QWidget *(QWidget *)> headerAccessory;
     std::function<void()> changed;
     std::function<void()> expandedClosed;
     std::function<void()> arrangementChanged;

@@ -25,6 +25,8 @@
 #include "panelmenus.h"
 #include "nativepaneldecoration.h"
 #include "timelinecontrol.h"
+#include "timelineprofilestrip.h"
+#include "nativekeyboardpresetcontrol.h"
 #include "nativeworkspacesizing.h"
 #include "nativepaneltitledrags.h"
 #include "nativeworkspacepresentation.h"
@@ -308,6 +310,9 @@ public:
             panel.saved = savedPanels[panel.name].toObject();
             panel.desired = panel.saved["floating"].toBool();
             panel.session = new Unbound::ManagedPanelSession(this);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+            if(panel.name=="frameConformTimelines")panel.session->headerAccessory=[this](QWidget *parent){return createTimelineProfiles(parent);};
+#endif
             panel.session->beforeLayoutTransfer=[this] {return releaseWorkspaceBands();};
             panel.session->restoreInterfaceState(panel.saved);
             nativeWorkspace->registerPanel(panel.name,panel.session,panel.label);
@@ -348,7 +353,7 @@ public:
             panel.session->expandedClosed = [this, i] { expansionController->close(i); };
             panel.session->arrangementChanged = [this] { if (!quitting) saveTimer.start(); };
             connect(panel.undock, &QPushButton::clicked, this, [this, i] { action("undock", panels[i].label); if (nativeWorkspace->contains(panels[i].name)) nativeWorkspace->detach(panels[i].name); else requestUndock(i); });
-            connect(panel.dock, &QPushButton::clicked, this, [this, i] { action("dock", panels[i].label); dockOne(i); });
+            connect(panel.dock, &QPushButton::clicked, this, [this, i] { action("dock", panels[i].label); if(panels[i].name=="openGateGestureMonitor")dockNative(i);else dockOne(i); });
             connect(panel.show, &QPushButton::clicked, this, [this, i] { action("show", panels[i].label); showPanel(i,true); });
             connect(panel.hide, &QPushButton::clicked, this, [this, i] { action("hide", panels[i].label); showPanel(i,false); });
             connect(panel.expand, &QPushButton::clicked, this, [this, i] { toggleExpanded(i); });
@@ -423,6 +428,7 @@ public:
             nativeToggles->add(panels[i].toggle,[this,i] { return ownsPanelDoor(i); },
                 [this,i] { return panelShown(i); },[this,i] { queuePanelDoor(i); });
         commands=new Unbound::PanelCommandCatalog(this,[this] { return !quitting; });
+        keyboardPresetControl=new Unbound::NativeKeyboardPresetControl(this);keyboardPresetControl->report=[this](QString error){status->setText(error);QMessageBox::warning(this,"Keyboard presets",error);};
         for (int i=0;i<panels.size();++i)if(panels[i].name!="frameEditToolbarTop")
             commands->addPanel(panels[i].name,panels[i].label,
                 [this] { return page() && page()->isVisible(); },
@@ -539,7 +545,7 @@ public:
         if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name=="openGateGestureMonitor")
             toolbarDoors->add({panels[i].name,"Gesture Monitor",[this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);},
-                [this,i](QPoint point){beginPanelDrag(i,point);}});
+                [this,i](QPoint point){beginPanelDrag(i,point,true);}});
         headers=new Unbound::WorkspaceHeaders(this);
         for (int i=0;i<panels.size();++i) headers->add({panels[i].name,panels[i].label,
             [this,i]() -> QWidget * { return panels[i].session->active() && panels[i].session->window() ? panels[i].session->window()->window() : nullptr; },
@@ -782,7 +788,7 @@ private:
         if(!panels[i].layoutIndependent)enterManagedFromGesture(panels[i].name);
         if (nativeWorkspace->contains(panels[i].name)) { nativeWorkspace->detach(panels[i].name); readyNativeDrag(i); save(); }
         else if(auto group=groupFor(i)){group->detachMember(panels[i].session);save();}
-        else if(panels[i].session->active() && nativeWorkspace->active())dockNative(i);
+        else if(panels[i].session->active() && (nativeWorkspace->active() || panels[i].name=="openGateGestureMonitor"))dockNative(i);
         else if (panels[i].session->active()) dockOne(i);
         else requestUndock(i);
     }
@@ -823,17 +829,32 @@ private:
         }
         auto target=Unbound::panelSurface(page(),panels[i].name);return target && target->isVisible();
     }
-    void beginPanelDrag(int i,QPoint press) {
+    void beginPanelDrag(int i,QPoint press,bool monitorDoor=false) {
         const auto root=page();
         if(quitting || QApplication::activeModalWidget() || !root || !root->isVisible())return;
         if(!panels[i].layoutIndependent)enterManagedFromGesture(panels[i].name);
         restoreExpanded();
         auto surface=panels[i].session->active()?panels[i].session->window():Unbound::panelSurface(root,panels[i].name);
-        const QRect frame=surface?QRect(surface->mapToGlobal(QPoint()),surface->size()):QRect();
+        QRect frame=surface?QRect(surface->mapToGlobal(QPoint()),surface->size()):QRect();
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(monitorDoor && panels[i].name==Unbound::TrackpadGestureMonitorPanel::id()) {
+            // A toolbar door can launch a never-created or parked monitor.
+            // Its virtual source is at the pointer, not at the hidden parking
+            // widget or at the retained floating window on another display.
+            if(!surface)surface=gestureMonitor.ensure(root);
+            if(surface){const auto size=surface->size();frame=QRect(press-QPoint(size.width()/2,qMin(14,size.height()/2)),size);}
+        }
+#else
+        Q_UNUSED(monitorDoor);
+#endif
         nativeDrag->begin(panels[i].name,frame,press);
         if(nativeWorkspace->contains(panels[i].name))nativeWorkspace->detach(panels[i].name);
         else if(auto group=groupFor(i))group->detachMember(panels[i].session);
         if(!panels[i].session->active())requestUndock(i);
+        else if(!panels[i].session->grouped() && (!panels[i].session->window()->isVisible() || panels[i].session->hiddenByUser())) {
+            nativeDrag->prepare(panels[i].name,static_cast<Unbound::WorkspaceFloatingHost *>(panels[i].session->window()));
+            panels[i].session->setHiddenByUser(false,false);
+        }
         readyNativeDrag(i);
     }
     void togglePanelDoor(int i)
@@ -1305,7 +1326,7 @@ private:
             auto surface = panels[i].session->active() ? panels[i].session->window() : Unbound::panelSurface(page(),panels[i].name);
             if(titleDrags)titleDrags->wire(surface,panels[i].name,panels[i].label,[this,i](QPoint,QPoint press){beginPanelDrag(i,press);});
             if (panels[i].name=="frameConformTimelines") {
-                timelineControl->wire(surface,[this,i] { togglePanelPlacement(i); },[this,i](QPoint point) {beginPanelDrag(i,point);});
+                timelineControl->wire(surface,[this,i] { togglePanelPlacement(i); },[this,i](QPoint point) {beginPanelDrag(i,point);},panels[i].session->headerAccessory);
                 continue;
             }
             nativeDecoration->wire(surface,panels[i].name,panels[i].label,panels[i].session->floating(),
@@ -1449,6 +1470,17 @@ private:
     QList<Panel> panels;
     Unbound::ColorManagerPanel colorManagerPanel;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
+    Unbound::NativeKeyboardPresetControl *keyboardPresetControl=nullptr;
+    QWidget *createTimelineProfiles(QWidget *parent) {
+        using Source=Unbound::TimelineProfileStrip::Source;
+        const auto choices=[](const QJsonArray &list){QList<QPair<QString,QString>> values;for(const auto &entry:list){auto row=entry.toObject();values.append(qMakePair(row["id"].toString(),row["name"].toString()));}return values;};
+        const auto active=[choices](const auto &owner){if(owner)for(const auto &entry:choices(owner->list()))if(entry.first==owner->activeId())return entry.second;return QString();};
+        return new Unbound::TimelineProfileStrip(parent,{{
+            Source{"Keys",[this]{return activeKeyboardPreset();},[this]{QList<QPair<QString,QString>> result;if(commands)for(const auto &name:commands->keyboardPresets())result.append(qMakePair(name,name));return result;},[this](QString id){if(keyboardPresetControl && id!=activeKeyboardPreset())keyboardPresetControl->select(id);}},
+            Source{"Speed Editor",[this,active]{return active(inputCustomizationPanel.speedProfiles());},[this,choices]{auto owner=inputCustomizationPanel.speedProfiles();return choices(owner?owner->list():QJsonArray{});},[this](QString id){inputCustomizationPanel.selectSpeedProfile(id);}},
+            Source{"Trackpad",[this,active]{return active(inputCustomizationPanel.trackpadProfiles());},[this,choices]{auto owner=inputCustomizationPanel.trackpadProfiles();return choices(owner?owner->list():QJsonArray{});},[this](QString id){inputCustomizationPanel.selectTrackpadProfile(id);}}
+        }});
+    }
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
     Unbound::TrackpadGestureMonitorPanel gestureMonitor;
 #endif

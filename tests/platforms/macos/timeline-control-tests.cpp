@@ -3,6 +3,8 @@
 #include <QTemporaryDir>
 #include <cstdio>
 #include "timelinecontrol.h"
+#include "timelineprofilestrip.h"
+#include "grouppanelheader.h"
 int main(int argc,char **argv) {
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM","1");
     QApplication app(argc,argv); QTemporaryDir files; qputenv("UNBOUND_DIAGNOSTICS_DIR",files.path().toUtf8());
@@ -33,6 +35,17 @@ int main(int argc,char **argv) {
         }
         check(horizontal->direction()==QBoxLayout::LeftToRight && horizontal->count()==1,
             "native layout direction and content count restore exactly on teardown");
+    }
+    {
+        QString active="Default";
+        using Source=Unbound::TimelineProfileStrip::Source;
+        const auto accessor=[&](QWidget *parent){auto source=Source{"Keys",[&]{return active;},[]{return QList<QPair<QString,QString>>{{"Default","Default"},{"Other","Other"}};},[&](QString id){active=id;}};return new Unbound::TimelineProfileStrip(parent,{{source,source,source}});};
+        QWidget wrapper;wrapper.resize(1000,100);Unbound::GroupPanelHeader header(&wrapper,"Timeline",[]{return 1.;},[](double){},[]{},[]{},{},accessor);
+        header.bar->resize(1000,25);header.bar->show();wrapper.show();app.processEvents();
+        auto *strip=header.bar->findChild<QWidget *>("openGateTimelineProfiles");check(strip && strip->findChildren<QFrame *>().size()==4,"Timeline header includes trailing and intervening dividers");
+        auto *keys=strip->findChild<QToolButton *>("openGateTimelineProfile0");check(keys && keys->menu(),"Timeline profile selector exposes a menu");
+        QMetaObject::invokeMethod(keys->menu(),"aboutToShow",Qt::DirectConnection);keys->menu()->actions().last()->trigger();check(active=="Other","Timeline menu uses the shared profile selection callback");
+        strip->resize(200,24);app.processEvents();check(keys->isHidden(),"narrow profile strip uses overflow");
     }
     if (!failures) std::puts("PASS: independent Timeline control, toolbar attachment, click dispatch and teardown");
     return failures ? 1 : 0;

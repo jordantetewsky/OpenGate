@@ -46,6 +46,7 @@ public:
         connect(picker,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{if(this->preferences){const auto id=picker->currentData().toString();if(allowChange())report(this->preferences->select(id));else refresh();}});
         setEnabled(bool(this->preferences) && this->preferences->error().isEmpty());refresh();
     }
+    void selectProfile(const QString &id){if(preferences && id!=preferences->activeId() && allowChange())report(preferences->select(id));}
     std::function<void(QString)> profileChanged;
     std::function<bool()> beforeChange;
     std::function<void()> discardRequested,resetGestureRequested;

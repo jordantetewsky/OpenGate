@@ -25,24 +25,24 @@ namespace Unbound {
 // Hardware lifetime and gesture processing belong to the runtime.
 class TrackpadPhysicsWidget : public QWidget {
 public:
+    void selectProfile(const QString &id){if(profileControls)profileControls->selectProfile(id);}
     explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot)
         :QWidget(parent),preferences(std::move(preferences)),draft(std::make_shared<TrackpadProfileDraft>(this->preferences)) {
         auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);layout->setSpacing(8);
         auto *header=new QHBoxLayout;
         auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->addWidget(enabled);header->addStretch();
-        auto *profiles=new TrackpadProfileControls(this->preferences,this);header->addWidget(profiles);layout->addLayout(header);
+        auto *profiles=new TrackpadProfileControls(this->preferences,this);profileControls=profiles;header->addWidget(profiles);layout->addLayout(header);
         auto *overview=new QLabel(tr("Assign directional swipes and rotations to editing commands. Physics controls how movement translates into editing increments."),this);
         overview->setWordWrap(true);layout->addWidget(overview);
         auto *settingsToggle=new QToolButton(this);settingsToggle->setObjectName("trackpadAdvancedToggle");
         settingsToggle->setText(tr("Advanced Trackpad Physics Controls"));settingsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        settingsToggle->setAutoRaise(true);settingsToggle->setArrowType(Qt::RightArrow);settingsToggle->setCheckable(true);
+        settingsToggle->setAutoRaise(true);settingsToggle->setArrowType(Qt::NoArrow);settingsToggle->setIconSize(QSize(12,12));settingsToggle->setCheckable(true);settingsToggle->setFixedHeight(24);
         layout->addWidget(settingsToggle,0,Qt::AlignLeft);
         auto *settingsScroll=new QScrollArea(this);settingsScroll->setObjectName("trackpadAdvancedControls");settingsScroll->setWidgetResizable(true);
         settingsScroll->setFrameShape(QFrame::NoFrame);settingsScroll->setMaximumHeight(250);settingsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto *physicsSettings=new QWidget(settingsScroll);auto *form=new QFormLayout(physicsSettings);
         form->setContentsMargins(16,4,12,8);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         settingsScroll->setWidget(physicsSettings);layout->addWidget(settingsScroll);settingsScroll->hide();
-        connect(settingsToggle,&QToolButton::toggled,this,[=](bool expanded){settingsToggle->setArrowType(expanded?Qt::DownArrow:Qt::RightArrow);settingsScroll->setVisible(expanded);});
         auto *preview=new TrackpadMotionPreview(this);
         auto *lower=new QWidget(this);auto *lowerLayout=new QHBoxLayout(lower);lowerLayout->setContentsMargins(0,0,0,0);
         auto *active=new QWidget(lower);auto *activeLayout=new QVBoxLayout(active);activeLayout->setContentsMargins(0,0,0,0);
@@ -50,6 +50,15 @@ public:
         assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
         layout->addWidget(assignments->gestureSelector());assignments->setMotionPreview(preview);
         lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);layout->addWidget(lower,1);
+        auto *branchStyle=commandBrowser->findChild<QTreeView *>("openGateDeviceCommandCategories");
+        const auto disclosure=[=](bool expanded){
+            const qreal ratio=settingsToggle->devicePixelRatioF();QPixmap icon(QSize(12,12)*ratio);icon.setDevicePixelRatio(ratio);icon.fill(Qt::transparent);
+            QPainter painter(&icon);QStyleOptionViewItem option;option.initFrom(branchStyle);option.rect=QRect(0,0,12,12);
+            option.state=QStyle::State_Enabled|QStyle::State_Children;if(expanded)option.state|=QStyle::State_Open;
+            branchStyle->style()->drawPrimitive(QStyle::PE_IndicatorBranch,&option,&painter,branchStyle);
+            painter.end();settingsToggle->setIcon(QIcon(icon));settingsScroll->setVisible(expanded);
+        };
+        connect(settingsToggle,&QToolButton::toggled,this,disclosure);disclosure(false);
         assignments->setCommandBrowser(commandBrowser);profiles->canResetGesture=[this]{return assignments->hasSelectedGesture();};profiles->resetGestureRequested=[this]{assignments->resetSelectedGesture();};assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};assignments->reloadProfile();
         const auto settingRow=[&](const QString &name,QWidget *control,const QString &description){
             auto *row=new QWidget(physicsSettings);auto *fields=new QHBoxLayout(row);fields->setContentsMargins(0,0,0,0);
@@ -160,6 +169,7 @@ public:
     std::function<void()> closeRequested;
     bool bindNativeCommands(){return assignments && assignments->bindNativeCommands();}
 private:
+    TrackpadProfileControls *profileControls=nullptr;
     std::shared_ptr<TrackpadPreferences> preferences;
     std::shared_ptr<TrackpadProfileDraft> draft;
     TrackpadGestureAssignmentWidget *assignments=nullptr;

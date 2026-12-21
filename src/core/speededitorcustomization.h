@@ -102,6 +102,7 @@ public:
         browser->assignRequested={};browser->catalogChanged={};browser->choiceCanceled={};
         rows->revealRequested={};rows->selectionUpdated={};rows->chooseCommandRequested={};rows->editRequested={};behaviorControls->behaviorRequested={};
     }
+    void selectProfile(const QString &id){profileControls->report(profileOwner->select(id));}
     bool bindNativeCommands(QWidget *editor) {return browser->bind(editor);}
     std::function<void()> closeRequested;
 private:

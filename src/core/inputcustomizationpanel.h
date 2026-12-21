@@ -90,6 +90,15 @@ public:
         tabs->hide();
         return tabs;
     }
+    std::shared_ptr<SpeedEditorProfiles> speedProfiles() const{return deviceProfiles;}
+    std::shared_ptr<TrackpadPreferences> trackpadProfiles() const{return trackpadPreferences;}
+    void selectSpeedProfile(const QString &id){if(speedEditor)speedEditor->selectProfile(id);else if(deviceProfiles)deviceProfiles->select(id);}
+    void selectTrackpadProfile(const QString &id){
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(trackpadWidget){trackpadWidget->selectProfile(id);return;}
+#endif
+        if(trackpadPreferences)trackpadPreferences->select(id);
+    }
     void recalled() {if(keyboard && content && content->currentIndex()==0)keyboard->show();}
     void abandonForQuit() {abandoned=true;closeRequested={};disconnectCallbacks();}
 private:

@@ -24,11 +24,11 @@ int main(int argc,char **argv) {
     assert(enabled && !enabled->isChecked());
     auto *advanced=trackpad->findChild<QToolButton *>("trackpadAdvancedToggle");
     auto *controls=trackpad->findChild<QScrollArea *>("trackpadAdvancedControls");
-    assert(advanced && controls && controls->isHidden() && advanced->arrowType()==Qt::RightArrow);
+    assert(advanced && controls && controls->isHidden() && !advanced->isChecked() && advanced->iconSize()==QSize(12,12));
     const auto *speed=controls->findChild<QComboBox *>("trackpadPreviewSpeed");
     assert(speed && controls->findChild<QWidget *>("trackpadJogDiagnostics"));
-    advanced->click();assert(!controls->isHidden() && advanced->arrowType()==Qt::DownArrow);
-    advanced->click();assert(controls->isHidden() && advanced->arrowType()==Qt::RightArrow);
+    advanced->click();assert(!controls->isHidden() && advanced->isChecked());
+    advanced->click();assert(controls->isHidden() && !advanced->isChecked() && advanced->iconSize()==QSize(12,12));
     for(auto *button:trackpad->findChildren<QPushButton *>())assert(button->text()!="Preview Selected Gesture");
     trackpad->resize(1600,900);trackpad->layout()->activate();trackpad->grab();
     auto *directionPad=trackpad->findChild<QWidget *>("trackpadDirectionPad");

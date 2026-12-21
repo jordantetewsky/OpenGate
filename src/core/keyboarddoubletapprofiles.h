@@ -65,12 +65,16 @@ public:
     QJsonObject assignments(const QString &preset) const{return presets[preset].toObject();}
     QJsonObject keyIntervals(const QString &preset) const{return keyTimingMs[preset].toObject();}
     int keyIntervalMs(const QString &preset,const QString &key) const{return keyIntervals(preset)[key].toInt(intervalMs(preset));}
-    QString replace(const QString &preset,const QJsonObject &entries,int interval,const QJsonObject &keyIntervals) {
+    static QString validateLayer(const QJsonObject &entries,int interval,const QJsonObject &keyIntervals) {
         if(!validInterval(interval))return "Invalid Double Tap interval.";
         for(auto it=entries.begin();it!=entries.end();++it)
             if(!validKey(it.key()) || !validBinding(it.value().toObject()))return "Invalid Double Tap assignment.";
         for(auto it=keyIntervals.begin();it!=keyIntervals.end();++it)
             if(!entries.contains(it.key()) || !validTimingValue(it.value()))return "Invalid Double Tap key timing.";
+        return {};
+    }
+    QString replace(const QString &preset,const QJsonObject &entries,int interval,const QJsonObject &keyIntervals) {
+        const auto error=validateLayer(entries,interval,keyIntervals);if(!error.isEmpty())return error;
         auto next=presets,timing=timingMs,keys=keyTimingMs;
         if(entries.isEmpty())next.remove(preset);else next[preset]=entries;
         if(interval==defaultIntervalMs)timing.remove(preset);else timing[preset]=interval;

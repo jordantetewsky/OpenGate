@@ -331,7 +331,7 @@ private:
         auto header=new GroupPanelHeader(wrapper,title,[member] { return member->interfaceScale(); },
             [member](double factor) { member->setInterfaceScale(factor); },
             [this,member] { detachMember(member); },[this,member] { member->setHiddenByUser(true);syncVisibility(); },
-            [this](QMenu *menu) { hiddenCallers->populate(menu); });
+            [this](QMenu *menu) { hiddenCallers->populate(menu); },member->headerAccessory);
         header->label->setProperty("groupPanel",name);header->label->setProperty("groupMember",members.size());header->label->installEventFilter(this);
         auto content = new QWidget(wrapper);content->setObjectName(QStringLiteral("unboundGroupCell_")+name);content->setWindowTitle(title);
         layout->addWidget(header->bar);layout->addWidget(content,1);headers[member]=header;
