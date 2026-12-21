@@ -7,19 +7,20 @@ namespace Unbound {
 class TrackpadWheelLifecycle {
 public:
     void configure(bool three, bool four) { threeEnabled=three;fourEnabled=four;reset(); }
-    void reset() { owned=false;count=0;released=-1; }
+    void reset() { owned=false;count=0;ownerFingers=0;released=-1; }
     void observe(int fingers,double now) {
-        if(fingers>0 && count==0)released=-1;
-        if(fingers>=count && ((fingers==3 && threeEnabled) || (fingers==4 && fourEnabled)))owned=true;
+        if(fingers>0 && count==0){released=-1;ownerFingers=0;}
+        if(fingers>=count && ((fingers==3 && threeEnabled) || (fingers==4 && fourEnabled))){owned=true;ownerFingers=fingers;}
         if(!fingers && owned){owned=false;released=now;}
         count=fingers;
     }
-    bool suppress(double now,bool momentum) const {
-        return owned || (momentum && released>=0 && now-released<0.15);
+    int suppressedFingers(double now,bool momentum) const {
+        return (owned || (momentum && released>=0 && now-released<0.15))?ownerFingers:0;
     }
+    bool suppress(double now,bool momentum) const{return suppressedFingers(now,momentum)!=0;}
 private:
     bool threeEnabled=false,fourEnabled=false,owned=false;
-    int count=0;
+    int count=0,ownerFingers=0;
     double released=-1;
 };
 }

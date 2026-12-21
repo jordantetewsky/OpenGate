@@ -45,8 +45,9 @@ private:
     void cancel(){timer.stop();audio.finish();pending=0;pendingAudio=0;audioGesture=false;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
-        if(!hardware.suppressWheel(static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum))return false;
-        const auto page=commands.page();return pageSupported(page);
+        const auto fingers=hardware.suppressWheel(static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum);
+        if(!fingers)return false;
+        return commands.hasPage(fingers,commands.page());
     }
     bool pageSupported(const QString &page) const {
         return commands.hasPage(3,page) || commands.hasPage(4,page);
@@ -89,7 +90,7 @@ private:
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
-            if(delta && !gestureRouted && (contactCount==3 || contactCount==4)) {
+            if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
                 gestureRouted=true;if(assignmentsActive)commands.begin(contactCount);
             }
             if(delta && gestureRouted)route(delta,sample.time);

@@ -28,8 +28,8 @@ public:
     void configureWheel(bool three,bool four) {
         std::lock_guard<std::mutex> lock(mutex());wheel.configure(three,four);
     }
-    bool suppressWheel(bool momentum) {
-        std::lock_guard<std::mutex> lock(mutex());return wheel.suppress(now(),momentum);
+    int suppressWheel(bool momentum) {
+        std::lock_guard<std::mutex> lock(mutex());return wheel.suppressedFingers(now(),momentum);
     }
     QString start() {
         if(devices)return {};

@@ -27,6 +27,8 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if((object==keyboard || object==info || object==commandsHost) && (event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest || event->type()==QEvent::Show)){place();if(object==keyboard && event->type()==QEvent::Resize && artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork)artwork->measure();});}
+        if(object==keyboard && event->type()==QEvent::Hide)refresh.stop();
+        if(object==keyboard && event->type()==QEvent::Show && button && button->isChecked())refresh.start();
         return false;
     }
 private:
@@ -37,6 +39,7 @@ private:
     QPointer<KeyboardLayerArtwork> artwork;
     QKeySequence selectedKey;
     QTimer refresh;
+    QString lastPreset;
     KeyboardLayerAttachment(QDialog *editor,QWidget *keyboard,QWidget *info,KeyboardDoubleTapProfiles &doubles,
         KeyboardHeldEditProfiles &holds,KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed)
         :QObject(editor),keyboard(keyboard),info(info) {
@@ -62,13 +65,13 @@ private:
             if(!layer)return;
             layer->setVisible(selected);artwork->setVisible(selected);
             if(browser){browser->setVisible(selected);if(selected)browser->bind(editor);else browser->cancelChoosing();}
-            if(selected){place();layer->raise();layer->refresh();artwork->measure();refreshArtwork();refresh.start();}
+            if(selected){lastPreset=layer->selectedProfile();place();layer->raise();layer->refresh();artwork->measure();refreshArtwork();refresh.start();}
             else refresh.stop();
         });
         for(auto *candidate:editor->findChildren<QPushButton *>())if(candidate->text().trimmed()=="Save" && candidate->objectName()!="keyboardLayerSave" && !layer->isAncestorOf(candidate)) {
             connect(candidate,&QPushButton::clicked,this,[this]{if(layer && layer->dirty())layer->save();});break;
         }
-        refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible()){layer->refresh();refreshArtwork();}});
+        refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible() && lastPreset!=layer->selectedProfile()){lastPreset=layer->selectedProfile();layer->refresh();refreshArtwork();}});
         auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);refreshArtwork();};
         const auto connected=selection->bind(keyboard);
         keyboard->installEventFilter(this);info->installEventFilter(this);place();

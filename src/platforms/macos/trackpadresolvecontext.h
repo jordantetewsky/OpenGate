@@ -20,14 +20,24 @@ public:
         return pageId;
     }
     QString panel() const {
-        const auto focused=panelFor(QApplication::focusWidget());
-        const auto pointed=panelFor(QApplication::widgetAt(QCursor::pos()));
-        return pointed!="any"?pointed:focused;
+        return panelFor(contextWidget());
     }
     QString selection() const {
-        if(pageId!="edit" || panel()!="timeline" || !visiblePage)return "default";
+        if(pageId!="edit")return "default";
+        auto *widget=contextWidget();
+        if(panelFor(widget)!="timeline")return "default";
+        QList<QGraphicsView *> views;
+        for(auto *ancestor=widget;ancestor;ancestor=ancestor->parentWidget()) {
+            if(ancestor->objectName()=="m_TiTimelineView") {
+                if(auto *view=qobject_cast<QGraphicsView *>(ancestor))views.append(view);break;
+            }
+            if(ancestor->objectName()=="frameConformTimelines" || ancestor->objectName()=="frameEditTimelinesContainer") {
+                views=ancestor->findChildren<QGraphicsView *>("m_TiTimelineView");break;
+            }
+        }
+        if(views.isEmpty() && visiblePage)views=visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView");
         bool audio=false,video=false;
-        for(auto *view:visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView")) {
+        for(auto *view:views) {
             if(!view->isVisible())continue;
             for(const auto &clip:TimelineClipSelection::selected(view)) {
                 if(!clip.object)continue;
@@ -46,14 +56,19 @@ public:
 private:
     QPointer<QWidget> visiblePage;
     QString pageId;
+    static QWidget *contextWidget() {
+        auto *pointed=QApplication::widgetAt(QCursor::pos());
+        if(panelFor(pointed)!="any")return pointed;
+        return QApplication::focusWidget();
+    }
     static QString panelFor(QWidget *widget) {
         for(;widget;widget=widget->parentWidget()) {
             const auto name=widget->objectName();
-            if(name=="m_TiTimelineView" || name=="frameConformTimelines" || name=="frameTimelineTracksContainer")return "timeline";
+            if(name=="m_TiTimelineView" || name=="frameConformTimelines" || name=="frameEditTimelinesContainer" || name=="frameTimelineTracksContainer")return "timeline";
             if(name=="frameViewerWidget" || name=="frameViewerDocker")return "viewer";
             if(name=="frameEditPageMediaPool" || name=="frameAudioPageMediaPool")return "media-pool";
-            if(name=="frameEditInspectorTabsContainer" || name=="frameInspectorContainer")return "inspector";
-            if(name=="frameEditAudioMixer" || name=="frameTimelineMixerContainer")return "mixer";
+            if(name=="widgetEditInspector" || name=="frameEditInspectorTabsContainer" || name=="frameInspectorContainer")return "inspector";
+            if(name=="frameEditAudioMeter" || name=="frameEditAudioMixer" || name=="frameTimelineMixerContainer")return "mixer";
         }
         return "any";
     }

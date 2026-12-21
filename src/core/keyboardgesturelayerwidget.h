@@ -35,7 +35,7 @@ public:
         interval->setSingleStep(10);interval->setSuffix(tr(" ms"));
         interval->setToolTip(tr("Shorter intervals deliver the single-tap command sooner and require a faster second tap."));
         form->addRow(tr("Single-tap delay"),interval);
-        connect(interval,&QSpinBox::editingFinished,this,[this]{
+        connect(interval,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
             auto &value=draft.entry(this->profile());
             if(interval->value()!=value.interval){value.interval=interval->value();report({});}
         });
@@ -76,6 +76,7 @@ public:
     }
     std::function<void()> changed,artworkChanged;
     QJsonObject doubleTapAssignments(){return draft.entry(profile()).doubles;}
+    QString selectedProfile() const{return profile();}
     bool dirty() const{return draft.dirty(profile());}
     bool save() {
         const auto error=draft.save(profile());status->setText(error.isEmpty()?tr("Profile saved."):error);refresh();
@@ -85,7 +86,7 @@ public:
         browser=value;if(!browser)return;
         browser->assignRequested=[this]{assignInline();};
     }
-    void selectKey(const QKeySequence &sequence){if(sequence.count()==1){key->setKeySequence(sequence);refresh();}}
+    void selectKey(const QKeySequence &sequence){if(sequence.count()==1){key->setKeySequence(sequence);refresh();if(browser && browser->isVisible() && browser->assignmentAvailable())choose();}}
     void refresh() {
         const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(tr("Keyboard profile: %1").arg(active));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
