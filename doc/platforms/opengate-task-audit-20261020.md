@@ -3014,3 +3014,29 @@ Native return retain their existing entry points; this pass does not replace or
 re-accept their assembled flow. Preserve the combined color/tear-off baseline
 when preparing the diagnostic candidate. No installation, live hook or hardware
 acceptance has occurred for this runtime pass.
+
+## December 21 input customization candidate
+
+The accepted installed Mac preview remains `925a3d5`. The isolated cumulative
+branches add release custody, per-preset keyboard timing, page/panel mapping,
+continuous native Audio Level, trackpad profile drafts, a lazy Gesture Monitor,
+blue Double Tap artwork, a shared command browser, and aligned Trackpad panes.
+The monitor is a global Panel caller and a checked doorway in the customization
+header. Dock admission uses a native QMainWindow when present; the floating
+fallback and actual Resolve docking still require live acceptance. Native Color
+wheel and HDR trackball target discovery remains pending.
+
+Component fixtures passed for release custody, keyboard profile isolation,
+keyboard layer selection and save, measured ANSI key boundaries, Trackpad
+profile/context/persistence and visible-only monitor subscription. The native
+helper compiled before the final context/lifecycle corrections; the final build
+and receipt are pending. An unprivileged integration attempt failed to access a
+macOS display and was stopped; its incomplete receipt is not acceptance evidence.
+
+The numbered workspace contract was reread. Clauses 1–8 and 10–12 retain their
+existing implementations and require assembled live regression acceptance. The
+new global Gesture Monitor entry uses the existing flat Panel caller (clause 9)
+with a separate checked customization doorway. Its docking, close and recall
+must be live-tested, including across page changes and Native return. Existing
+ordinary-launch hotkeys and command submenu remain in the regression set. No
+installation, public release, main merge or Windows rebuild occurred.

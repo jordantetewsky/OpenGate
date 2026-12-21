@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "trackpadprofiledraft.h"
+#include "workspacepages.h"
+#include "nativecommandbrowser.h"
+#include "nativecommanddispatch.h"
+#include <QComboBox>
+#include <QGridLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QPointer>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <memory>
+
+namespace Unbound {
+// Owns the selected finger count, modifier layer, direction and panel context.
+// The shared command browser provides command identities and the draft owns persistence.
+class TrackpadGestureAssignmentWidget : public QWidget {
+public:
+    TrackpadGestureAssignmentWidget(std::shared_ptr<TrackpadProfileDraft> draft,QWidget *editor,QWidget *parent)
+        :QWidget(parent),draft(std::move(draft)),editor(editor) {
+        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);
+        selector=new QWidget(this);auto *selectionLayout=new QVBoxLayout(selector);selectionLayout->setContentsMargins(0,0,0,0);
+        fingers=new QComboBox(selector);fingers->setObjectName("trackpadAssignmentFingers");fingers->addItems({tr("Three fingers"),tr("Four fingers")});
+        auto *fingerRow=new QHBoxLayout;fingerRow->addWidget(new QLabel(tr("Trackpad Movements"),selector));fingerRow->addWidget(fingers);fingerRow->addStretch();selectionLayout->addLayout(fingerRow);
+        auto *diagram=new QWidget(selector);diagram->setMaximumWidth(1250);diagram->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);diagram->setMinimumWidth(760);
+        auto *diagramRow=new QHBoxLayout(diagram);diagramRow->setContentsMargins(0,0,0,0);diagramRow->setSpacing(18);
+        auto *modifierColumn=new QVBoxLayout;modifierColumn->setSpacing(9);diagramRow->addLayout(modifierColumn);
+        const QStringList modifierNames{tr("⇧ Shift"),tr("⌃ Control"),tr("⌥ Option"),tr("⌘ Cmd")};
+        for(int i=0;i<modifierNames.size();++i){
+            auto *button=new QPushButton(modifierNames[i],selector);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setObjectName("trackpadModifier_"+QStringList{"shift","control","option","command"}.at(i));button->setFixedSize(112,26);button->setStyleSheet("QPushButton { border: 1px solid #434952; border-radius: 13px; background: transparent; } QPushButton:checked { border: 1px solid #58aaf1; background: #293e53; color: #a7d6ff; }");modifiers.append(button);modifierColumn->addWidget(button);
+            connect(button,&QPushButton::toggled,this,[this]{updateModifierLayer();});
+        }
+        auto *pad=new QWidget(selector);pad->installEventFilter(this);pad->setObjectName("trackpadDirectionPad");
+        pad->setStyleSheet("QWidget#trackpadDirectionPad { border: 1px solid #434952; border-radius: 8px; background: transparent; }");
+        pad->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+        auto *grid=new QGridLayout(pad);grid->setContentsMargins(14,12,14,12);grid->setSpacing(8);
+        for(int column=0;column<3;++column)grid->setColumnStretch(column,1);
+        directionGrid=grid;
+        const QStringList labels{tr("← Left"),tr("Right →"),tr("↑ Up"),tr("↓ Down"),tr("↻ Clockwise"),tr("↺ Counterclockwise")};
+        const auto gestures=TrackpadGestureBindings::gestures();
+        const QPoint positions[]={{0,1},{2,1},{1,0},{1,2},{2,3},{0,3}};
+        for(int i=0;i<gestures.size();++i){
+            auto *button=new QPushButton(labels[i],pad);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setFixedHeight(38);button->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);directionLabels.append(labels[i]);button->setObjectName("trackpadAssignment_"+gestures[i]);
+            button->setStyleSheet("QPushButton:checked { border: 1px solid #58aaf1; border-radius: 10px; color: #a7d6ff; background: #293e53; }");
+            grid->addWidget(button,positions[i].y(),positions[i].x());directions.append(button);
+            connect(button,&QPushButton::clicked,this,[this,i](bool checked){selectDirection(checked?i:-1);});
+        }
+        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm(true);});
+        diagramRow->addWidget(pad,1);auto *centerRow=new QHBoxLayout;centerRow->addStretch(1);centerRow->addWidget(diagram,100);centerRow->addStretch(1);selectionLayout->addLayout(centerRow);
+        selector->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
+
+        layout->addWidget(selector);
+        auto *contextRow=new QHBoxLayout;
+        page=new QComboBox(this);page->setObjectName("trackpadAssignmentPage");
+        for(const auto &id:TrackpadGestureBindings::pages())page->addItem(workspacePageLabel(id),id);
+        panel=new QComboBox(this);panel->setObjectName("trackpadAssignmentPanel");panel->hide();
+        const QStringList panelLabels{tr("Application"),tr("Timeline"),tr("Viewer"),tr("Media Pool"),tr("Inspector"),tr("Mixer"),tr("Color wheels")};
+        const auto panelIds=TrackpadGestureBindings::panels();for(int i=0;i<panelIds.size();++i)panel->addItem(panelLabels[i],panelIds[i]);
+        context=new QComboBox(this);context->setObjectName("trackpadAssignmentContext");
+        context->addItem(tr("Default"),"default");context->addItem(tr("Audio clip selected"),"audio");context->addItem(tr("Video clip selected"),"video");context->addItem(tr("Any selected clips"),"selected");
+        contextRow->addWidget(page);contextRow->addWidget(context);contextRow->addStretch();layout->addLayout(contextRow);
+        heading=new QLabel(this);heading->setStyleSheet("font-weight: 600;");layout->addWidget(heading);
+        table=new QTreeWidget(this);table->setObjectName("trackpadActiveGestureAssignments");table->setHeaderLabels({tr("Panel"),tr("Command")});
+        table->viewport()->installEventFilter(this);table->setRootIsDecorated(false);table->setAlternatingRowColors(true);table->header()->setSectionResizeMode(0,QHeaderView::Stretch);table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
+        for(int i=0;i<panelIds.size();++i)new QTreeWidgetItem(table,{panelLabels[i],{}});
+        layout->addWidget(table,1);
+        status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);
+        connect(table,&QTreeWidget::itemClicked,this,[this](QTreeWidgetItem *,int){arm(true);});
+        connect(table,&QTreeWidget::currentItemChanged,this,[this](QTreeWidgetItem *item,QTreeWidgetItem *){if(item){panel->setCurrentIndex(table->indexOfTopLevelItem(item));refresh();arm(true);}});
+        connect(page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm(true);});
+        connect(context,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm(true);});
+        selectDirection(0);table->setCurrentItem(table->topLevelItem(0));refresh();
+    }
+    QWidget *gestureSelector(){return selector;}
+    void setMotionPreview(QWidget *preview){directionGrid->addWidget(preview,1,1,Qt::AlignCenter);refresh();}
+    void reloadProfile(){status->clear();refresh();arm();}
+    void setCommandBrowser(NativeCommandBrowser *value){browser=value;if(browser){
+        browser->setRemoveAssignment([guard=QPointer<TrackpadGestureAssignmentWidget>(this)](const QString &id,const QString &label){if(guard)guard->removeAssignment(id,label);});
+        browser->assignRequested=[this]{assignSelected();};browser->catalogChanged=[this]{refresh();arm(true);};refresh();
+    }}
+    bool hasSelectedGesture() const{return selected>=0;}
+    void resetSelectedGesture(){save({});}
+    bool bindNativeCommands(){const bool bound=browser && editor && browser->bind(editor);arm(true);return bound;}
+    std::function<void()> changed;
+    std::function<void(QString,QString,int)> previewChanged;
+private:
+    std::shared_ptr<TrackpadProfileDraft> draft;QPointer<QWidget> editor;QPointer<NativeCommandBrowser> browser;
+    QWidget *selector;QGridLayout *directionGrid=nullptr;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table=nullptr;
+    QList<QPushButton *> directions,modifiers;
+    int selected=-1;
+    int count()const{return fingers->currentIndex()==0?3:4;}
+    QString gesture()const{return selected<0?QString():TrackpadGestureBindings::gestures().at(selected); }
+    QString layer()const{
+        QStringList keys;const QStringList names{"shift","control","option","command"};
+        for(int i=0;i<modifiers.size();++i)if(modifiers[i]->isChecked())keys.append(names[i]);
+        return TrackpadGestureBindings::combinedLayer(keys.join("+"),context->currentData().toString());
+    }
+    QString layerLabel()const {
+        QStringList labels;for(auto *button:modifiers)if(button->isChecked())labels.append(button->text());
+        if(labels.isEmpty() || context->currentData()!="default")labels.append(context->currentText());
+        return labels.join(" · ");
+    }
+    QString scope(int index)const{return TrackpadGestureBindings::contextKey(page->currentData().toString(),panel->itemData(index).toString(),layer());}
+    QJsonObject effective(int index,const QString &direction)const{return TrackpadGestureBindings::resolve(draft?draft->value.bindings:QJsonObject{},count(),scope(index),direction);}
+    static QString label(const QJsonObject &binding){
+        const auto type=binding["type"].toString();
+        if(type=="jog")return tr("Timeline Jog");
+        if(type=="audio-level")return tr("Audio Level (continuous)");
+        if(type=="move-clips")return tr("Drag Selected Clips");
+        if(type=="none")return tr("Unassigned");
+        if(type=="roll")return tr("Roll");
+        if(type=="trim-in")return tr("Trim In");
+        if(type=="trim-out")return tr("Trim Out");
+        return binding["label"].toString();
+    }
+    bool ownsBinding(int index,const QString &direction) const {
+        if(!draft)return false;
+        if(!TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(index),direction).isEmpty())return true;
+        return panel->itemData(index)=="any" && layer()=="default" && page->currentData()=="edit";
+    }
+    void updateModifierLayer(){refresh();arm(true);}
+    void selectDirection(int index) {
+        selected=index;
+        for(int i=0;i<directions.size();++i)directions[i]->setChecked(i==index);
+        if(table) {
+            if(index<0){table->clearSelection();table->setCurrentItem(nullptr);}
+            else table->setCurrentItem(table->topLevelItem(panel->currentIndex()));
+        }
+        refresh();arm(true);
+    }
+protected:
+    bool eventFilter(QObject *object,QEvent *event) override {
+        if(table && event->type()==QEvent::MouseButtonPress && (object!=table->viewport() || !table->itemAt(static_cast<QMouseEvent *>(event)->pos()))) {selectDirection(-1);return false;}
+        return QWidget::eventFilter(object,event);
+    }
+private:
+    void refresh(){
+        if(!table)return;
+        heading->setText(selected<0?tr("Select a gesture"):tr("%1 · %2 · %3").arg(fingers->currentText(),layerLabel(),directionLabels[selected]));
+        for(int i=0;i<table->topLevelItemCount();++i){
+            auto *row=table->topLevelItem(i);const auto name=selected<0?QString():label(effective(i,gesture()));
+            row->setText(1,selected>=0 && !ownsBinding(i,gesture()) && name!=tr("Unassigned")?tr("%1 (inherited)").arg(name):name);
+        }
+        for(int i=0;i<directions.size();++i) {
+            const auto direction=TrackpadGestureBindings::gestures().at(i);
+            const int target=panel->currentIndex();
+            const auto name=label(effective(target,direction));
+            directions[i]->setToolTip(panel->itemText(target)+" · "+name);
+            directions[i]->setText(directionLabels[i]+"\n"+name+(!ownsBinding(target,direction) && name!=tr("Unassigned")?tr(" (inherited)"):QString()));
+        }
+        if(browser && draft) {
+            QHash<QString,QStringList> labels;
+            for(const auto &direction:TrackpadGestureBindings::gestures()) {
+                const auto id=bindingId(effective(panel->currentIndex(),direction));
+                if(!id.isEmpty() && ownsBinding(panel->currentIndex(),direction))labels[id].append(assignmentLabel(direction));
+            }
+            browser->setAssignments(std::move(labels));
+        }
+        if(previewChanged)previewChanged(gesture(),selected<0?QString():label(effective(panel->currentIndex(),gesture())),count());
+    }
+    static QString bindingId(const QJsonObject &binding) {
+        const auto type=binding["type"].toString();
+        if(type=="command")return binding["id"].toString();
+        if(type=="move-clips")return "speed-editor.native.move";
+        if(type=="none" || type.isEmpty())return {};
+        return "speed-editor.native."+type;
+    }
+    QString assignmentLabel(const QString &direction) const {return QString::number(count())+tr(" fingers · ")+direction;}
+    void removeAssignment(const QString &id,const QString &label) {
+        if(!draft || selected<0)return;
+        const auto directions=TrackpadGestureBindings::gestures();
+        for(int i=0;i<directions.size();++i)if(ownsBinding(panel->currentIndex(),directions[i]) && assignmentLabel(directions[i])==label && bindingId(effective(panel->currentIndex(),directions[i]))==id){
+            if(selected!=i)selectDirection(i);save({{"type","none"}});return;
+        }
+    }
+    void arm(bool reveal=false){if(browser){if(selected<0){browser->cancelChoosing();browser->clearCommandSelection();}else {
+        if(reveal){const auto id=bindingId(effective(panel->currentIndex(),gesture()));if(!id.isEmpty())browser->revealCommand(id);else browser->clearCommandSelection();}
+        browser->chooseFor(heading->text()+" · "+panel->currentText(),false);
+    }}}
+    void assignSelected(){
+        if(!browser || selected<0)return;
+        const auto id=browser->selectedCommand();const auto direction=gesture();const bool edit=page->currentData()=="edit";
+        if(id=="speed-editor.native.audio-level" && edit){save({{"type","audio-level"}});return;}
+        if(id=="speed-editor.native.move" && edit && direction!="up" && direction!="down"){save({{"type","move-clips"}});return;}
+        if(edit && direction!="up" && direction!="down"){
+            if(id=="speed-editor.native.roll"){save({{"type","roll"}});return;}
+            if(id=="speed-editor.native.trim-in"){save({{"type","trim-in"}});return;}
+            if(id=="speed-editor.native.trim-out"){save({{"type","trim-out"}});return;}
+        }
+        if(id=="speed-editor.native.jog" && edit){save({{"type","jog"}});return;}
+        const auto descriptor=browser->commandDescriptor(id);
+        if(!NativeCommandDispatch::supports(descriptor)){
+            status->setText(descriptor.context.id.isEmpty()?tr("This command requires a compatible input or direction. Select another command."):
+                tr("This command belongs to %1. Gesture assignments currently support Application commands. Choose its Application equivalent if available.").arg(descriptor.context.label));
+            arm();return;
+        }
+        save({{"type","command"},{"id",id},{"label",browser->commandLabel(id)},{"repeat",false}});
+    }
+    void save(const QJsonObject &binding){
+        if(!draft || selected<0)return;
+        TrackpadGestureBindings::assign(draft->value.bindings,count(),scope(panel->currentIndex()),gesture(),binding);
+        draft->changed();status->setText(tr("Assignment changed. Save to apply."));refresh();arm();if(changed)changed();
+    }
+};
+}

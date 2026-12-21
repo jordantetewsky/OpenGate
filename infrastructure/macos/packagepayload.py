@@ -49,12 +49,19 @@ def prepare(root, artifacts, inputs, payload, scripts):
     subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(info.parents[1])], check=True)
     workflow = payload / RESOLVE / 'Workflow Integration Plugins'
     copy(root / 'src/platforms/macos/OpenGate.py', workflow / 'OpenGate.py')
-    commands = json.loads((artifacts / 'workflow-commands/manifest.json').read_text())
+    workflow_commands = artifacts / 'workflow-commands'
+    if runtime.get('input_customization_preview'):
+        workflow_commands = scripts.parent / 'workflow-input-commands'
+        previous_commands = json.loads((artifacts/'workflow-commands/manifest.json').read_text())
+        color_flags = ['--color-manager'] if any(entry['command']=='color-manager.open' for entry in previous_commands) else []
+        subprocess.run(['python3', str(root/'infrastructure/shared/build-workflow-commands.py'),
+                        '--input-customization-preview', '--output', str(workflow_commands), *color_flags], check=True)
+    commands = json.loads((workflow_commands / 'manifest.json').read_text())
     for entry in commands:
         name = entry['file']
         if pathlib.Path(name).name != name:
             raise ValueError('Invalid workflow filename.')
-        copy(artifacts / 'workflow-commands' / name, workflow / name)
+        copy(workflow_commands / name, workflow / name)
     support = payload / SUPPORT; support.mkdir(parents=True)
     copy(root / 'LICENSE', support / 'LICENSE')
     copy(inputs['bundle'] / 'Contents/Resources/build-manifest.json', support / 'runtime-build-manifest.json')

@@ -63,7 +63,7 @@ template<class Check> void speedEditorNativeModelChecks(Check check) {
           "source subtree removal clears borrowed mappings and relocates the supplemental root");
     native.clear();
     check(resets>=3 && model.rowCount()==1 && model.index(0,0).data()=="Speed Editor" &&
-          model.ownIdentity(model.index(0,0,model.index(0,0)))==ownId,
+          model.ownIdentity(model.index(0,0,model.speedEditorRoot()))==ownId,
           "native model reset retains the independent supplemental operations");
     native.appendRow(new QStandardItem("Zulu"));
     native.appendRow(new QStandardItem("Alpha"));

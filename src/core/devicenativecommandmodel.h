@@ -24,8 +24,8 @@ public:
         finishReset();
     }
     QModelIndex mapToSource(const QModelIndex &index) const override {
-        if(!index.isValid() || index.model()!=this || isOwn(index))return {};
-        const auto source=sourceIndexes.value(index.internalId());
+        if(!index.isValid() || index.model()!=this || isOwn(index) || index.internalId()==openGateId)return {};
+        const auto source=isOpenGateAlias(index)?openGateRows.value(index.row()):sourceIndexes.value(index.internalId());
         return source.sibling(source.row(),index.column());
     }
     QModelIndex mapFromSource(const QModelIndex &source) const override {
@@ -43,43 +43,57 @@ public:
     QModelIndex index(int row,int column,const QModelIndex &parent={}) const override {
         if(row<0 || column<0 || column>=columnCount(parent) || row>=rowCount(parent))return {};
         if(!parent.isValid()) {
-            if(row==nativeRootRows())return createIndex(row,column,rootId);
+            if(row==nativeRootRows() && !openGateRows.isEmpty())return createIndex(row,column,openGateId);
+            if(row==nativeRootRows()+(openGateRows.isEmpty()?0:1))return createIndex(row,column,rootId);
             const auto mapped=mapFromSource(sourceModel()->index(row,0));
             return createIndex(row,column,mapped.internalId());
         }
         if(parent.internalId()==rootId)return createIndex(row,column,rootId-1-quintptr(row));
+        if(parent.internalId()==openGateId)return createIndex(row,column,openGateId-1-quintptr(row));
         const auto mapped=mapFromSource(sourceModel()->index(row,0,mapToSource(parent)));
         return createIndex(row,column,mapped.internalId());
     }
     QModelIndex parent(const QModelIndex &index) const override {
         if(!index.isValid() || index.model()!=this)return {};
-        if(index.internalId()==rootId)return {};
-        if(isOwn(index))return createIndex(nativeRootRows(),0,rootId);
+        if(index.internalId()==rootId || index.internalId()==openGateId)return {};
+        if(isOwn(index))return createIndex(nativeRootRows()+(openGateRows.isEmpty()?0:1),0,rootId);
+        if(isOpenGateAlias(index))return createIndex(nativeRootRows(),0,openGateId);
         return mapFromSource(sourceIndexes.value(index.internalId()).parent());
     }
     int rowCount(const QModelIndex &parent={}) const override {
         if(parent.isValid() && (parent.model()!=this || parent.column()!=0))return 0;
-        if(!parent.isValid())return nativeRootRows()+1;
+        if(!parent.isValid())return nativeRootRows()+1+(openGateRows.isEmpty()?0:1);
         if(parent.internalId()==rootId)return SpeedEditorNativeCommands::entries().size();
+        if(parent.internalId()==openGateId)return openGateRows.size();
+        if(isOpenGateAlias(parent))return 0;
         if(isOwn(parent))return 0;
         const auto source=mapToSource(parent);
         return source.isValid()?sourceModel()->rowCount(source):0;
     }
     int columnCount(const QModelIndex &parent={}) const override {
         if(parent.isValid() && (parent.model()!=this || parent.column()!=0))return 0;
-        if(!parent.isValid() || isOwn(parent))return qMax(2,sourceModel()?sourceModel()->columnCount():0);
+        if(!parent.isValid() || isOwn(parent) || parent.internalId()==openGateId || isOpenGateAlias(parent))return qMax(2,sourceModel()?sourceModel()->columnCount():0);
         const auto source=mapToSource(parent);
         return source.isValid()?qMax(2,sourceModel()->columnCount(source)):0;
     }
     bool hasChildren(const QModelIndex &parent={}) const override {return rowCount(parent)>0;}
     QVariant data(const QModelIndex &index,int role=Qt::DisplayRole) const override {
         if(!index.isValid() || index.model()!=this)return {};
-        if(!isOwn(index))return mapToSource(index).data(role);
+        if(index.internalId()==openGateId)return index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole)?QVariant("OpenGate UI"):QVariant();
+        if(!isOwn(index)){
+            const auto value=mapToSource(index).data(role);
+            if(index.column()==0 && role==Qt::DisplayRole){auto label=value.toString();if(label=="OpenGate - Edit - Stabilize")return "Stabilize Clip";if(label=="OpenGate - Edit - Toggle Fixed Playhead")return "Fixed Playhead";if(label.startsWith("OpenGate - Edit - "))return label.mid(QString("OpenGate - Edit - ").size());if(label.startsWith("OpenGate - "))return label.mid(QString("OpenGate - ").size());}
+            return value;
+        }
         if(index.internalId()==rootId)
             return index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole)?QVariant("Speed Editor"):QVariant();
         const auto &entry=SpeedEditorNativeCommands::entries().at(index.row());
         if(role==Qt::ToolTipRole)return entry.semantics;
-        if(index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole))return entry.name;
+        if(index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole)){
+            if(entry.id=="speed-editor.native.move")return "Drag Selected Clips";
+            if(entry.id=="speed-editor.native.jog")return "Timeline Jog";
+            return entry.name;
+        }
         return {};
     }
     QVariant headerData(int section,Qt::Orientation orientation,int role=Qt::DisplayRole) const override {
@@ -92,8 +106,8 @@ public:
     QSize span(const QModelIndex &) const override {return QSize(1,1);}
     Qt::ItemFlags flags(const QModelIndex &index) const override {
         if(!index.isValid() || index.model()!=this)return Qt::NoItemFlags;
-        if(isOwn(index))return Qt::ItemIsEnabled|Qt::ItemIsSelectable;
-        return sourceModel()->flags(sourceIndexes.value(index.internalId())) &
+        if(isOwn(index) || index.internalId()==openGateId)return Qt::ItemIsEnabled|Qt::ItemIsSelectable;
+        return sourceModel()->flags(mapToSource(index)) &
             ~(Qt::ItemIsEditable|Qt::ItemIsDragEnabled|Qt::ItemIsDropEnabled|Qt::ItemIsUserCheckable);
     }
     bool setData(const QModelIndex &,const QVariant &,int=Qt::EditRole) override {return false;}
@@ -112,11 +126,18 @@ public:
         if(!index.isValid() || index.model()!=this || !isOwn(index) || index.internalId()==rootId)return {};
         return SpeedEditorNativeCommands::entries().at(index.row()).id;
     }
-    QString ownLabel(const QString &id) const {return SpeedEditorNativeCommands::label(id);}
+    QModelIndex speedEditorRoot()const{return index(rowCount()-1,0);}
+    QModelIndex preferredSource(const QModelIndex &source)const{for(int row=0;row<openGateRows.size();++row)if(openGateRows[row]==source.sibling(source.row(),0))return index(row,source.column(),index(nativeRootRows(),0));return mapFromSource(source);}
+    bool originalOpenGate(const QModelIndex &index)const{return !isOpenGateAlias(index) && mapToSource(index).data().toString().startsWith("OpenGate - ");}
+    QString ownLabel(const QString &id) const {if(id=="speed-editor.native.move")return "Drag Selected Clips";if(id=="speed-editor.native.jog")return "Timeline Jog";return SpeedEditorNativeCommands::label(id);}
     bool accepts(const QString &id,const QString &gesture) const {return SpeedEditorNativeCommands::accepts(id,gesture);}
 
 private:
     static constexpr quintptr rootId=std::numeric_limits<quintptr>::max();
+    static constexpr quintptr openGateId=rootId-1000;
+    QList<QPersistentModelIndex> openGateRows;
+    bool isOpenGateAlias(const QModelIndex &index)const{return index.isValid() && index.internalId()<openGateId && index.internalId()>=openGateId-quintptr(openGateRows.size());}
+    void collectOpenGate(const QModelIndex &parent={}){if(!sourceModel())return;for(int row=0;row<sourceModel()->rowCount(parent);++row){const auto child=sourceModel()->index(row,0,parent);if(child.data(Qt::UserRole+700).toBool())continue;if(child.data().toString().startsWith("OpenGate - ") && !child.data().toString().startsWith("OpenGate - Speed Editor - ") && !sourceModel()->hasChildren(child))openGateRows.append(child);else if(sourceModel()->hasChildren(child))collectOpenGate(child);}}
     mutable quintptr nextId=1;
     mutable QHash<QPersistentModelIndex,quintptr> proxyIds;
     mutable QHash<quintptr,QPersistentModelIndex> sourceIndexes;
@@ -132,7 +153,7 @@ private:
             proxyIds.clear();sourceIndexes.clear();nextId=1;
         }
     }
-    void finishReset() {if(resetDepth && --resetDepth==0)endResetModel();}
+    void finishReset() {if(resetDepth && --resetDepth==0){openGateRows.clear();collectOpenGate();endResetModel();}}
     void observe(QAbstractItemModel *source) {
         // Appending a root changes row coordinates when source roots move or
         // disappear. A reset intentionally invalidates all proxy selections at

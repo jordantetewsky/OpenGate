@@ -58,6 +58,8 @@ inline Snapshot project(QAbstractItemModel *source,const MacNativeCommandRecords
             if(++nodes>MacNativeCommandRecords::maximumEntries)return {{},"native-command-model-exceeds-limit"};
             const auto index=source->index(row,0,parent.index);if(!index.isValid())return {{},"native-command-model-invalid"};
             if(source->hasChildren(index)){pending.append({index,parent.depth+1});continue;}
+            // Presentation aliases borrow a native record; its original index remains authoritative.
+            if(index.data(Qt::UserRole+700).toBool())continue;
             const auto value=index.data(357);
             if(!value.isValid())continue; // Empty native categories have no ActionEntry.
             if(value.userType()!=QMetaType::ULongLong)return {{},"native-command-role-type-mismatch"};

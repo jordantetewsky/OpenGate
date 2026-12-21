@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "trackpadmonitorfeed.h"
+#include "trackpadgestureart.h"
+#include <QPainter>
+#include <QElapsedTimer>
+#include <cmath>
+#include <algorithm>
+#include <QTimer>
+#include <QWidget>
+#include <QCheckBox>
+#include <QResizeEvent>
+
+namespace Unbound {
+// A real-time view of the admitted gesture and command. No timer or feed
+// subscription survives a hide; paint requests are coalesced only when visible.
+class TrackpadGestureMonitor : public QWidget {
+public:
+    explicit TrackpadGestureMonitor(QWidget *parent):QWidget(parent) {
+        setMinimumSize(240,160);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);sticky=new QCheckBox(tr("Keep last mapped tool visible"),this);sticky->setChecked(true);connect(sticky,&QCheckBox::toggled,this,[this]{update();});redraw.setSingleShot(true);redraw.setInterval(33);
+        connect(&redraw,&QTimer::timeout,this,[this]{
+            if(animation.isValid()){
+                animationPhase=std::min(1.,animation.elapsed()/420.)*6.283185307179586;
+                if(animation.elapsed()<420)redraw.start();else animation.invalidate();
+            }
+            update();
+        });
+    }
+    QSize sizeHint() const override {return QSize(320,250);}
+    ~TrackpadGestureMonitor() override {if(subscribed)TrackpadMonitorFeed::subscribe({});}
+protected:
+    void showEvent(QShowEvent *) override {
+        subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
+            if(next.fingers>0 && frame.fingers==0){trails={};if(frame.coasting)clickPulse=false;}
+            const auto actionName=next.action.toLower();
+            const bool oneShot=actionName.contains("split") || actionName.contains("blade") || actionName.contains("previous clip") || actionName.contains("next clip") || actionName.contains("previous edit") || actionName.contains("next edit") || actionName.contains("undo") || actionName.contains("redo");
+            if(!next.action.isEmpty() && next.action!=frame.action){
+                if(next.action!=lastAction)angle=0;
+                animation.invalidate();animationPhase=0;
+                if(oneShot)animation.start();
+            }
+            const bool pinch=next.fingers==2 && next.magnification!=0;
+            if(pinch && !frame.magnification){trails={};angle=0;}
+            frame=next;if(!frame.fingers)trails={};const bool jog=actionName.contains("jog") || actionName.contains("scrub");
+            angle+=next.delta*(jog?6.283185307179586/32.:.06);
+            if(jog && next.delta)clickPulse=true;
+            if(pinch){
+                angle=std::clamp(angle+next.magnification*3.,-2.,2.);
+                if(frame.pointCount!=2){
+                    const auto spacing=float(std::clamp(.17*std::exp(angle*.4),.06,.40));
+                    frame.points={.5f-spacing,.5f,.5f+spacing,.5f};frame.pointCount=2;
+                }
+            }
+            if(!next.action.isEmpty())lastAction=next.action;
+            for(int i=0;frame.fingers && i<frame.pointCount && i<4;++i){auto &trail=trails[i];trail.append(QPointF(frame.points[i*2],1-frame.points[i*2+1]));if(trail.size()>48)trail.removeFirst();}
+            if(!redraw.isActive())redraw.start();
+        });
+        update();
+    }
+    void hideEvent(QHideEvent *) override {
+        if(subscribed)TrackpadMonitorFeed::subscribe({});subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};angle=0;trails={};lastAction.clear();
+    }
+    void resizeEvent(QResizeEvent *event) override {sticky->setGeometry(10,height()-25,width()-20,22);QWidget::resizeEvent(event);}
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.fillRect(rect(),palette().color(QPalette::Window));
+        const auto fg=palette().color(QPalette::WindowText);
+        const QRectF canvas(10,30,std::max(1,width()-20),std::max(1,height()-85));
+        p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
+        const bool active=frame.coasting || frame.fingers>=3 || (frame.fingers==2 && frame.magnification!=0);
+        const QString action=active && !frame.action.isEmpty()?frame.action:sticky->isChecked()?lastAction:QString();
+        const bool assigned=!action.isEmpty() && action!=tr("Unassigned");
+        const auto inner=canvas.adjusted(8,8,-8,-8);
+        QRectF artwork=inner,surface=inner;
+        if(assigned) {
+            const bool stacked=inner.height()>inner.width()*1.05;
+            const double contactExtent=stacked?std::min(inner.height()*.28,inner.width()*.60):
+                std::min(inner.width()*.30,inner.height()*.64);
+            if(stacked) {
+                artwork.setHeight(std::max(1.,inner.height()-contactExtent));
+                surface.setTop(artwork.bottom());
+            } else {
+                artwork.setWidth(std::max(1.,inner.width()-contactExtent));
+                surface.setLeft(artwork.right());
+            }
+            TrackpadGestureArt::draw(p,artwork,action,animation.isValid() || animationPhase>0?animationPhase:angle,false,clickPulse);
+        }
+        if(active && frame.fingers)TrackpadGestureArt::drawTouches(p,surface,trails,frame.pointCount);
+        p.setPen(fg);p.drawText(QRect(10,4,width()-20,23),Qt::AlignLeft|Qt::AlignVCenter,frame.coasting?tr("Jog wheel · Flick"):active?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture.isEmpty()?tr("Recognizing gesture"):frame.gesture):tr("Waiting for gesture"));
+        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,action+(frame.delta?tr("  ·  %1 increments").arg(frame.delta):QString()));
+        if(clickPulse){clickPulse=false;if(!redraw.isActive())redraw.start();}
+    }
+private:
+    TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
+    QTimer redraw;QElapsedTimer animation;double animationPhase=0;
+    bool subscribed=false,clickPulse=false;
+    double angle=0;
+};
+}

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+#include "../../../src/platforms/macos/trackpadtimelinepinch.h"
+#include <QApplication>
+#include <QVBoxLayout>
+#include <cassert>
+#include <cstdio>
+
+class WheelReceiver : public QWidget {
+public:
+    using QWidget::QWidget;
+    int events=0;
+    QPoint pixels,angle;
+    QPointF globalPosition;
+    Qt::KeyboardModifiers modifiers;
+protected:
+    void wheelEvent(QWheelEvent *event) override {
+        ++events;pixels=event->pixelDelta();angle=event->angleDelta();
+        globalPosition=event->globalPosition();modifiers=event->modifiers();event->accept();
+    }
+};
+class NativeTimeline : public QGraphicsView {
+public:
+    using QGraphicsView::QGraphicsView;
+    int events=0;
+    int lastDelta=0;
+protected:
+    void wheelEvent(QWheelEvent *event) override {
+        assert(event->modifiers()==Qt::AltModifier);
+        ++events;lastDelta=event->angleDelta().y();event->accept();
+    }
+};
+int main(int argc,char **argv) {
+    QApplication app(argc,argv);
+    QWidget window;auto *layout=new QVBoxLayout(&window);
+    auto *timeline=new QWidget(&window);timeline->setObjectName("frameConformTimelines");
+    auto *timelineLayout=new QVBoxLayout(timeline);layout->addWidget(timeline);
+    auto *layer=new WheelReceiver(timeline);layer->setObjectName("openGateTimelineContentLayer");timelineLayout->addWidget(layer);
+    auto *native=new NativeTimeline(timeline);native->setObjectName("m_TiTimelineView");timelineLayout->addWidget(native);
+    auto *other=new WheelReceiver(&window);layout->addWidget(other);
+    window.show();app.processEvents();
+    QTouchDevice touchpad;touchpad.setType(QTouchDevice::TouchPad);
+    Unbound::TrackpadTimelinePinch pinch;
+    const auto event=[&](Qt::NativeGestureType type,double value,QWidget *widget) {
+        const QPointF global=widget->mapToGlobal(QPoint(6,8));
+        return QNativeGestureEvent(type,&touchpad,QPointF(6,8),QPointF(6,8),global,value,0,0);
+    };
+    auto spread=event(Qt::ZoomNativeGesture,.12,layer);
+    assert(!pinch.handle(layer,other,spread,false));assert(layer->events==0);
+    assert(!pinch.handle(other,layer,spread,false));assert(other->events==0);
+    assert(pinch.handle(layer,layer,spread,false));assert(layer->events==1);
+    assert(layer->modifiers==Qt::AltModifier && layer->pixels.y()>0 && layer->angle.y()==layer->pixels.y()*2);
+    assert(layer->globalPosition==spread.screenPos());
+    auto contract=event(Qt::ZoomNativeGesture,-.12,layer);
+    assert(pinch.handle(layer,layer,contract,false));assert(layer->events==2 && layer->pixels.y()<0);
+    assert(pinch.handle(layer,layer,spread,true));assert(layer->events==2);
+    auto nativeZoom=event(Qt::ZoomNativeGesture,.12,native->viewport());
+    assert(pinch.handle(native->viewport(),native,nativeZoom,false));assert(native->events==1 && native->lastDelta>0);
+    auto rotate=event(Qt::RotateNativeGesture,.12,layer);
+    assert(!pinch.handle(layer,layer,rotate,false));assert(layer->events==2);
+    auto end=event(Qt::EndNativeGesture,0,layer);assert(!pinch.handle(layer,layer,end,false));
+    auto slight=event(Qt::ZoomNativeGesture,.001,layer);
+    assert(pinch.handle(layer,layer,slight,false));assert(layer->events==2);
+    for(int i=0;i<4;++i) {
+        assert(!pinch.handle(nullptr,layer,slight,false)); // QWindow delivery precedes QWidget.
+        assert(pinch.handle(layer,layer,slight,false));
+    }
+    assert(layer->events==3);
+    std::puts("PASS focused native and scaled Timeline pinch, direction, fractional motion and multi-contact exclusion");
+}

@@ -31,7 +31,7 @@ public:
         splitter->setHandleWidth(7);splitter->setChildrenCollapsible(false);
         splitter->setStyleSheet("QSplitter#openGateSpeedEditorDivider::handle:vertical { background: #33353a; border-top: 1px solid #45474b; border-bottom: 1px solid #202125; }"
                                "QSplitter#openGateSpeedEditorDivider::handle:vertical:hover { background: #505258; }");
-        layout->addWidget(splitter,1);diagram=new SpeedEditorDiagram(splitter);
+        layout->addWidget(splitter,1);auto *diagramContainer=new QWidget(splitter);auto *diagramLayout=new QVBoxLayout(diagramContainer);diagramLayout->setContentsMargins(0,0,0,8);diagram=new SpeedEditorDiagram(diagramContainer);diagramLayout->addWidget(diagram);
         auto lowerContent=new QWidget(splitter);auto lower=new QHBoxLayout(lowerContent);lower->setContentsMargins(0,0,0,0);
         auto selectedBox=new QWidget(lowerContent);auto details=new QVBoxLayout(selectedBox);
         behaviorControls=new SpeedEditorBehaviorControls(selectedBox);details->addWidget(behaviorControls);
@@ -57,6 +57,14 @@ public:
         };
         connect(contextChoice,qOverload<int>(&QComboBox::currentIndexChanged),this,[this]{rows->selectContext(contextChoice->currentData().toString());});
         browser->assignRequested=[this]{assignCommand();};
+        browser->setRemoveAssignment([this](const QString &id,const QString &label){
+            if(!profileOwner->writable())return;
+            for(const auto &reference:speedEditorAssignmentReferences(profileOwner->current())) {
+                if(reference.command==id && reference.label==label) {
+                    profileControls->report(profileOwner->assign(reference.key,reference.gesture,{{"unassigned",true}},reference.modifier,reference.context));return;
+                }
+            }
+        });
         rows->chooseCommandRequested=[this]{
             auto target=speedEditorControlName(diagram->selectedKey())+" · "+SpeedEditorProfile::gestureLabel(rows->selectedGesture());
             if(!rows->selectedModifier().isEmpty())target+=" · while "+speedEditorControlName(rows->selectedModifier())+" held";

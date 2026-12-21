@@ -58,6 +58,9 @@
 #include "clipcolorpreviewcommands.h"
 #include "colormanagerpanel.h"
 #include "inputcustomizationpanel.h"
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+#include "trackpadgesturemonitorpanel.h"
+#endif
 #include "nativekeyboardentryroute.h"
 #include "panelcommandmenu.h"
 #include "nativeeditcommands.h"
@@ -79,10 +82,20 @@ class PanelControls : public QWidget
         QJsonObject saved = {};
     };
 public:
+    QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
+    QJsonObject nativeHeldKeyboardBindings() const {return commands?commands->nativeHeldKeyboardBindings():QJsonObject{};}
+    QKeySequence nativeEditClipToggleShortcut() const {return commands?commands->nativeEditClipToggleShortcut():QKeySequence{};}
+    QStringList nativeShortcutOwners(const QKeySequence &sequence) const {return commands?commands->nativeShortcutOwners(sequence):QStringList{};}
+    QString activeKeyboardPreset() const {return commands?commands->activeKeyboardPreset():QString();}
+    void setKeyboardLayer(std::function<void(QDialog *)> attach,std::function<void()> changed) {
+        inputCustomizationPanel.setKeyboardLayer(std::move(attach));
+        if(commands)commands->keyboardPresetChanged=std::move(changed);
+    }
     explicit PanelControls(Unbound::InputCustomizationPanel::Factory keyboardFactory=Unbound::NativeKeyboardEditor::create,
         std::shared_ptr<Unbound::SpeedEditorProfiles> deviceProfiles={},
-        Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={})
-        : QWidget(nullptr, Qt::Window), inputCustomizationPanel(std::move(keyboardFactory),std::move(deviceProfiles),std::move(speedEditorRuntimeStatus))
+        Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={},
+        std::shared_ptr<Unbound::TrackpadPreferences> trackpadPreferences={})
+        : QWidget(nullptr, Qt::Window), inputCustomizationPanel(std::move(keyboardFactory),std::move(deviceProfiles),std::move(speedEditorRuntimeStatus),std::move(trackpadPreferences))
     {
         setObjectName(QStringLiteral("unboundPanelTest"));
         setWindowTitle(QStringLiteral("OpenGate Panel Manager"));
@@ -229,6 +242,10 @@ public:
         if(inputCustomizationEnabled) {
             Panel input{Unbound::InputCustomizationPanel::label(),Unbound::InputCustomizationPanel::id(),"",false};
             input.layoutIndependent=true;panels.append(input);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+            Panel monitor{Unbound::TrackpadGestureMonitorPanel::label(),Unbound::TrackpadGestureMonitorPanel::id(),"",false};
+            panels.append(monitor);
+#endif
         }
         settings.data=Unbound::migrateWorkspaceHeader(settings.data);
         const QJsonObject savedPanels = settings.data["panels"].toObject();
@@ -459,8 +476,8 @@ public:
         workspaceMenu->showPanelShortcuts=[this] { commands->showEditor(); };
         auto panelCallers=new Unbound::PanelCallerMenu(this);
         panelCallers->currentPage=[] { return Unbound::currentWorkspacePage(Unbound::resolveMainWindow()); };
-        for (int i=0;i<panels.size();++i) if(panels[i].name!="frameEditToolbarTop")panelCallers->add({panels[i].name,panels[i].label,"edit",
-            [this] { return !quitting && page() && page()->isVisible(); },
+        for (int i=0;i<panels.size();++i) if(panels[i].name!="frameEditToolbarTop")panelCallers->add({panels[i].name,panels[i].label,panels[i].name=="openGateGestureMonitor"?"global":"edit",
+            [this,i] { return !quitting && page() && (page()->isVisible() || panels[i].name=="openGateGestureMonitor"); },
             [this,i] {
                 if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar")return workspaceHeader->shown();
                 return panelShown(i);
@@ -519,6 +536,10 @@ public:
             toolbarDoors->add({panels[i].name,"Keyboard & Panels",
                 [this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);}});
+        if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name=="openGateGestureMonitor")
+            toolbarDoors->add({panels[i].name,"Gesture Monitor",[this,i]{return panelShown(i);},
+                [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);},
+                [this,i](QPoint point){beginPanelDrag(i,point);}});
         headers=new Unbound::WorkspaceHeaders(this);
         for (int i=0;i<panels.size();++i) headers->add({panels[i].name,panels[i].label,
             [this,i]() -> QWidget * { return panels[i].session->active() && panels[i].session->window() ? panels[i].session->window()->window() : nullptr; },
@@ -682,7 +703,7 @@ private:
     void showPanel(int i,bool visible,bool activate=true)
     {
         if(visible&&panels[i].name==Unbound::InputCustomizationPanel::id())inputCustomizationPanel.recalled();
-        if(visible&&(panels[i].name==Unbound::ColorManagerPanel::id()||panels[i].name==Unbound::InputCustomizationPanel::id())&&!panels[i].session->active()){requestUndock(i);return;}
+        if(visible&&(panels[i].name==Unbound::ColorManagerPanel::id()||panels[i].name==Unbound::InputCustomizationPanel::id()||panels[i].name=="openGateGestureMonitor")&&!panels[i].session->active()){requestUndock(i);return;}
         if(!visible && expansionController->retainsExpansionOnHide(i)){expansionController->close(i);return;}
         if(visible && panels[i].layoutIndependent && panels[i].saved["expanded"].toBool() &&
            panels[i].session->active() && !panels[i].session->grouped() && expansionController->index()!=i)
@@ -978,6 +999,9 @@ private:
         }
         if (!restoring) { if(!p.layoutIndependent)enterManagedFromGesture(p.name);p.saved["hidden"] = false; }
         if(p.name==Unbound::ColorManagerPanel::id())colorManagerPanel.ensure(root);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(p.name==Unbound::TrackpadGestureMonitorPanel::id())gestureMonitor.ensure(root);
+#endif
         QWidget *target = Unbound::panelSurface(root, p.name);
         if (!restoring && p.name=="frameEditToolbarTop" && panels[1].session->active() && target && !target->isVisible()) {
             showPanel(1,true);
@@ -1050,7 +1074,7 @@ private:
             {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
         const bool staged=workspaceRestore->active() && nativeWorkspace->requiredPanels().contains(p.name);
         const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,staged) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id(),staged,managedOwner);
+            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id()||p.name=="openGateGestureMonitor",staged,managedOwner);
         if (error.isEmpty()) {
             groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
@@ -1425,6 +1449,9 @@ private:
     QList<Panel> panels;
     Unbound::ColorManagerPanel colorManagerPanel;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+    Unbound::TrackpadGestureMonitorPanel gestureMonitor;
+#endif
     Unbound::NativeKeyboardEntryRoute *nativeKeyboardEntry=nullptr;
     Unbound::NativeSurfaceDoors nativeSurfaceDoors;
     Unbound::NativePanelToggles *nativeToggles=nullptr;

@@ -10,7 +10,7 @@ namespace Unbound {
 // No assignment, paint, inspection, project persistence or command ownership.
 class TimelineClipSelection {
 public:
-    struct Clip { QPointer<QGraphicsView> surface;QPointer<QGraphicsObject> object; };
+    struct Clip { QPointer<QGraphicsView> surface;QPointer<QGraphicsObject> object;QPointer<QGraphicsObject> selectedItem={}; };
     static QGraphicsObject *container(QGraphicsItem *item) {
         for (auto p=item;p;p=p->parentItem())
             if (auto object=p->toGraphicsObject())
@@ -35,7 +35,7 @@ public:
         for(auto surface:views(root))if(surface->scene())
             for(auto item:surface->scene()->selectedItems())
                 if(auto clip=container(item))if(!seen.contains(clip)) {
-                    seen.insert(clip);result.append({surface,clip});
+                    seen.insert(clip);result.append({surface,clip,item->toGraphicsObject()});
                 }
         return result;
     }

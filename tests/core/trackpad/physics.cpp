@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+#include "../../../src/core/trackpadphysics.h"
+#include "../../../src/core/trackpadwheellifecycle.h"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+
+using Physics=Unbound::TrackpadPhysics;
+int main() {
+    Physics::Settings settings;
+    settings.three=Physics::Mode::Linear;
+    settings.four=Physics::Mode::Off;
+    Physics engine(settings);
+    assert(engine.sample({1,0.2,0.5,3,1})==0);
+    assert(engine.sample({1.01,0.3,0.5,3,1})>0);
+    assert(engine.sample({1.02,0.25,0.5,3,1})<0);
+    engine.sample({1.03,0,0,0,0});
+    assert(engine.moving());
+    assert(engine.tick(1.05)<0);
+    assert(engine.sample({1.06,0.2,0.5,1,3})==0);
+    assert(!engine.moving());
+    assert(engine.tick(1.07)==0);
+    assert(engine.sample({1.08,0.4,0.5,4,2})==0);
+    assert(engine.sample({1.09,0.7,0.5,4,2})==0);
+    settings.four=Physics::Mode::Circular;
+    engine.configure(settings);
+    int turn=0;
+    for(int i=0;i<=40;++i) {
+        const double a=i*0.1;
+        turn+=engine.sample({2.0+i*0.01,0.5+0.1*std::cos(a),0.5+0.1*std::sin(a),4,4});
+    }
+    assert(turn < -20); // Counterclockwise is backward.
+    engine.stop();
+    turn=0;
+    for(int i=0;i<=40;++i) {
+        const double a=-i*0.1;
+        turn+=engine.sample({2.5+i*0.01,0.5+0.1*std::cos(a),0.5+0.1*std::sin(a),4,4});
+    }
+    assert(turn>20); // Clockwise is forward.
+    int reverse=0;
+    for(int i=1;i<=15;++i) {
+        const double a=-4.0+i*0.1;
+        reverse+=engine.sample({2.9+i*0.01,0.5+0.1*std::cos(a),0.5+0.1*std::sin(a),4,4});
+    }
+    assert(reverse<0);
+    assert(engine.sample({3.06,0.9,0.5,4,5})==0);
+    settings.three=Physics::Mode::Automatic;
+    engine.configure(settings);
+    int horizontal=0;
+    for(int i=0;i<12;++i)horizontal+=engine.sample({3.0+i*0.01,0.2+i*0.01,0.5,3,1});
+    assert(horizontal>10);
+    engine.stop();
+    assert(engine.tick(4)==0);
+    for(int fingers:{3,4}) {
+        for(bool invert:{false,true}) {
+            settings.three=settings.four=Physics::Mode::Circular;settings.invert=invert;
+            for(int sign:{-1,1}) {
+                engine.configure(settings);
+                int total=0;
+                for(int i=0;i<50;++i) {
+                    const double angle=sign*i*0.1;
+                    total+=engine.sample({5+i*0.01,0.5+0.1*std::cos(angle),0.5+0.1*std::sin(angle),fingers,9});
+                }
+                assert((total>0)==((sign<0)!=invert));
+            }
+        }
+    }
+    settings.three=settings.four=Physics::Mode::Automatic;settings.invert=false;
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double radius:{0.06,0.25}) {
+        engine.configure(settings);
+        int finalArc=0;
+        for(int i=0;i<100;++i) {
+            const auto angle=sign*i*0.04;
+            const int delta=engine.sample({7+i*0.01,0.5+radius*std::cos(angle),0.5+radius*std::sin(angle),fingers,9});
+            if(i>=25)finalArc+=delta;
+        }
+        assert((finalArc>0)==(sign<0));
+    }
+    settings.threeLockAxis=settings.fourLockAxis=true;
+    settings.threeVertical=settings.fourVertical=true;
+    for(int fingers:{3,4})for(int sign:{-1,1})for(bool vertical:{false,true}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<20;++i) {
+            auto delta=engine.sample({9+i*0.01,0.5+(vertical?0.0003*std::sin(i):sign*i*0.006),0.5+(vertical?sign*i*0.006:0.0003*std::sin(i)),fingers,1});
+            if(delta)assert(engine.axis()==(vertical?Physics::Axis::Vertical:Physics::Axis::Horizontal));
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
+    for(int fingers:{3,4})for(int sign:{-1,1}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<24;++i) {
+            const auto offset=0.002*std::sin(i*0.45);
+            const auto delta=engine.sample({9+i*0.01,0.5+sign*i*0.009,0.5+offset,fingers,4});
+            if(delta)assert(engine.axis()==Physics::Axis::Horizontal);
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double radius:{0.06,0.25}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<100;++i) {
+            const auto angle=sign*i*0.04;
+            auto delta=engine.sample({9+i*0.01,0.5+radius*std::cos(angle),0.5+radius*std::sin(angle),fingers,1});
+            if(delta)assert(engine.axis()==Physics::Axis::Circular);
+            total+=delta;
+        }
+        assert(total*sign<0);
+    }
+    // Vertical swipes on a mapped modifier layer can begin with a small
+    // sideways curve as the fingers land. The axis must remain vertical.
+    for(int fingers:{3,4})for(int sign:{-1,1}){
+        engine.configure(settings);int total=0;
+        for(int i=0;i<24;++i){
+            const double lateral=.0025*std::sin(i*.8);
+            const int delta=engine.sample({9+i*.01,.5+lateral,.5+sign*i*.008,fingers,5});
+            if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
+    // Placement jitter can initially move a centroid opposite the intended
+    // straight swipe. The first admitted step must follow the established
+    // path, with no fixed time gate or opposite-step carryover.
+    for(int fingers:{3,4})for(int sign:{-1,1}){
+        for(auto mode:{Physics::Mode::Linear,Physics::Mode::Automatic}){
+            settings.three=settings.four=mode;engine.configure(settings);
+            assert(engine.sample({9.0,.5,.5,fingers,5})==0);
+            assert(engine.sample({9.01,.5-sign*.002,.5004,fingers,5})==0);
+            int first=0;
+            for(int i=1;i<=18;++i){
+                const int delta=engine.sample({9.01+i*.01,.5+sign*i*.009,.5+.002*std::sin(i*.28),fingers,5});
+                if(delta && !first)first=delta;
+                if(delta)assert(engine.axis()==Physics::Axis::Horizontal && delta*sign>0);
+            }
+            assert(first*sign>0);
+        }
+    }
+    // A short exploratory swipe followed by a reversal before classification
+    // must recognize the new straight path without requiring the first path
+    // to be cancelled by a long movement in the opposite direction.
+    for(int fingers:{3,4})for(int sign:{-1,1}){
+        settings.three=settings.four=Physics::Mode::Automatic;engine.configure(settings);
+        engine.sample({9.5,.5,.5,fingers,5});
+        for(int i=1;i<=3;++i)assert(engine.sample({9.5+i*.01,.5+sign*i*.007,.5,fingers,5})==0);
+        int reverse=0;
+        for(int i=1;i<=10;++i){
+            const int delta=engine.sample({9.53+i*.01,.5+sign*(.021-i*.007),.5,fingers,5});
+            assert(delta*sign<=0);
+            if(delta)assert(engine.axis()==Physics::Axis::Horizontal);
+            reverse+=delta;
+        }
+        assert(reverse*sign<0);
+    }
+    settings.threeLockAxis=settings.fourLockAxis=false;
+    settings.threeVertical=settings.fourVertical=false;
+    settings.three=Physics::Mode::Linear;settings.four=Physics::Mode::Circular;
+    settings.invert=false;settings.flickHalfLife=0.18;
+    engine.configure(settings);
+    assert(engine.sample({10,0.2,0.5,3,9})==0);
+    assert(engine.sample({10.01,0.31,0.5,3,9})==1); // Initial landing is bounded.
+    assert(engine.sample({10.02,0.36,0.5,3,9})>1); // Sustained motion is responsive.
+    assert(engine.sample({10.03,0.8,0.5,2,6})==0);
+    assert(engine.sample({10.04,0.9,0.5,1,2})==0);
+    assert(!engine.moving());
+    assert(engine.sample({10.05,0,0,0,0})==0);
+    assert(engine.moving() && engine.tick(10.07)>0); // Full lift starts the optional flick.
+    assert(engine.sample({10.08,0.4,0.5,2,6})==0 && !engine.moving());
+    // Partial contact release does not switch to the other configured gesture.
+    engine.configure(settings);
+    assert(engine.sample({11,0.2,0.5,4,9})==0);
+    assert(engine.sample({11.01,0.2,0.5,3,6})==0);
+    assert(engine.sample({11.02,0.3,0.5,3,6})==0);
+    engine.sample({11.03,0,0,0,0});
+    assert(engine.sample({11.04,0.3,0.5,3,6})==0);
+    assert(engine.sample({11.05,0.4,0.5,3,6})==1);
+    engine.sample({11.06,0.5,0.5,2,4});
+    engine.sample({11.20,0.5,0.5,2,4});
+    engine.sample({11.21,0,0,0,0});
+    assert(!engine.moving()); // A lingering finger is a stop, not a flick.
+    settings.three=Physics::Mode::Automatic;
+    engine.configure(settings);
+    engine.sample({12,0.1,0.5,3,1});
+    assert(engine.sample({12.01,0.15,0.5,3,1})==0); // No buffered classification burst.
+    assert(engine.sample({12.02,0.18,0.5,3,1})==1);
+    // Equal displacement at slow speed is finer, but normal high-speed gain
+    // is preserved. Fractional motion still accumulates into genuine steps.
+    settings.three=Physics::Mode::Linear;settings.precisionGain=0.35;
+    const auto run=[&](double dt,double gain) {
+        settings.precisionGain=gain;engine.configure(settings);
+        int total=0;
+        for(int i=0;i<=20;++i)total+=engine.sample({13+i*dt,0.2+i*0.004,0.5,3,1});
+        return total;
+    };
+    assert(run(0.05,0.35)<run(0.05,1.0));
+    assert(run(0.004,0.35)==run(0.004,1.0));
+    settings.three=Physics::Mode::Linear;settings.threeVertical=true;settings.precisionGain=1;
+    engine.configure(settings);
+    engine.sample({14,0.5,0.3,3,1});
+    assert(engine.sample({14.01,0.5,0.33,3,1})>0);
+    assert(engine.axis()==Physics::Axis::Vertical);
+    assert(engine.sample({14.02,0.5,0.26,3,1})<0);
+    settings.threeVertical=false;engine.configure(settings);
+    engine.sample({15,0.5,0.3,3,1});
+    assert(engine.sample({15.01,0.5,0.35,3,1})==0);
+    assert(engine.axis()==Physics::Axis::Horizontal);
+    // Reversal cannot emit old-direction fractional carryover. Inertia begins
+    // only at lift and respects the enabled decay setting.
+    settings.three=Physics::Mode::Linear;settings.flickHalfLife=0.28;
+    engine.configure(settings);
+    engine.sample({15.2,0.2,0.5,3,1});
+    assert(engine.sample({15.21,0.3,0.5,3,1})>0);
+    assert(engine.sample({15.22,0.4,0.5,3,1})>0);
+    assert(engine.sample({15.23,0.35,0.5,3,1})<0 && !engine.moving());
+    assert(engine.tick(15.235)==0);
+    engine.sample({15.24,0,0,0,0});
+    assert(engine.moving() && engine.tick(15.26)<0);
+    settings.flickHalfLife=0;engine.configure(settings);
+    engine.sample({15.3,0.2,0.5,3,1});
+    engine.sample({15.31,0.3,0.5,3,1});engine.sample({15.32,0.4,0.5,3,1});
+    engine.sample({15.33,0,0,0,0});
+    assert(!engine.moving() && engine.tick(15.35)==0);
+    Unbound::TrackpadWheelLifecycle wheel;
+    wheel.configure(true,false);
+    wheel.observe(2,16);assert(!wheel.suppress(16,false));
+    wheel.observe(3,16.01);assert(wheel.suppress(16.01,false));
+    wheel.observe(2,16.02);assert(wheel.suppress(17,false));
+    wheel.observe(1,17.1);assert(wheel.suppress(18,false));
+    wheel.observe(0,18.1);assert(wheel.suppress(18.15,true));
+    assert(!wheel.suppress(18.3,true));
+    assert(wheel.suppressedFingers(18.3,true,true)==3);
+    assert(!wheel.suppressedFingers(18.3,false,false));
+    wheel.observe(2,18.31);assert(!wheel.suppress(18.31,false));
+    assert(!wheel.suppressedFingers(18.32,true,true));
+    wheel.observe(0,18.4);
+    wheel.observe(4,19);wheel.observe(3,19.1);assert(!wheel.suppress(19.1,false));
+    std::puts("Trackpad physics fixtures passed");
+}

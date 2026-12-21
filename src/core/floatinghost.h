@@ -173,6 +173,11 @@ protected:
         QWidget::resizeEvent(event);
         if (pinButton) updatePin();
     }
+    void showEvent(QShowEvent *event) override
+    {
+        QWidget::showEvent(event);
+        if(chromeInitialized)QTimer::singleShot(0,this,[this]{updatePin();});
+    }
     void hideEvent(QHideEvent *event) override
     {
         if (dragging) finishPointerDrag(true, true, "hidden");
@@ -189,6 +194,9 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         const auto type = event->type();
+#ifdef Q_OS_MAC
+        if(type==QEvent::ApplicationStateChange && pinned() && isVisible())updatePin();
+#endif
         if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease && type != QEvent::MouseMove &&
             type != QEvent::KeyPress && type != QEvent::ApplicationDeactivate && type != QEvent::WindowDeactivate) return false;
         if (!dragging && QWidget::mouseGrabber() == this &&
@@ -240,11 +248,12 @@ private:
     {
         if (!pinButton) return;
         QPointer<WorkspaceFloatingHost> alive(this);
-        const bool native = chrome != WindowChrome::Hidden && setNativePin(this, pinned(), [alive](bool value) {
+        const bool native = setNativePin(this, pinned(), [alive](bool value) {
             if (alive) { logEvent(QStringLiteral("input.button.clicked"), {{"label", "Pin window"}, {"window", alive->objectName()}, {"checked", value}, {"native", true}}); alive->setPinned(value); }
         });
-        pinButton->setVisible(!native);
-        if (!native) { pinButton->setGeometry(8, 4, 16, 16); pinButton->raise(); }
+        const bool fallback=!native || chrome==WindowChrome::Hidden;
+        pinButton->setVisible(fallback);
+        if (fallback) { pinButton->setGeometry(8, 4, 16, 16); pinButton->raise(); }
     }
     void movePointerDrag(const QPoint &global, bool bypass)
     {
