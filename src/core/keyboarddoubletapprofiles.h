@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "atomicjsonfile.h"
+#include "settingsprofile.h"
+#include <QKeySequence>
+#include <QJsonParseError>
+
+namespace Unbound {
+// Owns only OpenGate's double-tap layer, keyed by the exact native keyboard
+// preset name. Resolve's original preset files and native single keys are read-only.
+class KeyboardDoubleTapProfiles {
+public:
+    explicit KeyboardDoubleTapProfiles(QString path=settingsProfilePath("KeyboardDoubleTap.json")):path(std::move(path)) {
+        QFile file(this->path);if(!file.exists())return;
+        if(!file.open(QIODevice::ReadOnly) || file.size()>4*1024*1024){failure="Double Tap profiles could not be read.";return;}
+        QJsonParseError parse;
+        const auto doc=QJsonDocument::fromJson(file.readAll(),&parse);
+        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || doc.object()["version"].toInt()!=1 || !doc.object()["presets"].isObject()) {
+            failure="Double Tap profiles have an unsupported format.";return;
+        }
+        const auto candidate=doc.object()["presets"].toObject();
+        for(auto it=candidate.begin();it!=candidate.end();++it) {
+            if(it.key().isEmpty() || it.key().size()>512 || !it.value().isObject()){failure="Invalid keyboard preset.";return;}
+            const auto entries=it.value().toObject();
+            for(auto entry=entries.begin();entry!=entries.end();++entry)if(!validKey(entry.key()) || !validBinding(entry.value().toObject())) {
+                failure="Invalid Double Tap assignment.";return;
+            }
+        }
+        presets=candidate;
+    }
+    QString error() const{return failure;}
+    QJsonObject assignments(const QString &preset) const{return presets[preset].toObject();}
+    QString assign(const QString &preset,const QKeySequence &key,const QString &command,const QString &label) {
+        const auto encoded=key.toString(QKeySequence::PortableText);
+        if(!validKey(encoded) || !validBinding({{"command",command},{"label",label}}))return "Invalid Double Tap key or command.";
+        auto next=assignments(preset);next[encoded]=QJsonObject{{"command",command},{"label",label}};
+        return write(preset,next);
+    }
+    QString remove(const QString &preset,const QKeySequence &key) {
+        auto next=assignments(preset);next.remove(key.toString(QKeySequence::PortableText));return write(preset,next);
+    }
+    QString clear(const QString &preset){return write(preset,{});}
+private:
+    QString path,failure;
+    QJsonObject presets;
+    static bool validKey(const QString &text) {
+        const auto key=QKeySequence::fromString(text,QKeySequence::PortableText);
+        return !key.isEmpty() && key.count()==1 && key.toString(QKeySequence::PortableText)==text;
+    }
+    static bool validBinding(const QJsonObject &value) {
+        return value.size()==2 && value["command"].isString() && !value["command"].toString().isEmpty() &&
+            value["command"].toString().size()<=2048 && value["label"].isString();
+    }
+    QString write(const QString &preset,const QJsonObject &entries) {
+        if(!failure.isEmpty())return failure;
+        if(preset.isEmpty() || preset.size()>512)return "Select a saved native keyboard preset first.";
+        auto next=presets;if(entries.isEmpty())next.remove(preset);else next[preset]=entries;
+        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",1},{"presets",next}}))return "Could not save Double Tap assignments.";
+        presets=next;return {};
+    }
+};
+}
