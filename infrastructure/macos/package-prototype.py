@@ -24,6 +24,7 @@ def main():
     parser.add_argument('--hidden-receipt', type=pathlib.Path, required=True)
     parser.add_argument('--displayed-receipt', type=pathlib.Path)
     parser.add_argument('--candidate', action='store_true', help='Build a local candidate with displayed checks explicitly pending; never a verified release.')
+    parser.add_argument('--require-input-customization', action='store_true', help='Reject artifacts built without Keyboard & Panels and Trackpad Physics.')
     parser.add_argument('--tester-preview', action='store_true', help='Retain completed fixture failures in a downloadable tester preview.')
     parser.add_argument('--sign', action='store_true', help='Use the unique matching Developer ID Application and Installer identities.')
     parser.add_argument('--notary-profile', help='Existing notarytool Keychain profile name; never a password or API key.')
@@ -36,6 +37,8 @@ def main():
         parser.error('Distribution packages require --sign and --notary-profile; local candidates may remain unnotarized.')
     receipts = [args.hidden_receipt] + ([args.displayed_receipt] if args.displayed_receipt else [])
     inputs = load_inputs(root, args.artifacts, receipts, args.version, candidate=args.candidate, tester_preview=args.tester_preview)
+    if args.require_input_customization and not inputs['runtime_manifest'].get('input_customization_preview'):
+        parser.error('Input customization candidate must be built with OPENGATE_INPUT_CUSTOMIZATION_PREVIEW=1.')
     inputs['candidate'] = args.candidate
     inputs['tester_preview'] = args.tester_preview
     inputs['signing'] = identities() if args.sign else None
