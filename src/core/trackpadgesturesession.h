@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "trackpadgesturebindings.h"
+
+namespace Unbound {
+// One gesture's immutable binding context, direction-specific single invocation,
+// and explicitly enabled repeat cadence. No host command executes here.
+class TrackpadGestureSession {
+public:
+    struct Route {enum Kind {None,Jog,Command} kind=None;QString id;};
+    void begin(QJsonObject bindings,int fingers,QString scope) {
+        end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);
+    }
+    void end(){bindings={};fingers=0;scope="default";invoked.clear();lastCommandTime=0;custom=false;}
+    bool usedCustom() const {return custom;}
+    Route resolve(const QString &gesture,double now) {
+        if(!fingers)return {};
+        const auto binding=TrackpadGestureBindings::resolve(bindings,fingers,scope,gesture);
+        const auto type=binding["type"].toString();
+        if(type=="jog")return {Route::Jog,{}};
+        if(type!="command")return {};
+        custom=true;
+        const bool repeat=binding["repeat"].toBool();
+        if((!repeat && invoked.contains(gesture)) || (lastCommandTime && now-lastCommandTime<0.1))return {};
+        invoked.insert(gesture);lastCommandTime=now;
+        return {Route::Command,binding["id"].toString()};
+    }
+private:
+    QJsonObject bindings;
+    int fingers=0;
+    QString scope="default";
+    QSet<QString> invoked;
+    double lastCommandTime=0;
+    bool custom=false;
+};
+}

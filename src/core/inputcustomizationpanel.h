@@ -59,7 +59,7 @@ public:
         auto device=new SpeedEditorCustomization(deviceProfiles,tabs,NativeCommandIdentity::snapshot,runtimeStatus);speedEditor=device;
         tabs->addTab(device,"Speed Editor Customization");
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        tabs->addTab(new TrackpadPhysicsWidget(trackpadPreferences,tabs),"Trackpad Physics");
+        tabs->addTab(new TrackpadPhysicsWidget(trackpadPreferences,tabs,editor),"Trackpad Physics");
 #endif
         device->bindNativeCommands(editor);
         device->closeRequested=[this]{if(closeRequested)closeRequested();};

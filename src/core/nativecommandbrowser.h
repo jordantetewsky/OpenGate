@@ -115,6 +115,7 @@ public:
     QList<NativeCommandIdentity::Context> contexts() const {return catalog->scopes();}
     NativeCommandIdentity::Context commandContext(const QString &id) const {return catalog->context(id);}
     bool assignmentAvailable() const {return catalog->available();}
+    NativeCommandIdentity::Command commandDescriptor(const QString &id) const {return catalog->command(id);}
     QString commandLabel(const QString &id) const {const auto own=combined->ownLabel(id);return own.isEmpty()?catalog->label(id):own;}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
     std::function<void()> assignRequested,catalogChanged,choiceCanceled;

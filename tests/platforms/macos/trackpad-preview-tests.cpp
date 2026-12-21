@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #define OPENGATE_INPUT_CUSTOMIZATION_PREVIEW 1
 #include "../../../src/core/inputcustomizationpanel.h"
+#include "../../../src/core/trackpadgesturesession.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cassert>
@@ -19,18 +20,40 @@ int main(int argc,char **argv) {
     auto *tabs=qobject_cast<QTabWidget *>(panel.ensure(&page,error));
     assert(tabs && tabs->count()==3 && tabs->tabText(2)=="Trackpad Physics");
     auto *trackpad=tabs->widget(2);
-    auto *enabled=trackpad->findChild<QCheckBox *>();
+    auto *enabled=trackpad->findChild<QCheckBox *>("trackpadEnabled");
     assert(enabled && !enabled->isChecked());
+    auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && !flick->isChecked());
+    flick->click();assert(settings->value().flickEnabled);
     enabled->click();
     assert(settings->value().enabled);
-    auto combos=trackpad->findChildren<QComboBox *>();
-    assert(combos.size()==2);
-    combos[0]->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
-    combos[1]->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
+    auto *three=trackpad->findChild<QComboBox *>("trackpadThreeMode");
+    auto *four=trackpad->findChild<QComboBox *>("trackpadFourMode");
+    assert(three && four);
+    three->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
+    four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
     Unbound::TrackpadPreferences restored(path);
-    assert(restored.value().enabled && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
+    assert(restored.value().enabled && restored.value().flickEnabled && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
     enabled->click();
     assert(!Unbound::TrackpadPreferences(path).value().enabled);
-    std::puts("Trackpad preview tab, enablement and gesture persistence passed");
+    using Bindings=Unbound::TrackpadGestureBindings;
+    using Session=Unbound::TrackpadGestureSession;
+    auto value=settings->value();
+    Bindings::assign(value.bindings,3,"audio","up",{{"type","command"},{"id","gainUp"},{"label","Increase Gain"},{"repeat",true}});
+    Bindings::assign(value.bindings,3,"audio","down",{{"type","command"},{"id","gainDown"},{"label","Decrease Gain"},{"repeat",false}});
+    assert(settings->save(value).isEmpty());
+    assert(Unbound::TrackpadPreferences(path).value().bindings==value.bindings);
+    Session session;session.begin(value.bindings,3,"default");
+    assert(session.resolve("right",1).kind==Session::Route::Jog);
+    assert(session.resolve("up",1).kind==Session::Route::None);
+    session.begin(value.bindings,3,"audio");
+    assert(session.resolve("up",2).id=="gainUp");
+    assert(session.resolve("up",2.04).kind==Session::Route::None);
+    assert(session.resolve("up",2.12).id=="gainUp");
+    assert(session.resolve("down",2.25).id=="gainDown");
+    assert(session.resolve("down",2.4).kind==Session::Route::None);
+    assert(session.usedCustom());
+    auto *context=trackpad->findChild<QComboBox *>("trackpadAssignmentContext");
+    assert(context && trackpad->findChild<QPushButton *>("trackpadAssignment_clockwise"));
+    std::puts("Trackpad preview tab, context, command cadence and gesture persistence passed");
 }

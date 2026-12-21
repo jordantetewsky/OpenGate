@@ -11,18 +11,21 @@ namespace Unbound {
 class TrackpadPhysics {
 public:
     enum class Mode { Off, Linear, Circular, Automatic };
+    enum class Axis { Horizontal,Vertical,Circular };
     struct Settings {
         Mode three=Mode::Automatic, four=Mode::Off;
         double linearSensitivity=180, circularSensitivity=18;
         double flickHalfLife=0.18;
         double precisionGain=0.35;
         bool invert=false;
+        bool threeVertical=false,fourVertical=false,threeLockAxis=false,fourLockAxis=false;
     };
     struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;};
     explicit TrackpadPhysics(Settings settings):settings(settings) {}
     void configure(Settings value) {settings=value;stop();}
     void stop() {active=false;coasting=false;releasing=false;motionOwned=false;observedCount=0;fraction=0;velocity=0;}
     bool moving() const {return coasting;}
+    Axis axis() const {return selected==Mode::Circular?Axis::Circular:linearAxis;}
     int sample(const Sample &next) {
         if(!std::isfinite(next.time) || !std::isfinite(next.x) || !std::isfinite(next.y)){stop();return 0;}
         const auto mode=next.fingers==3?settings.three:next.fingers==4?settings.four:Mode::Off;
@@ -62,7 +65,12 @@ public:
         last=next;
         const double distance=std::hypot(dx,dy);
         if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
-        path+=distance;
+        path+=distance;travelX+=dx;travelY+=dy;
+        const bool verticalEnabled=next.fingers==3?settings.threeVertical:settings.fourVertical;
+        const bool lockAxis=next.fingers==3?settings.threeLockAxis:settings.fourLockAxis;
+        if(!axisChosen && selected==Mode::Linear && verticalEnabled && path>=0.012) {
+            linearAxis=std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
+        }
         headingX+=dx;headingY+=dy;
         double turn=0,turnInterval=dt;
         if(std::hypot(headingX,headingY)>=0.003) {
@@ -87,15 +95,16 @@ public:
         if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
-            } else if(path>=0.035) {
+            } else if(path>=(lockAxis?0.065:0.035)) {
                 selected=Mode::Linear;motion=0;
+                linearAxis=verticalEnabled && std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
             }
         } else if(selected==Mode::Circular)motion=turn*settings.circularSensitivity;
-        else if(mode==Mode::Automatic && curved) {
+        else if(mode==Mode::Automatic && curved && (!lockAxis || !motionOwned)) {
             // A wide arc may begin almost straight. Follow the sustained bend
             // when it becomes clear, without replaying prior displacement.
             selected=Mode::Circular;velocity=0;fraction=0;motion=turn*settings.circularSensitivity;
-        } else motion=dx*settings.linearSensitivity;
+        } else if(!verticalEnabled || axisChosen)motion=(linearAxis==Axis::Vertical?dy:dx)*settings.linearSensitivity;
         // Slow motion uses a continuous lower gain for single-frame control.
         // Faster motion reaches the original sensitivity without a speed jump.
         const auto motionInterval=selected==Mode::Circular?turnInterval:dt;
@@ -132,6 +141,7 @@ private:
     Settings settings;
     Sample last;
     Mode selected=Mode::Off;
+    Axis linearAxis=Axis::Horizontal;bool axisChosen=false;double travelX=0,travelY=0;
     bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
     int observedCount=0;
     double releaseBegan=0;
@@ -141,7 +151,8 @@ private:
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
         active=true;selected=mode;last=sample;haveHeading=false;
-        path=headingX=headingY=lastHeading=0;turnCount=0;
+        path=headingX=headingY=lastHeading=travelX=travelY=0;turnCount=0;
+        linearAxis=Axis::Horizontal;axisChosen=false;
     }
     int emitMotion(double motion) {
         fraction+=motion;

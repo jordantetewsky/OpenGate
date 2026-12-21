@@ -115,5 +115,15 @@ int main() {
     };
     assert(run(0.05,0.35)<run(0.05,1.0));
     assert(run(0.004,0.35)==run(0.004,1.0));
+    settings.three=Physics::Mode::Linear;settings.threeVertical=true;settings.precisionGain=1;
+    engine.configure(settings);
+    engine.sample({14,0.5,0.3,3,1});
+    assert(engine.sample({14.01,0.5,0.33,3,1})>0);
+    assert(engine.axis()==Physics::Axis::Vertical);
+    assert(engine.sample({14.02,0.5,0.26,3,1})<0);
+    settings.threeVertical=false;engine.configure(settings);
+    engine.sample({15,0.5,0.3,3,1});
+    assert(engine.sample({15.01,0.5,0.35,3,1})==0);
+    assert(engine.axis()==Physics::Axis::Horizontal);
     std::puts("Trackpad physics fixtures passed");
 }
