@@ -122,6 +122,7 @@ public:
         if(existing!=panels){assignmentsTable->clear();for(const auto &panel:panels)new QTreeWidgetItem(assignmentsTable,{panel,{}});}
         for(int i=0;i<assignmentsTable->topLevelItemCount();++i){auto *row=assignmentsTable->topLevelItem(i);row->setText(1,row->text(0)==tr("Application")?selected["label"].toString():QString());}
         assign->setEnabled(valid);if(!valid && active.isEmpty())status->setText(tr("Select a saved keyboard preset."));
+        else if(status->text()==tr("Select a saved keyboard preset."))status->clear();
         clear->setEnabled(!selected.isEmpty());removeHold->setVisible(hold);removeHold->setEnabled(valid && !binding.isEmpty());reset->setVisible(!hold);saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
     }
 private:

@@ -67,13 +67,14 @@ int main(int argc,char **argv){
     if(const auto path=qEnvironmentVariable("OPENGATE_TRACKPAD_FLOW_SNAPSHOT");!path.isEmpty())assert(trackpad.grab().save(path));
     QDialog editor;editor.setAttribute(Qt::WA_DontShowOnScreen);editor.resize(1300,950);
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1250,240);
-    auto *preset=new QPushButton("Editing",&editor);preset->setObjectName("btnPresetSelectionButton");
+    auto *preset=new QLabel("Editing",&editor);preset->setObjectName("lblPresetName");
+    auto *presetDropdown=new QPushButton("⌄",&editor);presetDropdown->setObjectName("btnPresetSelectionButton");
     auto *info=new QWidget(&editor);info->setObjectName("frameKeyboardKeyInfo");info->setGeometry(0,250,450,650);
     auto *host=new UiActionsEditorCommandsWidgetImp(&editor);host->setGeometry(460,250,820,650);
     auto *view=new QTreeView(host);view->setModel(&source);
     KeyboardDoubleTapProfiles doubles(temp.filePath("doubles.json"));KeyboardHeldEditProfiles holds(temp.filePath("holds.json"));
     KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[]{},loader);
-    editor.show();settle();auto *toggle=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");assert(toggle && host->isVisible());toggle->click();
+    editor.show();settle();auto *toggle=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");assert(toggle && host->isVisible() && toggle->focusPolicy()==Qt::NoFocus);toggle->click();assert(toggle->isChecked());
     keyboard->selectKey(Qt::Key_R,0);settle();
     auto *keyBrowser=dynamic_cast<NativeCommandBrowser *>(editor.findChild<QWidget *>("openGateDeviceCommandBrowser"));assert(keyBrowser);
     choose(keyBrowser,"split","Split Clips");

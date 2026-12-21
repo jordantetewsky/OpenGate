@@ -3,6 +3,7 @@
 #include "keyboardgesturelayerwidget.h"
 #include "keyboardlayerselection.h"
 #include "keyboardlayerartwork.h"
+#include "keyboardcustomizationheader.h"
 #include "diagnostics.h"
 #include <QAbstractButton>
 #include <QAccessible>
@@ -46,7 +47,7 @@ private:
         KeyboardHeldEditProfiles &holds,KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed,NativeCommandCatalog::Loader loader)
         :QObject(editor),keyboard(keyboard),info(info) {
         setObjectName("openGateKeyboardLayerAttachment");
-        auto currentProfile=[editor,keyboard,profile] {
+        auto currentProfile=[editor,profile] {
             const auto text=[](QWidget *widget){
                 auto name=widget->property("text").toString().trimmed();
                 if(name.isEmpty())name=widget->property("title").toString().trimmed();
@@ -56,20 +57,17 @@ private:
                 if(name.endsWith('*'))name.chop(1);
                 return name.trimmed();
             };
+            // Resolve renders the preset name separately from the dropdown button.
+            if(auto *label=editor->findChild<QLabel *>("lblPresetName")) {
+                const auto name=text(label);if(!name.isEmpty())return name;
+                return QString();
+            }
+            if(editor->inherits("UiActionsEditorDialog") || editor->inherits("UiActionsEditorDialogImp"))return QString();
             for(auto *widget:editor->findChildren<QWidget *>()){
                 if(widget->objectName()!="btnPresetSelectionButton" && widget->objectName()!="buttonListPresets")continue;
                 const auto name=text(widget);
                 if(!name.isEmpty() && name!="Presets" && name!="..." && name!=QString::fromUtf8("…"))return name;
             }
-            const int headerBottom=keyboard->mapTo(editor,QPoint()).y();
-            QString candidate;int rightmost=-1;
-            for(auto *widget:editor->findChildren<QWidget *>()){
-                if(!widget->isVisible() || (!qobject_cast<QAbstractButton *>(widget) && !qobject_cast<QLabel *>(widget)))continue;
-                const auto position=widget->mapTo(editor,QPoint());const auto name=text(widget);
-                if(position.y()>=headerBottom || position.x()<editor->width()/2 || position.x()<=rightmost || name.size()<3 || name=="Presets" || name=="..." || name=="Keyboard Customization")continue;
-                candidate=name;rightmost=position.x();
-            }
-            if(!candidate.isEmpty())return candidate;
             // Resolve's persisted preset can differ from the preset displayed in
             // the dialog until Save. Never display or write another preset's layer.
             if(editor->inherits("UiActionsEditorDialog") || editor->findChild<QWidget *>("frameKeyboardKeyInfo"))return QString();
@@ -85,7 +83,10 @@ private:
         artwork=new KeyboardLayerArtwork(keyboard);
         layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info);layer->changed=[this,changed]{if(changed)changed();refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();
         button=new QPushButton(tr("Double Tap"),keyboard);button->setObjectName("openGateKeyboardDoubleTapSelector");button->setCheckable(true);
-        button->setStyleSheet("QPushButton:checked { color: #8cc5ff; border: 1px solid #559cf0; background: #293d52; border-radius: 10px; }");
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setStyleSheet("QPushButton { color: #929292; border: 1px solid #434952; background: transparent; border-radius: 10px; } "
+                              "QPushButton:hover { color: #c8c8c8; border-color: #626973; } "
+                              "QPushButton:checked { color: #8cc5ff; border: 1px solid #559cf0; background: #293d52; }");
         connect(button,&QPushButton::toggled,this,[this,editor](bool selected){
             if(!layer)return;
             layer->setVisible(selected);artwork->setVisible(selected);
@@ -105,7 +106,7 @@ private:
         auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);refreshArtwork();syncSave();};
         const auto connected=selection->bind(keyboard);
         keyboard->installEventFilter(this);info->installEventFilter(this);
-        if(auto *row=keyboard->parentWidget()->layout()){row->setAlignment(keyboard,Qt::AlignHCenter);keyboard->setMaximumWidth(qMax(keyboard->minimumSizeHint().width(),qRound(keyboard->height()*5.0)));}
+        KeyboardCustomizationHeader::install(editor,keyboard);
         place();
         logEvent("keyboard.double-tap.layer",{{"native_key_selection_connected",connected},{"inline_commands",bool(browser)}});
     }
