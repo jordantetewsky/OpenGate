@@ -19,6 +19,7 @@ public:
         double precisionGain=0.35;
         bool invert=false;
         bool threeVertical=false,fourVertical=false,threeLockAxis=false,fourLockAxis=false;
+        bool threeClipMove=false,fourClipMove=false;
     };
     struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;
         std::array<float,8> monitorPoints{};int monitorCount=0;};
@@ -96,7 +97,9 @@ public:
         if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
-            } else if(path>=(lockAxis?0.065:0.035)) {
+            } else if(path>=(lockAxis?0.065:0.035) &&
+                      (!(next.fingers==3?settings.threeClipMove:settings.fourClipMove) ||
+                       (path>=0.12 && std::hypot(travelX,travelY)>=0.94*path))) {
                 selected=Mode::Linear;motion=0;
                 linearAxis=verticalEnabled && std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
             }

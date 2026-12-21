@@ -37,15 +37,8 @@ public:
         delete parking;
     }
     static QString id() {return "openGateInputCustomizationPanel";}
-    static QString label() {return "Keyboard & Speed Editor Customization";}
+    static QString label() {return "Keyboard & Panels Customization";}
     std::function<void()> closeRequested;
-    void setMonitorDoorway(std::function<void(bool)> toggle,bool visible) {
-        monitorToggle=std::move(toggle);setMonitorVisible(visible);
-    }
-    void setMonitorVisible(bool visible) {
-        monitorVisible=visible;
-        if(monitorDoor){const QSignalBlocker guard(monitorDoor);monitorDoor->setChecked(visible);}
-    }
     void setKeyboardLayer(std::function<void(QDialog *)> attach) {keyboardLayer=std::move(attach);if(keyboard && keyboardLayer)keyboardLayer(keyboard);}
     QWidget *ensure(QWidget *page,QString &error) {
         if(content)return content;
@@ -61,14 +54,6 @@ public:
         tabs->setProperty("openGateMinimumContentScale",1.0);
         tabs->setProperty("openGatePersistSelectedTab",true);
         tabs->setDocumentMode(true);
-        if(monitorToggle) {
-            monitorDoor=new QToolButton(tabs);monitorDoor->setText("Gesture Monitor");
-            monitorDoor->setObjectName("openGateGestureMonitorDoorway");monitorDoor->setCheckable(true);
-            monitorDoor->setChecked(monitorVisible);monitorDoor->setToolButtonStyle(Qt::ToolButtonTextOnly);
-            monitorDoor->setStyleSheet("QToolButton:checked { background-color: #31485e; color: #91c8ff; border: 1px solid #5a96cf; }");
-            tabs->setCornerWidget(monitorDoor,Qt::TopRightCorner);
-            QObject::connect(monitorDoor,&QToolButton::toggled,tabs,[this](bool on){if(monitorToggle)monitorToggle(on);});
-        }
         tabs->setPalette(editor->palette());tabs->setFont(editor->font());
         editor->setParent(tabs,Qt::Widget);
         editor->setWindowModality(Qt::NonModal);
@@ -114,9 +99,6 @@ private:
     SpeedEditorCustomization::RuntimeStatus runtimeStatus;
     std::shared_ptr<TrackpadPreferences> trackpadPreferences;
     QPointer<QWidget> parking;
-    QPointer<QToolButton> monitorDoor;
-    std::function<void(bool)> monitorToggle;
-    bool monitorVisible=false;
     QPointer<QTabWidget> content;
     QPointer<QDialog> keyboard;
     QPointer<SpeedEditorCustomization> speedEditor;
@@ -128,7 +110,6 @@ private:
     void disconnectCallbacks() {
         QObject::disconnect(finishedConnection);QObject::disconnect(tabConnection);
         if(speedEditor)speedEditor->closeRequested={};
-        if(monitorDoor)monitorDoor->disconnect();monitorToggle={};
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
         if(trackpadWidget)trackpadWidget->closeRequested={};
 #endif

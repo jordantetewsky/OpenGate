@@ -22,7 +22,7 @@ namespace Unbound {
 class NativeCommandBrowser : public QWidget {
 public:
     explicit NativeCommandBrowser(QWidget *owner=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot):QWidget(owner) {
-        setObjectName("openGateDeviceCommandBrowser");
+        setObjectName("openGateDeviceCommandBrowser");setAutoFillBackground(true);
         catalog=new NativeCommandCatalog(this,std::move(loader));
         combined=new DeviceNativeCommandModel(this);
         auto layout=new QVBoxLayout(this);
@@ -90,6 +90,9 @@ public:
     ~NativeCommandBrowser() override {
         assignRequested={};catalogChanged={};choiceCanceled={};catalog->changed={};catalogRefresh.stop();
     }
+    void showNotice(const QString &text){unavailable->setText(text);}
+    void searchFor(const QString &text){search->setText(text);search->setFocus(Qt::OtherFocusReason);}
+    QModelIndex nativeIndex(const QString &id) const{return catalog->index(id);}
     QString selectedCommand() const {return commands->commandIdentity(commandView->currentIndex());}
     void chooseFor(const QString &target,bool focusSearch=true) {
         choosing=catalog->available();destination=target;updatePrompt();

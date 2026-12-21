@@ -7,7 +7,7 @@ namespace Unbound {
 // and explicitly enabled repeat cadence. No host command executes here.
 class TrackpadGestureSession {
 public:
-    struct Route {enum Kind {None,Jog,Command,AudioLevel} kind=None;QString id;QString label;};
+    struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips} kind=None;QString id;QString label;};
     void begin(QJsonObject bindings,int fingers,QString scope) {
         end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);
     }
@@ -17,10 +17,15 @@ public:
         if(!fingers)return {};
         const auto binding=TrackpadGestureBindings::resolve(bindings,fingers,scope,gesture);
         const auto type=binding["type"].toString();
-        if(type=="jog")return {Route::Jog,{},"Native jog"};
+        if(type=="jog")return {Route::Jog,{},"Timeline Jog"};
         if(type=="audio-level") {
             custom=true;
             if((scope=="audio" || scope.endsWith(":audio")) && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{},"Audio Level"};
+            return {};
+        }
+        if(type=="move-clips") {
+            custom=true;const auto context=scope.split(':').last();
+            if((context=="selected" || context=="audio" || context=="video") && (gesture=="left" || gesture=="right"))return {Route::MoveClips,{},"Drag Selected Clips"};
             return {};
         }
         if(type!="command")return {};

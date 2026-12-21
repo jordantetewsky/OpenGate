@@ -2,6 +2,7 @@
 #pragma once
 #include <QAbstractButton>
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QMenu>
 #include <QPointer>
 #include <QSignalBlocker>
@@ -25,6 +26,7 @@ public:
             for(int y:{8,11})for(int x:{4,7,10,13,16})p->drawPoint(x,y);
             p->drawLine(6,14,14,14);
         }
+        else if(id=="openGateGestureMonitor"){p->drawRoundedRect(QRectF(1,3,18,14),2,2);p->drawEllipse(QPointF(10,10),4,4);p->drawLine(10,6,12,10);}
         else if(id.contains("Timeline")){p->drawRect(QRectF(2,3,16,14));p->drawLine(2,7,18,7);p->drawLine(6,7,6,17);p->drawLine(8,10,15,10);p->drawLine(8,14,12,14);}
         else if(id.contains("navigation",Qt::CaseInsensitive)){for(int x:{3,8,13})p->drawRect(QRectF(x,7,3,6));}
         else {p->drawRect(QRectF(2,3,16,12));p->drawLine(7,18,13,18);p->drawLine(10,15,10,18);
@@ -66,7 +68,9 @@ public:
                 auto slot=new QHBoxLayout(strip);slot->setSizeConstraint(QLayout::SetNoConstraint);slot->setContentsMargins(0,0,0,0);slot->setSpacing(0);
                 auto controls=new QWidget(strip);controls->setObjectName("openGateDoorControls");controls->setMinimumWidth(0);controls->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
                 auto layout=new QHBoxLayout(controls);layout->setContentsMargins(0,0,0,0);layout->setSpacing(2);slot->addWidget(controls);slot->addStretch();
+                bool first=true;
                 for(const auto &door:doors){
+                    if(!first){auto *divider=new QFrame(controls);divider->setObjectName("openGateDoorDivider");divider->setFrameShape(QFrame::VLine);divider->setStyleSheet("color: #45474b;");divider->setFixedWidth(1);layout->addWidget(divider);}first=false;
                     auto button=new NativeUndockButton(controls);button->drag=door.drag;button->setObjectName("openGateToolbarDoor_"+door.id);button->setText(door.title);
                     button->setIcon(QIcon(new DoorGlyph(door.id)));button->setIconSize(QSize(18,18));button->setAutoRaise(true);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);
                     button->setStyleSheet("QToolButton { color: #929292; } QToolButton:checked, QToolButton:hover { color: #ebebeb; }");
@@ -115,11 +119,13 @@ private:
         }
         const auto buttons=strip->findChildren<QToolButton *>();
         int labeled=0;for(auto button:buttons)if(button->objectName()!="openGateToolbarOverflow")labeled+=button->fontMetrics().horizontalAdvance(button->text())+30;
-        const int icons=doors.size()*28+qMax(0,doors.size()-1)*2;
+        const int icons=doors.size()*28+qMax(0,doors.size()-1)*5;
+        labeled+=qMax(0,doors.size()-1)*5;
         const QString old=strip->property("openGateDoorMode").toString();
         const QString mode=available>=labeled+(old=="labels"?0:24)?"labels":available>=icons+(old=="icons"?0:12)?"icons":"overflow";
         const int width=mode=="labels"?labeled:mode=="icons"?icons:28;
         auto controls=strip->findChild<QWidget *>("openGateDoorControls");controls->setFixedWidth(qMin(qMin(available,strip->width()),width));controls->setVisible(available>=28);
+        for(auto divider:strip->findChildren<QFrame *>("openGateDoorDivider"))divider->setVisible(mode!="overflow");
         for(auto button:buttons){const bool more=button->objectName()=="openGateToolbarOverflow";button->setVisible(more?mode=="overflow":mode!="overflow");if(!more)button->setToolButtonStyle(mode=="labels"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);}
         if(old!=mode || strip->property("openGateDoorAvailable").toInt()!=available){
             strip->setProperty("openGateDoorMode",mode);strip->setProperty("openGateDoorAvailable",available);

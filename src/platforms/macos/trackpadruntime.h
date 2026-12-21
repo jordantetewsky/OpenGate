@@ -40,12 +40,13 @@ private:
     QString pendingCommand;
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
-    bool blockedUntilLift=false,audioGesture=false;
+    bool blockedUntilLift=false,audioGesture=false,clipGesture=false;
     QString lastFailure,gesturePage,monitorAction;
-    void cancel(){timer.stop();audio.finish();pending=0;pendingAudio=0;audioGesture=false;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void cancel(){timer.stop();audio.finish();pending=0;pendingAudio=0;audioGesture=false;clipGesture=false;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
-        const auto fingers=hardware.suppressWheel(static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum);
+        const auto phase=static_cast<QWheelEvent *>(event)->phase();
+        const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd);
         if(!fingers)return false;
         return commands.hasPage(fingers,commands.page());
     }
@@ -60,6 +61,8 @@ private:
         motion.threeVertical=TrackpadGestureBindings::hasVertical(preferencesValue.bindings,3);
         motion.fourVertical=TrackpadGestureBindings::hasVertical(preferencesValue.bindings,4);
         assignmentsActive=!preferencesValue.bindings.isEmpty();
+        motion.threeClipMove=TrackpadGestureBindings::hasClipMove(preferencesValue.bindings,3);
+        motion.fourClipMove=TrackpadGestureBindings::hasClipMove(preferencesValue.bindings,4);
         motion.threeLockAxis=preferencesValue.bindings.contains("three");
         motion.fourLockAxis=preferencesValue.bindings.contains("four");physics.configure(motion);
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
@@ -86,7 +89,7 @@ private:
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                gesturePage=page;monitorAction.clear();audio.finish();audioGesture=false;pendingAudio=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
+                gesturePage=page;monitorAction.clear();audio.finish();audioGesture=false;clipGesture=false;pendingAudio=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
@@ -104,15 +107,15 @@ private:
         const auto now=TrackpadHardware::now();
         if(commands.page()!=gesturePage || QApplication::activeModalWidget()){blockedUntilLift=contactCount!=0;cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
-        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;clipGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const auto coast=physics.tick(now);
         if(coast && gestureRouted && !commands.usedCustom())route(coast,now);
         if(pendingAudio) {
             const auto delta=pendingAudio;pendingAudio=0;
-            const auto error=audio.move(delta);
+            const auto error=audio.move(delta,clipGesture);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
         }
-        if(audioGesture && !contactCount){audio.finish();audioGesture=false;}
+        if(audioGesture && !contactCount){audio.finish();audioGesture=false;clipGesture=false;}
         if(!pendingCommand.isEmpty()) {
             const auto id=pendingCommand;pendingCommand.clear();
             const auto error=commands.execute(id);
@@ -128,9 +131,9 @@ private:
     }
     void route(int delta,double now) {
         const bool heldNow=heldEditActive && heldEditActive();
-        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;clipGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         if(heldNow){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
-        if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Native jog";pending=std::clamp(pending+delta,-120,120);return;}
+        if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
         QString gesture;
         switch(physics.axis()) {
@@ -143,8 +146,10 @@ private:
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(audioGesture)return;
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);
-        } else if(action.kind==TrackpadCommandRouter::Route::AudioLevel && gesturePage=="edit") {
-            pending=0;pendingCommand.clear();audioGesture=true;
+        } else if((action.kind==TrackpadCommandRouter::Route::AudioLevel || action.kind==TrackpadCommandRouter::Route::MoveClips) && gesturePage=="edit") {
+            const bool clips=action.kind==TrackpadCommandRouter::Route::MoveClips;
+            if(audioGesture && clips!=clipGesture)return;
+            clipGesture=clips;pending=0;pendingCommand.clear();audioGesture=true;
             pendingAudio=std::clamp(pendingAudio+(positive?std::abs(delta):-std::abs(delta)),-120,120);
         } else if(action.kind==TrackpadCommandRouter::Route::Command) {
             if(audioGesture)return;

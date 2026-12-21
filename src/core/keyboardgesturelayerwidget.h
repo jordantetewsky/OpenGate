@@ -15,6 +15,8 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#include <QTreeWidget>
+#include <QHeaderView>
 
 namespace Unbound {
 // Edits opt-in keyboard layers for the selected native preset. The native
@@ -26,10 +28,14 @@ public:
         :QWidget(parent),editor(editor),draft(doubles,holds),profile(std::move(profile)) {
         setAutoFillBackground(true);setObjectName("openGateKeyboardGestureLayer");
         auto *layout=new QVBoxLayout(this);
-        profileLabel=new QLabel(this);layout->addWidget(profileLabel);
+        auto *heading=new QHBoxLayout;
+        profileLabel=new QLabel(tr("Double Tap Active Key"),this);
+        profileLabel->setStyleSheet("font-weight: 600; color: #87bcf4;");heading->addWidget(profileLabel);heading->addStretch();
+        keyBadge=new QLabel(this);keyBadge->setStyleSheet("QLabel { border: 1px solid #579bdf; border-radius: 4px; padding: 6px; color: #b6d8ff; }");heading->addWidget(keyBadge);layout->addLayout(heading);
+        setStyleSheet("QWidget#openGateKeyboardGestureLayer { background: #293747; }");
         behavior=new QComboBox(this);behavior->setObjectName("keyboardLayerBehavior");behavior->addItems({tr("Double Tap"),tr("Hold + Jog")});layout->addWidget(behavior);
         form=new QFormLayout;layout->addLayout(form);
-        key=new QKeySequenceEdit(this);key->setObjectName("keyboardLayerSelectedKey");form->addRow(tr("Selected key"),key);
+        key=new QKeySequenceEdit(this);key->setObjectName("keyboardLayerSelectedKey");key->hide();
         interval=new QSpinBox(this);interval->setObjectName("keyboardDoubleTapInterval");
         interval->setRange(KeyboardDoubleTapProfiles::minIntervalMs,KeyboardDoubleTapProfiles::maxIntervalMs);
         interval->setSingleStep(10);interval->setSuffix(tr(" ms"));
@@ -42,12 +48,17 @@ public:
         operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out"),tr("Audio Level")});
         form->addRow(tr("Held operation"),operation);
         chord=new QKeySequenceEdit(this);chord->setObjectName("keyboardLayerChordKey");form->addRow(tr("Secondary key"),chord);
-        assignment=new QLabel(this);assignment->setWordWrap(true);form->addRow(tr("Command"),assignment);
+        assignment=new QLabel(this);assignment->hide();
+        assignmentsTable=new QTreeWidget(this);assignmentsTable->setHeaderLabels({tr("Panel"),tr("Commands")});
+        assignmentsTable->setRootIsDecorated(false);assignmentsTable->setAlternatingRowColors(true);
+        assignmentsTable->header()->setSectionResizeMode(0,QHeaderView::Stretch);assignmentsTable->header()->setSectionResizeMode(1,QHeaderView::Stretch);
+        assignmentsTable->setStyleSheet("QTreeWidget { background: #233140; alternate-background-color: #293a4b; }");
+        layout->addWidget(assignmentsTable,1);
         assign=new QPushButton(tr("Choose command…"),this);clear=new QPushButton(tr("Remove command"),this);clear->setObjectName("keyboardLayerClearCommand");
         auto *actions=new QHBoxLayout;actions->addWidget(assign);actions->addWidget(clear);layout->addLayout(actions);
         removeHold=new QPushButton(tr("Remove held operation"),this);removeHold->setObjectName("keyboardLayerRemoveHold");layout->addWidget(removeHold);
         reset=new QPushButton(tr("Reset Double Tap layer"),this);layout->addWidget(reset);
-        status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);layout->addStretch();
+        status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);
         auto *footer=new QHBoxLayout;revertButton=new QPushButton(tr("Revert"),this);saveButton=new QPushButton(tr("Save"),this);
         saveButton->setObjectName("keyboardLayerSave");footer->addStretch();footer->addWidget(revertButton);footer->addWidget(saveButton);layout->addLayout(footer);
         connect(saveButton,&QPushButton::clicked,this,[this]{save();});
@@ -75,6 +86,9 @@ public:
         refresh();
     }
     std::function<void()> changed,artworkChanged;
+    void useExternalSave(){saveButton->hide();revertButton->hide();}
+    void revert(){draft.revert(profile());report({});}
+    bool assignOperationFromCatalog(const QString &id){return assignNativeOperation(id);}
     QJsonObject doubleTapAssignments(){return draft.entry(profile()).doubles;}
     QString selectedProfile() const{return profile();}
     bool dirty() const{return draft.dirty(profile());}
@@ -84,11 +98,11 @@ public:
     }
     void setInlineBrowser(NativeCommandBrowser *value) {
         browser=value;if(!browser)return;
-        browser->assignRequested=[this]{assignInline();};
+        browser->assignRequested=[this]{assignInline();};browser->catalogChanged=[this]{refresh();};
     }
     void selectKey(const QKeySequence &sequence){if(sequence.count()==1){key->setKeySequence(sequence);refresh();if(browser && browser->isVisible() && browser->assignmentAvailable())choose();}}
     void refresh() {
-        const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(tr("Keyboard profile: %1").arg(active));
+        const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(isHold()?tr("Hold + Jog Active Key"):tr("Double Tap Active Key"));keyBadge->setText(key->keySequence().toString(QKeySequence::NativeText));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
         operation->setVisible(hold);chord->setVisible(hold);
         interval->setVisible(!hold);interval->setEnabled(!active.isEmpty());
@@ -101,6 +115,9 @@ public:
         chord->setEnabled(hold && valid && !binding.isEmpty());
         const auto selected=hold?binding["chords"].toObject()[chord->keySequence().toString(QKeySequence::PortableText)].toObject():value.doubles.value(keyText()).toObject();
         assignment->setText(selected.isEmpty()?tr("Unassigned"):selected["label"].toString());
+        assignmentsTable->clear();QStringList panels{tr("Application")};
+        if(browser)for(const auto &scope:browser->contexts())if(!scope.label.isEmpty() && !panels.contains(scope.label))panels.append(scope.label);
+        for(const auto &panel:panels)new QTreeWidgetItem(assignmentsTable,{panel,panel==tr("Application") && !selected.isEmpty()?selected["label"].toString():QString()});
         assign->setEnabled(valid);
         clear->setEnabled(!selected.isEmpty());removeHold->setVisible(hold);removeHold->setEnabled(valid && !binding.isEmpty());reset->setVisible(!hold);saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
     }
@@ -109,7 +126,8 @@ private:
     KeyboardLayerDraft draft;Profile profile;
     QPointer<NativeCommandBrowser> browser;
     QString choosingPreset,choosingKey,choosingChord;bool choosingHold=false;
-    QLabel *profileLabel,*assignment,*status;
+    QLabel *profileLabel,*assignment,*status,*keyBadge;
+    QTreeWidget *assignmentsTable;
     QFormLayout *form;
     QComboBox *behavior,*operation;
     QKeySequenceEdit *key,*chord;

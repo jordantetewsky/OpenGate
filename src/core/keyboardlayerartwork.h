@@ -86,7 +86,7 @@ protected:
         }
         if(selection.count()==1) {
             const auto rect=keyRects.value(physical(selection[0]));if(rect.isValid()) {
-                p.setPen(QPen(QColor(94,172,255),2));p.setBrush(Qt::NoBrush);p.drawRoundedRect(rect.adjusted(1,1,-1,-1),3,3);
+                p.setPen(QPen(QColor(94,172,255),3));p.setBrush(Qt::NoBrush);p.drawRoundedRect(rect.adjusted(0,0,0,0),3,3);
             }
         }
     }

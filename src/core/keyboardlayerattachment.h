@@ -26,7 +26,7 @@ public:
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
-        if((object==keyboard || object==info || object==commandsHost) && (event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest || event->type()==QEvent::Show)){place();if(object==keyboard && event->type()==QEvent::Resize && artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork)artwork->measure();});}
+        if((object==keyboard || object==info || object==commandsHost || object==nativeSave) && (event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest || event->type()==QEvent::Show)){place();if(object==keyboard && event->type()==QEvent::Resize && artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork)artwork->measure();});}
         if(object==keyboard && event->type()==QEvent::Hide)refresh.stop();
         if(object==keyboard && event->type()==QEvent::Show && button && button->isChecked())refresh.start();
         return false;
@@ -34,7 +34,10 @@ protected:
 private:
     QPointer<QWidget> keyboard,info,commandsHost;
     QPointer<NativeCommandBrowser> browser;
-    QPointer<QPushButton> button;
+    QPointer<QPushButton> button,nativeSave,footerSave;
+    QPointer<QLineEdit> nativeSearch;
+    QSizePolicy nativeCommandPolicy;
+    bool semanticSearch=false;
     QPointer<KeyboardGestureLayerWidget> layer;
     QPointer<KeyboardLayerArtwork> artwork;
     QKeySequence selectedKey;
@@ -46,7 +49,7 @@ private:
         setObjectName("openGateKeyboardLayerAttachment");
         auto currentProfile=[editor,profile] {
             if(auto *preset=editor->findChild<QAbstractButton *>("buttonListPresets")) {
-                const auto name=preset->text().trimmed();if(!name.isEmpty() && name!="Presets")return name;
+                auto name=preset->text().trimmed();if(name.endsWith('*'))name.chop(1);if(!name.isEmpty() && name!="Presets")return name.trimmed();
             }
             return profile?profile():QString();
         };
@@ -54,35 +57,82 @@ private:
             if(commandsHost){commandsHost=nullptr;break;}commandsHost=candidate;
         }
         if(commandsHost) {
-            browser=new NativeCommandBrowser(commandsHost->parentWidget());browser->hide();
+            browser=new NativeCommandBrowser(commandsHost->parentWidget());browser->setPalette(commandsHost->palette());browser->hide();nativeCommandPolicy=commandsHost->sizePolicy();
+            nativeSearch=commandsHost->findChild<QLineEdit *>();
             commandsHost->installEventFilter(this);
         }
         artwork=new KeyboardLayerArtwork(keyboard);
-        layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info);layer->changed=[this,changed]{if(changed)changed();refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();};layer->setInlineBrowser(browser);layer->hide();
+        layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info);layer->changed=[this,changed]{if(changed)changed();refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();
         button=new QPushButton(tr("Double Tap"),keyboard);button->setObjectName("openGateKeyboardDoubleTapSelector");button->setCheckable(true);
-        button->setStyleSheet("QPushButton:checked { color: #8cc5ff; border: 1px solid #559cf0; background: #293d52; }");
+        button->setStyleSheet("QPushButton:checked { color: #8cc5ff; border: 1px solid #559cf0; background: #293d52; border-radius: 10px; }");
         connect(button,&QPushButton::toggled,this,[this,editor](bool selected){
             if(!layer)return;
             layer->setVisible(selected);artwork->setVisible(selected);
-            if(browser){browser->setVisible(selected);if(selected)browser->bind(editor);else browser->cancelChoosing();}
+            semanticSearch=false;showBrowser(selected,editor);
+            if(selected){layer->setInlineBrowser(browser);if(browser)browser->choiceCanceled={};}
             if(selected){lastPreset=layer->selectedProfile();place();layer->raise();layer->refresh();artwork->measure();refreshArtwork();refresh.start();}
-            else refresh.stop();
+            else refresh.stop();syncSave();
         });
         for(auto *candidate:editor->findChildren<QPushButton *>())if(candidate->text().trimmed()=="Save" && candidate->objectName()!="keyboardLayerSave" && !layer->isAncestorOf(candidate)) {
+            nativeSave=candidate;footerSave=new QPushButton(candidate->text(),candidate->parentWidget());
+            footerSave->setObjectName("openGateKeyboardFooterSave");footerSave->setFont(candidate->font());footerSave->hide();layer->useExternalSave();
+            candidate->installEventFilter(this);
+            connect(footerSave,&QPushButton::clicked,this,[this]{if(layer && layer->save()){syncSave();if(nativeSave && nativeSave->isEnabled())nativeSave->click();}});
             connect(candidate,&QPushButton::clicked,this,[this]{if(layer && layer->dirty())layer->save();});break;
         }
+        if(nativeSearch && browser)connect(nativeSearch,&QLineEdit::textChanged,this,[this,editor](const QString &query){
+            if(button->isChecked() || semanticSearch || query.trimmed().size()<2)return;
+            bool recovered=QString("speed editor").contains(query.trimmed(),Qt::CaseInsensitive);
+            for(const auto &entry:SpeedEditorNativeCommands::entries())if(entry.name.contains(query.trimmed(),Qt::CaseInsensitive))recovered=true;
+            if(!recovered)return;
+            semanticSearch=true;showBrowser(true,editor);browser->searchFor(query);
+            browser->chooseFor(selectedKey.toString(QKeySequence::NativeText),false);
+            browser->assignRequested=[this]{
+                const auto id=browser->selectedCommand();
+                if(SpeedEditorNativeCommands::find(id)){
+                    if(!selectedKey.isEmpty() && layer->assignOperationFromCatalog(id))button->setChecked(true);
+                    else browser->showNotice(tr("Select a key and a supported held operation. Jog and dial modes require a motion input."));
+                } else {
+                    const auto source=browser->nativeIndex(id);showBrowser(false,nullptr);
+                    if(nativeSearch)nativeSearch->clear();semanticSearch=false;
+                    revealNativeCommand(source);
+                }
+            };
+            browser->choiceCanceled=[this]{showBrowser(false,nullptr);semanticSearch=false;if(nativeSearch)nativeSearch->setFocus();};
+        });
         refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible() && lastPreset!=layer->selectedProfile()){lastPreset=layer->selectedProfile();layer->refresh();refreshArtwork();}});
         auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);refreshArtwork();};
         const auto connected=selection->bind(keyboard);
         keyboard->installEventFilter(this);info->installEventFilter(this);place();
         logEvent("keyboard.double-tap.layer",{{"native_key_selection_connected",connected},{"inline_commands",bool(browser)}});
     }
+    void revealNativeCommand(const QModelIndex &source){
+        if(!commandsHost || !source.isValid())return;
+        for(auto *view:commandsHost->findChildren<QTreeView *>()){
+            QList<QAbstractProxyModel *> proxies;auto *model=view->model();
+            while(auto *proxy=qobject_cast<QAbstractProxyModel *>(model)){proxies.prepend(proxy);model=proxy->sourceModel();}
+            if(model!=source.model() || view->model()->columnCount()<2)continue;
+            auto index=source;for(auto *proxy:proxies)index=proxy->mapFromSource(index);
+            if(!index.isValid())continue;
+            for(auto parent=index.parent();parent.isValid();parent=parent.parent())view->expand(parent);
+            view->setCurrentIndex(index);view->scrollTo(index);view->setFocus();return;
+        }
+    }
+    void syncSave(){if(footerSave && nativeSave){footerSave->setGeometry(nativeSave->geometry());footerSave->setVisible(layer && layer->dirty());if(footerSave->isVisible())footerSave->raise();}}
+    void showBrowser(bool visible,QWidget *editor) {
+        if(!browser || !commandsHost)return;
+        if(visible) {
+            if(editor)browser->bind(editor);
+            auto policy=nativeCommandPolicy;policy.setRetainSizeWhenHidden(true);commandsHost->setSizePolicy(policy);
+            commandsHost->hide();browser->setGeometry(commandsHost->geometry());browser->show();browser->raise();
+        } else {browser->hide();browser->cancelChoosing();commandsHost->setSizePolicy(nativeCommandPolicy);commandsHost->show();}
+    }
     void refreshArtwork() {
         if(artwork && artwork->isVisible() && layer)artwork->setLayer(layer->doubleTapAssignments(),selectedKey);
     }
     void place() {
         if(!keyboard || !info || !button || !layer)return;
-        layer->setGeometry(info->rect());
+        layer->setGeometry(info->rect());syncSave();
         if(browser && commandsHost){browser->setGeometry(commandsHost->geometry());if(browser->isVisible())browser->raise();}
         QRect target;
         for(auto *candidate:keyboard->findChildren<QAbstractButton *>())if(candidate!=button && candidate->text().trimmed().endsWith("Cmd")) {

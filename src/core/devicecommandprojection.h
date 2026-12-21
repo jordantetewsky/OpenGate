@@ -73,7 +73,12 @@ protected:
     bool filterAcceptsRow(int row,const QModelIndex &parent) const override {
         const auto index=sourceModel()->index(row,0,parent);
         if(categories)return sourceModel()->hasChildren(index);
-        if(!QSortFilterProxyModel::filterAcceptsRow(row,parent))return false;
+        bool matches=QSortFilterProxyModel::filterAcceptsRow(row,parent);
+        // Searching a category also reveals its descendants, including the
+        // recovered Speed Editor operations.
+        for(auto ancestor=parent;!matches && ancestor.isValid();ancestor=ancestor.parent())
+            matches=QSortFilterProxyModel::filterAcceptsRow(ancestor.row(),ancestor.parent());
+        if(!matches)return false;
         if(!assignmentFilter)return true;
         if(sourceModel()->hasChildren(index))return false; // recursive filtering keeps matching descendants
         const bool assigned=catalog && assignments.contains(sourceIdentity(index));

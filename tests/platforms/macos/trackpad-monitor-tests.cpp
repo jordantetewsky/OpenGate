@@ -7,15 +7,14 @@
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
-    QMainWindow root;root.setObjectName("UiMainWindow");
+    QWidget root;root.setObjectName("UiMainWindow");
     Unbound::TrackpadGestureMonitorPanel panel;
-    assert(panel.available() && !panel.visible() && !Unbound::TrackpadMonitorFeed::observed());
-    assert(!root.findChild<QDockWidget *>("openGateGestureMonitor"));
-    Unbound::TrackpadGestureMonitor monitor(&root);
-    QShowEvent show;QCoreApplication::sendEvent(&monitor,&show);
+    assert(!panel.created() && !Unbound::TrackpadMonitorFeed::observed());
+    auto *monitor=panel.ensure(&root);assert(monitor && panel.created() && panel.ensure(&root)==monitor);
+    QShowEvent show;QCoreApplication::sendEvent(monitor,&show);
     assert(Unbound::TrackpadMonitorFeed::observed());
     Unbound::TrackpadMonitorFeed::publish({0.5,0.5,3,1,"edit","Native jog"});
-    QHideEvent hide;QCoreApplication::sendEvent(&monitor,&hide);
+    QHideEvent hide;QCoreApplication::sendEvent(monitor,&hide);
     assert(!Unbound::TrackpadMonitorFeed::observed());
     std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");
 }

@@ -14,10 +14,10 @@ public:
         if(!fingers && owned){owned=false;released=now;}
         count=fingers;
     }
-    int suppressedFingers(double now,bool momentum) const {
-        return (owned || (momentum && released>=0 && now-released<0.15))?ownerFingers:0;
+    int suppressedFingers(double now,bool touchpadTail) const {
+        return (owned || (touchpadTail && released>=0 && now-released<0.18))?ownerFingers:0;
     }
-    bool suppress(double now,bool momentum) const{return suppressedFingers(now,momentum)!=0;}
+    bool suppress(double now,bool touchpadTail) const{return suppressedFingers(now,touchpadTail)!=0;}
 private:
     bool threeEnabled=false,fourEnabled=false,owned=false;
     int count=0,ownerFingers=0;

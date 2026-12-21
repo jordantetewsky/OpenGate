@@ -36,11 +36,12 @@ public:
             }
         }
         if(views.isEmpty() && visiblePage)views=visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView");
-        bool audio=false,video=false;
+        bool audio=false,video=false,selected=false;
         for(auto *view:views) {
             if(!view->isVisible())continue;
             for(const auto &clip:TimelineClipSelection::selected(view)) {
                 if(!clip.object)continue;
+                selected=true;
                 QList<QGraphicsItem *> items{clip.object};
                 for(int visited=0;!items.isEmpty() && visited<64;++visited) {
                     auto *item=items.takeFirst();
@@ -51,7 +52,7 @@ public:
                 }
             }
         }
-        return audio!=video?(audio?QStringLiteral("audio"):QStringLiteral("video")):QStringLiteral("default");
+        return audio!=video?(audio?QStringLiteral("audio"):QStringLiteral("video")):(selected?QStringLiteral("selected"):QStringLiteral("default"));
     }
 private:
     QPointer<QWidget> visiblePage;

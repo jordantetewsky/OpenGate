@@ -42,10 +42,10 @@ public:
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
         assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
         lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower);lowerLayout->addWidget(commandBrowser,3);
-        assignments->setCommandBrowser(commandBrowser);splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
+        assignments->setCommandBrowser(commandBrowser);assignments->previewChanged=[preview](QString gesture,QString action){preview->selectGesture(gesture,action);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
         speed->setCurrentIndex(1);right->addWidget(speed);
-        auto *play=new QPushButton(tr("Preview Jog Motion"),this);right->addWidget(play);
+        auto *play=new QPushButton(tr("Preview Selected Gesture"),this);right->addWidget(play);
         connect(play,&QPushButton::clicked,this,[=]{preview->play(speed->currentData().toDouble());});
         auto *three=new QComboBox(this),*four=new QComboBox(this);
         three->setObjectName("trackpadThreeMode");four->setObjectName("trackpadFourMode");
@@ -66,7 +66,7 @@ public:
         form->addRow(tr("Flick decay"),flick);
         auto *invert=new QCheckBox(tr("Reverse jog direction"),this);
         form->addRow(invert);
-        auto *direction=new QLabel(tr("Clockwise jogs forward. Counterclockwise jogs backward."),this);
+        auto *direction=new QLabel(tr("Select a gesture, then choose its assignment from Commands."),this);
         direction->setWordWrap(true);layout->addWidget(direction);
         auto *status=new QLabel(this);
         status->setWordWrap(true);layout->addWidget(status);
@@ -126,11 +126,12 @@ public:
         auto *check=new QPushButton(tr("Check Native Jog"),this);
         auto *back=new QPushButton(tr("Test Jog Backward"),this);
         auto *forward=new QPushButton(tr("Test Jog Forward"),this);
-        auto *tests=new QHBoxLayout;tests->addWidget(check);tests->addWidget(back);tests->addWidget(forward);right->addLayout(tests);
+        auto *diagnostics=new QToolButton(this);diagnostics->setText(tr("Diagnostics"));diagnostics->setPopupMode(QToolButton::InstantPopup);auto *menu=new QMenu(diagnostics);diagnostics->setMenu(menu);right->addWidget(diagnostics);
+        for(auto *button:{check,back,forward}){button->hide();auto *action=menu->addAction(button->text());connect(action,&QAction::triggered,button,&QPushButton::click);}
         const auto test=[status](int delta){
             const auto result=trackpadNativeJogSend(delta);
             logEvent("trackpad.jog-test",{{"delta",delta},{"submitted",result.isEmpty()},{"status",result}});
-            status->setText(result.isEmpty()?tr("Native jog submitted. Check the timeline playhead."):result);
+            status->setText(result.isEmpty()?tr("Timeline jog submitted. Check the timeline playhead."):result);
         };
         connect(check,&QPushButton::clicked,this,[status]{status->setText(trackpadNativeJogReadiness());});
         connect(back,&QPushButton::clicked,this,[test]{test(-1);});
