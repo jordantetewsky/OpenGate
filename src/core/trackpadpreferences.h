@@ -4,56 +4,115 @@
 #include "trackpadgesturebindings.h"
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
+#include <QJsonArray>
+#include <QJsonParseError>
+#include <QUuid>
 #include <functional>
 
 namespace Unbound {
-// Single persistent owner of trackpad enablement and gesture tuning.
+// Sole owner of the global enable switch and independently selectable Trackpad
+// Physics profiles. Version 1 settings migrate into the first saved profile.
 class TrackpadPreferences {
 public:
     struct Value {bool enabled=false;bool flickEnabled=false;TrackpadPhysics::Settings motion;QJsonObject bindings;};
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
-        QFile file(this->path);
-        if(!file.exists())return;
-        if(!file.open(QIODevice::ReadOnly)){failure="Trackpad preferences could not be read.";return;}
-        QJsonParseError error;
-        const auto document=QJsonDocument::fromJson(file.readAll(),&error);
-        if(error.error!=QJsonParseError::NoError || !document.isObject() || document.object()["version"].toInt()!=1) {
-            failure="Trackpad preferences have an unsupported format.";return;
+        profiles.append(profile("default","Default",{}));active="default";
+        QFile file(this->path);if(!file.exists())return;
+        if(!file.open(QIODevice::ReadOnly) || file.size()>8*1024*1024){failure="Trackpad preferences could not be read.";return;}
+        QJsonParseError error;const auto doc=QJsonDocument::fromJson(file.readAll(),&error);
+        if(error.error!=QJsonParseError::NoError || !doc.isObject()){failure="Trackpad preferences have an unsupported format.";return;}
+        const auto data=doc.object();const auto version=data["version"].toInt();
+        if(version==1) {
+            if(!decode(data,current)){failure="Trackpad gesture assignments could not be read.";current={};return;}
+            profiles.replace(0,profile(active,"Default",current));return;
         }
-        const auto data=document.object();
-        current.enabled=data["enabled"].toBool();
-        current.flickEnabled=data["flickEnabled"].toBool(false);
-        current.motion.three=mode(data["three"],current.motion.three);
-        current.motion.four=mode(data["four"],current.motion.four);
-        current.motion.linearSensitivity=std::clamp(data["linear"].toDouble(180),20.0,600.0);
-        current.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);
-        current.motion.flickHalfLife=std::clamp(data["flick"].toDouble(0.18),0.0,0.8);
-        current.motion.invert=data["invert"].toBool();
-        current.motion.precisionGain=std::clamp(data["precision"].toDouble(0.35),0.1,1.0);
-        if(data.contains("bindings") && (!data["bindings"].isObject() || !TrackpadGestureBindings::valid(data["bindings"].toObject()))) {
-            current.enabled=false;failure="Trackpad gesture assignments could not be read.";return;
+        if(version!=2 || !data["profiles"].isArray() || !data["active"].isString()) {failure="Trackpad preferences have an unsupported format.";return;}
+        const auto entries=data["profiles"].toArray();QSet<QString> ids,names;bool found=false;Value loaded;
+        if(entries.isEmpty() || entries.size()>256){failure="Trackpad profile list is invalid.";return;}
+        for(const auto &entry:entries) {
+            const auto row=entry.toObject();const auto id=row["id"].toString(),name=row["name"].toString();Value value;
+            if(id.isEmpty() || name.trimmed().isEmpty() || ids.contains(id) || names.contains(name.toCaseFolded()) || !decode(row["settings"].toObject(),value)) {
+                failure="Trackpad profile could not be read.";return;
+            }
+            ids.insert(id);names.insert(name.toCaseFolded());
+            if(id==data["active"].toString()){loaded=value;found=true;}
         }
-        current.bindings=data["bindings"].toObject();
+        if(!found){failure="Active Trackpad profile is unavailable.";return;}
+        profiles=entries;active=data["active"].toString();current=loaded;current.enabled=data["enabled"].toBool();
     }
     Value value() const {return current;}
     QString error() const {return failure;}
+    QString activeId() const{return active;}
+    QJsonArray list() const{return profiles;}
     std::function<void(Value)> changed;
     QString save(Value next) {
-        if(!failure.isEmpty())return failure;
         if(!TrackpadGestureBindings::valid(next.bindings))return "Invalid trackpad gesture assignment.";
-        const QJsonObject data{{"version",1},{"enabled",next.enabled},{"flickEnabled",next.flickEnabled},{"three",int(next.motion.three)},
-            {"four",int(next.motion.four)},{"linear",next.motion.linearSensitivity},
-            {"circular",next.motion.circularSensitivity},{"flick",next.motion.flickHalfLife},{"invert",next.motion.invert},{"precision",next.motion.precisionGain},{"bindings",next.bindings}};
-        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,data))
-            return "Trackpad preferences could not be saved.";
-        current=next;if(changed)changed(current);return {};
+        auto entries=profiles;const int index=find(active);
+        if(index<0)return "Active Trackpad profile is unavailable.";
+        entries.replace(index,profile(active,entries[index].toObject()["name"].toString(),next));
+        return commit(entries,active,next);
+    }
+    QString select(const QString &id) {
+        const auto index=find(id);if(index<0)return "Trackpad profile no longer exists.";
+        Value next;if(!decode(profiles[index].toObject()["settings"].toObject(),next))return "Invalid Trackpad profile.";
+        next.enabled=current.enabled;return commit(profiles,id,next);
+    }
+    QString create(QString name,bool duplicate) {
+        name=name.trimmed();const auto error=validName(name);if(!error.isEmpty())return error;
+        if(profiles.size()>=256)return "Too many Trackpad profiles.";
+        const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);Value next=duplicate?current:Value{};next.enabled=current.enabled;
+        auto entries=profiles;entries.append(profile(id,name,next));return commit(entries,id,next);
+    }
+    QString rename(QString name) {
+        name=name.trimmed();const auto error=validName(name,active);if(!error.isEmpty())return error;
+        const auto index=find(active);if(index<0)return "Trackpad profile no longer exists.";
+        auto entries=profiles;entries.replace(index,profile(active,name,current));return commit(entries,active,current);
+    }
+    QString remove() {
+        if(profiles.size()<=1)return "Keep at least one Trackpad profile.";
+        const auto index=find(active);if(index<0)return "Trackpad profile no longer exists.";
+        auto entries=profiles;entries.removeAt(index);const auto row=entries.first().toObject();
+        Value next;if(!decode(row["settings"].toObject(),next))return "Invalid Trackpad profile.";
+        next.enabled=current.enabled;return commit(entries,row["id"].toString(),next);
     }
 private:
-    QString path,failure;
+    QString path,failure,active;
+    QJsonArray profiles;
     Value current;
+    int find(const QString &id) const {
+        for(int i=0;i<profiles.size();++i)if(profiles[i].toObject()["id"].toString()==id)return i;
+        return -1;
+    }
+    QString validName(const QString &name,const QString &except={}) const {
+        if(name.isEmpty() || name.size()>100)return "Enter a Trackpad profile name.";
+        for(const auto &entry:profiles)if(entry.toObject()["id"].toString()!=except && entry.toObject()["name"].toString().compare(name,Qt::CaseInsensitive)==0)
+            return "A Trackpad profile already uses that name.";
+        return {};
+    }
+    QString commit(const QJsonArray &entries,const QString &id,Value next) {
+        if(!failure.isEmpty())return failure;
+        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",2},{"enabled",next.enabled},{"active",id},{"profiles",entries}}))
+            return "Trackpad preferences could not be saved.";
+        profiles=entries;active=id;current=next;if(changed)changed(current);return {};
+    }
+    static QJsonObject profile(const QString &id,const QString &name,const Value &value) {
+        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"three",int(value.motion.three)},{"four",int(value.motion.four)},
+            {"linear",value.motion.linearSensitivity},{"circular",value.motion.circularSensitivity},{"flick",value.motion.flickHalfLife},
+            {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings}};
+        return {{"id",id},{"name",name},{"settings",settings}};
+    }
+    static bool decode(const QJsonObject &data,Value &value) {
+        value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);
+        value.motion.three=mode(data["three"],value.motion.three);value.motion.four=mode(data["four"],value.motion.four);
+        value.motion.linearSensitivity=std::clamp(data["linear"].toDouble(180),20.0,600.0);
+        value.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);
+        value.motion.flickHalfLife=std::clamp(data["flick"].toDouble(0.18),0.0,0.8);
+        value.motion.invert=data["invert"].toBool();value.motion.precisionGain=std::clamp(data["precision"].toDouble(0.35),0.1,1.0);
+        if(data.contains("bindings") && (!data["bindings"].isObject() || !TrackpadGestureBindings::valid(data["bindings"].toObject())))return false;
+        value.bindings=data["bindings"].toObject();return true;
+    }
     static TrackpadPhysics::Mode mode(QJsonValue value,TrackpadPhysics::Mode fallback) {
-        const auto number=value.toInt(int(fallback));
-        return number>=0 && number<=3?static_cast<TrackpadPhysics::Mode>(number):fallback;
+        const auto number=value.toInt(int(fallback));return number>=0 && number<=3?static_cast<TrackpadPhysics::Mode>(number):fallback;
     }
 };
 }

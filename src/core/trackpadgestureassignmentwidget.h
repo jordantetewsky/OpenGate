@@ -51,6 +51,8 @@ public:
         connect(context,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
         refresh();
     }
+public:
+    void reloadProfile(){refresh();}
 private:
     struct Row {QString gesture;QPushButton *button;QCheckBox *repeat;};
     std::shared_ptr<TrackpadPreferences> preferences;

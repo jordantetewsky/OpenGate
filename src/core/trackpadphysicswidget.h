@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadpreferences.h"
+#include "trackpadprofilecontrols.h"
 #include "trackpadgestureassignmentwidget.h"
 #include "diagnostics.h"
 #include "../platform/trackpadnativejog.h"
@@ -23,6 +24,7 @@ public:
     explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr)
         :QWidget(parent),preferences(std::move(preferences)) {
         auto *layout=new QVBoxLayout(this);
+        auto *profiles=new TrackpadProfileControls(this->preferences,this);layout->addWidget(profiles);
         auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");
         layout->addWidget(enabled);
         auto *form=new QFormLayout;
@@ -92,7 +94,8 @@ public:
         connect(check,&QPushButton::clicked,this,[status]{status->setText(trackpadNativeJogReadiness());});
         connect(back,&QPushButton::clicked,this,[test]{test(-1);});
         connect(forward,&QPushButton::clicked,this,[test]{test(1);});
-        layout->addWidget(new TrackpadGestureAssignmentWidget(this->preferences,editor,this));
+        auto *assignments=new TrackpadGestureAssignmentWidget(this->preferences,editor,this);layout->addWidget(assignments);
+        profiles->profileChanged=[=](const QString &error){restore();assignments->reloadProfile();status->setText(error.isEmpty()?tr("Trackpad profile active."):error);};
         layout->addStretch();
     }
 private:

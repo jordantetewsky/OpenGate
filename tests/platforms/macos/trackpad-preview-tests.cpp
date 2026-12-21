@@ -55,5 +55,16 @@ int main(int argc,char **argv) {
     assert(session.usedCustom());
     auto *context=trackpad->findChild<QComboBox *>("trackpadAssignmentContext");
     assert(context && trackpad->findChild<QPushButton *>("trackpadAssignment_clockwise"));
-    std::puts("Trackpad preview tab, context, command cadence and gesture persistence passed");
+    const auto original=settings->activeId();
+    const auto originalBindings=settings->value().bindings;
+    assert(settings->create("Editing",false).isEmpty());
+    const auto second=settings->activeId();assert(second!=original && settings->value().bindings.isEmpty());
+    auto separate=settings->value();separate.motion.circularSensitivity=41;assert(settings->save(separate).isEmpty());
+    assert(settings->select(original).isEmpty());assert(settings->value().bindings==originalBindings);
+    assert(settings->select(second).isEmpty() && settings->value().motion.circularSensitivity==41);
+    assert(settings->rename("Editing two").isEmpty());
+    assert(Unbound::TrackpadPreferences(path).activeId()==second);
+    assert(settings->remove().isEmpty() && settings->activeId()==original);
+    assert(settings->value().bindings==originalBindings);
+    std::puts("Trackpad preview profiles, context, command cadence and gesture persistence passed");
 }
