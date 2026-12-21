@@ -11,8 +11,9 @@ saved workspaces while preserving Resolve's real native content, as well as addi
 
 ## See OpenGate in action
 
-On Open you should see a layout that looks like your default view with extra grab handles per panel:
-<img width="1723" height="1088" alt="Screenshot 2026-10-26 at 3 34 57 AM" src="https://github.com/user-attachments/assets/c3a68115-2fb4-4f2c-a76e-a26b168026f8" />
+When you first install and open Resolve with Opengate you should see a layout that looks like your default view with extra grab handles per panel:
+
+<img width="700" alt="Screenshot 2026-10-26 at 3 34 57 AM" src="https://github.com/user-attachments/assets/c3a68115-2fb4-4f2c-a76e-a26b168026f8" />
 
 It matches close to what you would natively see in Resolve.... You may notice this menu at the top- it includes two workspace presets, and one that is pinned to match something close to the native Resolve preset that allows you to always return to something familiar:
 
@@ -29,7 +30,7 @@ You'll also find additional commands, such as toggle maximum restore which allow
 
 It's great being able to temporarily maximize windows and go back to your workspace with a hotkey.
 
-<img width="1728" height="1085" alt="Screenshot 2026-10-26 at 3 41 20 AM" src="https://github.com/user-attachments/assets/1c488919-b998-4620-a223-7c27366cec04" />
+<img width="500" alt="Screenshot 2026-10-26 at 3 41 20 AM" src="https://github.com/user-attachments/assets/1c488919-b998-4620-a223-7c27366cec04" />
 
 We've also added the ability to tint your track lanes and add custom clip paint colors using our color manager for organizational ease:
 
@@ -98,6 +99,19 @@ Mac or **Start → OpenGate → Uninstall OpenGate** on Windows. Presets, shortc
 arrangements remain. Ordinary uninstall/reinstall does not create a fresh profile.
 Keep a verified backup before any separately planned first-user demonstration.
 Removing only the launcher does not remove the resident plugin.
+
+## ROADMAP
+
+Previews of what I'm building next!
+
+**Dockable Keyboard & Panel Editor**
+
+<img width="2056" height="1263" alt="Screenshot 2026-12-21 at 3 42 37 AM" src="https://github.com/user-attachments/assets/621358cc-ca45-44a2-9f85-893f014feeda" />
+
+**Double Tap Keymap Surface**
+
+<img width="665" height="1106" alt="Screenshot 2026-12-21 at 6 18 52 AM" src="https://github.com/user-attachments/assets/d26229f3-6d36-4b80-a129-b8a7fc57c805" />
+
 
 ## Verification and development
 
