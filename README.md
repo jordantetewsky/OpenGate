@@ -30,7 +30,7 @@ You'll also find additional commands, such as toggle maximum restore which allow
 
 It's great being able to temporarily maximize windows and go back to your workspace with a hotkey.
 
-<img width="1728" height="1085" alt="Screenshot 2026-10-26 at 3 41 20 AM" src="https://github.com/user-attachments/assets/1c488919-b998-4620-a223-7c27366cec04" />
+<img width="500" alt="Screenshot 2026-10-26 at 3 41 20 AM" src="https://github.com/user-attachments/assets/1c488919-b998-4620-a223-7c27366cec04" />
 
 We've also added the ability to tint your track lanes and add custom clip paint colors using our color manager for organizational ease:
 
