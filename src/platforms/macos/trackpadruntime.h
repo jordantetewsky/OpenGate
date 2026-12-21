@@ -5,6 +5,7 @@
 #include "../../core/trackpadpreferences.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
+#include <QWheelEvent>
 #include <QTimer>
 #include <memory>
 
@@ -37,9 +38,11 @@ private:
     void releaseWheel() {if(claimed){if(qApp)qApp->removeEventFilter(this);claimed=false;}}
     void cancel(){timer.stop();pending=0;contactCount=0;physics.stop();releaseWheel();}
     bool eventFilter(QObject *,QEvent *event) override {
-        // Only an admitted three/four-contact jog owns the in-app scroll events.
-        return claimed && event->type()==QEvent::Wheel && TrackpadHardware::now()-lastContact<0.15 &&
-            MacTrackpadJogDelivery::editVisible();
+        // An admitted gesture owns scroll events through staggered release.
+        // After full lift, only the bounded momentum tail is suppressed.
+        if(!claimed || event->type()!=QEvent::Wheel || TrackpadHardware::now()-lastContact>=0.15 ||
+           !MacTrackpadJogDelivery::editVisible())return false;
+        return contactCount>0 || static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum;
     }
     void refresh() {
         cancel();blockedUntilLift=false;
@@ -56,10 +59,9 @@ private:
         for(std::size_t i=0;i<count;++i) {
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
-            if(sample.fingers!=contactCount) {
-                releaseWheel();
-                if(sample.fingers)pending=0;
-            }
+            if(sample.fingers && !contactCount) {
+                releaseWheel();pending=0;
+            } else if(sample.fingers!=contactCount && !claimed)pending=0;
             contactCount=sample.fingers;lastContact=sample.time;
             const auto delta=physics.sample(sample);
             pending=std::clamp(pending+delta,-120,120);
@@ -67,11 +69,14 @@ private:
                 claimed=true;qApp->installEventFilter(this);
             }
         }
-        if((pending || physics.moving()) && !timer.isActive())timer.start();
+        if((pending || physics.moving() || claimed) && !timer.isActive())timer.start();
     }
     void flush() {
         const auto now=TrackpadHardware::now();
-        if(claimed && now-lastContact>0.15){cancel();return;}
+        if(claimed && now-lastContact>0.15) {
+            if(contactCount){blockedUntilLift=true;cancel();return;}
+            releaseWheel();
+        }
         pending=std::clamp(pending+physics.tick(now),-120,120);
         if(pending) {
             const auto error=MacTrackpadJogDelivery::send(pending);pending=0;

@@ -75,5 +75,34 @@ int main() {
         }
         assert((finalArc>0)==(sign<0));
     }
+    settings.three=Physics::Mode::Linear;settings.four=Physics::Mode::Circular;
+    settings.invert=false;settings.flickHalfLife=0.18;
+    engine.configure(settings);
+    assert(engine.sample({10,0.2,0.5,3,9})==0);
+    assert(engine.sample({10.01,0.31,0.5,3,9})==1); // Initial landing is bounded.
+    assert(engine.sample({10.02,0.36,0.5,3,9})>1); // Sustained motion is responsive.
+    assert(engine.sample({10.03,0.8,0.5,2,6})==0);
+    assert(engine.sample({10.04,0.9,0.5,1,2})==0);
+    assert(!engine.moving());
+    assert(engine.sample({10.05,0,0,0,0})==0);
+    assert(engine.moving() && engine.tick(10.07)>0); // Full lift starts the optional flick.
+    assert(engine.sample({10.08,0.4,0.5,2,6})==0 && !engine.moving());
+    // Partial contact release does not switch to the other configured gesture.
+    engine.configure(settings);
+    assert(engine.sample({11,0.2,0.5,4,9})==0);
+    assert(engine.sample({11.01,0.2,0.5,3,6})==0);
+    assert(engine.sample({11.02,0.3,0.5,3,6})==0);
+    engine.sample({11.03,0,0,0,0});
+    assert(engine.sample({11.04,0.3,0.5,3,6})==0);
+    assert(engine.sample({11.05,0.4,0.5,3,6})==1);
+    engine.sample({11.06,0.5,0.5,2,4});
+    engine.sample({11.20,0.5,0.5,2,4});
+    engine.sample({11.21,0,0,0,0});
+    assert(!engine.moving()); // A lingering finger is a stop, not a flick.
+    settings.three=Physics::Mode::Automatic;
+    engine.configure(settings);
+    engine.sample({12,0.1,0.5,3,1});
+    assert(engine.sample({12.01,0.15,0.5,3,1})==0); // No buffered classification burst.
+    assert(engine.sample({12.02,0.18,0.5,3,1})==1);
     std::puts("Trackpad physics fixtures passed");
 }

@@ -48,7 +48,7 @@ public:
         return {};
     }
     void stop() {
-        {std::lock_guard<std::mutex> lock(mutex());if(active()==this)active()=nullptr;pendingCount=0;posted=false;contactDevice=nullptr;lastObservedCount=0;++generation;}
+        {std::lock_guard<std::mutex> lock(mutex());if(active()==this)active()=nullptr;pendingCount=0;posted=false;contactDevice=nullptr;lastObservedCount=0;multiContactSession=false;++generation;}
         if(!devices)return;
         for(CFIndex i=0;i<CFArrayGetCount(devices);++i) {
             auto *device=const_cast<void *>(CFArrayGetValueAtIndex(devices,i));
@@ -75,6 +75,7 @@ private:
     std::array<Sample,32> pending{};
     std::size_t pendingCount=0;
     int lastObservedCount=0;
+    bool multiContactSession=false;
     bool posted=false;
     std::uint64_t generation=0;
     static std::mutex &mutex(){static auto *value=new std::mutex;return *value;}
@@ -95,11 +96,14 @@ private:
             owner->contactDevice=device;sample.x/=sample.fingers;sample.y/=sample.fingers;
         } else if(!owner->contactDevice)return 0;
         else owner->contactDevice=nullptr;
-        // Normal one/two-finger movement needs no GUI callback. Only the
-        // contact-count edge is required to brake a preceding flick.
+        // Ordinary one/two-finger movement needs only contact-count edges.
+        // After a multi-contact gesture, keep reporting the remaining contacts
+        // until a complete lift so a staggered release cannot become scrolling.
         const bool countChanged=sample.fingers!=owner->lastObservedCount;
         owner->lastObservedCount=sample.fingers;
-        if(!countChanged && sample.fingers!=3 && sample.fingers!=4)return 0;
+        if(sample.fingers>=3)owner->multiContactSession=true;
+        if(!sample.fingers)owner->multiContactSession=false;
+        if(!countChanged && !owner->multiContactSession)return 0;
         if(owner->pendingCount==owner->pending.size()) {
             owner->pendingCount=0;sample.identity^=0x8000000000000000ULL;
         }

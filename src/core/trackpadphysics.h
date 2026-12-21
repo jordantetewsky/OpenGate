@@ -20,7 +20,7 @@ public:
     struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;};
     explicit TrackpadPhysics(Settings settings):settings(settings) {}
     void configure(Settings value) {settings=value;stop();}
-    void stop() {active=false;coasting=false;fraction=0;velocity=0;}
+    void stop() {active=false;coasting=false;releasing=false;motionOwned=false;observedCount=0;fraction=0;velocity=0;}
     bool moving() const {return coasting;}
     int sample(const Sample &next) {
         if(!std::isfinite(next.time) || !std::isfinite(next.x) || !std::isfinite(next.y)){stop();return 0;}
@@ -28,17 +28,31 @@ public:
         if(next.fingers==0) {
             if(active) {
                 active=false;
-                coasting=settings.flickHalfLife>0 && next.time-last.time>=0 && next.time-last.time<0.08 && std::abs(velocity)>2;
+                const auto releaseTime=releasing?releaseBegan:next.time;
+                coasting=settings.flickHalfLife>0 && releaseTime>=last.time && releaseTime-last.time<0.08 &&
+                    next.time>=releaseTime && next.time-releaseTime<0.12 && std::abs(velocity)>2;
                 lastTick=next.time;
                 if(!coasting)stop();
             }
+            releasing=false;motionOwned=false;observedCount=0;
             return 0;
         }
-        // Any fresh contact brakes the previous flick immediately. A change of
-        // contact membership begins a new gesture without a centroid jump.
+        const int previousCount=observedCount;
+        observedCount=next.fingers;
+        // Once contacts start lifting, the remaining fingers are still part of
+        // the same gesture. Freeze motion until all are lifted; never reinterpret
+        // a shrinking four-finger gesture as three or a three as two.
+        if(releasing || (previousCount>=3 && next.fingers<previousCount) ||
+           (motionOwned && (next.fingers!=previousCount || next.identity!=last.identity))) {
+            if(!releasing){releasing=true;releaseBegan=next.time;}
+            if(next.time-releaseBegan>=0.12){velocity=0;fraction=0;}
+            return 0;
+        }
+        // A new contact after a completed release brakes the preceding flick.
+        // An expanding contact set before any motion is admitted re-anchors.
         if(coasting || mode==Mode::Off || !active || next.identity!=last.identity || next.fingers!=last.fingers ||
            next.time<=last.time || next.time-last.time>0.15) {
-            stop();
+            stop();observedCount=next.fingers;
             if(mode!=Mode::Off)begin(next,mode);
             return 0;
         }
@@ -46,8 +60,8 @@ public:
         const double dx=next.x-last.x,dy=next.y-last.y;
         last=next;
         const double distance=std::hypot(dx,dy);
-        if(distance>0.2){stop();begin(next,mode);return 0;}
-        path+=distance;horizontal+=dx;
+        if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
+        path+=distance;
         headingX+=dx;headingY+=dy;
         double turn=0;
         if(std::hypot(headingX,headingY)>=0.003) {
@@ -70,9 +84,9 @@ public:
         const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=0.18 && std::abs(curve)>=0.75*absoluteCurve;
         if(selected==Mode::Automatic) {
             if(curved) {
-                selected=Mode::Circular;motion=curve*settings.circularSensitivity;
+                selected=Mode::Circular;motion=0;
             } else if(path>=0.035) {
-                selected=Mode::Linear;motion=horizontal*settings.linearSensitivity;
+                selected=Mode::Linear;motion=0;
             }
         } else if(selected==Mode::Circular)motion=turn*settings.circularSensitivity;
         else if(mode==Mode::Automatic && curved) {
@@ -81,11 +95,16 @@ public:
             selected=Mode::Circular;velocity=0;fraction=0;motion=turn*settings.circularSensitivity;
         } else motion=dx*settings.linearSensitivity;
         if(settings.invert)motion=-motion;
+        // The first admitted movement is limited to one increment. Placement
+        // noise or the initial classification boundary cannot create a burst.
+        if(!motionOwned)motion=std::clamp(motion,-1.0,1.0);
         const double instantaneous=std::clamp(motion/dt,-600.0,600.0);
         // Reverse motion must override the previous velocity immediately.
         const double weight=1-std::exp(-dt/0.035);
         velocity=instantaneous*velocity<0?instantaneous:velocity+(instantaneous-velocity)*weight;
-        return emitMotion(motion);
+        const auto delta=emitMotion(motion);
+        motionOwned=motionOwned || delta!=0;
+        return delta;
     }
     int tick(double time) {
         if(!coasting)return 0;
@@ -104,14 +123,16 @@ private:
     Settings settings;
     Sample last;
     Mode selected=Mode::Off;
-    bool active=false,coasting=false,haveHeading=false;
-    double path=0,horizontal=0,headingX=0,headingY=0,lastHeading=0;
+    bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
+    int observedCount=0;
+    double releaseBegan=0;
+    double path=0,headingX=0,headingY=0,lastHeading=0;
     std::array<double,8> turns{};
     std::size_t turnCount=0;
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
         active=true;selected=mode;last=sample;haveHeading=false;
-        path=horizontal=headingX=headingY=lastHeading=0;turnCount=0;
+        path=headingX=headingY=lastHeading=0;turnCount=0;
     }
     int emitMotion(double motion) {
         fraction+=motion;
