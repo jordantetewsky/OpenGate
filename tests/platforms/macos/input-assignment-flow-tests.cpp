@@ -32,6 +32,16 @@ static void choose(NativeCommandBrowser *browser,const QString &search,const QSt
     QMouseEvent release(QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
     QApplication::sendEvent(results->viewport(),&press);QApplication::sendEvent(results->viewport(),&release);settle();
 }
+static void removeChip(QTreeView *view,const QModelIndex &command,const QString &label) {
+    const auto chip=command.sibling(command.row(),1);assert(chip.data(DeviceCommandProjection::AssignmentLabelsRole).toStringList().contains(label));
+    for(auto parent=chip.parent();parent.isValid();parent=parent.parent())view->expand(parent);
+    view->scrollTo(chip);settle();const auto rect=view->visualRect(chip);
+    const auto point=QPoint(rect.left()+view->fontMetrics().horizontalAdvance(label)+20,rect.center().y());
+    assert(view->viewport()->rect().contains(point));
+    QMouseEvent press(QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease,point,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(),&press);QApplication::sendEvent(view->viewport(),&release);settle();
+}
 int main(int argc,char **argv){
     QApplication app(argc,argv);QTemporaryDir temp;assert(temp.isValid());
     QStandardItemModel source;auto group=new QStandardItem("Edit");source.appendRow({group,new QStandardItem});
@@ -52,6 +62,13 @@ int main(int argc,char **argv){
     trackpad.findChild<QPushButton *>("trackpadAssignment_down")->click();choose(browser,"split","Split Clips");
     auto *save=trackpad.findChild<QPushButton *>("trackpadSave");assert(save->isEnabled() && prefs->value().bindings.isEmpty());
     save->click();assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","down")["id"]=="fixture.0");
+    auto *trackpadFilter=browser->findChild<QComboBox *>("openGateDeviceCommandFilter");auto *trackpadResults=browser->findChild<QTreeView *>("openGateDeviceCommands");
+    trackpadFilter->setCurrentIndex(1);settle();assert(find(trackpadResults->model(),"Split Clips").isValid());
+    trackpadFilter->setCurrentIndex(2);settle();assert(!find(trackpadResults->model(),"Split Clips").isValid());
+    trackpadFilter->setCurrentIndex(0);settle();
+    removeChip(trackpadResults,find(trackpadResults->model(),"Split Clips"),"3 fingers · down");assert(save->isEnabled());save->click();
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","down")["type"]=="none");
+    choose(browser,"split","Split Clips");save->click();
     trackpad.findChild<QPushButton *>("trackpadAssignment_left")->click();choose(browser,"drag","Drag Selected Clips Left/Right");assert(save->isEnabled());save->click();
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","left")["type"]=="move-clips");
     trackpad.findChild<QPushButton *>("trackpadAssignment_clockwise")->click();choose(browser,"roll","Roll");assert(save->isEnabled());
@@ -64,6 +81,13 @@ int main(int argc,char **argv){
     up->click();assert(!up->isChecked());choose(browser,"split","Split Clips");assert(!save->isEnabled());
     up->click();assert(up->isChecked());auto *pad=trackpad.findChild<QWidget *>("trackpadDirectionPad");
     QMouseEvent blank(QEvent::MouseButtonPress,QPoint(2,2),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(pad,&blank);assert(!up->isChecked());
+    auto *fingers=trackpad.findChild<QComboBox *>("trackpadAssignmentFingers");auto *context=trackpad.findChild<QComboBox *>("trackpadAssignmentContext");
+    assert(fingers && context);fingers->setCurrentIndex(1);
+    auto *counter=trackpad.findChild<QPushButton *>("trackpadAssignment_counterclockwise");counter->click();choose(browser,"audio level","Audio Level");save->click();
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,4,"default","counterclockwise")["type"]=="audio-level");
+    fingers->setCurrentIndex(0);shift->click();assert(context->isEnabled());context->setCurrentIndex(context->findData("selected"));
+    auto *clockwise=trackpad.findChild<QPushButton *>("trackpadAssignment_clockwise");clockwise->click();choose(browser,"audio level","Audio Level");save->click();
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"shift+selected","clockwise")["type"]=="audio-level");
     if(const auto path=qEnvironmentVariable("OPENGATE_TRACKPAD_FLOW_SNAPSHOT");!path.isEmpty())assert(trackpad.grab().save(path));
     QDialog editor;editor.setAttribute(Qt::WA_DontShowOnScreen);editor.resize(1300,950);
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1250,240);
@@ -80,6 +104,13 @@ int main(int argc,char **argv){
     choose(keyBrowser,"split","Split Clips");
     auto *keySave=editor.findChild<QPushButton *>("keyboardLayerSave");assert(keySave && keySave->isEnabled() && doubles.assignments("Editing").isEmpty());
     keySave->click();assert(doubles.assignments("Editing").size()==1);
+    auto *keyResults=keyBrowser->findChild<QTreeView *>("openGateDeviceCommands");auto *keyFilter=keyBrowser->findChild<QComboBox *>("openGateDeviceCommandFilter");
+    keyFilter->setCurrentIndex(1);settle();auto assigned=find(keyResults->model(),"Split Clips");assert(assigned.isValid());
+    keyFilter->setCurrentIndex(2);settle();assert(!find(keyResults->model(),"Split Clips").isValid());
+    keyFilter->setCurrentIndex(0);settle();assigned=find(keyResults->model(),"Split Clips");assert(assigned.isValid());
+    removeChip(keyResults,assigned,"R");
+    assert(keySave->isEnabled() && doubles.assignments("Editing").size()==1);keySave->click();assert(doubles.assignments("Editing").isEmpty());
+    choose(keyBrowser,"split","Split Clips");keySave->click();assert(doubles.assignments("Editing").size()==1);
     preset->setText("Numberpad top");auto *layer=dynamic_cast<KeyboardGestureLayerWidget *>(info->findChild<QWidget *>("openGateKeyboardGestureLayer"));layer->refresh();
     assert(layer->selectedProfile()=="Numberpad top" && layer->doubleTapAssignments().isEmpty());
     toggle->click();assert(host->isVisible() && !keyBrowser->isVisible());toggle->click();keyboard->selectKey(Qt::Key_T,0);settle();choose(keyBrowser,"roll","Roll");assert(toggle->isChecked() && keySave->isEnabled());keySave->click();assert(holds.binding("Numberpad top",QKeySequence(Qt::Key_T)).operation==KeyboardHeldEditSession::Operation::Roll);

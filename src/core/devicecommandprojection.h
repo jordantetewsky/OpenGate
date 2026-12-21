@@ -18,8 +18,9 @@ public:
     QString commandIdentity(const QModelIndex &index) const {
         return sourceIdentity(mapToSource(index.sibling(index.row(),0)));
     }
+    static constexpr int AssignmentLabelsRole=Qt::UserRole+71;
     void setProfile(const QJsonObject &profile) {
-        assignments.clear();
+        QHash<QString,QStringList> labels;
         const auto controls=profile["controls"].toObject();
         visitSpeedEditorControls([&](QString id,QString legend,QString,SpeedEditorTone,qreal,qreal,qreal=1.,qreal=1.){
             const auto control=controls[id].toObject();
@@ -27,7 +28,7 @@ public:
                 for(auto it=gestures.begin();it!=gestures.end();++it) {
                     const auto command=it.value().toObject()["command"].toString();
                     if(command.isEmpty())continue;
-                    assignments[command].append(legend.simplified()+" · "+SpeedEditorProfile::gestureLabel(it.key())+layer);
+                    labels[command].append(legend.simplified()+" · "+SpeedEditorProfile::gestureLabel(it.key())+layer);
                 }
             };
             append(control["gestures"].toObject(),control["behavior"]=="modifier"?" (inactive)":"");
@@ -45,7 +46,13 @@ public:
                 " · while "+speedEditorControlName(layer.key())+" held"+
                 (controls[layer.key()].toObject()["behavior"]=="modifier" && control["behavior"]!="modifier"?"":" (inactive)"));
         });
-        invalidate();
+        setAssignments(std::move(labels));
+    }
+    void setAssignments(QHash<QString,QStringList> labels) {
+        if(assignments==labels)return;
+        assignments=std::move(labels);
+        if(assignmentFilter)invalidateFilter();
+        else emitAssignmentChanges({});
     }
     void setAssignmentFilter(int filter) {assignmentFilter=filter;invalidateFilter();}
     void catalogChanged() {invalidate();}
@@ -54,6 +61,7 @@ public:
             const auto source=mapToSource(index);const auto id=sourceIdentity(source);
             if(!id.isEmpty())return catalog->context(id).label+" · "+source.data().toString()+"\n"+source.data(Qt::ToolTipRole).toString();
         }
+        if(index.column()==1 && role==AssignmentLabelsRole && !categories)return assignments.value(commandIdentity(index));
         if(index.column()>0 && (role==Qt::DisplayRole || role==Qt::EditRole || role==Qt::ToolTipRole)) {
             if(categories || !catalog)return {};
             const auto source=mapToSource(index.sibling(index.row(),0));
@@ -86,6 +94,11 @@ protected:
         return assignmentFilter==1?assigned:!assigned;
     }
 private:
+    void emitAssignmentChanges(const QModelIndex &parent) {
+        const int count=rowCount(parent);if(!count || columnCount(parent)<2)return;
+        emit dataChanged(index(0,1,parent),index(count-1,1,parent),{Qt::DisplayRole,Qt::ToolTipRole,AssignmentLabelsRole});
+        for(int row=0;row<count;++row){const auto child=index(row,0,parent);if(hasChildren(child))emitAssignmentChanges(child);}
+    }
     QString sourceIdentity(QModelIndex source) const {
         if(auto combined=dynamic_cast<const DeviceNativeCommandModel *>(source.model())) {
             const auto id=combined->ownIdentity(source);if(!id.isEmpty())return id;

@@ -9,7 +9,7 @@ class TrackpadGestureSession {
 public:
     struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips,Roll,TrimIn,TrimOut} kind=None;QString id;QString label;};
     void begin(QJsonObject bindings,int fingers,QString scope,QString selection={}) {
-        end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last():selection;
+        end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
     }
     void end(){bindings={};fingers=0;scope="default";invoked.clear();lastCommandTime=0;custom=false;}
     bool usedCustom() const {return custom;}
@@ -20,7 +20,7 @@ public:
         if(type=="jog")return {Route::Jog,{},"Timeline Jog"};
         if(type=="audio-level") {
             custom=true;
-            if((selection=="audio" || selection=="selected") && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{},"Audio Level"};
+            if(selection=="audio" || selection=="selected")return {Route::AudioLevel,{},"Audio Level"};
             return {Route::None,{},"Select audio clips"};
         }
         if(type=="move-clips") {

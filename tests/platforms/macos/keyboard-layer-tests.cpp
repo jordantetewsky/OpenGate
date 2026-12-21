@@ -36,9 +36,8 @@ int main(int argc,char **argv) {
     auto *layer=dynamic_cast<Unbound::KeyboardGestureLayerWidget *>(info->findChild<QWidget *>("openGateKeyboardGestureLayer"));assert(layer);
     keyboard->selectKey(Qt::Key_R,0);
     auto *key=layer->findChild<QKeySequenceEdit *>("keyboardLayerSelectedKey");assert(key && key->keySequence()==selected);
-    auto *clear=layer->findChild<QPushButton *>("keyboardLayerClearCommand");assert(clear && clear->isEnabled());
     auto *save=layer->findChild<QPushButton *>("keyboardLayerSave");assert(save);
-    clear->click();assert(doubles.assignments("Editing").size()==1 && save->isEnabled());
+    layer->removeAssignment("native.edit",selected.toString(QKeySequence::NativeText));assert(doubles.assignments("Editing").size()==1 && save->isEnabled());
     save->click();assert(doubles.assignments("Editing").isEmpty() && doubles.assignments("Mixing").size()==1);
     auto *behavior=layer->findChild<QComboBox *>("keyboardLayerBehavior");behavior->setCurrentIndex(1);
     auto *operation=layer->findChild<QComboBox *>("keyboardLayerHeldOperation");operation->setCurrentIndex(1);
@@ -46,8 +45,8 @@ int main(int argc,char **argv) {
     save->click();assert(holds.binding("Editing",selected).operation==Unbound::KeyboardHeldEditSession::Operation::Roll);
     assert(holds.assignChord("Editing",selected,chord,"extend-edit","Extend Edit to Playhead").isEmpty());
     auto *secondary=layer->findChild<QKeySequenceEdit *>("keyboardLayerChordKey");secondary->setKeySequence(chord);layer->refresh();
-    assert(clear->isEnabled());clear->click();assert(!holds.binding("Editing",selected).chords.empty());save->click();assert(holds.binding("Editing",selected).chords.empty());
-    selector->setText("Mixing");layer->refresh();assert(operation->currentIndex()==0);behavior->setCurrentIndex(0);assert(clear->isEnabled());
+    layer->removeAssignment("extend-edit",selected.toString(QKeySequence::NativeText)+QString::fromUtf8(" → ")+chord.toString(QKeySequence::NativeText));assert(!holds.binding("Editing",selected).chords.empty());save->click();assert(holds.binding("Editing",selected).chords.empty());
+    selector->setText("Mixing");layer->refresh();assert(operation->currentIndex()==0);behavior->setCurrentIndex(0);assert(layer->doubleTapAssignments().size()==1);
     assert(changes>=3);button->click();assert(layer->isHidden());
     std::puts("Keyboard Double Tap selector, native key selection, per-preset clear and held-edit UI fixtures passed");
 }

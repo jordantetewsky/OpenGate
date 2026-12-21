@@ -41,12 +41,15 @@ public:
             if(this->preferences && QMessageBox::question(this,tr("Delete Trackpad preset"),tr("Delete this preset?"))==QMessageBox::Yes && allowChange())report(this->preferences->remove());
         });
         add(menu,tr("Discard Pending Changes…"),[this]{if(discardRequested)discardRequested();});
+        auto *reset=add(menu,tr("Reset Selected Gesture to Default"),[this]{if(resetGestureRequested)resetGestureRequested();});
+        connect(menu,&QMenu::aboutToShow,this,[this,reset]{reset->setEnabled(canResetGesture && canResetGesture());});
         connect(picker,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{if(this->preferences){const auto id=picker->currentData().toString();if(allowChange())report(this->preferences->select(id));else refresh();}});
         setEnabled(bool(this->preferences) && this->preferences->error().isEmpty());refresh();
     }
     std::function<void(QString)> profileChanged;
     std::function<bool()> beforeChange;
-    std::function<void()> discardRequested;
+    std::function<void()> discardRequested,resetGestureRequested;
+    std::function<bool()> canResetGesture;
     std::function<QString(QString)> saveAsRequested;
 private:
     std::shared_ptr<TrackpadPreferences> preferences;

@@ -4,6 +4,7 @@
 #include <QPainterPath>
 #include <QVector>
 #include <array>
+#include <algorithm>
 #include <cmath>
 
 namespace Unbound {
@@ -13,7 +14,9 @@ public:
     using Trails=std::array<QVector<QPointF>,4>;
     static void drawTouches(QPainter &p,const QRectF &area,const Trails &trails,int fingers){
         const QColor blue(87,176,232);
-        const auto point=[&](QPointF normalized){return QPointF(area.left()+normalized.x()*area.width(),area.top()+normalized.y()*area.height());};
+        const auto side=std::min(area.width(),area.height());
+        const QRectF touchArea(area.center()-QPointF(side/2,side/2),QSizeF(side,side));
+        const auto point=[&](QPointF normalized){return QPointF(touchArea.left()+normalized.x()*side,touchArea.top()+normalized.y()*side);};
         for(int i=0;i<4;++i){
             const auto &trail=trails[i];if(trail.isEmpty())continue;
             QPainterPath path(point(trail.first()));for(const auto &sample:trail)path.lineTo(point(sample));
@@ -22,11 +25,11 @@ public:
             const auto end=point(trail.last());p.setBrush(QColor(10,20,28));p.setPen(QPen(Qt::white,2));p.drawEllipse(end,6,6);p.setPen(Qt::NoPen);p.setBrush(blue);p.drawEllipse(end,3.5,3.5);
         }
     }
-    static void draw(QPainter &p,QRectF area,const QString &action,double phase,bool frame=true) {
+    static void draw(QPainter &p,QRectF area,const QString &action,double phase,bool frame=true,bool click=false) {
         const QColor accent(98,179,244), muted(85,94,106);
         const auto name=action.toLower();
         const auto center=area.center();
-        const double w=area.width(),h=area.height(),shift=std::sin(phase);
+        const double w=area.width(),h=area.height(),shift=std::sin(phase),continuousShift=std::clamp(phase/6.283185307179586,-1.,1.);
         if(frame){p.setPen(QPen(muted,1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(area,8,8);}
         if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle")) {
             // ShuttleGlide GestureMonitorCanvasView.drawJogwheel: cyan ring,
@@ -36,7 +39,9 @@ public:
             p.save();p.translate(center);p.rotate(phase*180/3.141592653589793);
             for(int tick=0;tick<32;++tick){p.save();p.rotate(tick*360.0/32);QColor color=blue;color.setAlphaF(tick%4==0?.8:.32);p.setPen(QPen(color,tick%4==0?2:1));p.drawLine(QPointF(diameter*.37,0),QPointF(diameter*.44,0));p.restore();}
             p.restore();p.setPen(Qt::NoPen);p.setBrush(gold);p.drawEllipse(center,diameter*.28,diameter*.28);
-            const auto marker=center+QPointF(std::cos(phase),std::sin(phase))*diameter*.42;p.setBrush(Qt::white);p.drawEllipse(marker,7,7);p.setBrush(blue);p.drawEllipse(marker,5,5);
+            const auto marker=center+QPointF(std::cos(phase),std::sin(phase))*diameter*.42;
+            if(click){p.setPen(Qt::NoPen);p.setBrush(QColor(87,176,232,75));p.drawEllipse(marker,12,12);}
+            p.setBrush(Qt::white);p.drawEllipse(marker,7,7);p.setBrush(blue);p.drawEllipse(marker,5,5);
         } else if(name.contains("timeline zoom") || name.contains("zoom timeline")) {
             // ShuttleGlide's original Timeline zoom icon with a responsive clip strip.
             const bool zoomIn=name.contains("in") && !name.contains("out");
@@ -87,9 +92,9 @@ public:
             p.setPen(QColor(225,228,231));p.drawText(area.adjusted(0,h*.68,0,0),Qt::AlignCenter,direction>0?QString("‹ Previous clip"):QString("Next clip ›"));
         } else if(name.contains("audio") || name.contains("gain") || name.contains("db")) {
             QRectF meter(center.x()-w*.30,center.y()-h*.11,w*.60,h*.22);
-            p.fillRect(meter,QColor(66,72,79));meter.setWidth(meter.width()*(.5+.36*shift));
+            p.fillRect(meter,QColor(66,72,79));meter.setWidth(meter.width()*(.5+.36*continuousShift));
             p.fillRect(meter,accent);
-            p.setPen(QColor(220,225,232));p.drawText(area.adjusted(0,h*.50,0,0),Qt::AlignCenter,QString::number(shift*6,'f',1)+" dB");
+            p.setPen(QColor(220,225,232));p.drawText(area.adjusted(0,h*.50,0,0),Qt::AlignCenter,QString::number(continuousShift*6,'f',1)+" dB");
         } else if(name.contains("jog") || name.contains("shuttle") || name.contains("scroll") ||
                   name.contains("clip") || name.contains("roll") || name.contains("trim") || name.contains("zoom") || name.contains("split")) {
             const double x=area.left()+w*.10,y=area.top()+h*.30,tw=w*.80;
@@ -97,7 +102,7 @@ public:
             const bool move=name.contains("drag") || name.contains("move");
             const bool trim=name.contains("trim") || name.contains("roll");
             const bool zoom=name.contains("zoom");
-            const double delta=shift*tw*.10;
+            const double delta=(move || trim?continuousShift:shift)*tw*.10;
             for(int i=0;i<3;++i){
                 QRectF clip(x+i*tw/3,y,tw/3-3,h*.29);
                 if(move && i==1)clip.translate(delta,0);

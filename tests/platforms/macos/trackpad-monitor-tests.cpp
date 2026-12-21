@@ -21,6 +21,12 @@ int main(int argc,char **argv) {
     const auto expanded=monitor->grab().toImage();assert(!first.isNull() && first!=expanded);
     pinch.action="Timeline Zoom Out";pinch.gesture="pinch in";pinch.magnification=-.3;
     Unbound::TrackpadMonitorFeed::publish(pinch);assert(monitor->grab().toImage()!=expanded);
+    Unbound::TrackpadMonitorFeed::Frame flick{.5,.5,0,3,"edit","Timeline Jog",{},0,"clockwise rotation"};flick.coasting=true;
+    Unbound::TrackpadMonitorFeed::publish(flick);const auto coastFirst=monitor->grab().toImage();
+    flick.delta=1;Unbound::TrackpadMonitorFeed::publish(flick);const auto coastLast=monitor->grab().toImage();assert(coastFirst!=coastLast);
+    // A contact that brakes the flick has no jog increments and keeps the last wheel phase.
+    Unbound::TrackpadMonitorFeed::publish({.5,.5,3,0,"edit",{}, {},0});const auto stopped=monitor->grab().toImage();
+    assert(!stopped.isNull());
     QHideEvent hide;QCoreApplication::sendEvent(monitor,&hide);
     assert(!Unbound::TrackpadMonitorFeed::observed());
     std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");

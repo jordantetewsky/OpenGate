@@ -44,7 +44,7 @@ public:
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
         assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);left->insertWidget(0,assignments->gestureSelector(),1);
         lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);
-        assignments->setCommandBrowser(commandBrowser);assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
+        assignments->setCommandBrowser(commandBrowser);profiles->canResetGesture=[this]{return assignments->hasSelectedGesture();};profiles->resetGestureRequested=[this]{assignments->resetSelectedGesture();};assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
         speed->setCurrentIndex(1);right->addWidget(speed);
         auto *play=new QPushButton(tr("Preview Selected Gesture"),this);right->addWidget(play);
@@ -80,6 +80,7 @@ public:
         auto *buttons=new QHBoxLayout;buttons->addStretch();buttons->addWidget(closeButton);buttons->addWidget(saveButton);layout->addLayout(buttons);
         saveButton->setEnabled(false);
         const auto refreshDirty=[=] {saveButton->setEnabled(draft->dirty());};
+        const auto configurePreview=[preview](const TrackpadPreferences::Value &value){auto motion=value.motion;if(!value.flickEnabled)motion.flickHalfLife=0;preview->configure(motion);};
         const auto restore=[=] {
             if(!this->preferences)return;
             const auto value=draft->value;
@@ -87,7 +88,7 @@ public:
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
             flick->setValue(value.motion.flickHalfLife);invert->setChecked(value.motion.invert);
-            precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);flick->setEnabled(value.flickEnabled);preview->configure(value.motion);refreshDirty();
+            precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);flick->setEnabled(value.flickEnabled);configurePreview(value);refreshDirty();
         };
         restore();
         const auto edit=[=] {
@@ -97,7 +98,7 @@ public:
             value.motion.four=TrackpadPhysics::Mode(four->currentIndex());value.motion.linearSensitivity=linear->value();
             value.motion.circularSensitivity=circular->value();value.motion.flickHalfLife=flick->value();value.motion.invert=invert->isChecked();
             value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();value.pinchZoom=pinchZoom->isChecked();
-            draft->changed();flick->setEnabled(value.flickEnabled);preview->configure(value.motion);
+            draft->changed();flick->setEnabled(value.flickEnabled);configurePreview(value);
             status->setText(tr("Unsaved profile changes"));refreshDirty();
         };
         connect(enabled,&QCheckBox::toggled,this,[=](bool value){

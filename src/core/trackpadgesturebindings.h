@@ -17,11 +17,17 @@ public:
         if(page=="edit" && panel=="any")return scope;
         return page+":"+panel+":"+scope;
     }
+    static bool selectionLayer(const QString &key){return key=="audio" || key=="video" || key=="selected";}
+    static QString combinedLayer(const QString &modifier,const QString &selection) {
+        if(modifier.isEmpty())return selection;
+        return selectionLayer(selection)?modifier+"+"+selection:modifier;
+    }
     static bool validLayer(const QString &key){
         if(scopes().contains(key))return true;
-        const auto parts=key.split('+');const QStringList modifiers{"shift","control","option","command"};QStringList canonical;
+        auto parts=key.split('+');const QStringList modifiers{"shift","control","option","command"};QStringList canonical;
+        const auto selection=selectionLayer(parts.last())?parts.takeLast():QString();
         for(const auto &modifier:modifiers)if(parts.contains(modifier))canonical.append(modifier);
-        return canonical.size()>1 && canonical.join("+")==key;
+        return !canonical.isEmpty() && canonical==parts && combinedLayer(canonical.join("+"),selection)==key;
     }
     static bool validScope(const QString &key) {
         if(validLayer(key))return true;
@@ -40,12 +46,20 @@ public:
         const auto page=parts.size()==3?parts[0]:QString("edit");
         const auto panel=parts.size()==3?parts[1]:QString("any");
         const auto context=parts.size()==3?parts[2]:scope;
-        QStringList candidates{contextKey(page,panel,context)};
-        if(context=="audio" || context=="video")candidates.append(contextKey(page,panel,"selected"));
-        candidates.append(contextKey(page,"any",context));
-        if(context=="audio" || context=="video")candidates.append(contextKey(page,"any","selected"));
-        candidates.append(contextKey(page,panel,"default"));
-        candidates.append(contextKey(page,"any","default"));
+        auto keys=context.split('+');const auto selection=selectionLayer(keys.last())?keys.takeLast():QString("default");
+        const auto modifier=keys.join("+")=="default"?QString():keys.join("+");
+        QStringList candidates;
+        const auto append=[&](const QString &layer,const QString &fallback=QString()) {
+            candidates.append(contextKey(page,panel,layer));
+            if(!fallback.isEmpty())candidates.append(contextKey(page,panel,fallback));
+            candidates.append(contextKey(page,"any",layer));
+            if(!fallback.isEmpty())candidates.append(contextKey(page,"any",fallback));
+        };
+        const bool specific=selection=="audio" || selection=="video";
+        if(!modifier.isEmpty() && selectionLayer(selection))append(combinedLayer(modifier,selection),specific?combinedLayer(modifier,"selected"):QString());
+        if(!modifier.isEmpty())append(modifier);
+        if(selectionLayer(selection))append(selection,specific?QString("selected"):QString());
+        append("default");
         for(const auto &candidate:candidates) {
             const auto value=explicitBinding(bindings,fingers,candidate,gesture);
             if(!value.isEmpty())return value;
@@ -91,10 +105,6 @@ public:
         for(const auto &key:bindings[group(fingers)].toObject().keys())if(key.startsWith(page+":"))return true;
         return false;
     }
-    static bool hasSelectionContext(const QJsonObject &bindings,int fingers) {
-        const auto entry=bindings[group(fingers)].toObject();
-        for(const auto &scope:entry.keys())if(scope=="audio" || scope=="video" || scope.endsWith(":audio") || scope.endsWith(":video") || scope=="selected" || scope.endsWith(":selected"))return true;
-        return false;
-    }
+
 };
 }

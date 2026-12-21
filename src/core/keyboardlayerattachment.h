@@ -10,6 +10,8 @@
 #include <QDialog>
 #include <QPushButton>
 #include <QTimer>
+#include <QMenu>
+#include <QToolButton>
 
 namespace Unbound {
 // Hosts one additional layer selector and an assignment surface over the
@@ -29,6 +31,11 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if((object==keyboard || object==info || object==commandsHost || object==nativeSave) && (event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest || event->type()==QEvent::Show)){place();if(object==keyboard && event->type()==QEvent::Resize && artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork)artwork->measure();});}
+        if(object==presetOptions && event->type()==QEvent::MouseButtonPress)QTimer::singleShot(0,this,[this]{
+            if(!presetOptions)return;
+            auto *menu=qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if(menu && (presetOptions->isAncestorOf(menu) || (presetOptions->parentWidget() && presetOptions->parentWidget()->isAncestorOf(menu))))attachReset(menu);
+        });
         if(object==keyboard && event->type()==QEvent::Hide)refresh.stop();
         if(object==keyboard && event->type()==QEvent::Show && button && button->isChecked())refresh.start();
         return false;
@@ -37,6 +44,7 @@ private:
     QPointer<QWidget> keyboard,info,commandsHost;
     QPointer<NativeCommandBrowser> browser;
     QPointer<QPushButton> button,nativeSave,footerSave;
+    QPointer<QWidget> presetOptions;
     QSizePolicy nativeCommandPolicy;
     QPointer<KeyboardGestureLayerWidget> layer;
     QPointer<KeyboardLayerArtwork> artwork;
@@ -87,6 +95,18 @@ private:
         button->setStyleSheet("QPushButton { color: #929292; border: 1px solid #434952; background: transparent; border-radius: 10px; } "
                               "QPushButton:hover { color: #c8c8c8; border-color: #626973; } "
                               "QPushButton:checked { color: #8cc5ff; border: 1px solid #559cf0; background: #293d52; }");
+        presetOptions=editor->findChild<QWidget *>("btnKeyboardMappingOptions");
+        if(presetOptions){
+            if(auto *tool=qobject_cast<QToolButton *>(presetOptions.data()))if(tool->menu())attachReset(tool->menu());
+            for(auto *menu:presetOptions->findChildren<QMenu *>())attachReset(menu);
+            presetOptions->installEventFilter(this);
+        }
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(button,&QPushButton::customContextMenuRequested,this,[this](QPoint point){
+            if(!layer || !button->isChecked() || layer->selectedProfile().isEmpty())return;
+            QMenu menu(button);auto *reset=menu.addAction(tr("Reset Double Tap layer"));
+            if(menu.exec(button->mapToGlobal(point))==reset && layer)layer->resetDoubleTap();
+        });
         connect(button,&QPushButton::toggled,this,[this,editor](bool selected){
             if(!layer)return;
             layer->setVisible(selected);artwork->setVisible(selected);
@@ -109,6 +129,13 @@ private:
         KeyboardCustomizationHeader::install(editor,keyboard);
         place();
         logEvent("keyboard.double-tap.layer",{{"native_key_selection_connected",connected},{"inline_commands",bool(browser)}});
+    }
+    void attachReset(QMenu *menu) {
+        if(!menu || menu->findChild<QAction *>("openGateResetDoubleTapLayer"))return;
+        auto *reset=menu->addAction(tr("Reset Double Tap layer"));reset->setObjectName("openGateResetDoubleTapLayer");
+        const auto visibility=[this,reset=QPointer<QAction>(reset)]{if(reset)reset->setVisible(button && button->isChecked() && layer && !layer->selectedProfile().isEmpty());};
+        connect(menu,&QMenu::aboutToShow,this,visibility);visibility();
+        connect(reset,&QAction::triggered,this,[this]{if(layer)layer->resetDoubleTap();});
     }
     void syncSave(){if(footerSave && nativeSave){footerSave->setGeometry(nativeSave->geometry());footerSave->setVisible(layer && layer->dirty());if(footerSave->isVisible())footerSave->raise();}}
     void showBrowser(bool visible,QWidget *editor) {

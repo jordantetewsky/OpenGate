@@ -5,6 +5,7 @@
 #include "trackpadtimelinepinch.h"
 #include "trackpadcommandrouter.h"
 #include "trackpadaudiooperation.h"
+#include "trackpadplaybacksession.h"
 #include "../../core/trackpadpreferences.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
@@ -18,7 +19,7 @@ namespace Unbound {
 class TrackpadRuntime : public QObject {
 public:
     TrackpadRuntime(std::shared_ptr<TrackpadPreferences> preferences,QObject *parent)
-        :QObject(parent),preferences(std::move(preferences)),physics(this->preferences->value().motion),hardware(this),continuous(this) {
+        :QObject(parent),preferences(std::move(preferences)),physics(this->preferences->value().motion),hardware(this),continuous(this),playback(this) {
         timer.setInterval(16);timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{flush();});
         hardware.frames=[this](const auto *frames,std::size_t count){receive(frames,count);};
@@ -38,6 +39,8 @@ private:
     bool pinchEnabled=false;
     TrackpadCommandRouter commands;
     TrackpadContinuousOperation continuous;
+    TrackpadPlaybackSession playback;
+    bool playbackGesture=false,monitorCoasting=false;
     using Operation=MacSpeedEditorNativeOperation::Operation;
     Operation activeOperation=Operation::Invalid;
     QTimer timer;
@@ -47,8 +50,10 @@ private:
     int contactCount=0;
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
-    void cancel(){timer.stop();continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void cancel(){timer.stop();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *receiver,QEvent *event) override {
+        if(event->type()==QEvent::Show && receiver->objectName()=="widgetEditTimelinePlayer")QTimer::singleShot(0,this,[this]{if(!playbackGesture)playback.discover();});
+        if(playbackGesture && event->type()==QEvent::KeyPress)playback.cancelResume();
         if(event->type()==QEvent::NativeGesture && pinchEnabled && !QApplication::activeModalWidget() &&
            !QApplication::activePopupWidget() && commands.page()=="edit") {
             const bool owned=hardware.suppressWheel(false)!=0;
@@ -89,6 +94,7 @@ private:
             hardware.stop();return;
         }
         commands.configure(preferencesValue.bindings);
+        playback.discover();
         hardware.configureWheel(motion.three!=TrackpadPhysics::Mode::Off,motion.four!=TrackpadPhysics::Mode::Off);
         const auto error=hardware.start();
         if(!error.isEmpty())report(error);
@@ -116,11 +122,14 @@ private:
                 gestureRouted=true;if(assignmentsActive)commands.begin(contactCount);
             }
             if(delta && gestureRouted)route(delta,sample.time);
-            if(TrackpadMonitorFeed::observed())TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,
-                delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection});
+            if(TrackpadMonitorFeed::observed()){
+                if(sample.fingers)monitorCoasting=false;
+                const bool ordinaryJog=monitorAction=="Timeline Jog";
+                TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,ordinaryJog?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection});
+            }
             if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
-        if((pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
+        if((pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving() || (playbackGesture && !contactCount)) && !timer.isActive())timer.start();
     }
     void flush() {
         const auto now=TrackpadHardware::now();
@@ -140,13 +149,27 @@ private:
             const auto error=commands.execute(id);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
         }
+        int deliveredJog=0;
         if(pending) {
             const auto delta=pending;pending=0;
-            const auto error=heldEditMotion && heldEditMotion(delta)?QString():MacTrackpadJogDelivery::send(delta);
+            const bool held=heldEditMotion && heldEditMotion(delta);
+            if(!held && !pendingHeld && !playbackGesture){playbackGesture=true;playback.begin();}
+            const auto error=held?QString():MacTrackpadJogDelivery::send(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
+            if(!held && !pendingHeld)deliveredJog=delta;
         }
-        if(!physics.moving() && pendingCommand.isEmpty() && !pendingContinuous)timer.stop();
+        if(TrackpadMonitorFeed::observed() && (deliveredJog || monitorCoasting || (!contactCount && physics.moving())))publishJog(deliveredJog);
+        if(!physics.moving() && pendingCommand.isEmpty() && !pendingContinuous){
+            if(playbackGesture && !contactCount){playback.finish(!commands.usedCustom() && !heldGesture);playbackGesture=false;}
+            timer.stop();
+        }
+    }
+    void publishJog(int delivered) {
+        const auto sample=hardware.monitorSample();
+        const bool coasting=contactCount==0 && physics.moving();
+        TrackpadMonitorFeed::Frame frame{sample.x,sample.y,contactCount,delivered,gesturePage,"Timeline Jog",sample.monitorPoints,sample.fingers==contactCount?sample.monitorCount:0,monitorDirection};
+        frame.coasting=coasting;monitorCoasting=coasting;TrackpadMonitorFeed::publish(frame);
     }
     void route(int delta,double now) {
         const bool heldNow=heldEditActive && heldEditActive();

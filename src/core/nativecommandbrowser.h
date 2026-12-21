@@ -10,11 +10,13 @@
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include "diagnostics.h"
 #include "devicecommandprojection.h"
 #include "nativecommandmodel.h"
+#include "commandassignmentdelegate.h"
 
 namespace Unbound {
 // Borrows the complete native command tree through separate read-only proxies.
@@ -61,8 +63,8 @@ public:
         connect(filter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index){
             commandView->setRootIndex({});commands->setAssignmentFilter(index);commandView->expandToDepth(0);
         });
-        const auto accept=[this]{
-            if(!choosing || selectedCommand().isEmpty())return;
+        const auto accept=[this](const QModelIndex &index){
+            if(index.column()!=0 || !choosing || selectedCommand().isEmpty())return;
             choosing=false;updatePrompt();if(assignRequested)assignRequested();
         };
         connect(commandView,&QTreeView::clicked,this,accept);
@@ -125,6 +127,13 @@ public:
     NativeCommandIdentity::Command commandDescriptor(const QString &id) const {return catalog->command(id);}
     QString commandLabel(const QString &id) const {const auto own=combined->ownLabel(id);if(!own.isEmpty())return own;const auto source=combined->preferredSource(catalog->index(id));return source.isValid()?source.data().toString():catalog->label(id);}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
+    void setAssignments(QHash<QString,QStringList> labels){commands->setAssignments(std::move(labels));}
+    void setRemoveAssignment(std::function<void(QString,QString)> remove) {
+        auto *delegate=new CommandAssignmentDelegate(commandView,[this,remove=std::move(remove)](const QModelIndex &index,const QString &label){
+            const auto id=commands->commandIdentity(index);if(!id.isEmpty() && remove)remove(id,label);
+        });
+        commandView->setItemDelegateForColumn(1,delegate);
+    }
     std::function<void()> assignRequested,catalogChanged,choiceCanceled;
     bool bind(QWidget *nativeEditor) {
         auto source=nativeCommandModel(nativeEditor);
@@ -137,6 +146,8 @@ public:
     }
     // Same binding used after native discovery and by isolated model fixtures.
     void bindModel(QAbstractItemModel *source) {
+        if(combined->sourceModel()==source && categories->sourceModel()==combined && commands->sourceModel()==combined)return;
+        const QSignalBlocker categorySelection(categoryView->selectionModel());
         combined->setSourceModel(source);categories->setSourceModel(combined);commands->setSourceModel(combined);catalog->bind(source);
         search->setEnabled(source);
         if(!source)return;

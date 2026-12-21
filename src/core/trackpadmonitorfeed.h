@@ -18,6 +18,7 @@ public:
         int pointCount=0;
         QString gesture={};
         double magnification=0;
+        bool coasting=false;
     };
     using Observer=std::function<void(const Frame &)>;
     static bool observed(){return enabled().load(std::memory_order_relaxed);}
