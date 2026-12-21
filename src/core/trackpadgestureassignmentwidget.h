@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "trackpadpreferences.h"
+#include "trackpadprofiledraft.h"
 #include "workspacepages.h"
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
@@ -20,8 +20,8 @@ namespace Unbound {
 // Native command identities come from the same catalog as Speed Editor.
 class TrackpadGestureAssignmentWidget : public QWidget {
 public:
-    TrackpadGestureAssignmentWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *editor,QWidget *parent)
-        :QWidget(parent),preferences(std::move(preferences)),editor(editor) {
+    TrackpadGestureAssignmentWidget(std::shared_ptr<TrackpadProfileDraft> draft,QWidget *editor,QWidget *parent)
+        :QWidget(parent),draft(std::move(draft)),editor(editor) {
         auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);
         auto *selectors=new QHBoxLayout;
         fingers=new QComboBox(this);fingers->setObjectName("trackpadAssignmentFingers");fingers->addItems({tr("Three fingers"),tr("Four fingers")});
@@ -62,9 +62,10 @@ public:
     }
 public:
     void reloadProfile(){refresh();}
+    std::function<void()> changed;
 private:
     struct Row {QString gesture;QPushButton *button;QCheckBox *repeat;};
-    std::shared_ptr<TrackpadPreferences> preferences;
+    std::shared_ptr<TrackpadProfileDraft> draft;
     QPointer<QWidget> editor;
     QComboBox *fingers,*page,*panel,*context;
     QLabel *status;
@@ -72,25 +73,24 @@ private:
     int count() const{return fingers->currentIndex()==0?3:4;}
     QString scope() const{return TrackpadGestureBindings::contextKey(page->currentData().toString(),panel->currentData().toString(),context->currentData().toString());}
     QJsonObject effective(const QString &gesture) const {
-        return TrackpadGestureBindings::resolve(preferences?preferences->value().bindings:QJsonObject{},count(),scope(),gesture);
+        return TrackpadGestureBindings::resolve(draft?draft->value.bindings:QJsonObject{},count(),scope(),gesture);
     }
     void refresh() {
         for(const auto &row:rows) {
             const QSignalBlocker guard(row.repeat);
             const auto binding=effective(row.gesture);const auto type=binding["type"].toString();
             QString label=type=="jog"?tr("Native jog"):type=="none"?tr("Off"):type=="audio-level"?tr("Audio Level (continuous)"):binding["label"].toString();
-            if(preferences && scope()!="default" && TrackpadGestureBindings::explicitBinding(preferences->value().bindings,count(),scope(),row.gesture).isEmpty())
+            if(draft && scope()!="default" && TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(),row.gesture).isEmpty())
                 label=tr("Inherited: %1").arg(label);
-            row.button->setText(label);row.button->setEnabled(bool(preferences) && preferences->error().isEmpty());
+            row.button->setText(label);row.button->setEnabled(bool(draft));
             row.repeat->setEnabled(row.button->isEnabled() && type=="command");row.repeat->setChecked(binding["repeat"].toBool());
             row.repeat->setToolTip(tr("While moving, repeat the chosen native command at a limited rate."));
         }
     }
     void save(const QString &gesture,const QJsonObject &binding) {
-        if(!preferences)return;
-        auto value=preferences->value();TrackpadGestureBindings::assign(value.bindings,count(),scope(),gesture,binding);
-        const auto error=preferences->save(value);
-        status->setText(error.isEmpty()?tr("Assignment saved."):error);refresh();
+        if(!draft)return;
+        TrackpadGestureBindings::assign(draft->value.bindings,count(),scope(),gesture,binding);
+        draft->changed();status->setText(tr("Assignment changed. Save to apply."));refresh();if(changed)changed();
     }
     void choose(const Row &row) {
         QMenu menu(this);

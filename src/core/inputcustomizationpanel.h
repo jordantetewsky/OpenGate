@@ -67,7 +67,9 @@ public:
         auto device=new SpeedEditorCustomization(deviceProfiles,tabs,NativeCommandIdentity::snapshot,runtimeStatus);speedEditor=device;
         tabs->addTab(device,"Speed Editor Customization");
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        tabs->addTab(new TrackpadPhysicsWidget(trackpadPreferences,tabs,editor),"Trackpad Physics");
+        auto *trackpad=new TrackpadPhysicsWidget(trackpadPreferences,tabs,editor);trackpadWidget=trackpad;
+        trackpad->closeRequested=[this]{if(closeRequested)closeRequested();};
+        tabs->addTab(trackpad,"Trackpad Physics");
 #endif
         device->bindNativeCommands(editor);
         device->closeRequested=[this]{if(closeRequested)closeRequested();};
@@ -95,11 +97,17 @@ private:
     QPointer<QTabWidget> content;
     QPointer<QDialog> keyboard;
     QPointer<SpeedEditorCustomization> speedEditor;
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+    QPointer<TrackpadPhysicsWidget> trackpadWidget;
+#endif
     QMetaObject::Connection finishedConnection,tabConnection;
     bool abandoned=false;
     void disconnectCallbacks() {
         QObject::disconnect(finishedConnection);QObject::disconnect(tabConnection);
         if(speedEditor)speedEditor->closeRequested={};
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(trackpadWidget)trackpadWidget->closeRequested={};
+#endif
     }
 };
 }
