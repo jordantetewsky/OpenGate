@@ -12,6 +12,9 @@
 #include "keyboardprobe.h"
 #include "speededitorinputprobe.h"
 #include "speededitorruntime.h"
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+#include "trackpadruntime.h"
+#endif
 #include "boundarydiagnostics.h"
 #include "pagepanelinventory.h"
 #include "workflowcommandbridge.h"
@@ -52,6 +55,10 @@ public:
             QDir::homePath() + QStringLiteral("/Library/Logs/OpenGate"));
         new SpeedEditorInputProbe(this,directory);
         speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+        trackpadPreferences=std::make_shared<TrackpadPreferences>();
+        new TrackpadRuntime(trackpadPreferences,this);
+#endif
         launches=new ControlLaunchRequests(this,directory,[this]{showControls();});
         #ifdef UNBOUND_FEATURE_MANIFEST
         logEvent("helper.feature-manifest", {{"manifest", QJsonDocument::fromJson(QByteArray(UNBOUND_FEATURE_MANIFEST)).object()}});
@@ -59,7 +66,7 @@ public:
         logEvent(QStringLiteral("helper.start"), {{"executable", QCoreApplication::applicationFilePath()}});
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
-        controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus());
+        controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
         new WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls && controls->invokeWorkflowCommand(id);
@@ -78,7 +85,7 @@ public:
     ~ControlService() override { delete controls.data(); }
     void showControls()
     {
-        if (!controls) controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus());
+        if (!controls) controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);
         controls->showNormal();
         keepOnDisplay(controls);
         controls->raise();
@@ -90,6 +97,7 @@ private:
     ControlLaunchRequests *launches=nullptr;
     std::shared_ptr<SpeedEditorProfiles> deviceProfiles=std::make_shared<SpeedEditorProfiles>();
     QPointer<SpeedEditorRuntime> speedEditorRuntime;
+    std::shared_ptr<TrackpadPreferences> trackpadPreferences;
     QPointer<PanelControls> controls;
     QString directory;
     SpeedEditorCustomization::RuntimeStatus speedEditorStatus() const {

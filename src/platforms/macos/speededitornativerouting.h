@@ -28,6 +28,7 @@ public:
         return result;
     }
     Admission acquire();
+    static bool acceptsQueueEntry(std::uintptr_t slide,std::uintptr_t entry);
     void publish(std::vector<Mapping> mappings) {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         ++s.epoch;s.mappings.clear();s.ready.clear();
@@ -233,6 +234,15 @@ extern "C" __attribute__((used,noinline)) inline void OpenGateSpeedEditorRouting
 #endif
 
 namespace Unbound {
+inline bool SpeedEditorNativeRouting::acceptsQueueEntry(std::uintptr_t slide,std::uintptr_t entry) {
+#if defined(__aarch64__)
+    auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    return s.claimed && s.slide==slide && s.originalEnqueue==slide+0x1014869f4ULL &&
+        entry==reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingEnqueue);
+#else
+    (void)slide;(void)entry;return false;
+#endif
+}
 inline SpeedEditorNativeRouting::Admission SpeedEditorNativeRouting::acquire() {
 #if defined(__aarch64__)
     auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);

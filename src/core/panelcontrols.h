@@ -81,8 +81,9 @@ class PanelControls : public QWidget
 public:
     explicit PanelControls(Unbound::InputCustomizationPanel::Factory keyboardFactory=Unbound::NativeKeyboardEditor::create,
         std::shared_ptr<Unbound::SpeedEditorProfiles> deviceProfiles={},
-        Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={})
-        : QWidget(nullptr, Qt::Window), inputCustomizationPanel(std::move(keyboardFactory),std::move(deviceProfiles),std::move(speedEditorRuntimeStatus))
+        Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={},
+        std::shared_ptr<Unbound::TrackpadPreferences> trackpadPreferences={})
+        : QWidget(nullptr, Qt::Window), inputCustomizationPanel(std::move(keyboardFactory),std::move(deviceProfiles),std::move(speedEditorRuntimeStatus),std::move(trackpadPreferences))
     {
         setObjectName(QStringLiteral("unboundPanelTest"));
         setWindowTitle(QStringLiteral("OpenGate Panel Manager"));

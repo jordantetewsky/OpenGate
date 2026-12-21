@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace Unbound {
+// Platform-independent gesture recognition, fractional jog accumulation and
+// time-based flick decay. Samples and returned deltas use monotonic seconds.
+class TrackpadPhysics {
+public:
+    enum class Mode { Off, Linear, Circular, Automatic };
+    struct Settings {
+        Mode three=Mode::Automatic, four=Mode::Off;
+        double linearSensitivity=180, circularSensitivity=18;
+        double flickHalfLife=0.18;
+        bool invert=false;
+    };
+    struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;};
+    explicit TrackpadPhysics(Settings settings):settings(settings) {}
+    void configure(Settings value) {settings=value;stop();}
+    void stop() {active=false;coasting=false;fraction=0;velocity=0;}
+    bool moving() const {return coasting;}
+    int sample(const Sample &next) {
+        if(!std::isfinite(next.time) || !std::isfinite(next.x) || !std::isfinite(next.y)){stop();return 0;}
+        const auto mode=next.fingers==3?settings.three:next.fingers==4?settings.four:Mode::Off;
+        if(next.fingers==0) {
+            if(active) {
+                active=false;
+                coasting=settings.flickHalfLife>0 && next.time-last.time>=0 && next.time-last.time<0.08 && std::abs(velocity)>2;
+                lastTick=next.time;
+                if(!coasting)stop();
+            }
+            return 0;
+        }
+        // Any fresh contact brakes the previous flick immediately. A change of
+        // contact membership begins a new gesture without a centroid jump.
+        if(coasting || mode==Mode::Off || !active || next.identity!=last.identity || next.fingers!=last.fingers ||
+           next.time<=last.time || next.time-last.time>0.15) {
+            stop();
+            if(mode!=Mode::Off)begin(next,mode);
+            return 0;
+        }
+        const double dt=next.time-last.time;
+        const double dx=next.x-last.x,dy=next.y-last.y;
+        last=next;
+        const double distance=std::hypot(dx,dy);
+        if(distance>0.2){stop();begin(next,mode);return 0;}
+        path+=distance;horizontal+=dx;
+        headingX+=dx;headingY+=dy;
+        double turn=0;
+        if(std::hypot(headingX,headingY)>=0.003) {
+            const double heading=std::atan2(headingY,headingX);
+            if(haveHeading) {
+                const double difference=std::remainder(heading-lastHeading,2*pi);
+                // A near-180-degree change is a reversal, not half a wheel turn.
+                if(std::abs(difference)>pi*0.75){velocity=0;fraction=0;}
+                else turn=-difference; // Trackpad Y points up; clockwise is forward.
+            }
+            lastHeading=heading;haveHeading=true;headingX=headingY=0;
+            accumulatedTurn+=turn;
+        }
+        double motion=0;
+        if(selected==Mode::Automatic) {
+            if(path>=0.015 && std::abs(accumulatedTurn)>0.55) {
+                selected=Mode::Circular;motion=accumulatedTurn*settings.circularSensitivity;
+            } else if(path>=0.06) {
+                selected=Mode::Linear;motion=horizontal*settings.linearSensitivity;
+            }
+        } else if(selected==Mode::Circular)motion=turn*settings.circularSensitivity;
+        else motion=dx*settings.linearSensitivity;
+        if(settings.invert)motion=-motion;
+        const double instantaneous=std::clamp(motion/dt,-600.0,600.0);
+        // Reverse motion must override the previous velocity immediately.
+        const double weight=1-std::exp(-dt/0.035);
+        velocity=instantaneous*velocity<0?instantaneous:velocity+(instantaneous-velocity)*weight;
+        return emitMotion(motion);
+    }
+    int tick(double time) {
+        if(!coasting)return 0;
+        const double dt=time-lastTick;
+        if(!std::isfinite(dt) || dt<0 || dt>0.12){stop();return 0;}
+        lastTick=time;
+        const double decay=std::log(2.0)/settings.flickHalfLife;
+        const auto nextVelocity=velocity*std::exp(-decay*dt);
+        const int delta=emitMotion((velocity-nextVelocity)/decay);
+        velocity=nextVelocity;
+        if(std::abs(velocity)<1)stop();
+        return delta;
+    }
+private:
+    static constexpr double pi=3.14159265358979323846;
+    Settings settings;
+    Sample last;
+    Mode selected=Mode::Off;
+    bool active=false,coasting=false,haveHeading=false;
+    double path=0,horizontal=0,accumulatedTurn=0,headingX=0,headingY=0,lastHeading=0;
+    double velocity=0,fraction=0,lastTick=0;
+    void begin(const Sample &sample,Mode mode) {
+        active=true;selected=mode;last=sample;haveHeading=false;
+        path=horizontal=accumulatedTurn=headingX=headingY=lastHeading=0;
+    }
+    int emitMotion(double motion) {
+        fraction+=motion;
+        // Discard excessive backlog rather than letting the playhead continue
+        // moving after a stalled GUI or a touch-down brake.
+        fraction=std::clamp(fraction,-120.0,120.0);
+        const int whole=static_cast<int>(fraction);
+        fraction-=whole;
+        return whole;
+    }
+};
+}
