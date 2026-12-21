@@ -124,6 +124,22 @@ int main() {
             assert(first*sign>0);
         }
     }
+    // A short exploratory swipe followed by a reversal before classification
+    // must recognize the new straight path without requiring the first path
+    // to be cancelled by a long movement in the opposite direction.
+    for(int fingers:{3,4})for(int sign:{-1,1}){
+        settings.three=settings.four=Physics::Mode::Automatic;engine.configure(settings);
+        engine.sample({9.5,.5,.5,fingers,5});
+        for(int i=1;i<=3;++i)assert(engine.sample({9.5+i*.01,.5+sign*i*.007,.5,fingers,5})==0);
+        int reverse=0;
+        for(int i=1;i<=10;++i){
+            const int delta=engine.sample({9.53+i*.01,.5+sign*(.021-i*.007),.5,fingers,5});
+            assert(delta*sign<=0);
+            if(delta)assert(engine.axis()==Physics::Axis::Horizontal);
+            reverse+=delta;
+        }
+        assert(reverse*sign<0);
+    }
     settings.threeLockAxis=settings.fourLockAxis=false;
     settings.threeVertical=settings.fourVertical=false;
     settings.three=Physics::Mode::Linear;settings.four=Physics::Mode::Circular;

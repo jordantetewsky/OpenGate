@@ -79,7 +79,13 @@ public:
             if(haveHeading) {
                 const double difference=std::remainder(heading-lastHeading,2*pi);
                 // A near-180-degree change is a reversal, not half a wheel turn.
-                if(std::abs(difference)>pi*0.75){velocity=0;fraction=0;turnCount=0;}
+                if(std::abs(difference)>pi*0.75){
+                    turnCount=0;
+                    if(selected!=Mode::Linear){velocity=0;fraction=0;}
+                    if(selected==Mode::Automatic){
+                        path=std::hypot(headingX,headingY);travelX=headingX;travelY=headingY;
+                    }
+                }
                 else {
                     turn=-difference; // Trackpad Y points up; clockwise is forward.
                     turns[turnCount++%turns.size()]=turn;
@@ -131,7 +137,8 @@ public:
         const double instantaneous=std::clamp(motion/dt,-600.0,600.0);
         // Reverse motion must override the previous velocity immediately.
         const double weight=1-std::exp(-dt/0.035);
-        if(instantaneous*velocity<0){velocity=instantaneous;fraction=0;}
+        if(motion*fraction<0)fraction=0;
+        if(instantaneous*velocity<0)velocity=instantaneous;
         else velocity+=(instantaneous-velocity)*weight;
         const auto delta=emitMotion(motion);
         motionOwned=motionOwned || delta!=0;
