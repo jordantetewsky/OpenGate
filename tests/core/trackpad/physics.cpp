@@ -134,7 +134,10 @@ int main() {
     wheel.observe(1,17.1);assert(wheel.suppress(18,false));
     wheel.observe(0,18.1);assert(wheel.suppress(18.15,true));
     assert(!wheel.suppress(18.3,true));
+    assert(wheel.suppressedFingers(18.3,true,true)==3);
+    assert(!wheel.suppressedFingers(18.3,false,false));
     wheel.observe(2,18.31);assert(!wheel.suppress(18.31,false));
+    assert(!wheel.suppressedFingers(18.32,true,true));
     wheel.observe(0,18.4);
     wheel.observe(4,19);wheel.observe(3,19.1);assert(!wheel.suppress(19.1,false));
     std::puts("Trackpad physics fixtures passed");

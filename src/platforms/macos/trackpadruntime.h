@@ -48,7 +48,7 @@ private:
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
         const auto phase=static_cast<QWheelEvent *>(event)->phase();
-        const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd);
+        const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd,phase==Qt::ScrollMomentum);
         if(!fingers)return false;
         return commands.hasPage(fingers,commands.page());
     }

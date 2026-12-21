@@ -14,8 +14,11 @@ public:
         if(!fingers && owned){owned=false;released=now;}
         count=fingers;
     }
-    int suppressedFingers(double now,bool touchpadTail) const {
-        return (owned || (touchpadTail && released>=0 && now-released<0.18))?ownerFingers:0;
+    int suppressedFingers(double now,bool touchpadTail,bool momentum=false) const {
+        // A residual momentum sequence can outlast the initial lift tail.
+        // Fresh physical contact invalidates released immediately in observe().
+        const double window=momentum?4.0:0.18;
+        return (owned || (touchpadTail && released>=0 && now-released<window))?ownerFingers:0;
     }
     bool suppress(double now,bool touchpadTail) const{return suppressedFingers(now,touchpadTail)!=0;}
 private:
