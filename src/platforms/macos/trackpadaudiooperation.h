@@ -13,9 +13,10 @@ public:
         connect(&cleanup,&QTimer::timeout,this,[this]{finish();});
     }
     ~TrackpadContinuousOperation() override {finish();}
-    QString move(int delta, MacSpeedEditorNativeOperation::Operation operation) {
+    QString move(int delta, MacSpeedEditorNativeOperation::Operation operation, const std::function<bool()> &guard={}) {
         if(finishing)return "Previous continuous edit gesture is still ending.";
         if(!session.pending()) {
+            if(guard && !guard())return "Selected edit point changed before the gesture began.";
             const auto result=session.begin(operation);
             if(!result.ok || !result.active){finish();return result.reason.isEmpty()?QString("Native continuous edit operation unavailable."):result.reason;}
         }

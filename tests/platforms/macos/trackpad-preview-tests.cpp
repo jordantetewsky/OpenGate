@@ -52,6 +52,16 @@ int main(int argc,char **argv) {
     Session session;session.begin(value.bindings,3,"default");
     assert(session.resolve("right",1).kind==Session::Route::Jog);
     assert(session.resolve("up",1).kind==Session::Route::None);
+    for(auto kind:{Session::Route::Roll,Session::Route::TrimIn,Session::Route::TrimOut}) {
+        session.begin({},3,"edit:timeline:default","default",kind);
+        assert(session.resolve("clockwise",1).kind==kind);
+        assert(session.resolve("left",1).kind==kind);
+        assert(session.resolve("up",1).kind==Session::Route::None);
+        assert(session.usedCustom());
+    }
+    session.begin({},3,"edit:timeline:default","selected");
+    assert(session.resolve("clockwise",1).kind==Session::Route::Jog);
+    assert(!session.usedCustom());
     session.begin(value.bindings,3,"audio");
     assert(session.resolve("up",2).id=="gainUp");
     assert(session.resolve("up",2.04).kind==Session::Route::None);

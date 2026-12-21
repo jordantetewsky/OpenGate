@@ -4,6 +4,7 @@
 #include "../../core/nativecommanddescriptors.h"
 #include "../../core/nativecommanddispatch.h"
 #include "trackpadresolvecontext.h"
+#include "trackpadnativeeditselection.h"
 #include "nativeimageverification.h"
 #include <CoreGraphics/CoreGraphics.h>
 
@@ -28,11 +29,14 @@ public:
             {kCGEventFlagMaskAlternate,"option"},{kCGEventFlagMaskCommand,"command"}};
         QStringList held;for(const auto &candidate:modifiers)if(flags&candidate.first)held.append(candidate.second);
         const auto modifier=held.join("+");
-        const auto selected=context.selection();
+        const auto selected=bindings.isEmpty()?QString("default"):context.selection();
+        editSelection=page=="edit" && panel=="timeline"?TrackpadNativeEditSelection::capture():TrackpadNativeEditSelection::Observation{};
         const auto scope=TrackpadGestureBindings::combinedLayer(modifier,selected);
-        session.begin(bindings,fingers,TrackpadGestureBindings::contextKey(page,panel,scope),selected);
+        session.begin(bindings,fingers,TrackpadGestureBindings::contextKey(page,panel,scope),selected,editSelection.kind);
     }
-    void end(){session.end();}
+    void end(){session.end();editSelection={};}
+    bool hasNativeEdit() const{return editSelection.kind!=Route::None;}
+    bool nativeEditUnchanged() const{return !hasNativeEdit() || TrackpadNativeEditSelection::capture()==editSelection;}
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
     QString execute(const QString &id) {
@@ -47,6 +51,7 @@ private:
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
     TrackpadGestureSession session;
+    TrackpadNativeEditSelection::Observation editSelection;
     TrackpadResolveContext context;
 };
 }

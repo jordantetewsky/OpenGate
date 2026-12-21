@@ -119,7 +119,7 @@ private:
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
             if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
-                gestureRouted=true;if(assignmentsActive)commands.begin(contactCount);
+                gestureRouted=true;commands.begin(contactCount);
             }
             if(delta && gestureRouted)route(delta,sample.time);
             if(TrackpadMonitorFeed::observed()){
@@ -140,7 +140,7 @@ private:
         if(coast && gestureRouted && !commands.usedCustom())route(coast,now);
         if(pendingContinuous) {
             const auto delta=pendingContinuous;pendingContinuous=0;
-            const auto error=continuous.move(delta,activeOperation);
+            const auto error=continuous.move(delta,activeOperation,[this]{return commands.nativeEditUnchanged();});
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
         }
         if(continuousGesture && !contactCount){continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;}
@@ -184,7 +184,7 @@ private:
         if(TrackpadMonitorFeed::observed())monitorDirection=gesture=="left"||gesture=="right"||gesture=="up"||gesture=="down"?gesture+" swipe":gesture+" rotation";
         if(heldNow && physics.axis()!=TrackpadPhysics::Axis::Vertical){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
         if(heldNow)return;
-        if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
+        if(!assignmentsActive && !commands.hasNativeEdit()){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
         const auto action=commands.resolve(gesture,now);
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
