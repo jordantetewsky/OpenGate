@@ -104,5 +104,16 @@ int main() {
     engine.sample({12,0.1,0.5,3,1});
     assert(engine.sample({12.01,0.15,0.5,3,1})==0); // No buffered classification burst.
     assert(engine.sample({12.02,0.18,0.5,3,1})==1);
+    // Equal displacement at slow speed is finer, but normal high-speed gain
+    // is preserved. Fractional motion still accumulates into genuine steps.
+    settings.three=Physics::Mode::Linear;settings.precisionGain=0.35;
+    const auto run=[&](double dt,double gain) {
+        settings.precisionGain=gain;engine.configure(settings);
+        int total=0;
+        for(int i=0;i<=20;++i)total+=engine.sample({13+i*dt,0.2+i*0.004,0.5,3,1});
+        return total;
+    };
+    assert(run(0.05,0.35)<run(0.05,1.0));
+    assert(run(0.004,0.35)==run(0.004,1.0));
     std::puts("Trackpad physics fixtures passed");
 }

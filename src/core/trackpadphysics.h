@@ -15,6 +15,7 @@ public:
         Mode three=Mode::Automatic, four=Mode::Off;
         double linearSensitivity=180, circularSensitivity=18;
         double flickHalfLife=0.18;
+        double precisionGain=0.35;
         bool invert=false;
     };
     struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;};
@@ -63,7 +64,7 @@ public:
         if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
         path+=distance;
         headingX+=dx;headingY+=dy;
-        double turn=0;
+        double turn=0,turnInterval=dt;
         if(std::hypot(headingX,headingY)>=0.003) {
             const double heading=std::atan2(headingY,headingX);
             if(haveHeading) {
@@ -75,7 +76,8 @@ public:
                     turns[turnCount++%turns.size()]=turn;
                 }
             }
-            lastHeading=heading;haveHeading=true;headingX=headingY=0;
+            if(haveHeading)turnInterval=std::max(dt,next.time-lastHeadingTime);
+            lastHeadingTime=next.time;lastHeading=heading;haveHeading=true;headingX=headingY=0;
         }
         double motion=0;
         double curve=0,absoluteCurve=0;
@@ -94,6 +96,13 @@ public:
             // when it becomes clear, without replaying prior displacement.
             selected=Mode::Circular;velocity=0;fraction=0;motion=turn*settings.circularSensitivity;
         } else motion=dx*settings.linearSensitivity;
+        // Slow motion uses a continuous lower gain for single-frame control.
+        // Faster motion reaches the original sensitivity without a speed jump.
+        const auto motionInterval=selected==Mode::Circular?turnInterval:dt;
+        const auto rate=std::abs(motion)/motionInterval;
+        const auto x=std::clamp((rate-12.0)/88.0,0.0,1.0);
+        const auto gain=std::clamp(settings.precisionGain,0.1,1.0);
+        motion*=gain+(1-gain)*x*x*(3-2*x);
         if(settings.invert)motion=-motion;
         // The first admitted movement is limited to one increment. Placement
         // noise or the initial classification boundary cannot create a burst.
@@ -126,7 +135,7 @@ private:
     bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
     int observedCount=0;
     double releaseBegan=0;
-    double path=0,headingX=0,headingY=0,lastHeading=0;
+    double path=0,headingX=0,headingY=0,lastHeading=0,lastHeadingTime=0;
     std::array<double,8> turns{};
     std::size_t turnCount=0;
     double velocity=0,fraction=0,lastTick=0;

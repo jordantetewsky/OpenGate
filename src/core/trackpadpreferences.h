@@ -27,6 +27,7 @@ public:
         current.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);
         current.motion.flickHalfLife=std::clamp(data["flick"].toDouble(0.18),0.0,0.8);
         current.motion.invert=data["invert"].toBool();
+        current.motion.precisionGain=std::clamp(data["precision"].toDouble(0.35),0.1,1.0);
     }
     Value value() const {return current;}
     QString error() const {return failure;}
@@ -35,7 +36,7 @@ public:
         if(!failure.isEmpty())return failure;
         const QJsonObject data{{"version",1},{"enabled",next.enabled},{"three",int(next.motion.three)},
             {"four",int(next.motion.four)},{"linear",next.motion.linearSensitivity},
-            {"circular",next.motion.circularSensitivity},{"flick",next.motion.flickHalfLife},{"invert",next.motion.invert}};
+            {"circular",next.motion.circularSensitivity},{"flick",next.motion.flickHalfLife},{"invert",next.motion.invert},{"precision",next.motion.precisionGain}};
         if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,data))
             return "Trackpad preferences could not be saved.";
         current=next;if(changed)changed(current);return {};

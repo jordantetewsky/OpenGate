@@ -34,9 +34,11 @@ public:
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };
         auto *linear=spin(20,600,10,0),*circular=spin(2,100,1,0),*flick=spin(0,0.8,0.05,2);
+        auto *precision=spin(10,100,5,0);precision->setSuffix(tr("%"));
         flick->setSuffix(tr(" s"));
         form->addRow(tr("Linear sensitivity"),linear);
         form->addRow(tr("Circular sensitivity"),circular);
+        form->addRow(tr("Slow-motion sensitivity"),precision);
         form->addRow(tr("Flick half-life"),flick);
         auto *invert=new QCheckBox(tr("Reverse jog direction"),this);
         form->addRow(invert);
@@ -47,10 +49,11 @@ public:
         const auto restore=[=] {
             if(!this->preferences)return;
             const auto value=this->preferences->value();
-            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert);
+            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision);
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
             flick->setValue(value.motion.flickHalfLife);invert->setChecked(value.motion.invert);
+            precision->setValue(value.motion.precisionGain*100);
         };
         restore();
         const auto save=[=] {
@@ -59,16 +62,17 @@ public:
             value.enabled=enabled->isChecked();value.motion.three=TrackpadPhysics::Mode(three->currentIndex());
             value.motion.four=TrackpadPhysics::Mode(four->currentIndex());value.motion.linearSensitivity=linear->value();
             value.motion.circularSensitivity=circular->value();value.motion.flickHalfLife=flick->value();value.motion.invert=invert->isChecked();
+            value.motion.precisionGain=precision->value()/100;
             const auto error=this->preferences->save(value);
             if(!error.isEmpty()){status->setText(error);restore();}
         };
         connect(enabled,&QCheckBox::toggled,this,save);connect(invert,&QCheckBox::toggled,this,save);
         connect(three,QOverload<int>::of(&QComboBox::currentIndexChanged),this,save);
         connect(four,QOverload<int>::of(&QComboBox::currentIndexChanged),this,save);
-        for(auto *box:{linear,circular,flick})connect(box,&QDoubleSpinBox::editingFinished,this,save);
+        for(auto *box:{linear,circular,flick,precision})connect(box,&QDoubleSpinBox::editingFinished,this,save);
         if(!this->preferences || !this->preferences->error().isEmpty()) {
             enabled->setEnabled(false);three->setEnabled(false);four->setEnabled(false);
-            linear->setEnabled(false);circular->setEnabled(false);flick->setEnabled(false);invert->setEnabled(false);
+            linear->setEnabled(false);circular->setEnabled(false);flick->setEnabled(false);precision->setEnabled(false);invert->setEnabled(false);
             if(this->preferences)status->setText(this->preferences->error());
         }
         auto *check=new QPushButton(tr("Check Native Jog"),this);
