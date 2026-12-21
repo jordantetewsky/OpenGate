@@ -127,7 +127,8 @@ public:
         const double instantaneous=std::clamp(motion/dt,-600.0,600.0);
         // Reverse motion must override the previous velocity immediately.
         const double weight=1-std::exp(-dt/0.035);
-        velocity=instantaneous*velocity<0?instantaneous:velocity+(instantaneous-velocity)*weight;
+        if(instantaneous*velocity<0){velocity=instantaneous;fraction=0;}
+        else velocity+=(instantaneous-velocity)*weight;
         const auto delta=emitMotion(motion);
         motionOwned=motionOwned || delta!=0;
         return delta;

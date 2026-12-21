@@ -26,6 +26,7 @@ public:
     using Profile=std::function<QString()>;
     std::function<QJsonObject()> nativeHeldBindings,nativeSpeedEditorActions;
     std::function<bool(QString)> invokeNativeSpeedEditorAction;
+    std::function<bool()> trackpadEditing;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent)
         :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter) {
@@ -75,7 +76,8 @@ protected:
         const auto holdBinding=KeyboardHeldEditProfiles::decodeBinding(holdBindings.value(name).toObject());
         const bool holdAssigned=holdNativeAvailable && holdBinding.operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
         const auto assigned=doubleBindings.value(name).toObject()["command"].toString();
-        const bool doubleAssigned=!holdAssigned && NativeCommandDispatch::supports(descriptors.value(assigned));
+        const bool editingChord=(held.active() || (trackpadEditing && trackpadEditing())) && !held.owns(key) && !held.chordAssigned(key);
+        const bool doubleAssigned=!editingChord && !holdAssigned && NativeCommandDispatch::supports(descriptors.value(assigned));
         if(type==QEvent::ShortcutOverride) {
             if(held.owns(key) || held.chordAssigned(key) || holdAssigned || (doubleAssigned && (!keyEvent->isAutoRepeat() || tap.interceptRepeat(key)))) {
                 event->accept();return true;

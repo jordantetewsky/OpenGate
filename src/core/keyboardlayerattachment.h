@@ -4,6 +4,7 @@
 #include "keyboardlayerselection.h"
 #include "keyboardlayerartwork.h"
 #include "keyboardcustomizationheader.h"
+#include "nativekeyboardcommandcategories.h"
 #include "diagnostics.h"
 #include <QAbstractButton>
 #include <QAccessible>
@@ -36,6 +37,7 @@ protected:
             auto *menu=qobject_cast<QMenu *>(QApplication::activePopupWidget());
             if(menu && (presetOptions->isAncestorOf(menu) || (presetOptions->parentWidget() && presetOptions->parentWidget()->isAncestorOf(menu))))attachReset(menu);
         });
+        if(object==commandsHost && event->type()==QEvent::Show)NativeKeyboardCommandCategories::install(commandsHost,qobject_cast<QWidget *>(parent()));
         if(object==keyboard && event->type()==QEvent::Hide)refresh.stop();
         if(object==keyboard && event->type()==QEvent::Show && button && button->isChecked())refresh.start();
         return false;
@@ -87,6 +89,7 @@ private:
         if(commandsHost) {
             browser=new NativeCommandBrowser(commandsHost->parentWidget(),std::move(loader));browser->setPalette(commandsHost->palette());browser->hide();nativeCommandPolicy=commandsHost->sizePolicy();
             commandsHost->installEventFilter(this);
+            NativeKeyboardCommandCategories::install(commandsHost,editor);
         }
         artwork=new KeyboardLayerArtwork(keyboard);
         layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info);layer->changed=[this,changed]{if(changed)changed();refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();

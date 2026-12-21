@@ -106,7 +106,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     if(const auto path=qEnvironmentVariable("OPENGATE_ASSIGNMENT_SNAPSHOT");!path.isEmpty())
         check(view.grab().save(path),"mapped keycap preview is captured for visual review");
     filter->setCurrentIndex(1);check(projection->rowCount(projection->index(0,0))==6,"Assigned filter uses device mappings");
-    filter->setCurrentIndex(2);check(projection->rowCount()==1 && projection->index(0,0).data()=="Hardware Panels","Unassigned filter excludes device-bound commands and keeps unassigned native operations");filter->setCurrentIndex(0);
+    filter->setCurrentIndex(2);check(projection->rowCount()==1 && projection->index(0,0).data()=="Speed Editor","Unassigned filter excludes device-bound commands and keeps unassigned native operations");filter->setCurrentIndex(0);
     check(owner->exportProfile(exportPath).isEmpty(),"assigned custom preset exports");
     QProcess restart;restart.start(QCoreApplication::applicationFilePath(),{"--verify-saved-profile",path,
         QString::fromLatin1(QJsonDocument(expected).toJson().toBase64())});

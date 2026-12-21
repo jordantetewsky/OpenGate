@@ -57,7 +57,7 @@ public:
 protected:
     bool filterAcceptsRow(int row,const QModelIndex &parent) const override {
         const auto index=sourceModel()->index(row,0,parent);
-        if(auto *combined=dynamic_cast<DeviceNativeCommandModel *>(sourceModel()))if(combined->originalOpenGate(index))return false;
+        if(auto *combined=dynamic_cast<DeviceNativeCommandModel *>(sourceModel()))if(combined->originalOpenGate(index) || combined->mapToSource(index).data(Qt::UserRole+700).toBool())return false;
         if(categories)return sourceModel()->hasChildren(index);
         bool matches=QSortFilterProxyModel::filterAcceptsRow(row,parent);
         // Searching a category also reveals its descendants, including the

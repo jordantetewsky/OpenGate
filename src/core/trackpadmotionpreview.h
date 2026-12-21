@@ -12,9 +12,10 @@ namespace Unbound {
 class TrackpadMotionPreview : public QWidget {
 public:
     explicit TrackpadMotionPreview(QWidget *parent):QWidget(parent),physics(TrackpadPhysics::Settings{}) {
-        setMinimumSize(240,220);timer.setInterval(16);
+        setObjectName("trackpadMotionPreview");setMinimumSize(200,130);setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);timer.setInterval(16);
         connect(&timer,&QTimer::timeout,this,[this]{advance();});
     }
+    QSize sizeHint() const override {return QSize(260,172);}
     void selectGesture(QString value,QString label,int count=3){fingers=count;gesture=std::move(value);action=std::move(label);if(gesture.isEmpty())reset();else play(0.75);update();}
     void configure(TrackpadPhysics::Settings settings){motion=settings;reset();}
     void play(double turnsPerSecond) {

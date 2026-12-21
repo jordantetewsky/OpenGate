@@ -159,6 +159,22 @@ int main() {
     engine.sample({15,0.5,0.3,3,1});
     assert(engine.sample({15.01,0.5,0.35,3,1})==0);
     assert(engine.axis()==Physics::Axis::Horizontal);
+    // Reversal cannot emit old-direction fractional carryover. Inertia begins
+    // only at lift and respects the enabled decay setting.
+    settings.three=Physics::Mode::Linear;settings.flickHalfLife=0.28;
+    engine.configure(settings);
+    engine.sample({15.2,0.2,0.5,3,1});
+    assert(engine.sample({15.21,0.3,0.5,3,1})>0);
+    assert(engine.sample({15.22,0.4,0.5,3,1})>0);
+    assert(engine.sample({15.23,0.35,0.5,3,1})<0 && !engine.moving());
+    assert(engine.tick(15.235)==0);
+    engine.sample({15.24,0,0,0,0});
+    assert(engine.moving() && engine.tick(15.26)<0);
+    settings.flickHalfLife=0;engine.configure(settings);
+    engine.sample({15.3,0.2,0.5,3,1});
+    engine.sample({15.31,0.3,0.5,3,1});engine.sample({15.32,0.4,0.5,3,1});
+    engine.sample({15.33,0,0,0,0});
+    assert(!engine.moving() && engine.tick(15.35)==0);
     Unbound::TrackpadWheelLifecycle wheel;
     wheel.configure(true,false);
     wheel.observe(2,16);assert(!wheel.suppress(16,false));

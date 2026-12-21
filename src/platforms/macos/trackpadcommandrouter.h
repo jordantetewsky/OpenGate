@@ -29,12 +29,15 @@ public:
             {kCGEventFlagMaskAlternate,"option"},{kCGEventFlagMaskCommand,"command"}};
         QStringList held;for(const auto &candidate:modifiers)if(flags&candidate.first)held.append(candidate.second);
         const auto modifier=held.join("+");
-        const auto selected=bindings.isEmpty()?QString("default"):context.selection();
+        const auto selected=bindings.isEmpty()?QString("default"):context.selection(&selectedClips);
         editSelection=page=="edit" && panel=="timeline"?TrackpadNativeEditSelection::capture():TrackpadNativeEditSelection::Observation{};
         const auto scope=TrackpadGestureBindings::combinedLayer(modifier,selected);
-        session.begin(bindings,fingers,TrackpadGestureBindings::contextKey(page,panel,scope),selected,editSelection.kind);
+        gestureScope=TrackpadGestureBindings::contextKey(page,panel,scope);
+        session.begin(bindings,fingers,gestureScope,selected,editSelection.kind);
     }
-    void end(){session.end();editSelection={};}
+    void end(){session.end();editSelection={};gestureScope.clear();selectedClips.clear();}
+    QString activeScope() const{return gestureScope;}
+    const QVector<TimelineClipSelection::Clip> &clips() const{return selectedClips;}
     bool hasNativeEdit() const{return editSelection.kind!=Route::None;}
     int nativeEditPointCount()const{return editSelection.points.size();}
     bool nativeEditUnchanged() const{return !hasNativeEdit() || TrackpadNativeEditSelection::capture()==editSelection;}
@@ -52,6 +55,8 @@ private:
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
     TrackpadGestureSession session;
+    QString gestureScope;
+    QVector<TimelineClipSelection::Clip> selectedClips;
     TrackpadNativeEditSelection::Observation editSelection;
     TrackpadResolveContext context;
 };

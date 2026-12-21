@@ -22,26 +22,18 @@ public:
     QString panel() const {
         return panelFor(contextWidget());
     }
-    QString selection() const {
+    QString selection(QVector<TimelineClipSelection::Clip> *captured=nullptr) const {
+        if(captured)captured->clear();
         if(pageId!="edit")return "default";
         auto *widget=contextWidget();
         if(panelFor(widget)!="timeline")return "default";
-        QList<QGraphicsView *> views;
-        for(auto *ancestor=widget;ancestor;ancestor=ancestor->parentWidget()) {
-            if(ancestor->objectName()=="m_TiTimelineView") {
-                if(auto *view=qobject_cast<QGraphicsView *>(ancestor))views.append(view);break;
-            }
-            if(ancestor->objectName()=="frameConformTimelines" || ancestor->objectName()=="frameEditTimelinesContainer") {
-                views=ancestor->findChildren<QGraphicsView *>("m_TiTimelineView");break;
-            }
-        }
-        if(views.isEmpty() && visiblePage)views=visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView");
+        const auto views=timelineViews();
         bool audio=false,video=false,selected=false;
         for(auto *view:views) {
             if(!view->isVisible())continue;
             for(const auto &clip:TimelineClipSelection::selected(view)) {
                 if(!clip.object)continue;
-                selected=true;
+                selected=true;if(captured)captured->append(clip);
                 QList<QGraphicsItem *> items{clip.object};
                 for(int visited=0;!items.isEmpty() && visited<64;++visited) {
                     auto *item=items.takeFirst();
@@ -53,6 +45,22 @@ public:
             }
         }
         return audio!=video?(audio?QStringLiteral("audio"):QStringLiteral("video")):(selected?QStringLiteral("selected"):QStringLiteral("default"));
+    }
+    QList<QGraphicsView *> timelineViews() const {
+        if(pageId!="edit")return {};
+        auto *widget=contextWidget();
+        if(panelFor(widget)!="timeline")return {};
+        QList<QGraphicsView *> views;
+        for(auto *ancestor=widget;ancestor;ancestor=ancestor->parentWidget()) {
+            if(ancestor->objectName()=="m_TiTimelineView") {
+                if(auto *view=qobject_cast<QGraphicsView *>(ancestor))views.append(view);break;
+            }
+            if(ancestor->objectName()=="frameConformTimelines" || ancestor->objectName()=="frameEditTimelinesContainer") {
+                views=ancestor->findChildren<QGraphicsView *>("m_TiTimelineView");break;
+            }
+        }
+        if(views.isEmpty() && visiblePage)views=visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView");
+        return views;
     }
 private:
     QPointer<QWidget> visiblePage;

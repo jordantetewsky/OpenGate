@@ -32,22 +32,21 @@ public:
         auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->insertWidget(1,enabled);
         auto *splitter=new QSplitter(Qt::Vertical,this);splitter->setObjectName("openGateTrackpadDivider");
         splitter->setProperty("openGatePersistSplitter",true);splitter->setHandleWidth(7);splitter->setChildrenCollapsible(false);layout->addWidget(splitter,1);
-        auto *upper=new QWidget(splitter);auto *body=new QHBoxLayout(upper);body->setContentsMargins(0,0,0,0);
-        auto *left=new QVBoxLayout;body->addLayout(left,3);
-        auto *right=new QVBoxLayout;body->addLayout(right,2);
+        auto *upper=new QWidget(splitter);auto *left=new QVBoxLayout(upper);left->setContentsMargins(0,0,0,0);
+        auto *previewControls=new QHBoxLayout;
         auto *physicsSettings=new QWidget(upper);auto *form=new QFormLayout(physicsSettings);
         auto *settingsToggle=new QPushButton(tr("Physics Settings"),upper);settingsToggle->setCheckable(true);left->addWidget(settingsToggle);left->addWidget(physicsSettings);physicsSettings->hide();
         connect(settingsToggle,&QPushButton::toggled,physicsSettings,&QWidget::setVisible);
-        auto *preview=new TrackpadMotionPreview(upper);right->addWidget(preview,1);
+        auto *preview=new TrackpadMotionPreview(upper);
         auto *lower=new QWidget(splitter);auto *lowerLayout=new QHBoxLayout(lower);lowerLayout->setContentsMargins(0,0,0,0);
         auto *active=new QWidget(lower);auto *activeLayout=new QVBoxLayout(active);activeLayout->setContentsMargins(0,0,0,0);
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
-        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);left->insertWidget(0,assignments->gestureSelector(),1);
+        assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);left->insertWidget(0,assignments->gestureSelector());assignments->setMotionPreview(preview);left->insertLayout(1,previewControls);
         lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);
-        assignments->setCommandBrowser(commandBrowser);profiles->canResetGesture=[this]{return assignments->hasSelectedGesture();};profiles->resetGestureRequested=[this]{assignments->resetSelectedGesture();};assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
+        assignments->setCommandBrowser(commandBrowser);profiles->canResetGesture=[this]{return assignments->hasSelectedGesture();};profiles->resetGestureRequested=[this]{assignments->resetSelectedGesture();};assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};assignments->reloadProfile();splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
-        speed->setCurrentIndex(1);right->addWidget(speed);
-        auto *play=new QPushButton(tr("Preview Selected Gesture"),this);right->addWidget(play);
+        speed->setCurrentIndex(1);previewControls->addStretch();previewControls->addWidget(speed);
+        auto *play=new QPushButton(tr("Preview Selected Gesture"),this);previewControls->addWidget(play);
         connect(play,&QPushButton::clicked,this,[=]{preview->play(speed->currentData().toDouble());});
         auto *three=new QComboBox(this),*four=new QComboBox(this);
         three->setObjectName("trackpadThreeMode");four->setObjectName("trackpadFourMode");
@@ -132,7 +131,7 @@ public:
         auto *check=new QPushButton(tr("Check Native Jog"),this);
         auto *back=new QPushButton(tr("Test Jog Backward"),this);
         auto *forward=new QPushButton(tr("Test Jog Forward"),this);
-        auto *diagnostics=new QToolButton(this);diagnostics->setText(tr("Diagnostics"));diagnostics->setPopupMode(QToolButton::InstantPopup);auto *menu=new QMenu(diagnostics);diagnostics->setMenu(menu);right->addWidget(diagnostics);
+        auto *diagnostics=new QToolButton(this);diagnostics->setText(tr("Diagnostics"));diagnostics->setPopupMode(QToolButton::InstantPopup);auto *menu=new QMenu(diagnostics);diagnostics->setMenu(menu);previewControls->addWidget(diagnostics);previewControls->addStretch();
         for(auto *button:{check,back,forward}){button->hide();auto *action=menu->addAction(button->text());connect(action,&QAction::triggered,button,&QPushButton::click);}
         const auto test=[status](int delta){
             const auto result=trackpadNativeJogSend(delta);

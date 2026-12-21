@@ -63,9 +63,10 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.fillRect(rect(),palette().color(QPalette::Window));
         const auto fg=palette().color(QPalette::WindowText);
-        const double canvasHeight=std::max(40.,std::min(double(height()-85),width()*.64));
-        const double top=std::max(30.,(height()-45-canvasHeight)/2);
-        const QRectF canvas(12,top,width()-24,canvasHeight);
+        const double availableHeight=std::max(40.,double(height()-85));
+        const double canvasWidth=std::max(40.,std::min(double(width()-24),availableHeight*2.05));
+        const double canvasHeight=std::min(availableHeight,canvasWidth/2.05);
+        const QRectF canvas((width()-canvasWidth)/2.,30+(availableHeight-canvasHeight)/2.,canvasWidth,canvasHeight);
 
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
         const bool active=frame.coasting || frame.fingers>=3 || (frame.fingers==2 && frame.magnification!=0);

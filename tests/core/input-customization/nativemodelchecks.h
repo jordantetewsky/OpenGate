@@ -15,10 +15,10 @@ template<class Check> void speedEditorNativeModelChecks(Check check) {
     native.appendRow({category,new QStandardItem});
     Unbound::DeviceNativeCommandModel model;
     model.setSourceModel(&native);
-    auto hardwareRoot=model.index(1,0);auto ownRoot=model.index(0,0,hardwareRoot);
+    auto ownRoot=model.index(1,0);
     const auto sourceCommand=native.index(0,0,native.index(0,0));
     auto borrowed=model.mapFromSource(sourceCommand);
-    check(model.rowCount()==2 && hardwareRoot.data()=="Hardware Panels" && model.hasChildren(ownRoot) && ownRoot.data()=="Speed Editor" &&
+    check(model.rowCount()==2 && model.hasChildren(ownRoot) && ownRoot.data()=="Speed Editor" &&
           model.rowCount(ownRoot)==Unbound::SpeedEditorNativeCommands::entries().size(),
           "supplemental category is appended without inserting into the native tree");
     check(native.rowCount()==1 && model.mapToSource(borrowed)==sourceCommand &&
@@ -55,14 +55,14 @@ template<class Check> void speedEditorNativeModelChecks(Check check) {
     QPersistentModelIndex retainedSource(sourceCommand),oldBorrowed(borrowed),oldOwn(ownLeaf);
     native.insertRow(0,new QStandardItem("File"));
     check(resets==1 && !oldBorrowed.isValid() && !oldOwn.isValid() && retainedSource.isValid() &&
-          model.index(2,0).data()=="Hardware Panels" && model.mapFromSource(retainedSource).data()=="Zoom Timeline In",
+          model.index(2,0).data()=="Speed Editor" && model.mapFromSource(retainedSource).data()=="Zoom Timeline In",
           "source insertions invalidate proxy selections and preserve original source identities");
     native.removeRow(1);
-    check(resets==2 && !retainedSource.isValid() && model.index(1,0).data()=="Hardware Panels" &&
+    check(resets==2 && !retainedSource.isValid() && model.index(1,0).data()=="Speed Editor" &&
           native.rowCount()==1,
           "source subtree removal clears borrowed mappings and relocates the supplemental root");
     native.clear();
-    check(resets>=3 && model.rowCount()==1 && model.index(0,0).data()=="Hardware Panels" &&
+    check(resets>=3 && model.rowCount()==1 && model.index(0,0).data()=="Speed Editor" &&
           model.ownIdentity(model.index(0,0,model.speedEditorRoot()))==ownId,
           "native model reset retains the independent supplemental operations");
     native.appendRow(new QStandardItem("Zulu"));
@@ -99,21 +99,21 @@ template<class Check> void speedEditorNativeModelChecks(Check check) {
     projection.setSourceModel(&model);
     projection.setRecursiveFilteringEnabled(true);
     projection.setFilterFixedString("Smart Insert");
-    check(projection.rowCount()==1 && projection.index(0,0).data()=="Hardware Panels" &&
+    check(projection.rowCount()==1 && projection.index(0,0).data()=="Speed Editor" &&
           projection.rowCount(projection.index(0,0))==1,
           "ordinary Qt recursive search finds supplemental operations without native mutations");
     QStringListModel movable({"First","Second","Third"});
     model.setSourceModel(&movable);
     QPersistentModelIndex beforeMove(model.index(0,0));
     check(movable.moveRows({},0,1,{},3) && !beforeMove.isValid() &&
-          model.index(2,0).data()=="First" && model.index(3,0).data()=="Hardware Panels",
+          model.index(2,0).data()=="First" && model.index(3,0).data()=="Speed Editor",
           "source row moves update native row mappings and retain the supplemental root");
     auto ephemeral=new QStandardItemModel;
     ephemeral->appendRow(new QStandardItem("Temporary"));
     model.setSourceModel(ephemeral);
     QPersistentModelIndex destroyedRow(model.index(0,0));
     delete ephemeral;
-    check(!destroyedRow.isValid() && model.rowCount()==1 && model.index(0,0).data()=="Hardware Panels",
+    check(!destroyedRow.isValid() && model.rowCount()==1 && model.index(0,0).data()=="Speed Editor",
           "destroying the borrowed native model leaves a valid supplemental-only tree");
     model.setSourceModel(nullptr);
     check(model.rowCount()==1 && model.hasChildren() && model.ownLabel(ownId)=="Smart Insert",
