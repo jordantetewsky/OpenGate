@@ -41,7 +41,7 @@ private:
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
     bool blockedUntilLift=false,audioGesture=false;
-    QString lastFailure,gesturePage;
+    QString lastFailure,gesturePage,monitorAction;
     void cancel(){timer.stop();audio.finish();pending=0;pendingAudio=0;audioGesture=false;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
@@ -74,13 +74,18 @@ private:
     void receive(const TrackpadPhysics::Sample *frames,std::size_t count) {
         const auto page=commands.page();
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
-           !pageSupported(page) || QApplication::activeModalWidget()){cancel();return;}
+           !pageSupported(page) || QApplication::activeModalWidget()){
+            if(count && TrackpadMonitorFeed::observed()) {
+                const auto &sample=frames[count-1];TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,0,page,{},sample.monitorPoints,sample.monitorCount});
+            }
+            cancel();return;
+        }
         if(contactCount && gesturePage!=page){cancel();blockedUntilLift=true;}
         for(std::size_t i=0;i<count;++i) {
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                gesturePage=page;audio.finish();audioGesture=false;pendingAudio=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
+                gesturePage=page;monitorAction.clear();audio.finish();audioGesture=false;pendingAudio=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
@@ -88,6 +93,8 @@ private:
                 gestureRouted=true;if(assignmentsActive)commands.begin(contactCount);
             }
             if(delta && gestureRouted)route(delta,sample.time);
+            if(TrackpadMonitorFeed::observed())TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,
+                delta,page,monitorAction,sample.monitorPoints,sample.monitorCount});
             if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
         if((pending || pendingAudio || audioGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
@@ -121,8 +128,8 @@ private:
     void route(int delta,double now) {
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
-        if(heldNow){heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
-        if(!assignmentsActive){pending=std::clamp(pending+delta,-120,120);return;}
+        if(heldNow){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
+        if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Native jog";pending=std::clamp(pending+delta,-120,120);return;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
         QString gesture;
         switch(physics.axis()) {
@@ -131,6 +138,7 @@ private:
             case TrackpadPhysics::Axis::Circular:gesture=positive?"clockwise":"counterclockwise";break;
         }
         const auto action=commands.resolve(gesture,now);
+        if(TrackpadMonitorFeed::observed() && !action.label.isEmpty())monitorAction=action.label;
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(audioGesture)return;
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);

@@ -2,6 +2,7 @@
 #pragma once
 #include "../../core/trackpadphysics.h"
 #include "../../core/trackpadwheellifecycle.h"
+#include "../../core/trackpadmonitorfeed.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <QMetaObject>
 #include <QObject>
@@ -93,9 +94,14 @@ private:
         auto *owner=active();if(!owner || count<0 || count>32)return 0;
         Sample sample;sample.time=now();
         const auto *fingers=static_cast<const Finger *>(contacts);
+        const bool monitor=TrackpadMonitorFeed::observed();
         for(int i=0;fingers && i<count;++i) {
             const auto &finger=fingers[i];
             if(finger.state!=3 && finger.state!=4)continue;
+            if(monitor && sample.monitorCount<4) {
+                sample.monitorPoints[sample.monitorCount*2]=finger.normalized.position.x;
+                sample.monitorPoints[sample.monitorCount*2+1]=finger.normalized.position.y;++sample.monitorCount;
+            }
             ++sample.fingers;sample.x+=finger.normalized.position.x;sample.y+=finger.normalized.position.y;
             sample.identity+=std::uint64_t(std::uint32_t(finger.identifier))*0x9e3779b97f4a7c15ULL;
         }

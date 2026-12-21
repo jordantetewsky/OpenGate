@@ -20,7 +20,8 @@ public:
         bool invert=false;
         bool threeVertical=false,fourVertical=false,threeLockAxis=false,fourLockAxis=false;
     };
-    struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;};
+    struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;
+        std::array<float,8> monitorPoints{};int monitorCount=0;};
     explicit TrackpadPhysics(Settings settings):settings(settings) {}
     void configure(Settings value) {settings=value;stop();}
     void stop() {active=false;coasting=false;releasing=false;motionOwned=false;observedCount=0;fraction=0;velocity=0;}

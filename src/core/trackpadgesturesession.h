@@ -7,7 +7,7 @@ namespace Unbound {
 // and explicitly enabled repeat cadence. No host command executes here.
 class TrackpadGestureSession {
 public:
-    struct Route {enum Kind {None,Jog,Command,AudioLevel} kind=None;QString id;};
+    struct Route {enum Kind {None,Jog,Command,AudioLevel} kind=None;QString id;QString label;};
     void begin(QJsonObject bindings,int fingers,QString scope) {
         end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);
     }
@@ -17,10 +17,10 @@ public:
         if(!fingers)return {};
         const auto binding=TrackpadGestureBindings::resolve(bindings,fingers,scope,gesture);
         const auto type=binding["type"].toString();
-        if(type=="jog")return {Route::Jog,{}};
+        if(type=="jog")return {Route::Jog,{},"Native jog"};
         if(type=="audio-level") {
             custom=true;
-            if((scope=="audio" || scope.endsWith(":audio")) && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{}};
+            if((scope=="audio" || scope.endsWith(":audio")) && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{},"Audio Level"};
             return {};
         }
         if(type!="command")return {};
@@ -28,7 +28,7 @@ public:
         const bool repeat=binding["repeat"].toBool();
         if((!repeat && invoked.contains(gesture)) || (lastCommandTime && now-lastCommandTime<0.1))return {};
         invoked.insert(gesture);lastCommandTime=now;
-        return {Route::Command,binding["id"].toString()};
+        return {Route::Command,binding["id"].toString(),binding["label"].toString()};
     }
 private:
     QJsonObject bindings;

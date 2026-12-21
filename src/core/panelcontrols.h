@@ -58,6 +58,9 @@
 #include "clipcolorpreviewcommands.h"
 #include "colormanagerpanel.h"
 #include "inputcustomizationpanel.h"
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+#include "trackpadgesturemonitorpanel.h"
+#endif
 #include "nativekeyboardentryroute.h"
 #include "panelcommandmenu.h"
 #include "nativeeditcommands.h"
@@ -479,6 +482,13 @@ public:
             [this] { return footer && !footer->snapshot()["hidden"].toBool(); },
             [this] { const auto error=footer->showPanel(); if (!error.isEmpty()) status->setText(error); },
             [this](bool visible) {status->setText(visible?footer->showPanel():footer->hidePanel());}});
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        inputCustomizationPanel.setMonitorDoorway([this](bool visible){gestureMonitor.setVisible(visible);inputCustomizationPanel.setMonitorVisible(gestureMonitor.visible());},gestureMonitor.visible());
+        gestureMonitor.changed=[this](bool visible){inputCustomizationPanel.setMonitorVisible(visible);};
+        panelCallers->add({"gesture-monitor","Gesture Monitor","global",[this]{return !quitting && gestureMonitor.available();},
+            [this]{return gestureMonitor.visible();},[this]{gestureMonitor.setVisible(true);},
+            [this](bool visible){gestureMonitor.setVisible(visible);}});
+#endif
         workspaceMenu->panelMenu=[panelCallers](QMenu *root) { return panelCallers->wire(root); };
         workspaceMenu->showPanelManager = [this] {
             showNormal(); Unbound::keepOnDisplay(this); raise(); activateWindow();
@@ -1431,6 +1441,9 @@ private:
     QList<Panel> panels;
     Unbound::ColorManagerPanel colorManagerPanel;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+    Unbound::TrackpadGestureMonitorPanel gestureMonitor;
+#endif
     Unbound::NativeKeyboardEntryRoute *nativeKeyboardEntry=nullptr;
     Unbound::NativeSurfaceDoors nativeSurfaceDoors;
     Unbound::NativePanelToggles *nativeToggles=nullptr;
