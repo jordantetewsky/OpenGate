@@ -70,6 +70,14 @@ int main(int argc,char **argv) {
     assert(session.resolve("up",5).id=="gainUp");
     assert(trackpad->findChild<QComboBox *>("trackpadAssignmentPage"));
     assert(trackpad->findChild<QComboBox *>("trackpadAssignmentPanel"));
+    Bindings::assign(value.bindings,3,"audio","up",{{"type","audio-level"}});
+    Bindings::assign(value.bindings,3,"audio","down",{{"type","audio-level"}});
+    assert(Bindings::valid(value.bindings));
+    session.begin(value.bindings,3,Bindings::contextKey("edit","timeline","audio"));
+    assert(session.resolve("up",6).kind==Session::Route::AudioLevel);
+    assert(session.resolve("down",6.01).kind==Session::Route::AudioLevel);
+    assert(session.usedCustom());
+    session.begin(value.bindings,3,"default");assert(session.resolve("up",7).kind==Session::Route::None);
     const auto original=settings->activeId();
     const auto originalBindings=settings->value().bindings;
     assert(settings->create("Editing",false).isEmpty());

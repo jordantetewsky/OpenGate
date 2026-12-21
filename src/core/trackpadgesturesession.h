@@ -7,7 +7,7 @@ namespace Unbound {
 // and explicitly enabled repeat cadence. No host command executes here.
 class TrackpadGestureSession {
 public:
-    struct Route {enum Kind {None,Jog,Command} kind=None;QString id;};
+    struct Route {enum Kind {None,Jog,Command,AudioLevel} kind=None;QString id;};
     void begin(QJsonObject bindings,int fingers,QString scope) {
         end();this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);
     }
@@ -18,6 +18,11 @@ public:
         const auto binding=TrackpadGestureBindings::resolve(bindings,fingers,scope,gesture);
         const auto type=binding["type"].toString();
         if(type=="jog")return {Route::Jog,{}};
+        if(type=="audio-level") {
+            custom=true;
+            if((scope=="audio" || scope.endsWith(":audio")) && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{}};
+            return {};
+        }
         if(type!="command")return {};
         custom=true;
         const bool repeat=binding["repeat"].toBool();

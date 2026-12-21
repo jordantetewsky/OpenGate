@@ -58,7 +58,7 @@ public:
                 for(auto gesture=group.begin();gesture!=group.end();++gesture) {
                     if(!gestures().contains(gesture.key()) || !gesture.value().isObject())return false;
                     const auto binding=gesture.value().toObject();const auto type=binding["type"].toString();
-                    if(type=="none" || type=="jog") {if(binding.size()!=1)return false;}
+                    if(type=="none" || type=="jog" || type=="audio-level") {if(binding.size()!=1)return false;}
                     else if(type=="command") {
                         if(binding.size()!=4 || !binding["id"].isString() || binding["id"].toString().isEmpty() ||
                            binding["id"].toString().size()>2048 || !binding["label"].isString() || !binding["repeat"].isBool())return false;

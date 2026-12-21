@@ -3,6 +3,7 @@
 #include "trackpadhardware.h"
 #include "trackpadjogdelivery.h"
 #include "trackpadcommandrouter.h"
+#include "trackpadaudiooperation.h"
 #include "../../core/trackpadpreferences.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
@@ -16,7 +17,7 @@ namespace Unbound {
 class TrackpadRuntime : public QObject {
 public:
     TrackpadRuntime(std::shared_ptr<TrackpadPreferences> preferences,QObject *parent)
-        :QObject(parent),preferences(std::move(preferences)),physics(this->preferences->value().motion),hardware(this) {
+        :QObject(parent),preferences(std::move(preferences)),physics(this->preferences->value().motion),hardware(this),audio(this) {
         timer.setInterval(16);timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{flush();});
         hardware.frames=[this](const auto *frames,std::size_t count){receive(frames,count);};
@@ -33,14 +34,15 @@ private:
     TrackpadPhysics physics;
     TrackpadHardware hardware;
     TrackpadCommandRouter commands;
+    TrackpadAudioOperation audio;
     QTimer timer;
-    int pending=0;
+    int pending=0,pendingAudio=0;
     QString pendingCommand;
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
-    bool blockedUntilLift=false;
+    bool blockedUntilLift=false,audioGesture=false;
     QString lastFailure,gesturePage;
-    void cancel(){timer.stop();pending=0;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void cancel(){timer.stop();audio.finish();pending=0;pendingAudio=0;audioGesture=false;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *,QEvent *event) override {
         if(event->type()!=QEvent::Wheel || QApplication::activeModalWidget())return false;
         if(!hardware.suppressWheel(static_cast<QWheelEvent *>(event)->phase()==Qt::ScrollMomentum))return false;
@@ -78,7 +80,7 @@ private:
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                gesturePage=page;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
+                gesturePage=page;audio.finish();audioGesture=false;pendingAudio=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
@@ -88,15 +90,21 @@ private:
             if(delta && gestureRouted)route(delta,sample.time);
             if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
-        if((pending || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
+        if((pending || pendingAudio || audioGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
     }
     void flush() {
         const auto now=TrackpadHardware::now();
         if(commands.page()!=gesturePage || QApplication::activeModalWidget()){blockedUntilLift=contactCount!=0;cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
-        if(pendingHeld!=heldNow){pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const auto coast=physics.tick(now);
         if(coast && gestureRouted && !commands.usedCustom())route(coast,now);
+        if(pendingAudio) {
+            const auto delta=pendingAudio;pendingAudio=0;
+            const auto error=audio.move(delta);
+            if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
+        }
+        if(audioGesture && !contactCount){audio.finish();audioGesture=false;}
         if(!pendingCommand.isEmpty()) {
             const auto id=pendingCommand;pendingCommand.clear();
             const auto error=commands.execute(id);
@@ -108,11 +116,11 @@ private:
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
         }
-        if(!physics.moving() && pendingCommand.isEmpty())timer.stop();
+        if(!physics.moving() && pendingCommand.isEmpty() && !pendingAudio)timer.stop();
     }
     void route(int delta,double now) {
         const bool heldNow=heldEditActive && heldEditActive();
-        if(pendingHeld!=heldNow){pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(pendingHeld!=heldNow){audio.finish();pendingAudio=0;audioGesture=false;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         if(heldNow){heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
         if(!assignmentsActive){pending=std::clamp(pending+delta,-120,120);return;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
@@ -124,8 +132,13 @@ private:
         }
         const auto action=commands.resolve(gesture,now);
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
+            if(audioGesture)return;
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);
+        } else if(action.kind==TrackpadCommandRouter::Route::AudioLevel && gesturePage=="edit") {
+            pending=0;pendingCommand.clear();audioGesture=true;
+            pendingAudio=std::clamp(pendingAudio+(positive?std::abs(delta):-std::abs(delta)),-120,120);
         } else if(action.kind==TrackpadCommandRouter::Route::Command) {
+            if(audioGesture)return;
             pending=0;pendingCommand=action.id;
         }
     }

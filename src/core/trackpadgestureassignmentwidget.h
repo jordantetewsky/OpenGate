@@ -78,7 +78,7 @@ private:
         for(const auto &row:rows) {
             const QSignalBlocker guard(row.repeat);
             const auto binding=effective(row.gesture);const auto type=binding["type"].toString();
-            QString label=type=="jog"?tr("Native jog"):type=="none"?tr("Off"):binding["label"].toString();
+            QString label=type=="jog"?tr("Native jog"):type=="none"?tr("Off"):type=="audio-level"?tr("Audio Level (continuous)"):binding["label"].toString();
             if(preferences && scope()!="default" && TrackpadGestureBindings::explicitBinding(preferences->value().bindings,count(),scope(),row.gesture).isEmpty())
                 label=tr("Inherited: %1").arg(label);
             row.button->setText(label);row.button->setEnabled(bool(preferences) && preferences->error().isEmpty());
@@ -96,11 +96,15 @@ private:
         QMenu menu(this);
         auto *inherit=menu.addAction(scope()=="default"?tr("Restore default"):tr("Inherit default"));
         auto *jog=menu.addAction(tr("Native jog"));jog->setEnabled(page->currentData()=="edit");auto *off=menu.addAction(tr("Off"));
+        auto *audio=menu.addAction(tr("Audio Level (continuous)"));
+        audio->setEnabled(page->currentData()=="edit" && context->currentData()=="audio" &&
+            (row.gesture=="up" || row.gesture=="down"));
         auto *command=menu.addAction(tr("Choose Resolve command…"));command->setEnabled(bool(editor));
         const auto choice=menu.exec(row.button->mapToGlobal(QPoint(0,row.button->height())));
         if(choice==inherit)save(row.gesture,{});
         else if(choice==jog)save(row.gesture,{{"type","jog"}});
         else if(choice==off)save(row.gesture,{{"type","none"}});
+        else if(choice==audio)save(row.gesture,{{"type","audio-level"}});
         else if(choice==command)chooseCommand(row);
     }
     void chooseCommand(const Row &row) {
