@@ -107,6 +107,18 @@ int main() {
         }
         assert(total*sign<0);
     }
+    // Vertical swipes on a mapped modifier layer can begin with a small
+    // sideways curve as the fingers land. The axis must remain vertical.
+    for(int fingers:{3,4})for(int sign:{-1,1}){
+        engine.configure(settings);int total=0;
+        for(int i=0;i<24;++i){
+            const double lateral=.0025*std::sin(i*.8);
+            const int delta=engine.sample({9+i*.01,.5+lateral,.5+sign*i*.008,fingers,5});
+            if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
     // Placement jitter can initially move a centroid opposite the intended
     // straight swipe. The first admitted step must follow the established
     // path, with no fixed time gate or opposite-step carryover.

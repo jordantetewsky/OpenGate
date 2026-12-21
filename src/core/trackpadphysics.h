@@ -67,6 +67,7 @@ public:
         const double distance=std::hypot(dx,dy);
         if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
         path+=distance;travelX+=dx;travelY+=dy;
+        maxTravelX=std::max(maxTravelX,std::abs(travelX));maxTravelY=std::max(maxTravelY,std::abs(travelY));
         const bool verticalEnabled=next.fingers==3?settings.threeVertical:settings.fourVertical;
         const bool lockAxis=next.fingers==3?settings.threeLockAxis:settings.fourLockAxis;
         if(!axisChosen && selected==Mode::Linear && verticalEnabled && path>=0.012) {
@@ -84,6 +85,7 @@ public:
                     if(selected!=Mode::Linear){velocity=0;fraction=0;}
                     if(selected==Mode::Automatic){
                         path=std::hypot(headingX,headingY);travelX=headingX;travelY=headingY;
+                        maxTravelX=std::abs(travelX);maxTravelY=std::abs(travelY);
                     }
                 }
                 else {
@@ -103,13 +105,14 @@ public:
         // swipe. Require consistent curvature and real loss of straight-line
         // efficiency before committing the circular route. Free jog retains
         // the existing tactile recognition constants.
-        const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=(lockAxis?0.26:0.18) &&
-            std::abs(curve)>=(lockAxis?0.85:0.75)*absoluteCurve && (!lockAxis || efficiency<0.995);
+        const bool axisCorridor=std::min(maxTravelX,maxTravelY)<0.004 && efficiency>=0.97;
+        const bool curved=available>=(lockAxis?4u:3u) && path>=0.015 && std::abs(curve)>=(lockAxis?0.26:0.18) &&
+            std::abs(curve)>=(lockAxis?0.85:0.75)*absoluteCurve && (!lockAxis || (efficiency<0.992 && !axisCorridor));
         if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
             } else if((lockAxis && path>=0.032 && efficiency>=0.985 && std::abs(curve)<0.09) ||
-                      (path>=(lockAxis?0.045:0.035) && (!lockAxis || (efficiency>=0.94 && std::abs(curve)<0.16)))) {
+                      (path>=(lockAxis?0.045:0.035) && (!lockAxis || (efficiency>=0.94 && std::abs(curve)<0.16) || axisCorridor))) {
                 selected=Mode::Linear;motion=0;
                 linearAxis=verticalEnabled && std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
             }
@@ -161,7 +164,7 @@ private:
     Settings settings;
     Sample last;
     Mode selected=Mode::Off;
-    Axis linearAxis=Axis::Horizontal;bool axisChosen=false;double travelX=0,travelY=0;
+    Axis linearAxis=Axis::Horizontal;bool axisChosen=false;double travelX=0,travelY=0,maxTravelX=0,maxTravelY=0;
     bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
     int observedCount=0;
     double releaseBegan=0;
@@ -171,7 +174,7 @@ private:
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
         active=true;selected=mode;last=sample;haveHeading=false;
-        path=headingX=headingY=lastHeading=travelX=travelY=0;turnCount=0;
+        path=headingX=headingY=lastHeading=travelX=travelY=maxTravelX=maxTravelY=0;turnCount=0;
         linearAxis=Axis::Horizontal;axisChosen=false;
     }
     int emitMotion(double motion) {
