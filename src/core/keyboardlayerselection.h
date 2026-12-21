@@ -35,7 +35,7 @@ public:
             else if(first==QMetaType::Int)key=*static_cast<int *>(args[1]);
             const int mods=modifiersType?int(*static_cast<Qt::KeyboardModifiers *>(args[2])):
                 second==QMetaType::UInt?int(*static_cast<unsigned int *>(args[2])):*static_cast<int *>(args[2]);
-            if(key && (mods&~int(Qt::KeyboardModifierMask))==0)selected(QKeySequence(key|mods));
+            if((mods&~int(Qt::KeyboardModifierMask))==0)selected(key?QKeySequence(key|mods):QKeySequence());
         }
         return call==QMetaObject::InvokeMetaMethod?id-1:id;
     }

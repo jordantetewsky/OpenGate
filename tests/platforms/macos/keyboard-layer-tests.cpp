@@ -23,6 +23,10 @@ int main(int argc,char **argv) {
     assert(measured.contains(Qt::Key_R) && measured.contains(Qt::Key_F19));
     assert(measured.value(Qt::Key_R).x()>300);
     diagram.fill(Qt::black);assert(Unbound::KeyboardLayerArtwork::detect(diagram).isEmpty());
+    diagram.setPixelColor(450,50,QColor(240,40,35));
+    const auto converted=Unbound::KeyboardLayerArtwork::blueSelectionStroke(diagram);
+    assert(converted.pixelColor(450,50).blue()>converted.pixelColor(450,50).red());
+    assert(converted.pixelColor(451,50).alpha()==0);
     QDialog editor;editor.resize(1100,720);
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1050,240);
     auto *cmd=new QPushButton("Cmd",keyboard);cmd->setGeometry(20,165,100,20);
@@ -32,10 +36,12 @@ int main(int argc,char **argv) {
     Unbound::KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[&]{++changes;});
     auto *button=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");
     assert(button && button->geometry().top()>cmd->geometry().bottom());
+    keyboard->selectKey(Qt::Key_R,Qt::ShiftModifier|Qt::ControlModifier);
     button->click();
     auto *layer=dynamic_cast<Unbound::KeyboardGestureLayerWidget *>(info->findChild<QWidget *>("openGateKeyboardGestureLayer"));assert(layer);
-    keyboard->selectKey(Qt::Key_R,0);
-    auto *key=layer->findChild<QKeySequenceEdit *>("keyboardLayerSelectedKey");assert(key && key->keySequence()==selected);
+    auto *key=layer->findChild<QKeySequenceEdit *>("keyboardLayerSelectedKey");
+    assert(key && key->keySequence()==QKeySequence(Qt::Key_R|Qt::ShiftModifier|Qt::ControlModifier));
+    keyboard->selectKey(Qt::Key_R,0);assert(key->keySequence()==selected);
     auto *save=layer->findChild<QPushButton *>("keyboardLayerSave");assert(save);
     layer->removeAssignment("native.edit",selected.toString(QKeySequence::NativeText));assert(doubles.assignments("Editing").size()==1 && save->isEnabled());
     save->click();assert(doubles.assignments("Editing").isEmpty() && doubles.assignments("Mixing").size()==1);

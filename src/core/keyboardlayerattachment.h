@@ -115,7 +115,7 @@ private:
             layer->setVisible(selected);artwork->setVisible(selected);
             showBrowser(selected,selected?editor:nullptr);
             if(selected){layer->setInlineBrowser(browser);if(browser)browser->choiceCanceled={};layer->selectKey(selectedKey);}
-            if(selected){lastPreset=layer->selectedProfile();place();layer->raise();layer->refresh();artwork->measure();refreshArtwork();refresh.start();}
+            if(selected){lastPreset=layer->selectedProfile();place();layer->raise();layer->refresh();refreshArtwork();artwork->measure();refresh.start();}
             else refresh.stop();syncSave();
         });
         for(auto *candidate:editor->findChildren<QPushButton *>())if(candidate->text().trimmed()=="Save" && candidate->objectName()!="keyboardLayerSave" && !layer->isAncestorOf(candidate)) {
@@ -126,7 +126,7 @@ private:
             connect(candidate,&QPushButton::clicked,this,[this]{if(layer && layer->dirty())layer->save();});break;
         }
         refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible() && lastPreset!=layer->selectedProfile()){lastPreset=layer->selectedProfile();layer->selectKey(selectedKey);refreshArtwork();syncSave();}});
-        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);refreshArtwork();syncSave();};
+        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);refreshArtwork();syncSave();if(artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork && artwork->isVisible())artwork->refreshStroke();});};
         const auto connected=selection->bind(keyboard);
         keyboard->installEventFilter(this);info->installEventFilter(this);
         KeyboardCustomizationHeader::install(editor,keyboard);

@@ -22,11 +22,32 @@ public:
         if(!keyboard || !keyboard->isVisible() || keyboard->width()*qint64(keyboard->height())>4000000)return;
         QImage image(keyboard->size(),QImage::Format_RGB32);image.fill(keyboard->palette().color(QPalette::Window));
         keyboard->render(&image,QPoint(),QRegion(),QWidget::DrawWindowBackground);
-        keyRects=detect(image);setGeometry(keyboard->rect());update();
+        keyRects=detect(image);selectionStroke=blueSelectionStroke(image);setGeometry(keyboard->rect());update();
     }
     void setLayer(const QJsonObject &bindings,const QKeySequence &selected) {
         if(assignments==bindings && selection==selected)return;
+        if(selection!=selected)selectionStroke=QImage();
         assignments=bindings;selection=selected;update();
+    }
+    void refreshStroke() {
+        if(!keyboard || !keyboard->isVisible() || keyboard->width()*qint64(keyboard->height())>4000000)return;
+        QImage image(keyboard->size(),QImage::Format_RGB32);image.fill(keyboard->palette().color(QPalette::Window));
+        keyboard->render(&image,QPoint(),QRegion(),QWidget::DrawWindowBackground);
+        selectionStroke=blueSelectionStroke(image);update();
+    }
+    static QImage blueSelectionStroke(const QImage &image) {
+        QImage stroke(image.size(),QImage::Format_ARGB32_Premultiplied);stroke.fill(Qt::transparent);
+        // Render only the native keyboard surface. Its red selection is the
+        // source of truth even when the full ANSI boundary measurement fails.
+        const int left=qRound(image.height()*.4);
+        for(int y=0;y<image.height();++y)for(int x=left;x<image.width();++x){
+            const auto pixel=image.pixel(x,y);
+            const int r=qRed(pixel),g=qGreen(pixel),b=qBlue(pixel);
+            if(r<75 || r-g<24 || r-b<24)continue;
+            const int intensity=std::clamp(r,95,255);
+            stroke.setPixelColor(x,y,QColor(qRound(intensity*.32),qRound(intensity*.68),intensity));
+        }
+        return stroke;
     }
     static QMap<int,QRect> detect(const QImage &image) {
         const int width=image.width(),height=image.height();
@@ -80,10 +101,11 @@ protected:
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         for(auto it=assignments.begin();it!=assignments.end();++it) {
             const auto key=QKeySequence::fromString(it.key(),QKeySequence::PortableText);
-            if(key.count()!=1)continue;
+            if(key.count()!=1 || modifiers(key[0])!=modifiers(selection.count()==1?selection[0]:0))continue;
             const auto rect=keyRects.value(physical(key[0]));if(!rect.isValid())continue;
             p.setPen(Qt::NoPen);p.setBrush(QColor(52,132,220,57));p.drawRoundedRect(rect.adjusted(1,1,-1,-1),3,3);
         }
+        if(!selectionStroke.isNull())p.drawImage(0,0,selectionStroke);
         if(selection.count()==1) {
             const auto rect=keyRects.value(physical(selection[0]));if(rect.isValid()) {
                 p.setPen(QPen(QColor(94,172,255),3));p.setBrush(Qt::NoBrush);p.drawRoundedRect(rect.adjusted(0,0,0,0),3,3);
@@ -93,8 +115,10 @@ protected:
 private:
     QWidget *keyboard;
     QMap<int,QRect> keyRects;
+    QImage selectionStroke;
     QJsonObject assignments;
     QKeySequence selection;
+    static int modifiers(int key){return key&(int(Qt::KeyboardModifierMask)&~int(Qt::KeypadModifier));}
     static int physical(int key){return key&~(int(Qt::KeyboardModifierMask)&~int(Qt::KeypadModifier));}
 };
 }

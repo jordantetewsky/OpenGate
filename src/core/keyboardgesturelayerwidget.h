@@ -117,7 +117,14 @@ public:
             }
         }
     }
-    void selectKey(const QKeySequence &sequence){if(sequence.count()==1){key->setKeySequence(sequence);refresh();if(browser && browser->isVisible() && browser->assignmentAvailable())choose(true);}}
+    void selectKey(const QKeySequence &sequence){
+        if(sequence.count()>1)return;
+        key->setKeySequence(sequence);refresh();
+        if(browser && browser->isVisible() && browser->assignmentAvailable()){
+            if(sequence.isEmpty()){browser->cancelChoosing();browser->clearCommandSelection();}
+            else choose(true);
+        }
+    }
     void refresh() {
         const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(isHold()?tr("Hold + Jog Active Key"):tr("Double Tap Active Key"));profileLabel->setToolTip(active.isEmpty()?tr("Select a saved keyboard preset."):active);keyBadge->setText(key->keySequence().toString(QKeySequence::PortableText).replace("Ctrl+","Cmd  ").replace("Meta+","Ctrl  ").replace("Alt+","Opt  ").replace("Shift+","Shift  "));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
@@ -207,7 +214,7 @@ private:
                 else id=entry.doubles.value(choosingKey).toObject()["command"].toString();
                 if(!id.isEmpty())browser->revealCommand(id);else browser->clearCommandSelection();
             }
-            browser->chooseFor(keyText(),false);return;
+            browser->chooseFor(keyBadge->text(),false);return;
         }
         report(tr("Resolve command catalog unavailable."));
     }
