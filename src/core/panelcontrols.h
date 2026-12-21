@@ -516,7 +516,7 @@ public:
                 [this,i] { if (!quitting && !QApplication::activeModalWidget())togglePanelDoor(i); },
                 [this,i](QPoint point) {beginPanelDrag(i,point);}});
         if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name==Unbound::InputCustomizationPanel::id())
-            toolbarDoors->add({panels[i].name,"Keyboard & Speed Editor",
+            toolbarDoors->add({panels[i].name,"Keyboard & Panels",
                 [this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);}});
         headers=new Unbound::WorkspaceHeaders(this);

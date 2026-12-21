@@ -30,7 +30,7 @@ void inputModeIndependentChecks(PanelControls &controls,QMenu *ui,
     auto native=ui?ui->findChild<QAction *>("unboundRestoreNativeWorkspace"):nullptr;
     auto open=[&] {
         QMenu menu;callers->populateFlat(&menu);
-        for(auto action:menu.actions())if(action->text()==Unbound::InputCustomizationPanel::label()) {
+        for(auto action:menu.actions())if(action->objectName()=="openGatePanelToggle_"+Unbound::InputCustomizationPanel::id()) {
             action->trigger();settle(350);return;
         }
         check(false,"input customization caller is registered");

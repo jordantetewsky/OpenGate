@@ -28,7 +28,7 @@ public:
         delete parking;
     }
     static QString id() {return "openGateInputCustomizationPanel";}
-    static QString label() {return "Keyboard & Speed Editor Customization";}
+    static QString label() {return "Keyboard & Panels Customization";}
     std::function<void()> closeRequested;
     QWidget *ensure(QWidget *page,QString &error) {
         if(content)return content;

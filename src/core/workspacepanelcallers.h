@@ -55,7 +55,7 @@ public:
 private:
     void update(QAction *action,const Panel &panel,const QString &page) {
         const bool pageAvailable=panel.page=="global" || panel.page==page;
-        action->setText(label(panel));action->setCheckable(true);action->setVisible(pageAvailable);
+        action->setText(label(panel).replace("&","&&"));action->setCheckable(true);action->setVisible(pageAvailable);
         action->setEnabled(pageAvailable && panel.available && panel.available());
         action->setChecked(panel.visible && panel.visible());
         action->setToolTip("Show or hide "+label(panel)+" in its remembered location");
