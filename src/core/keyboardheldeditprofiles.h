@@ -30,6 +30,11 @@ public:
     }
     QString error() const{return failure;}
     QJsonObject assignments(const QString &preset) const{return presets[preset].toObject();}
+    QString replace(const QString &preset,const QJsonObject &entries) {
+        for(auto it=entries.begin();it!=entries.end();++it)
+            if(!validKey(it.key()) || !validHold(it.value().toObject()))return "Invalid held edit assignment.";
+        return write(preset,entries);
+    }
     QString assignHold(const QString &preset,const QKeySequence &key,KeyboardHeldEditSession::Operation operation) {
         const auto encoded=key.toString(QKeySequence::PortableText);
         if(!validKey(encoded) || operation==KeyboardHeldEditSession::Operation::None)return "Invalid held edit key or operation.";
@@ -73,7 +78,7 @@ private:
     }
     static bool validHold(const QJsonObject &hold) {
         const auto operation=hold["operation"].toInt();
-        if(hold.size()!=2 || operation<1 || operation>3 || !hold["chords"].isObject())return false;
+        if(hold.size()!=2 || operation<1 || operation>int(KeyboardHeldEditSession::Operation::AudioLevel) || !hold["chords"].isObject())return false;
         const auto chords=hold["chords"].toObject();
         for(auto it=chords.begin();it!=chords.end();++it)if(!validKey(it.key()) || !validCommand(it.value().toObject()))return false;
         return true;

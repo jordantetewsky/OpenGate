@@ -12,6 +12,17 @@ int main(int argc,char **argv) {
     const QKeySequence selected(Qt::Key_R),chord(Qt::Key_E);
     assert(doubles.assign("Editing",selected,"native.edit","Edit").isEmpty());
     assert(doubles.assign("Mixing",selected,"native.mix","Mix").isEmpty());
+    QImage diagram(1200,248,QImage::Format_RGB32);diagram.fill(QColor(40,40,46));
+    QPainter painter(&diagram);painter.setPen(QPen(QColor(8,8,8),2));painter.setBrush(QColor(58,60,66));
+    const int counts[]={21,21,21,17,17,12};
+    for(int row=0;row<6;++row)for(int column=0;column<counts[row];++column) {
+        painter.drawRoundedRect(QRect(147+column*42,8+row*40,36,row==0?18:32),3,3);
+    }
+    painter.end();
+    const auto measured=Unbound::KeyboardLayerArtwork::detect(diagram);
+    assert(measured.contains(Qt::Key_R) && measured.contains(Qt::Key_F19));
+    assert(measured.value(Qt::Key_R).x()>300);
+    diagram.fill(Qt::black);assert(Unbound::KeyboardLayerArtwork::detect(diagram).isEmpty());
     QDialog editor;editor.resize(1100,720);
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1050,240);
     auto *cmd=new QPushButton("Cmd",keyboard);cmd->setGeometry(20,165,100,20);
@@ -26,13 +37,16 @@ int main(int argc,char **argv) {
     keyboard->selectKey(Qt::Key_R,0);
     auto *key=layer->findChild<QKeySequenceEdit *>("keyboardLayerSelectedKey");assert(key && key->keySequence()==selected);
     auto *clear=layer->findChild<QPushButton *>("keyboardLayerClearCommand");assert(clear && clear->isEnabled());
-    clear->click();assert(doubles.assignments("Editing").isEmpty() && doubles.assignments("Mixing").size()==1);
+    auto *save=layer->findChild<QPushButton *>("keyboardLayerSave");assert(save);
+    clear->click();assert(doubles.assignments("Editing").size()==1 && save->isEnabled());
+    save->click();assert(doubles.assignments("Editing").isEmpty() && doubles.assignments("Mixing").size()==1);
     auto *behavior=layer->findChild<QComboBox *>("keyboardLayerBehavior");behavior->setCurrentIndex(1);
     auto *operation=layer->findChild<QComboBox *>("keyboardLayerHeldOperation");operation->setCurrentIndex(1);
-    assert(holds.binding("Editing",selected).operation==Unbound::KeyboardHeldEditSession::Operation::Roll);
+    assert(holds.binding("Editing",selected).operation==Unbound::KeyboardHeldEditSession::Operation::None);
+    save->click();assert(holds.binding("Editing",selected).operation==Unbound::KeyboardHeldEditSession::Operation::Roll);
     assert(holds.assignChord("Editing",selected,chord,"extend-edit","Extend Edit to Playhead").isEmpty());
     auto *secondary=layer->findChild<QKeySequenceEdit *>("keyboardLayerChordKey");secondary->setKeySequence(chord);layer->refresh();
-    assert(clear->isEnabled());clear->click();assert(holds.binding("Editing",selected).chords.empty());
+    assert(clear->isEnabled());clear->click();assert(!holds.binding("Editing",selected).chords.empty());save->click();assert(holds.binding("Editing",selected).chords.empty());
     selector->setText("Mixing");layer->refresh();assert(operation->currentIndex()==0);behavior->setCurrentIndex(0);assert(clear->isEnabled());
     assert(changes>=3);button->click();assert(layer->isHidden());
     std::puts("Keyboard Double Tap selector, native key selection, per-preset clear and held-edit UI fixtures passed");

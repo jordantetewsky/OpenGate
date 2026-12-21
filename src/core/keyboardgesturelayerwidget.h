@@ -2,6 +2,7 @@
 #pragma once
 #include "keyboarddoubletapprofiles.h"
 #include "keyboardheldeditprofiles.h"
+#include "keyboardlayerdraft.h"
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
 #include <QComboBox>
@@ -22,7 +23,7 @@ class KeyboardGestureLayerWidget : public QWidget {
 public:
     using Profile=std::function<QString()>;
     KeyboardGestureLayerWidget(QWidget *editor,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,Profile profile,QWidget *parent)
-        :QWidget(parent),editor(editor),doubles(doubles),holds(holds),profile(std::move(profile)) {
+        :QWidget(parent),editor(editor),draft(doubles,holds),profile(std::move(profile)) {
         setAutoFillBackground(true);setObjectName("openGateKeyboardGestureLayer");
         auto *layout=new QVBoxLayout(this);
         profileLabel=new QLabel(this);layout->addWidget(profileLabel);
@@ -35,10 +36,10 @@ public:
         interval->setToolTip(tr("Shorter intervals deliver the single-tap command sooner and require a faster second tap."));
         form->addRow(tr("Single-tap delay"),interval);
         connect(interval,&QSpinBox::editingFinished,this,[this]{
-            const auto active=this->profile();
-            if(interval->value()!=this->doubles.intervalMs(active))report(this->doubles.setIntervalMs(active,interval->value()));
+            auto &value=draft.entry(this->profile());
+            if(interval->value()!=value.interval){value.interval=interval->value();report({});}
         });
-        operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out")});
+        operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out"),tr("Audio Level")});
         form->addRow(tr("Held operation"),operation);
         chord=new QKeySequenceEdit(this);chord->setObjectName("keyboardLayerChordKey");form->addRow(tr("Secondary key"),chord);
         assignment=new QLabel(this);assignment->setWordWrap(true);form->addRow(tr("Command"),assignment);
@@ -47,66 +48,118 @@ public:
         removeHold=new QPushButton(tr("Remove held operation"),this);removeHold->setObjectName("keyboardLayerRemoveHold");layout->addWidget(removeHold);
         reset=new QPushButton(tr("Reset Double Tap layer"),this);layout->addWidget(reset);
         status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);layout->addStretch();
+        auto *footer=new QHBoxLayout;revertButton=new QPushButton(tr("Revert"),this);saveButton=new QPushButton(tr("Save"),this);
+        saveButton->setObjectName("keyboardLayerSave");footer->addStretch();footer->addWidget(revertButton);footer->addWidget(saveButton);layout->addLayout(footer);
+        connect(saveButton,&QPushButton::clicked,this,[this]{save();});
+        connect(revertButton,&QPushButton::clicked,this,[this]{draft.revert(this->profile());report({});});
         connect(key,&QKeySequenceEdit::keySequenceChanged,this,[this]{refresh();});
         connect(chord,&QKeySequenceEdit::keySequenceChanged,this,[this]{refresh();});
         connect(behavior,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();});
         connect(operation,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this](int index){
             if(index>0 && !key->keySequence().isEmpty()) {
-                const auto active=this->profile();
-                if(!this->doubles.assignments(active)[keyText()].toObject().isEmpty()){report(tr("Remove this key's Double Tap assignment before assigning a hold."));return;}
-                report(this->holds.assignHold(active,key->keySequence(),KeyboardHeldEditSession::Operation(index)));
+                auto &value=draft.entry(this->profile());
+                if(!value.doubles.value(keyText()).toObject().isEmpty()){report(tr("Remove this key's Double Tap assignment before assigning a hold."));return;}
+                auto hold=value.holds.value(keyText()).toObject();hold["operation"]=index;
+                if(!hold.contains("chords"))hold["chords"]=QJsonObject{};value.holds[keyText()]=hold;report({});
             }
         });
         connect(assign,&QPushButton::clicked,this,[this]{choose();});
-        connect(clear,&QPushButton::clicked,this,[this]{report(isHold()?this->holds.removeChord(this->profile(),key->keySequence(),chord->keySequence()):this->doubles.remove(this->profile(),key->keySequence()));});
-        connect(removeHold,&QPushButton::clicked,this,[this]{report(this->holds.removeHold(this->profile(),key->keySequence()));});
-        connect(reset,&QPushButton::clicked,this,[this]{if(QMessageBox::question(this,tr("Reset Double Tap"),tr("Remove all Double Tap assignments in this keyboard profile?"))==QMessageBox::Yes)report(this->doubles.clear(this->profile()));});
+        connect(clear,&QPushButton::clicked,this,[this]{
+            auto &value=draft.entry(this->profile());
+            if(isHold()){auto hold=value.holds.value(keyText()).toObject(),chords=hold["chords"].toObject();
+                chords.remove(chord->keySequence().toString(QKeySequence::PortableText));hold["chords"]=chords;value.holds[keyText()]=hold;}
+            else value.doubles.remove(keyText());report({});
+        });
+        connect(removeHold,&QPushButton::clicked,this,[this]{draft.entry(this->profile()).holds.remove(keyText());report({});});
+        connect(reset,&QPushButton::clicked,this,[this]{if(QMessageBox::question(this,tr("Reset Double Tap"),tr("Remove all Double Tap assignments in this keyboard profile?"))==QMessageBox::Yes){draft.entry(this->profile()).doubles={};report({});}});
         refresh();
     }
-    std::function<void()> changed;
+    std::function<void()> changed,artworkChanged;
+    QJsonObject doubleTapAssignments(){return draft.entry(profile()).doubles;}
+    bool dirty() const{return draft.dirty(profile());}
+    bool save() {
+        const auto error=draft.save(profile());status->setText(error.isEmpty()?tr("Profile saved."):error);refresh();
+        if(error.isEmpty() && changed)changed();return error.isEmpty();
+    }
+    void setInlineBrowser(NativeCommandBrowser *value) {
+        browser=value;if(!browser)return;
+        browser->assignRequested=[this]{assignInline();};
+    }
     void selectKey(const QKeySequence &sequence){if(sequence.count()==1){key->setKeySequence(sequence);refresh();}}
     void refresh() {
-        const auto active=profile();profileLabel->setText(tr("Keyboard profile: %1").arg(active));
+        const auto active=profile();auto &value=draft.entry(active);profileLabel->setText(tr("Keyboard profile: %1").arg(active));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
         operation->setVisible(hold);chord->setVisible(hold);
         interval->setVisible(!hold);interval->setEnabled(!active.isEmpty());
         if(auto *label=form->labelForField(interval))label->setVisible(!hold);
-        const QSignalBlocker intervalBlocker(interval);interval->setValue(doubles.intervalMs(active));
+        const QSignalBlocker intervalBlocker(interval);interval->setValue(value.interval);
         if(auto *label=form->labelForField(operation))label->setVisible(hold);
         if(auto *label=form->labelForField(chord))label->setVisible(hold);
-        auto binding=holds.assignments(active)[keyText()].toObject();
+        auto binding=value.holds.value(keyText()).toObject();
         const QSignalBlocker blocker(operation);operation->setCurrentIndex(binding["operation"].toInt());operation->setEnabled(hold && valid);
         chord->setEnabled(hold && valid && !binding.isEmpty());
-        const auto selected=hold?binding["chords"].toObject()[chord->keySequence().toString(QKeySequence::PortableText)].toObject():this->doubles.assignments(active)[keyText()].toObject();
+        const auto selected=hold?binding["chords"].toObject()[chord->keySequence().toString(QKeySequence::PortableText)].toObject():value.doubles.value(keyText()).toObject();
         assignment->setText(selected.isEmpty()?tr("Unassigned"):selected["label"].toString());
-        assign->setEnabled(valid && (!hold || (!binding.isEmpty() && !chord->keySequence().isEmpty())));
-        clear->setEnabled(!selected.isEmpty());removeHold->setVisible(hold);removeHold->setEnabled(valid && !binding.isEmpty());reset->setVisible(!hold);
+        assign->setEnabled(valid);
+        clear->setEnabled(!selected.isEmpty());removeHold->setVisible(hold);removeHold->setEnabled(valid && !binding.isEmpty());reset->setVisible(!hold);saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
     }
 private:
     QPointer<QWidget> editor;
-    KeyboardDoubleTapProfiles &doubles;KeyboardHeldEditProfiles &holds;Profile profile;
+    KeyboardLayerDraft draft;Profile profile;
+    QPointer<NativeCommandBrowser> browser;
+    QString choosingPreset,choosingKey,choosingChord;bool choosingHold=false;
     QLabel *profileLabel,*assignment,*status;
     QFormLayout *form;
     QComboBox *behavior,*operation;
     QKeySequenceEdit *key,*chord;
     QSpinBox *interval;
-    QPushButton *assign,*clear,*removeHold,*reset;
+    QPushButton *assign,*clear,*removeHold,*reset,*saveButton,*revertButton;
     bool isHold() const{return behavior->currentIndex()==1;}
     QString keyText() const{return key->keySequence().toString(QKeySequence::PortableText);}
-    void report(const QString &error){status->setText(error.isEmpty()?tr("Saved to this keyboard profile."):error);refresh();if(error.isEmpty() && changed)changed();}
+    void report(const QString &error){status->setText(error.isEmpty()?(dirty()?tr("Unsaved profile changes"):tr("Profile unchanged")):error);refresh();if(artworkChanged)artworkChanged();}
+    void assignInline() {
+        if(!browser || choosingPreset!=profile() || choosingKey!=keyText() || choosingHold!=isHold() || (choosingHold && choosingChord!=chord->keySequence().toString(QKeySequence::PortableText)))return;
+        const auto id=browser->selectedCommand();
+        if(assignNativeOperation(id))return;
+        if(!NativeCommandDispatch::supports(browser->commandDescriptor(id))) {report(tr("Native delivery for this command is unavailable."));return;}
+        assignValue(id,browser->commandLabel(id));
+    }
+    bool assignNativeOperation(const QString &id) {
+        const QStringList operations{"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level"};
+        const int selected=operations.indexOf(id);
+        if(selected<0)return false;
+        if(!draft.entry(profile()).doubles.value(keyText()).toObject().isEmpty()) {report(tr("Remove this key's Double Tap assignment before assigning a held operation."));return true;}
+        behavior->setCurrentIndex(1);operation->setCurrentIndex(selected+1);return true;
+    }
+    void assignValue(const QString &id,const QString &label) {
+        auto &value=draft.entry(profile());
+        if(isHold()) {
+            const auto second=chord->keySequence().toString(QKeySequence::PortableText);
+            if(second.isEmpty() || second==keyText()){report(tr("Choose a different secondary key."));return;}
+            auto hold=value.holds.value(keyText()).toObject(),chords=hold["chords"].toObject();
+            if(hold.isEmpty()){report(tr("Select a held operation first."));return;}
+            chords[second]=QJsonObject{{"command",id},{"label",label}};hold["chords"]=chords;value.holds[keyText()]=hold;
+        } else value.doubles[keyText()]=QJsonObject{{"command",id},{"label",label}};
+        report({});
+    }
     void choose() {
         if(!editor)return;
-        if(!isHold() && !holds.assignments(profile())[keyText()].toObject().isEmpty()){report(tr("Remove the held operation before assigning Double Tap to this key."));return;}
+        if(!isHold() && !draft.entry(profile()).holds.value(keyText()).toObject().isEmpty()){report(tr("Remove the held operation before assigning Double Tap to this key."));return;}
+        if(browser && browser->isVisible() && browser->assignmentAvailable()) {
+            choosingPreset=profile();choosingKey=keyText();choosingHold=isHold();choosingChord=chord->keySequence().toString(QKeySequence::PortableText);
+            browser->chooseFor(keyText(),false);return;
+        }
         QDialog dialog(this);dialog.setWindowTitle(tr("Choose Resolve command"));dialog.resize(780,520);
         auto *layout=new QVBoxLayout(&dialog);auto *browser=new NativeCommandBrowser(&dialog);layout->addWidget(browser);
         auto *notice=new QLabel(tr("Choose a verified native Application command."),&dialog);layout->addWidget(notice);
         if(!browser->bind(editor)){report(tr("Resolve command catalog unavailable."));return;}
         QString id,label;
         browser->assignRequested=[&]{const auto selected=browser->selectedCommand();
+            if(assignNativeOperation(selected)){dialog.reject();return;}
             if(!NativeCommandDispatch::supports(browser->commandDescriptor(selected))){notice->setText(tr("Native delivery for this command is unavailable."));browser->chooseFor(keyText());return;}
             id=selected;label=browser->commandLabel(id);dialog.accept();};
         browser->chooseFor(keyText());if(dialog.exec()!=QDialog::Accepted || id.isEmpty())return;
-        report(isHold()?holds.assignChord(profile(),key->keySequence(),chord->keySequence(),id,label):doubles.assign(profile(),key->keySequence(),id,label));
+        assignValue(id,label);
     }
 };
 }

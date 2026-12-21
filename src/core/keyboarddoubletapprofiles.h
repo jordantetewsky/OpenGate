@@ -49,6 +49,15 @@ public:
         return persist(preset,presets,next);
     }
     QJsonObject assignments(const QString &preset) const{return presets[preset].toObject();}
+    QString replace(const QString &preset,const QJsonObject &entries,int interval) {
+        if(!validInterval(interval))return "Invalid Double Tap interval.";
+        for(auto it=entries.begin();it!=entries.end();++it)
+            if(!validKey(it.key()) || !validBinding(it.value().toObject()))return "Invalid Double Tap assignment.";
+        auto next=presets,timing=timingMs;
+        if(entries.isEmpty())next.remove(preset);else next[preset]=entries;
+        if(interval==defaultIntervalMs)timing.remove(preset);else timing[preset]=interval;
+        return persist(preset,next,timing);
+    }
     QString assign(const QString &preset,const QKeySequence &key,const QString &command,const QString &label) {
         const auto encoded=key.toString(QKeySequence::PortableText);
         if(!validKey(encoded) || !validBinding({{"command",command},{"label",label}}))return "Invalid Double Tap key or command.";

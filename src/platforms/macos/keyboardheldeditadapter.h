@@ -47,7 +47,7 @@ public:
         const auto jog=prepareJog?prepareJog():QString("Physical jog admission unavailable.");
         if(!jog.isEmpty())return jog;
         const auto selected=operation==Operation::Roll?Native::Operation::Roll:
-            operation==Operation::TrimIn?Native::Operation::TrimIn:operation==Operation::TrimOut?Native::Operation::TrimOut:Native::Operation::Invalid;
+            operation==Operation::TrimIn?Native::Operation::TrimIn:operation==Operation::TrimOut?Native::Operation::TrimOut:operation==Operation::AudioLevel?Native::Operation::AudioLevel:Native::Operation::Invalid;
         const auto result=session.begin(selected);
         if(!result.ok || !result.active){finish();return result.reason.isEmpty()?QString("Native edit could not begin."):result.reason;}
         KeyboardHeldJogCapture::begin();timer.start();logEvent("keyboard-held-edit.begin",{{"operation",int(operation)}});return {};
