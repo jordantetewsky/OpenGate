@@ -60,7 +60,10 @@ int main(int argc,char **argv) {
     auto end=event(Qt::EndNativeGesture,0,layer);assert(!pinch.handle(layer,layer,end,false));
     auto slight=event(Qt::ZoomNativeGesture,.001,layer);
     assert(pinch.handle(layer,layer,slight,false));assert(layer->events==2);
-    for(int i=0;i<4;++i)assert(pinch.handle(layer,layer,slight,false));
+    for(int i=0;i<4;++i) {
+        assert(!pinch.handle(nullptr,layer,slight,false)); // QWindow delivery precedes QWidget.
+        assert(pinch.handle(layer,layer,slight,false));
+    }
     assert(layer->events==3);
     std::puts("PASS focused native and scaled Timeline pinch, direction, fractional motion and multi-contact exclusion");
 }

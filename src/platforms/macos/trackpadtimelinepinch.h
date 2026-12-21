@@ -15,6 +15,9 @@ class TrackpadTimelinePinch {
 public:
     void reset() { target=nullptr;fraction=0; }
     bool handle(QWidget *receiver,QWidget *focus,QNativeGestureEvent &gesture,bool multiContactOwned) {
+        // Qt first delivers native gestures to QWindow and then forwards them
+        // to the widget under the pointer. Only the widget delivery owns state.
+        if(!receiver)return false;
         if(gesture.gestureType()==Qt::BeginNativeGesture || gesture.gestureType()==Qt::EndNativeGesture) {
             reset();return false;
         }
