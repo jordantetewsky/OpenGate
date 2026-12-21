@@ -9,6 +9,9 @@
 #endif
 #include "embeddeddialoganchor.h"
 #include "nativekeyboardinputguard.h"
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+#include "keyboarddoubletaplayoutprobe.h"
+#endif
 #include <QPointer>
 #include <QTabWidget>
 #include <QTabBar>
@@ -55,6 +58,9 @@ public:
         tabs->addTab(editor,"Keyboard Customization");
         new EmbeddedDialogAnchor(editor);
         NativeKeyboardInputGuard::install(editor);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        KeyboardDoubleTapLayoutProbe::schedule(editor);
+#endif
         if(!deviceProfiles)deviceProfiles=std::make_shared<SpeedEditorProfiles>();
         auto device=new SpeedEditorCustomization(deviceProfiles,tabs,NativeCommandIdentity::snapshot,runtimeStatus);speedEditor=device;
         tabs->addTab(device,"Speed Editor Customization");
