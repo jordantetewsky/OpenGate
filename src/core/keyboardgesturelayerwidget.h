@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QVBoxLayout>
 
 namespace Unbound {
@@ -28,6 +29,15 @@ public:
         behavior=new QComboBox(this);behavior->setObjectName("keyboardLayerBehavior");behavior->addItems({tr("Double Tap"),tr("Hold + Jog")});layout->addWidget(behavior);
         form=new QFormLayout;layout->addLayout(form);
         key=new QKeySequenceEdit(this);key->setObjectName("keyboardLayerSelectedKey");form->addRow(tr("Selected key"),key);
+        interval=new QSpinBox(this);interval->setObjectName("keyboardDoubleTapInterval");
+        interval->setRange(KeyboardDoubleTapProfiles::minIntervalMs,KeyboardDoubleTapProfiles::maxIntervalMs);
+        interval->setSingleStep(10);interval->setSuffix(tr(" ms"));
+        interval->setToolTip(tr("Shorter intervals deliver the single-tap command sooner and require a faster second tap."));
+        form->addRow(tr("Single-tap delay"),interval);
+        connect(interval,&QSpinBox::editingFinished,this,[this]{
+            const auto active=this->profile();
+            if(interval->value()!=this->doubles.intervalMs(active))report(this->doubles.setIntervalMs(active,interval->value()));
+        });
         operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out")});
         form->addRow(tr("Held operation"),operation);
         chord=new QKeySequenceEdit(this);chord->setObjectName("keyboardLayerChordKey");form->addRow(tr("Secondary key"),chord);
@@ -59,6 +69,9 @@ public:
         const auto active=profile();profileLabel->setText(tr("Keyboard profile: %1").arg(active));
         const bool hold=isHold(),valid=!active.isEmpty() && !key->keySequence().isEmpty() && key->keySequence().count()==1;
         operation->setVisible(hold);chord->setVisible(hold);
+        interval->setVisible(!hold);interval->setEnabled(!active.isEmpty());
+        if(auto *label=form->labelForField(interval))label->setVisible(!hold);
+        const QSignalBlocker intervalBlocker(interval);interval->setValue(doubles.intervalMs(active));
         if(auto *label=form->labelForField(operation))label->setVisible(hold);
         if(auto *label=form->labelForField(chord))label->setVisible(hold);
         auto binding=holds.assignments(active)[keyText()].toObject();
@@ -76,6 +89,7 @@ private:
     QFormLayout *form;
     QComboBox *behavior,*operation;
     QKeySequenceEdit *key,*chord;
+    QSpinBox *interval;
     QPushButton *assign,*clear,*removeHold,*reset;
     bool isHold() const{return behavior->currentIndex()==1;}
     QString keyText() const{return key->keySequence().toString(QKeySequence::PortableText);}

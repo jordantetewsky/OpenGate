@@ -26,9 +26,28 @@ public:
                 failure="Invalid Double Tap assignment.";return;
             }
         }
-        presets=candidate;
+        const auto timing=doc.object().value("timingMs");
+        if(!timing.isUndefined() && !timing.isObject()){failure="Invalid Double Tap timing.";return;}
+        const auto savedTiming=timing.toObject();
+        for(auto it=savedTiming.begin();it!=savedTiming.end();++it) {
+            if(it.key().isEmpty() || it.key().size()>512 || !it.value().isDouble() ||
+                it.value().toDouble()!=it.value().toInt() || !validInterval(it.value().toInt())) {
+                failure="Invalid Double Tap timing.";return;
+            }
+        }
+        presets=candidate;timingMs=savedTiming;
     }
+    static constexpr int defaultIntervalMs=180;
+    static constexpr int minIntervalMs=80;
+    static constexpr int maxIntervalMs=350;
     QString error() const{return failure;}
+    int intervalMs(const QString &preset) const{return timingMs[preset].toInt(defaultIntervalMs);}
+    QString setIntervalMs(const QString &preset,int milliseconds) {
+        if(!validInterval(milliseconds))return "Invalid Double Tap interval.";
+        auto next=timingMs;
+        if(milliseconds==defaultIntervalMs)next.remove(preset);else next[preset]=milliseconds;
+        return persist(preset,presets,next);
+    }
     QJsonObject assignments(const QString &preset) const{return presets[preset].toObject();}
     QString assign(const QString &preset,const QKeySequence &key,const QString &command,const QString &label) {
         const auto encoded=key.toString(QKeySequence::PortableText);
@@ -42,7 +61,8 @@ public:
     QString clear(const QString &preset){return write(preset,{});}
 private:
     QString path,failure;
-    QJsonObject presets;
+    QJsonObject presets,timingMs;
+    static bool validInterval(int value){return value>=minIntervalMs && value<=maxIntervalMs;}
     static bool validKey(const QString &text) {
         const auto key=QKeySequence::fromString(text,QKeySequence::PortableText);
         return !key.isEmpty() && key.count()==1 && key.toString(QKeySequence::PortableText)==text;
@@ -52,11 +72,14 @@ private:
             value["command"].toString().size()<=2048 && value["label"].isString();
     }
     QString write(const QString &preset,const QJsonObject &entries) {
+        auto next=presets;if(entries.isEmpty())next.remove(preset);else next[preset]=entries;
+        return persist(preset,next,timingMs);
+    }
+    QString persist(const QString &preset,const QJsonObject &next,const QJsonObject &timing) {
         if(!failure.isEmpty())return failure;
         if(preset.isEmpty() || preset.size()>512)return "Select a saved native keyboard preset first.";
-        auto next=presets;if(entries.isEmpty())next.remove(preset);else next[preset]=entries;
-        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",1},{"presets",next}}))return "Could not save Double Tap assignments.";
-        presets=next;return {};
+        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",1},{"presets",next},{"timingMs",timing}}))return "Could not save Double Tap settings.";
+        presets=next;timingMs=timing;return {};
     }
 };
 }

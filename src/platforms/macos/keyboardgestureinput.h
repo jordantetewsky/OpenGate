@@ -36,7 +36,7 @@ public:
     ~KeyboardGestureInput() override {if(qApp)qApp->removeEventFilter(this);cancel();}
     void refresh(bool force=true) {
         const auto next=profile?profile():QString();if(!force && next==preset)return;
-        cancel();preset=next;doubleBindings=doubles.assignments(preset);holdBindings=holds.assignments(preset);
+        cancel();preset=next;tap=KeyboardDoubleTap(doubles.intervalMs(preset)/1000.0);doubleBindings=doubles.assignments(preset);holdBindings=holds.assignments(preset);
         QSet<QString> ids;
         for(const auto &entry:doubleBindings)ids.insert(entry.toObject()["command"].toString());
         for(const auto &entry:holdBindings)for(const auto &chord:entry.toObject()["chords"].toObject())ids.insert(chord.toObject()["command"].toString());
