@@ -60,7 +60,7 @@ void colorManagerEntryChecks(PanelControls &controls, QMenu *ui, Unbound::PanelC
     registry->populateFlat(&flat);
     QAction *door = nullptr;
     for (auto item : flat.actions())
-        if (item->text() == "Clips & Tracks Color Manager")
+        if (item->text() == "Clips && Tracks Color Manager")
             door = item;
     check(door && door->menu() == nullptr, "Color Manager is one flat Panels entry");
     if (door)

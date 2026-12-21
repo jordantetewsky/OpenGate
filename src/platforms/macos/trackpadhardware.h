@@ -31,6 +31,7 @@ public:
     int suppressWheel(bool touchpadTail,bool momentum=false) {
         std::lock_guard<std::mutex> lock(mutex());return wheel.suppressedFingers(now(),touchpadTail,momentum);
     }
+    Sample monitorSample() {std::lock_guard<std::mutex> lock(mutex());return latestMonitorSample;}
     QString start() {
         if(devices)return {};
         // Keep this framework loaded for the process: the OS owns callback threads.
@@ -81,6 +82,7 @@ private:
     void (*stopDevice)(void *)=nullptr;
     void *contactDevice=nullptr;
     std::array<Sample,32> pending{};
+    Sample latestMonitorSample;
     std::size_t pendingCount=0;
     int lastObservedCount=0;
     bool multiContactSession=false;
@@ -111,6 +113,7 @@ private:
         } else if(!owner->contactDevice)return 0;
         else owner->contactDevice=nullptr;
         owner->wheel.observe(sample.fingers,sample.time);
+        if(monitor)owner->latestMonitorSample=sample;
         // Ordinary one/two-finger movement needs only contact-count edges.
         // After a multi-contact gesture, keep reporting the remaining contacts
         // until a complete lift so a staggered release cannot become scrolling.

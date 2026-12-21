@@ -14,6 +14,13 @@ int main(int argc,char **argv) {
     QShowEvent show;QCoreApplication::sendEvent(monitor,&show);
     assert(Unbound::TrackpadMonitorFeed::observed());
     Unbound::TrackpadMonitorFeed::publish({0.5,0.5,3,1,"edit","Native jog"});
+    monitor->resize(360,300);
+    Unbound::TrackpadMonitorFeed::Frame pinch{.5,.5,2,0,"edit","Timeline Zoom In",{},0,"pinch out",.1};
+    Unbound::TrackpadMonitorFeed::publish(pinch);const auto first=monitor->grab().toImage();
+    for(int i=0;i<5;++i)Unbound::TrackpadMonitorFeed::publish(pinch);
+    const auto expanded=monitor->grab().toImage();assert(!first.isNull() && first!=expanded);
+    pinch.action="Timeline Zoom Out";pinch.gesture="pinch in";pinch.magnification=-.3;
+    Unbound::TrackpadMonitorFeed::publish(pinch);assert(monitor->grab().toImage()!=expanded);
     QHideEvent hide;QCoreApplication::sendEvent(monitor,&hide);
     assert(!Unbound::TrackpadMonitorFeed::observed());
     std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");

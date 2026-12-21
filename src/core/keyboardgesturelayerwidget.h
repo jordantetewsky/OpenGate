@@ -116,9 +116,11 @@ public:
         chord->setEnabled(hold && valid && !binding.isEmpty());
         const auto selected=hold?binding["chords"].toObject()[chord->keySequence().toString(QKeySequence::PortableText)].toObject():value.doubles.value(keyText()).toObject();
         assignment->setText(selected.isEmpty()?tr("Unassigned"):selected["label"].toString());
-        assignmentsTable->clear();QStringList panels{tr("Application")};
+        QStringList panels{tr("Application")};
         if(browser)for(const auto &scope:browser->contexts())if(!scope.label.isEmpty() && !panels.contains(scope.label))panels.append(scope.label);
-        for(const auto &panel:panels)new QTreeWidgetItem(assignmentsTable,{panel,panel==tr("Application") && !selected.isEmpty()?selected["label"].toString():QString()});
+        QStringList existing;for(int i=0;i<assignmentsTable->topLevelItemCount();++i)existing.append(assignmentsTable->topLevelItem(i)->text(0));
+        if(existing!=panels){assignmentsTable->clear();for(const auto &panel:panels)new QTreeWidgetItem(assignmentsTable,{panel,{}});}
+        for(int i=0;i<assignmentsTable->topLevelItemCount();++i){auto *row=assignmentsTable->topLevelItem(i);row->setText(1,row->text(0)==tr("Application")?selected["label"].toString():QString());}
         assign->setEnabled(valid);if(!valid && active.isEmpty())status->setText(tr("Select a saved keyboard preset."));
         clear->setEnabled(!selected.isEmpty());removeHold->setVisible(hold);removeHold->setEnabled(valid && !binding.isEmpty());reset->setVisible(!hold);saveButton->setEnabled(dirty());revertButton->setEnabled(dirty());
     }
@@ -141,8 +143,9 @@ private:
         if(!browser || choosingPreset!=profile() || choosingKey!=keyText() || choosingHold!=isHold() || (choosingHold && choosingChord!=chord->keySequence().toString(QKeySequence::PortableText)))return;
         const auto id=browser->selectedCommand();
         if(assignNativeOperation(id))return;
-        if(!NativeCommandDispatch::supports(browser->commandDescriptor(id))) {report(tr("Native delivery for this command is unavailable."));return;}
+        if(!NativeCommandDispatch::supports(browser->commandDescriptor(id))) {report(tr("Native delivery for this command is unavailable."));choose();return;}
         assignValue(id,browser->commandLabel(id));
+        choose();
     }
     bool assignNativeOperation(const QString &id) {
         const QStringList operations{"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level"};

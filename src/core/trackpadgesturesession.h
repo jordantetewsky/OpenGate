@@ -21,12 +21,12 @@ public:
         if(type=="audio-level") {
             custom=true;
             if((selection=="audio" || selection=="selected") && (gesture=="up" || gesture=="down"))return {Route::AudioLevel,{},"Audio Level"};
-            return {};
+            return {Route::None,{},"Select audio clips"};
         }
         if(type=="move-clips") {
             custom=true;const auto context=selection;
             if((context=="selected" || context=="audio" || context=="video") && (gesture=="left" || gesture=="right"))return {Route::MoveClips,{},"Drag Selected Clips"};
-            return {};
+            return {Route::None,{},"Select clips to move"};
         }
         if(type=="roll" || type=="trim-in" || type=="trim-out"){
             custom=true;
@@ -35,10 +35,10 @@ public:
             if(type=="trim-in")return {Route::TrimIn,{},"Trim In"};
             return {Route::TrimOut,{},"Trim Out"};
         }
-        if(type!="command")return {};
+        if(type!="command")return {Route::None,{},"Unassigned"};
         custom=true;
         const bool repeat=binding["repeat"].toBool();
-        if((!repeat && invoked.contains(gesture)) || (lastCommandTime && now-lastCommandTime<0.1))return {};
+        if((!repeat && invoked.contains(gesture)) || (lastCommandTime && now-lastCommandTime<0.1))return {Route::None,{},binding["label"].toString()};
         invoked.insert(gesture);lastCommandTime=now;
         return {Route::Command,binding["id"].toString(),binding["label"].toString()};
     }

@@ -240,7 +240,7 @@ public:
             input.layoutIndependent=true;panels.append(input);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
             Panel monitor{Unbound::TrackpadGestureMonitorPanel::label(),Unbound::TrackpadGestureMonitorPanel::id(),"",false};
-            monitor.layoutIndependent=true;panels.append(monitor);
+            panels.append(monitor);
 #endif
         }
         settings.data=Unbound::migrateWorkspaceHeader(settings.data);

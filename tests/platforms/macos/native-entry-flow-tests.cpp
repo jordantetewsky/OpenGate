@@ -114,7 +114,7 @@ int main(int argc,char **argv) {
  if(callerStrip)callerStrip->setFixedWidth(32);settle();auto overflow=main.findChild<QToolButton *>("openGateToolbarOverflow");
  QStringList expectedDoors{"Source Monitor", "Program Monitor"};
  if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")==1)
-  expectedDoors.append("Keyboard & Speed Editor");
+  expectedDoors.append("Keyboard && Panels");
  QStringList overflowDoors;
  if(overflow&&overflow->menu())
   for(const auto action:overflow->menu()->actions())overflowDoors.append(action->text());

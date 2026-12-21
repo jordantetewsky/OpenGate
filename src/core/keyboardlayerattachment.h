@@ -36,9 +36,7 @@ private:
     QPointer<QWidget> keyboard,info,commandsHost;
     QPointer<NativeCommandBrowser> browser;
     QPointer<QPushButton> button,nativeSave,footerSave;
-    QPointer<QLineEdit> nativeSearch;
     QSizePolicy nativeCommandPolicy;
-    bool semanticSearch=false;
     QPointer<KeyboardGestureLayerWidget> layer;
     QPointer<KeyboardLayerArtwork> artwork;
     QKeySequence selectedKey;
@@ -52,12 +50,14 @@ private:
             const auto text=[](QWidget *widget){
                 auto name=widget->property("text").toString().trimmed();
                 if(name.isEmpty())name=widget->property("title").toString().trimmed();
+                if(name.isEmpty())if(auto *button=qobject_cast<QAbstractButton *>(widget))name=button->text().trimmed();
+                if(name.isEmpty())for(auto *label:widget->findChildren<QLabel *>())if(!label->text().trimmed().isEmpty()){name=label->text().trimmed();break;}
                 if(name.isEmpty())if(auto *accessible=QAccessible::queryAccessibleInterface(widget))name=accessible->text(QAccessible::Name).trimmed();
                 if(name.endsWith('*'))name.chop(1);
                 return name.trimmed();
             };
             for(auto *widget:editor->findChildren<QWidget *>()){
-                if(widget->objectName()!="buttonListPresets")continue;
+                if(widget->objectName()!="btnPresetSelectionButton" && widget->objectName()!="buttonListPresets")continue;
                 const auto name=text(widget);
                 if(!name.isEmpty() && name!="Presets" && name!="..." && name!=QString::fromUtf8("…"))return name;
             }
@@ -80,7 +80,6 @@ private:
         }
         if(commandsHost) {
             browser=new NativeCommandBrowser(commandsHost->parentWidget(),std::move(loader));browser->setPalette(commandsHost->palette());browser->hide();nativeCommandPolicy=commandsHost->sizePolicy();
-            nativeSearch=commandsHost->findChild<QLineEdit *>();
             commandsHost->installEventFilter(this);
         }
         artwork=new KeyboardLayerArtwork(keyboard);
@@ -90,7 +89,7 @@ private:
         connect(button,&QPushButton::toggled,this,[this,editor](bool selected){
             if(!layer)return;
             layer->setVisible(selected);artwork->setVisible(selected);
-            semanticSearch=false;if(selected)showBrowser(true,editor);else showNormalBrowser(editor);
+            showBrowser(selected,selected?editor:nullptr);
             if(selected){layer->setInlineBrowser(browser);if(browser)browser->choiceCanceled={};layer->selectKey(selectedKey);}
             if(selected){lastPreset=layer->selectedProfile();place();layer->raise();layer->refresh();artwork->measure();refreshArtwork();refresh.start();}
             else refresh.stop();syncSave();
@@ -102,46 +101,13 @@ private:
             connect(footerSave,&QPushButton::clicked,this,[this]{if(layer && layer->save()){syncSave();if(nativeSave && nativeSave->isEnabled())nativeSave->click();}});
             connect(candidate,&QPushButton::clicked,this,[this]{if(layer && layer->dirty())layer->save();});break;
         }
-        if(nativeSearch && browser)connect(nativeSearch,&QLineEdit::textChanged,this,[this,editor](const QString &query){
-            if(button->isChecked() || semanticSearch || query.trimmed().isEmpty())return;
-            showNormalBrowser(editor);browser->searchFor(query);
-        });
-        if(browser)QTimer::singleShot(0,this,[this,editor]{if(!button->isChecked())showNormalBrowser(editor);});
-        refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible() && lastPreset!=layer->selectedProfile()){lastPreset=layer->selectedProfile();layer->refresh();refreshArtwork();syncSave();}});
-        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);if(browser && semanticSearch && !button->isChecked())browser->chooseFor(key.toString(QKeySequence::NativeText),false);refreshArtwork();syncSave();};
+        refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible() && lastPreset!=layer->selectedProfile()){lastPreset=layer->selectedProfile();layer->selectKey(selectedKey);refreshArtwork();syncSave();}});
+        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){selectedKey=key;if(layer)layer->selectKey(key);refreshArtwork();syncSave();};
         const auto connected=selection->bind(keyboard);
         keyboard->installEventFilter(this);info->installEventFilter(this);
         if(auto *row=keyboard->parentWidget()->layout()){row->setAlignment(keyboard,Qt::AlignHCenter);keyboard->setMaximumWidth(qMax(keyboard->minimumSizeHint().width(),qRound(keyboard->height()*5.0)));}
         place();
         logEvent("keyboard.double-tap.layer",{{"native_key_selection_connected",connected},{"inline_commands",bool(browser)}});
-    }
-    void showNormalBrowser(QWidget *editor){
-        if(!browser)return;
-        semanticSearch=true;showBrowser(true,editor);
-        browser->chooseFor(selectedKey.isEmpty()?tr("selected key"):selectedKey.toString(QKeySequence::NativeText),false);
-        browser->assignRequested=[this]{
-            const auto id=browser->selectedCommand();
-            if(SpeedEditorNativeCommands::find(id)){
-                if(!selectedKey.isEmpty() && layer->assignOperationFromCatalog(id))button->setChecked(true);
-                else {browser->chooseFor(selectedKey.toString(QKeySequence::NativeText),false);browser->showNotice(tr("Select a key and a supported held operation. Jog and dial modes require a motion input."));}
-            }else{
-                const auto source=browser->nativeIndex(id);showBrowser(false,nullptr);
-                if(nativeSearch)nativeSearch->clear();semanticSearch=false;revealNativeCommand(source);
-            }
-        };
-        browser->choiceCanceled=[this]{showBrowser(false,nullptr);semanticSearch=false;if(nativeSearch)nativeSearch->setFocus();};
-    }
-    void revealNativeCommand(const QModelIndex &source){
-        if(!commandsHost || !source.isValid())return;
-        for(auto *view:commandsHost->findChildren<QTreeView *>()){
-            QList<QAbstractProxyModel *> proxies;auto *model=view->model();
-            while(auto *proxy=qobject_cast<QAbstractProxyModel *>(model)){proxies.prepend(proxy);model=proxy->sourceModel();}
-            if(model!=source.model() || view->model()->columnCount()<2)continue;
-            auto index=source;for(auto *proxy:proxies)index=proxy->mapFromSource(index);
-            if(!index.isValid())continue;
-            for(auto parent=index.parent();parent.isValid();parent=parent.parent())view->expand(parent);
-            view->setCurrentIndex(index);view->scrollTo(index);view->setFocus();return;
-        }
     }
     void syncSave(){if(footerSave && nativeSave){footerSave->setGeometry(nativeSave->geometry());footerSave->setVisible(layer && layer->dirty());if(footerSave->isVisible())footerSave->raise();}}
     void showBrowser(bool visible,QWidget *editor) {

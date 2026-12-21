@@ -19,7 +19,6 @@ public:
         double precisionGain=0.35;
         bool invert=false;
         bool threeVertical=false,fourVertical=false,threeLockAxis=false,fourLockAxis=false;
-        bool threeClipMove=false,fourClipMove=false;
     };
     struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;
         std::array<float,8> monitorPoints{};int monitorCount=0;};
@@ -93,13 +92,13 @@ public:
         double curve=0,absoluteCurve=0;
         const auto available=std::min(turnCount,turns.size());
         for(std::size_t i=0;i<available;++i){curve+=turns[i];absoluteCurve+=std::abs(turns[i]);}
-        const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=0.18 && std::abs(curve)>=0.75*absoluteCurve;
+        const double efficiency=path>0?std::hypot(travelX,travelY)/path:0;
+        const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=0.18 &&
+            std::abs(curve)>=0.75*absoluteCurve && (!lockAxis || efficiency<0.999);
         if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
-            } else if(path>=(lockAxis?0.065:0.035) &&
-                      (!(next.fingers==3?settings.threeClipMove:settings.fourClipMove) ||
-                       (path>=0.12 && std::hypot(travelX,travelY)>=0.94*path))) {
+            } else if(path>=(lockAxis?0.045:0.035) && (!lockAxis || (efficiency>=0.94 && std::abs(curve)<0.16))) {
                 selected=Mode::Linear;motion=0;
                 linearAxis=verticalEnabled && std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
             }

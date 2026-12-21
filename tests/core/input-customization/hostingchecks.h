@@ -5,6 +5,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTabWidget>
+#include <QImage>
 
 namespace OpenGateTest {
 template<class Check>
@@ -25,6 +26,19 @@ void inputHostingChecks(QTabWidget *tabs,QDialog *native,QScrollArea *area,Check
                   "customization tab labels fit despite native fixed-width tab styling");
     }
     bar->setStyleSheet(originalStyle);bar->setFont(originalFont);QApplication::processEvents();
+    for(int index=0;index<bar->count();++index) {
+        tabs->setCurrentIndex(index);QApplication::processEvents();
+        const auto image=bar->grab().toImage();const auto scale=image.devicePixelRatio();
+        const auto rect=bar->tabRect(index).adjusted(1,1,-2,-2);
+        const auto red=[&](QPoint point){
+            const QPoint center(qRound(point.x()*scale),qRound(point.y()*scale));
+            for(int dy=-2;dy<=2;++dy)for(int dx=-2;dx<=2;++dx){const auto sample=center+QPoint(dx,dy);if(!image.rect().contains(sample))continue;const auto color=image.pixelColor(sample);if(color.red()>210 && color.green()<100 && color.blue()<100)return true;}
+            return false;
+        };
+        check(red(QPoint(rect.center().x(),rect.top())) && red(QPoint(rect.center().x(),rect.bottom())) &&
+              red(QPoint(rect.left(),rect.center().y())) && red(QPoint(rect.right(),rect.center().y())),
+              "selected customization tab has a complete red outline");
+    }
     tabs->setCurrentIndex(0);QApplication::processEvents();
     auto owner=native->parentWidget();
     const auto expected=owner->layout()->contentsRect().topLeft();

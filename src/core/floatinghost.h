@@ -173,6 +173,11 @@ protected:
         QWidget::resizeEvent(event);
         if (pinButton) updatePin();
     }
+    void showEvent(QShowEvent *event) override
+    {
+        QWidget::showEvent(event);
+        if(chromeInitialized)QTimer::singleShot(0,this,[this]{updatePin();});
+    }
     void hideEvent(QHideEvent *event) override
     {
         if (dragging) finishPointerDrag(true, true, "hidden");

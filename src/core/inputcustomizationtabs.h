@@ -23,7 +23,7 @@ protected:
     QSize minimumTabSizeHint(int index) const override {return tabSizeHint(index);}
     void paintEvent(QPaintEvent *) override {
         QStylePainter painter(this);
-        // Let Resolve draw the same native tab shape/underline, but give the
+        // Let Resolve draw the native tab shape, with a full selection outline. Give the
         // label our full measured rectangle instead of its fixed text subrect.
         const auto paint=[&](int index) {
             QStyleOptionTab option;initStyleOption(&option,index);

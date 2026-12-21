@@ -37,6 +37,20 @@ public:
             for(int tick=0;tick<32;++tick){p.save();p.rotate(tick*360.0/32);QColor color=blue;color.setAlphaF(tick%4==0?.8:.32);p.setPen(QPen(color,tick%4==0?2:1));p.drawLine(QPointF(diameter*.37,0),QPointF(diameter*.44,0));p.restore();}
             p.restore();p.setPen(Qt::NoPen);p.setBrush(gold);p.drawEllipse(center,diameter*.28,diameter*.28);
             const auto marker=center+QPointF(std::cos(phase),std::sin(phase))*diameter*.42;p.setBrush(Qt::white);p.drawEllipse(marker,7,7);p.setBrush(blue);p.drawEllipse(marker,5,5);
+        } else if(name.contains("timeline zoom") || name.contains("zoom timeline")) {
+            // ShuttleGlide's original Timeline zoom icon with a responsive clip strip.
+            const bool zoomIn=name.contains("in") && !name.contains("out");
+            const double size=std::min(w,h)*.44,radius=size*.31;
+            const QPointF zoomCenter(center.x(),area.top()+h*.38);
+            p.setBrush(Qt::NoBrush);p.setPen(QPen(QColor(230,230,230),std::max(3.,size*.09),Qt::SolidLine,Qt::RoundCap));
+            p.drawEllipse(zoomCenter,radius,radius);p.drawLine(zoomCenter+QPointF(radius*.72,radius*.72),zoomCenter+QPointF(radius*1.55,radius*1.55));
+            p.setPen(QPen(accent,std::max(3.,size*.08),Qt::SolidLine,Qt::RoundCap));
+            p.drawLine(zoomCenter-QPointF(radius*.45,0),zoomCenter+QPointF(radius*.45,0));
+            if(zoomIn)p.drawLine(zoomCenter-QPointF(0,radius*.45),zoomCenter+QPointF(0,radius*.45));
+            const double clipWidth=w*.19*std::exp(std::clamp(phase,-1.5,1.5)*.45),trackY=area.top()+h*.72;
+            p.save();p.setClipRect(QRectF(area.left()+w*.06,trackY-h*.07,w*.88,h*.18));
+            p.setPen(Qt::NoPen);for(int i=-5;i<=5;++i){p.setBrush(i%2?QColor(64,158,125):QColor(56,138,173));p.drawRoundedRect(QRectF(center.x()+i*clipWidth-clipWidth*.5,trackY,clipWidth-2,h*.10),3,3);}
+            p.restore();p.setPen(QPen(QColor(245,71,61),2));p.drawLine(QPointF(center.x(),trackY-h*.04),QPointF(center.x(),trackY+h*.15));
         } else if(name.contains("split") || name.contains("blade")) {
             // ShuttleGlide monitor-visuals drawSplitSnip: the scissors close
             // above the separated green clips and the red cut line.

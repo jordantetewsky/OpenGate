@@ -76,6 +76,29 @@ int main() {
         }
         assert((finalArc>0)==(sign<0));
     }
+    settings.threeLockAxis=settings.fourLockAxis=true;
+    settings.threeVertical=settings.fourVertical=true;
+    for(int fingers:{3,4})for(int sign:{-1,1})for(bool vertical:{false,true}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<20;++i) {
+            auto delta=engine.sample({9+i*0.01,0.5+(vertical?0.0003*std::sin(i):sign*i*0.006),0.5+(vertical?sign*i*0.006:0.0003*std::sin(i)),fingers,1});
+            if(delta)assert(engine.axis()==(vertical?Physics::Axis::Vertical:Physics::Axis::Horizontal));
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double radius:{0.06,0.25}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<100;++i) {
+            const auto angle=sign*i*0.04;
+            auto delta=engine.sample({9+i*0.01,0.5+radius*std::cos(angle),0.5+radius*std::sin(angle),fingers,1});
+            if(delta)assert(engine.axis()==Physics::Axis::Circular);
+            total+=delta;
+        }
+        assert(total*sign<0);
+    }
+    settings.threeLockAxis=settings.fourLockAxis=false;
+    settings.threeVertical=settings.fourVertical=false;
     settings.three=Physics::Mode::Linear;settings.four=Physics::Mode::Circular;
     settings.invert=false;settings.flickHalfLife=0.18;
     engine.configure(settings);

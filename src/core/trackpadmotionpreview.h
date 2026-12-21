@@ -15,10 +15,10 @@ public:
         setMinimumSize(240,220);timer.setInterval(16);
         connect(&timer,&QTimer::timeout,this,[this]{advance();});
     }
-    void selectGesture(QString value,QString label,int count=3){fingers=count;gesture=std::move(value);action=std::move(label);play(0.75);update();}
+    void selectGesture(QString value,QString label,int count=3){fingers=count;gesture=std::move(value);action=std::move(label);if(gesture.isEmpty())reset();else play(0.75);update();}
     void configure(TrackpadPhysics::Settings settings){motion=settings;reset();}
     void play(double turnsPerSecond) {
-        if(!isVisible())return;
+        if(!isVisible() || gesture.isEmpty())return;
         reset();speed=turnsPerSecond;auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.four=simulation.three;simulation.threeVertical=true;simulation.fourVertical=true;physics.configure(simulation);timer.start();
     }
 protected:
@@ -33,7 +33,7 @@ protected:
         for(int finger=0;finger<fingers;++finger){
             for(int step=0;step<=24;++step){
                 const double fraction=std::min(1.,time*speed)*step/24.;
-                const double turn=(gesture=="counterclockwise"?1:-1)*fraction*6.283185307179586;
+                const double turn=(gesture=="counterclockwise"?-1:1)*fraction*6.283185307179586;
                 const double x=gesture.contains("clockwise")?std::cos(turn):horizontal()*(fraction*2-1);
                 const double y=gesture.contains("clockwise")?std::sin(turn):vertical()*(fraction*2-1);
                 trails[finger].append(QPointF(.5+x*.19+(finger-(fingers-1)*.5)*.16,.5+y*.28+(finger-(fingers-1)*.5)*.09));
@@ -56,8 +56,10 @@ private:
     int vertical() const{return gesture=="up"?-1:gesture=="down"?1:0;}
     void reset(){timer.stop();physics.configure(motion);angle=0;time=0;total=0;update();}
     void advance() {
-        time+=0.016;angle=(gesture=="counterclockwise"?1:-1)*time*speed*6.283185307179586;
-        total+=physics.sample({time,0.5+0.20*(gesture.contains("clockwise")?std::cos(angle):horizontal()*progress()),0.5+0.20*(gesture.contains("clockwise")?std::sin(angle):-vertical()*progress()),fingers,1});
+        time+=0.016;const double turn=(gesture=="counterclockwise"?-1:1)*time*speed*6.283185307179586;
+        const int direction=gesture.contains("clockwise")?(gesture=="counterclockwise"?-1:1):horizontal()?horizontal():-vertical();
+        angle=direction*time*speed*6.283185307179586;
+        total+=physics.sample({time,0.5+0.20*(gesture.contains("clockwise")?std::cos(turn):horizontal()*progress()),0.5+0.20*(gesture.contains("clockwise")?-std::sin(turn):-vertical()*progress()),fingers,1});
         if(time>=1/speed)timer.stop();
         update();
     }

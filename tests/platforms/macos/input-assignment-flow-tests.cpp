@@ -56,16 +56,24 @@ int main(int argc,char **argv){
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","left")["type"]=="move-clips");
     trackpad.findChild<QPushButton *>("trackpadAssignment_clockwise")->click();choose(browser,"roll","Roll");assert(save->isEnabled());
     trackpad.findChild<QPushButton *>("trackpadClose")->click();assert(!save->isEnabled());assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","clockwise").isEmpty());
+    auto *shift=trackpad.findChild<QPushButton *>("trackpadModifier_shift");auto *option=trackpad.findChild<QPushButton *>("trackpadModifier_option");
+    assert(shift && option);shift->click();option->click();assert(shift->isChecked() && option->isChecked());
+    auto *up=trackpad.findChild<QPushButton *>("trackpadAssignment_up");up->click();assert(up->isChecked());choose(browser,"split","Split Clips");save->click();
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"shift+option","up")["id"]=="fixture.0");
+    shift->click();assert(!shift->isChecked() && option->isChecked());option->click();assert(!option->isChecked());
+    up->click();assert(!up->isChecked());choose(browser,"split","Split Clips");assert(!save->isEnabled());
+    up->click();assert(up->isChecked());auto *pad=trackpad.findChild<QWidget *>("trackpadDirectionPad");
+    QMouseEvent blank(QEvent::MouseButtonPress,QPoint(2,2),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(pad,&blank);assert(!up->isChecked());
     if(const auto path=qEnvironmentVariable("OPENGATE_TRACKPAD_FLOW_SNAPSHOT");!path.isEmpty())assert(trackpad.grab().save(path));
     QDialog editor;editor.setAttribute(Qt::WA_DontShowOnScreen);editor.resize(1300,950);
     auto *keyboard=new UiKeyboardLayout(&editor);keyboard->setGeometry(0,0,1250,240);
-    auto *preset=new QPushButton("Editing",&editor);preset->setObjectName("buttonListPresets");
+    auto *preset=new QPushButton("Editing",&editor);preset->setObjectName("btnPresetSelectionButton");
     auto *info=new QWidget(&editor);info->setObjectName("frameKeyboardKeyInfo");info->setGeometry(0,250,450,650);
     auto *host=new UiActionsEditorCommandsWidgetImp(&editor);host->setGeometry(460,250,820,650);
     auto *view=new QTreeView(host);view->setModel(&source);
     KeyboardDoubleTapProfiles doubles(temp.filePath("doubles.json"));KeyboardHeldEditProfiles holds(temp.filePath("holds.json"));
     KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[]{},loader);
-    editor.show();settle();auto *toggle=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");assert(toggle);toggle->click();
+    editor.show();settle();auto *toggle=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");assert(toggle && host->isVisible());toggle->click();
     keyboard->selectKey(Qt::Key_R,0);settle();
     auto *keyBrowser=dynamic_cast<NativeCommandBrowser *>(editor.findChild<QWidget *>("openGateDeviceCommandBrowser"));assert(keyBrowser);
     choose(keyBrowser,"split","Split Clips");
@@ -73,7 +81,7 @@ int main(int argc,char **argv){
     keySave->click();assert(doubles.assignments("Editing").size()==1);
     preset->setText("Numberpad top");auto *layer=dynamic_cast<KeyboardGestureLayerWidget *>(info->findChild<QWidget *>("openGateKeyboardGestureLayer"));layer->refresh();
     assert(layer->selectedProfile()=="Numberpad top" && layer->doubleTapAssignments().isEmpty());
-    toggle->click();keyboard->selectKey(Qt::Key_T,0);settle();choose(keyBrowser,"roll","Roll");assert(toggle->isChecked() && keySave->isEnabled());keySave->click();assert(holds.binding("Numberpad top",QKeySequence(Qt::Key_T)).operation==KeyboardHeldEditSession::Operation::Roll);
+    toggle->click();assert(host->isVisible() && !keyBrowser->isVisible());toggle->click();keyboard->selectKey(Qt::Key_T,0);settle();choose(keyBrowser,"roll","Roll");assert(toggle->isChecked() && keySave->isEnabled());keySave->click();assert(holds.binding("Numberpad top",QKeySequence(Qt::Key_T)).operation==KeyboardHeldEditSession::Operation::Roll);
     assert(doubles.assignments("Editing").size()==1 && doubles.assignments("Numberpad top").isEmpty());
     std::puts("PASS visible result panes, live Split/Drag/Roll search, trackpad Save/Cancel, Double Tap assignment and independent presets");
 }

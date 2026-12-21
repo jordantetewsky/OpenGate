@@ -42,9 +42,9 @@ public:
         const auto context=parts.size()==3?parts[2]:scope;
         QStringList candidates{contextKey(page,panel,context)};
         if(context=="audio" || context=="video")candidates.append(contextKey(page,panel,"selected"));
-        candidates.append(contextKey(page,panel,"default"));
         candidates.append(contextKey(page,"any",context));
         if(context=="audio" || context=="video")candidates.append(contextKey(page,"any","selected"));
+        candidates.append(contextKey(page,panel,"default"));
         candidates.append(contextKey(page,"any","default"));
         for(const auto &candidate:candidates) {
             const auto value=explicitBinding(bindings,fingers,candidate,gesture);
@@ -85,16 +85,6 @@ public:
             if(binding["type"]=="command")ids.insert(binding["id"].toString());
         }
         return ids;
-    }
-    static bool hasClipMove(const QJsonObject &bindings,int fingers) {
-        for(const auto &scope:bindings[group(fingers)].toObject().keys())for(const auto &gesture:{QString("left"),QString("right")})
-            if(explicitBinding(bindings,fingers,scope,gesture)["type"]=="move-clips")return true;
-        return false;
-    }
-    static bool hasVertical(const QJsonObject &bindings,int fingers) {
-        for(const auto &scope:bindings[group(fingers)].toObject().keys())for(const auto &gesture:{QString("up"),QString("down")})
-            if(resolve(bindings,fingers,scope,gesture)["type"]!="none")return true;
-        return false;
     }
     static bool hasPage(const QJsonObject &bindings,int fingers,const QString &page) {
         if(page=="edit")return true;

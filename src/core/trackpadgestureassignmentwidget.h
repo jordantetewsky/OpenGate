@@ -8,6 +8,7 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -29,10 +30,10 @@ public:
         auto *diagramRow=new QHBoxLayout;auto *modifierColumn=new QVBoxLayout;diagramRow->addLayout(modifierColumn);
         const QStringList modifierNames{tr("⇧ Shift"),tr("⌃ Control"),tr("⌥ Option"),tr("⌘ Cmd")};
         for(int i=0;i<modifierNames.size();++i){
-            auto *button=new QPushButton(modifierNames[i],selector);button->setCheckable(true);modifiers.append(button);modifierColumn->addWidget(button);
+            auto *button=new QPushButton(modifierNames[i],selector);button->setCheckable(true);button->setObjectName("trackpadModifier_"+QStringList{"shift","control","option","command"}.at(i));button->setStyleSheet("QPushButton:checked { border: 1px solid #58aaf1; border-radius: 10px; color: #a7d6ff; background: #293e53; }");modifiers.append(button);modifierColumn->addWidget(button);
             connect(button,&QPushButton::toggled,this,[this]{updateModifierLayer();});
         }
-        auto *pad=new QWidget(selector);pad->setObjectName("trackpadDirectionPad");
+        auto *pad=new QWidget(selector);pad->installEventFilter(this);pad->setObjectName("trackpadDirectionPad");
         pad->setStyleSheet("QWidget#trackpadDirectionPad { background: #2d3035; border: 1px solid #434952; border-radius: 8px; }");
         auto *grid=new QGridLayout(pad);
         const QStringList labels{tr("← Left"),tr("Right →"),tr("↑ Up"),tr("↓ Down"),tr("↻ Clockwise"),tr("↺ Counterclockwise")};
@@ -42,10 +43,10 @@ public:
             auto *button=new QPushButton(labels[i],pad);button->setCheckable(true);button->setMinimumHeight(38);directionLabels.append(labels[i]);button->setObjectName("trackpadAssignment_"+gestures[i]);
             button->setStyleSheet("QPushButton:checked { border: 1px solid #58aaf1; border-radius: 10px; color: #a7d6ff; background: #293e53; }");
             grid->addWidget(button,positions[i].y(),positions[i].x());directions.append(button);
-            connect(button,&QPushButton::clicked,this,[this,i]{selectDirection(i);});
+            connect(button,&QPushButton::clicked,this,[this,i](bool checked){selectDirection(checked?i:-1);});
         }
-        auto *dots=new QLabel("●  ●  ●",pad);dots->setAlignment(Qt::AlignCenter);dots->setStyleSheet("color: #84baf0;");grid->addWidget(dots,1,1);
-        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this,dots](int index){dots->setText(index?"●  ●  ●  ●":"●  ●  ●");refresh();});
+        auto *dots=new QLabel("●  ●  ●",pad);dots->installEventFilter(this);dots->setAlignment(Qt::AlignCenter);dots->setStyleSheet("color: #84baf0;");grid->addWidget(dots,1,1);
+        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this,dots](int index){dots->setText(index?"●  ●  ●  ●":"●  ●  ●");refresh();arm();});
         diagramRow->addWidget(pad,1);selectionLayout->addLayout(diagramRow);
 
         layout->addWidget(selector);
@@ -60,15 +61,16 @@ public:
         contextRow->addWidget(page);contextRow->addWidget(context);contextRow->addStretch();layout->addLayout(contextRow);
         heading=new QLabel(this);heading->setStyleSheet("font-weight: 600;");layout->addWidget(heading);
         table=new QTreeWidget(this);table->setObjectName("trackpadActiveGestureAssignments");table->setHeaderLabels({tr("Panel"),tr("Command")});
-        table->setRootIsDecorated(false);table->setAlternatingRowColors(true);table->header()->setSectionResizeMode(0,QHeaderView::Stretch);table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
+        table->viewport()->installEventFilter(this);table->setRootIsDecorated(false);table->setAlternatingRowColors(true);table->header()->setSectionResizeMode(0,QHeaderView::Stretch);table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
         for(int i=0;i<panelIds.size();++i)new QTreeWidgetItem(table,{panelLabels[i],{}});
         layout->addWidget(table,1);
-        auto *actions=new QHBoxLayout;auto *clear=new QPushButton(tr("Remove assignment"),this);auto *reset=new QToolButton(this);reset->setText("⋯");reset->setToolTip(tr("Reset selected assignment"));reset->setPopupMode(QToolButton::InstantPopup);
+        auto *actions=new QHBoxLayout;clear=new QPushButton(tr("Remove assignment"),this);reset=new QToolButton(this);reset->setText("⋯");reset->setToolTip(tr("Reset selected assignment"));reset->setPopupMode(QToolButton::InstantPopup);
         auto *menu=new QMenu(reset);reset->setMenu(menu);auto *restore=menu->addAction(tr("Reset to Default"));
         actions->addWidget(clear);actions->addStretch();actions->addWidget(reset);layout->addLayout(actions);
         status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);
         connect(clear,&QPushButton::clicked,this,[this]{save({{"type","none"}});});
         connect(restore,&QAction::triggered,this,[this]{save({});});
+        connect(table,&QTreeWidget::itemClicked,this,[this](QTreeWidgetItem *,int){arm();});
         connect(table,&QTreeWidget::currentItemChanged,this,[this](QTreeWidgetItem *item,QTreeWidgetItem *){if(item){panel->setCurrentIndex(table->indexOfTopLevelItem(item));refresh();arm();}});
         connect(page,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm();});
         connect(context,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm();});
@@ -82,11 +84,12 @@ public:
     std::function<void(QString,QString,int)> previewChanged;
 private:
     std::shared_ptr<TrackpadProfileDraft> draft;QPointer<QWidget> editor;QPointer<NativeCommandBrowser> browser;
-    QWidget *selector;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table;
+    QWidget *selector;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table=nullptr;
     QList<QPushButton *> directions,modifiers;
-    int selected=0;
+    QPushButton *clear=nullptr;QToolButton *reset=nullptr;
+    int selected=-1;
     int count()const{return fingers->currentIndex()==0?3:4;}
-    QString gesture()const{return TrackpadGestureBindings::gestures().at(selected);}
+    QString gesture()const{return selected<0?QString():TrackpadGestureBindings::gestures().at(selected); }
     QString layer()const{
         QStringList keys;const QStringList names{"shift","control","option","command"};
         for(int i=0;i<modifiers.size();++i)if(modifiers[i]->isChecked())keys.append(names[i]);
@@ -106,17 +109,24 @@ private:
         return binding["label"].toString();
     }
     void updateModifierLayer(){bool active=false;for(auto *button:modifiers)active|=button->isChecked();context->setEnabled(!active);refresh();arm();}
-    void selectDirection(int index){selected=index;for(int i=0;i<directions.size();++i)directions[i]->setChecked(i==index);refresh();arm();}
+    void selectDirection(int index){selected=index;for(int i=0;i<directions.size();++i)directions[i]->setChecked(i==index);if(table){if(index<0){table->clearSelection();table->setCurrentItem(nullptr); }else table->setCurrentItem(table->topLevelItem(panel->currentIndex()));}refresh();arm();}
+protected:
+    bool eventFilter(QObject *object,QEvent *event) override {
+        if(table && event->type()==QEvent::MouseButtonPress && (object!=table->viewport() || !table->itemAt(static_cast<QMouseEvent *>(event)->pos()))) {selectDirection(-1);return false;}
+        return QWidget::eventFilter(object,event);
+    }
+private:
     void refresh(){
         if(!table)return;
-        heading->setText(tr("%1 · %2 · %3").arg(fingers->currentText(),layer(),directionLabels[selected]));
-        for(int i=0;i<table->topLevelItemCount();++i)table->topLevelItem(i)->setText(1,label(effective(i,gesture())));
+        if(clear)clear->setEnabled(selected>=0);if(reset)reset->setEnabled(selected>=0);
+        heading->setText(selected<0?tr("Select a gesture"):tr("%1 · %2 · %3").arg(fingers->currentText(),layer(),directionLabels[selected]));
+        for(int i=0;i<table->topLevelItemCount();++i)table->topLevelItem(i)->setText(1,selected<0?QString():label(effective(i,gesture())));
         for(int i=0;i<directions.size();++i){const auto name=label(effective(panel->currentIndex(),TrackpadGestureBindings::gestures().at(i)));directions[i]->setToolTip(name);directions[i]->setText(directionLabels[i]+"\n"+name);}
-        if(previewChanged)previewChanged(gesture(),label(effective(panel->currentIndex(),gesture())),count());
+        if(previewChanged)previewChanged(gesture(),selected<0?QString():label(effective(panel->currentIndex(),gesture())),count());
     }
-    void arm(){if(browser)browser->chooseFor(heading->text()+" · "+panel->currentText(),false);}
+    void arm(){if(browser){if(selected<0)browser->cancelChoosing();else browser->chooseFor(heading->text()+" · "+panel->currentText(),false);}}
     void assignSelected(){
-        if(!browser)return;
+        if(!browser || selected<0)return;
         const auto id=browser->selectedCommand();const auto direction=gesture();const bool edit=page->currentData()=="edit";
         if(id=="speed-editor.native.audio-level" && edit && (direction=="up" || direction=="down")){save({{"type","audio-level"}});return;}
         if(id=="speed-editor.native.move" && edit && (direction=="left" || direction=="right")){save({{"type","move-clips"}});return;}
@@ -130,7 +140,7 @@ private:
         save({{"type","command"},{"id",id},{"label",browser->commandLabel(id)},{"repeat",false}});
     }
     void save(const QJsonObject &binding){
-        if(!draft)return;
+        if(!draft || selected<0)return;
         TrackpadGestureBindings::assign(draft->value.bindings,count(),scope(panel->currentIndex()),gesture(),binding);
         draft->changed();status->setText(tr("Assignment changed. Save to apply."));refresh();arm();if(changed)changed();
     }

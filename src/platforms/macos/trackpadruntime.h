@@ -46,15 +46,21 @@ private:
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
     bool blockedUntilLift=false,continuousGesture=false;
-    QString lastFailure,gesturePage,monitorAction;
+    QString lastFailure,gesturePage,monitorAction,monitorDirection;
     void cancel(){timer.stop();continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
     bool eventFilter(QObject *receiver,QEvent *event) override {
         if(event->type()==QEvent::NativeGesture && pinchEnabled && !QApplication::activeModalWidget() &&
            !QApplication::activePopupWidget() && commands.page()=="edit") {
             const bool owned=hardware.suppressWheel(false)!=0;
+            auto &gesture=*static_cast<QNativeGestureEvent *>(event);
             if(pinch.handle(qobject_cast<QWidget *>(receiver),QApplication::focusWidget(),
-                *static_cast<QNativeGestureEvent *>(event),owned)) {
+                gesture,owned)) {
                 if(!owned && physics.moving())cancel();
+                if(!owned && gesture.gestureType()==Qt::ZoomNativeGesture && gesture.value()!=0 && TrackpadMonitorFeed::observed()) {
+                    const auto sample=hardware.monitorSample();
+                    TrackpadMonitorFeed::Frame frame{sample.x,sample.y,2,0,"edit",gesture.value()>0?"Timeline Zoom In":"Timeline Zoom Out",sample.monitorPoints,sample.fingers==2?sample.monitorCount:0,gesture.value()>0?"pinch out":"pinch in"};
+                    frame.magnification=gesture.value();TrackpadMonitorFeed::publish(frame);
+                }
                 return true;
             }
         }
@@ -73,11 +79,9 @@ private:
         pinchEnabled=preferencesValue.pinchZoom;
         auto motion=preferencesValue.motion;
         if(!preferencesValue.flickEnabled)motion.flickHalfLife=0;
-        motion.threeVertical=TrackpadGestureBindings::hasVertical(preferencesValue.bindings,3);
-        motion.fourVertical=TrackpadGestureBindings::hasVertical(preferencesValue.bindings,4);
+        motion.threeVertical=preferencesValue.bindings.contains("three");
+        motion.fourVertical=preferencesValue.bindings.contains("four");
         assignmentsActive=!preferencesValue.bindings.isEmpty();
-        motion.threeClipMove=TrackpadGestureBindings::hasClipMove(preferencesValue.bindings,3);
-        motion.fourClipMove=TrackpadGestureBindings::hasClipMove(preferencesValue.bindings,4);
         motion.threeLockAxis=preferencesValue.bindings.contains("three");
         motion.fourLockAxis=preferencesValue.bindings.contains("four");physics.configure(motion);
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
@@ -104,7 +108,7 @@ private:
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                gesturePage=page;monitorAction.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
+                gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
@@ -113,7 +117,7 @@ private:
             }
             if(delta && gestureRouted)route(delta,sample.time);
             if(TrackpadMonitorFeed::observed())TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,
-                delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,physics.axis()==TrackpadPhysics::Axis::Circular?QString("circular motion"):physics.axis()==TrackpadPhysics::Axis::Vertical?QString("up/down swipe"):QString("left/right swipe")});
+                delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection});
             if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
         if((pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving()) && !timer.isActive())timer.start();
@@ -147,8 +151,6 @@ private:
     void route(int delta,double now) {
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
-        if(heldNow){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
-        if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
         QString gesture;
         switch(physics.axis()) {
@@ -156,8 +158,12 @@ private:
             case TrackpadPhysics::Axis::Vertical:gesture=positive?"up":"down";break;
             case TrackpadPhysics::Axis::Circular:gesture=positive?"clockwise":"counterclockwise";break;
         }
+        if(TrackpadMonitorFeed::observed())monitorDirection=gesture=="left"||gesture=="right"||gesture=="up"||gesture=="down"?gesture+" swipe":gesture+" rotation";
+        if(heldNow && physics.axis()!=TrackpadPhysics::Axis::Vertical){if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
+        if(heldNow)return;
+        if(!assignmentsActive){if(TrackpadMonitorFeed::observed())monitorAction="Timeline Jog";pending=std::clamp(pending+delta,-120,120);return;}
         const auto action=commands.resolve(gesture,now);
-        if(TrackpadMonitorFeed::observed() && !action.label.isEmpty())monitorAction=action.label;
+        if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(continuousGesture)return;
             if(pendingCommand.isEmpty())pending=std::clamp(pending+delta,-120,120);

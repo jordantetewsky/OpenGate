@@ -17,6 +17,7 @@ public:
         std::array<float,8> points{};
         int pointCount=0;
         QString gesture={};
+        double magnification=0;
     };
     using Observer=std::function<void(const Frame &)>;
     static bool observed(){return enabled().load(std::memory_order_relaxed);}
