@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../core/trackpadphysics.h"
+#include "../../core/trackpadwheellifecycle.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <QMetaObject>
 #include <QObject>
@@ -22,6 +23,12 @@ public:
     std::function<void(const Sample *,std::size_t)> frames;
     static double now() {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+    void configureWheel(bool three,bool four) {
+        std::lock_guard<std::mutex> lock(mutex());wheel.configure(three,four);
+    }
+    bool suppressWheel(bool momentum) {
+        std::lock_guard<std::mutex> lock(mutex());return wheel.suppress(now(),momentum);
     }
     QString start() {
         if(devices)return {};
@@ -48,7 +55,7 @@ public:
         return {};
     }
     void stop() {
-        {std::lock_guard<std::mutex> lock(mutex());if(active()==this)active()=nullptr;pendingCount=0;posted=false;contactDevice=nullptr;lastObservedCount=0;multiContactSession=false;++generation;}
+        {std::lock_guard<std::mutex> lock(mutex());if(active()==this)active()=nullptr;pendingCount=0;posted=false;contactDevice=nullptr;lastObservedCount=0;multiContactSession=false;wheel.reset();++generation;}
         if(!devices)return;
         for(CFIndex i=0;i<CFArrayGetCount(devices);++i) {
             auto *device=const_cast<void *>(CFArrayGetValueAtIndex(devices,i));
@@ -77,6 +84,7 @@ private:
     int lastObservedCount=0;
     bool multiContactSession=false;
     bool posted=false;
+    TrackpadWheelLifecycle wheel;
     std::uint64_t generation=0;
     static std::mutex &mutex(){static auto *value=new std::mutex;return *value;}
     static TrackpadHardware *&active(){static TrackpadHardware *value=nullptr;return value;}
@@ -96,6 +104,7 @@ private:
             owner->contactDevice=device;sample.x/=sample.fingers;sample.y/=sample.fingers;
         } else if(!owner->contactDevice)return 0;
         else owner->contactDevice=nullptr;
+        owner->wheel.observe(sample.fingers,sample.time);
         // Ordinary one/two-finger movement needs only contact-count edges.
         // After a multi-contact gesture, keep reporting the remaining contacts
         // until a complete lift so a staggered release cannot become scrolling.

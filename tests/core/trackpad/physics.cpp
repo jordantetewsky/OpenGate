@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/trackpadphysics.h"
+#include "../../../src/core/trackpadwheellifecycle.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -125,5 +126,16 @@ int main() {
     engine.sample({15,0.5,0.3,3,1});
     assert(engine.sample({15.01,0.5,0.35,3,1})==0);
     assert(engine.axis()==Physics::Axis::Horizontal);
+    Unbound::TrackpadWheelLifecycle wheel;
+    wheel.configure(true,false);
+    wheel.observe(2,16);assert(!wheel.suppress(16,false));
+    wheel.observe(3,16.01);assert(wheel.suppress(16.01,false));
+    wheel.observe(2,16.02);assert(wheel.suppress(17,false));
+    wheel.observe(1,17.1);assert(wheel.suppress(18,false));
+    wheel.observe(0,18.1);assert(wheel.suppress(18.15,true));
+    assert(!wheel.suppress(18.3,true));
+    wheel.observe(2,18.31);assert(!wheel.suppress(18.31,false));
+    wheel.observe(0,18.4);
+    wheel.observe(4,19);wheel.observe(3,19.1);assert(!wheel.suppress(19.1,false));
     std::puts("Trackpad physics fixtures passed");
 }
