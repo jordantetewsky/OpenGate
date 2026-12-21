@@ -107,6 +107,23 @@ int main() {
         }
         assert(total*sign<0);
     }
+    // Placement jitter can initially move a centroid opposite the intended
+    // straight swipe. The first admitted step must follow the established
+    // path, with no fixed time gate or opposite-step carryover.
+    for(int fingers:{3,4})for(int sign:{-1,1}){
+        for(auto mode:{Physics::Mode::Linear,Physics::Mode::Automatic}){
+            settings.three=settings.four=mode;engine.configure(settings);
+            assert(engine.sample({9.0,.5,.5,fingers,5})==0);
+            assert(engine.sample({9.01,.5-sign*.002,.5004,fingers,5})==0);
+            int first=0;
+            for(int i=1;i<=18;++i){
+                const int delta=engine.sample({9.01+i*.01,.5+sign*i*.009,.5+.002*std::sin(i*.28),fingers,5});
+                if(delta && !first)first=delta;
+                if(delta)assert(engine.axis()==Physics::Axis::Horizontal && delta*sign>0);
+            }
+            assert(first*sign>0);
+        }
+    }
     settings.threeLockAxis=settings.fourLockAxis=false;
     settings.threeVertical=settings.fourVertical=false;
     settings.three=Physics::Mode::Linear;settings.four=Physics::Mode::Circular;

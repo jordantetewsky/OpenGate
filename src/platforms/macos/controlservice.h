@@ -66,6 +66,10 @@ public:
         trackpadRuntime=trackpad;
         trackpad->heldEditActive=[adapter=heldAdapter]{return adapter && adapter->active();};
         trackpad->heldEditMotion=[adapter=heldAdapter](int delta){return adapter && adapter->move(delta);};
+        trackpad->finishHeldEdit=[adapter=heldAdapter]{if(adapter)adapter->finish();};
+        trackpad->isExtendEditShortcut=[this](const QKeySequence &key){
+            return controls && controls->nativeShortcutOwners(key).contains("editNudgeTrimStepExtendEdit");
+        };
 #endif
         launches=new ControlLaunchRequests(this,directory,[this]{showControls();});
         #ifdef UNBOUND_FEATURE_MANIFEST

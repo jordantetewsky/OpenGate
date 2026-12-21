@@ -27,6 +27,18 @@ int main(int argc,char **argv) {
     // A contact that brakes the flick has no jog increments and keeps the last wheel phase.
     Unbound::TrackpadMonitorFeed::publish({.5,.5,3,0,"edit",{}, {},0});const auto stopped=monitor->grab().toImage();
     assert(!stopped.isNull());
+    // The canvas occupies the content viewport in both tall floating and
+    // wide docked panels. No fixed aspect ratio may introduce empty bands.
+    for(const auto size:{QSize(600,680),QSize(1150,350),QSize(380,520)}){
+        monitor->resize(size);
+        const auto rendered=monitor->grab().toImage();
+        assert(!rendered.isNull());
+        const auto ratio=rendered.devicePixelRatio();
+        const auto pixel=[&](int x,int y){return rendered.pixelColor(qRound(x*ratio),qRound(y*ratio));};
+        const QColor canvas(19,23,27);
+        assert(pixel(15,40)==canvas);
+        assert(pixel(size.width()-15,size.height()-94)==canvas);
+    }
     QHideEvent hide;QCoreApplication::sendEvent(monitor,&hide);
     assert(!Unbound::TrackpadMonitorFeed::observed());
     std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");

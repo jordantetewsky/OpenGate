@@ -49,3 +49,9 @@ The recordings were made on live runtime `d1d009ab`, which was incorrectly bundl
 
 - [ ] Entering Double Tap with a key already selected converts its red native outline to blue on the first click, retaining the complete modifier combination and matching the command prompt. Returning to the ordinary keyboard restores native red.
 - [ ] Command search clear X uses a fixed logical-pixel painted control and remains compact at Retina scale and under Resolve styling.
+
+## Live feedback on 65bfffe3
+
+- Gesture Monitor must occupy the panel's usable content area in wide docked and tall floating arrangements. Compact dock headers, no fixed-aspect canvas letterbox, keep artwork proportional and remove stale idle contact dots.
+- Straight swipes occasionally begin with an opposite step. The first step must follow the established linear travel; distinguish curvature using consistent spatial evidence, with no fixed recognition delay. Verify physically with both finger counts.
+- E is confirmed as native editNudgeTrimStepExtendEdit in the active Speed Editor Emulator preset; it has no Double Tap assignment. Finish pending continuous edits before the native shortcut is delivered, then re-anchor fresh movement. Verify actual key-down timing while moving an edit point.

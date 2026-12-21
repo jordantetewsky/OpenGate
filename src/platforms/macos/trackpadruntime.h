@@ -11,6 +11,8 @@
 #include "../../core/diagnostics.h"
 #include <QApplication>
 #include <QWheelEvent>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QTimer>
 #include <memory>
 
@@ -31,6 +33,8 @@ public:
     }
     std::function<bool()> heldEditActive;
     std::function<bool(int)> heldEditMotion;
+    std::function<void()> finishHeldEdit;
+    std::function<bool(const QKeySequence &)> isExtendEditShortcut;
     bool editingGestureActive() const {return contactCount>0 && (continuousGesture || heldGesture);}
     bool selectKeyboardMode(const QString &id){if(!preferences->value().enabled)return false;cancel();return keyboardMode.select(id); }
     ~TrackpadRuntime() override {preferences->changed={};if(qApp)qApp->removeEventFilter(this);cancel();hardware.stop();}
@@ -55,7 +59,29 @@ private:
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
     void cancel(){timer.stop();keyboardMode.finish();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void prepareExtendEdit(){
+        // A native Extend Edit must start with the current trim compound
+        // committed. Flush the admitted increments before the native shortcut
+        // event, then re-anchor subsequent contact motion to the new selection.
+        if(pendingContinuous || pending)flush();
+        continuous.finish();
+        if(finishHeldEdit && heldEditActive && heldEditActive())finishHeldEdit();
+        pending=0;pendingContinuous=0;pendingCommand.clear();
+        continuousGesture=false;heldGesture=false;gestureRouted=false;activeOperation=Operation::Invalid;
+        if(playbackGesture){playback.finish(false);playbackGesture=false;}
+        monitorCoasting=false;lastRouteJog=false;physics.stop();commands.end();timer.stop();
+        logEvent("trackpad.edit-chord.prepared",{{"command","editNudgeTrimStepExtendEdit"},{"fingers",contactCount}});
+    }
     bool eventFilter(QObject *receiver,QEvent *event) override {
+        if((event->type()==QEvent::ShortcutOverride || event->type()==QEvent::KeyPress) &&
+           (continuousGesture || (heldEditActive && heldEditActive())) && commands.page()=="edit" &&
+           !QApplication::activeModalWidget() && !QApplication::activePopupWidget() && isExtendEditShortcut){
+            auto *key=static_cast<QKeyEvent *>(event);
+            if(!key->isAutoRepeat() && isExtendEditShortcut(QKeySequence(key->key()|int(key->modifiers()))))
+                prepareExtendEdit();
+        }
+        if(event->type()==QEvent::Shortcut && receiver->objectName()=="editNudgeTrimStepExtendEdit")
+            logEvent("trackpad.edit-chord.native-shortcut",{{"fingers",contactCount}});
         if(event->type()==QEvent::Show || event->type()==QEvent::Hide){
             auto *menu=qobject_cast<QMenu *>(receiver);
             const bool timelineOptions=menu && menu->parentWidget() && menu->parentWidget()->objectName()=="btnEditToolbarPreferences";

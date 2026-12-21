@@ -98,7 +98,7 @@ public:
         // efficiency before committing the circular route. Free jog retains
         // the existing tactile recognition constants.
         const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=(lockAxis?0.26:0.18) &&
-            std::abs(curve)>=0.75*absoluteCurve && (!lockAxis || efficiency<0.9975);
+            std::abs(curve)>=(lockAxis?0.85:0.75)*absoluteCurve && (!lockAxis || efficiency<0.995);
         if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
@@ -113,6 +113,10 @@ public:
             // when it becomes clear, without replaying prior displacement.
             selected=Mode::Circular;velocity=0;fraction=0;motion=turn*settings.circularSensitivity;
         } else if(!verticalEnabled || axisChosen)motion=(linearAxis==Axis::Vertical?dy:dx)*settings.linearSensitivity;
+        if(!motionOwned && selected==Mode::Linear){
+            const double net=linearAxis==Axis::Vertical?travelY:travelX;
+            if(std::abs(net)<0.003 || motion*net<0)motion=0;
+        }
         // Slow motion uses a continuous lower gain for single-frame control.
         // Faster motion reaches the original sensitivity without a speed jump.
         const auto motionInterval=selected==Mode::Circular?turnInterval:dt;

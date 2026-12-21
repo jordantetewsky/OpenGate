@@ -15,14 +15,15 @@ public:
     static void drawTouches(QPainter &p,const QRectF &area,const Trails &trails,int fingers){
         const QColor blue(87,176,232);
         const auto side=std::min(area.width(),area.height());
+        const auto marker=std::clamp(side*.035,3.,12.);
         const QRectF touchArea(area.center()-QPointF(side/2,side/2),QSizeF(side,side));
         const auto point=[&](QPointF normalized){return QPointF(touchArea.left()+normalized.x()*side,touchArea.top()+normalized.y()*side);};
         for(int i=0;i<4;++i){
             const auto &trail=trails[i];if(trail.isEmpty())continue;
             QPainterPath path(point(trail.first()));for(const auto &sample:trail)path.lineTo(point(sample));
-            QColor shade=blue;shade.setAlphaF(.45);p.setPen(QPen(shade,2,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.setBrush(Qt::NoBrush);p.drawPath(path);
+            QColor shade=blue;shade.setAlphaF(.45);p.setPen(QPen(shade,std::max(1.,marker*.33),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.setBrush(Qt::NoBrush);p.drawPath(path);
             if(i>=fingers)continue;
-            const auto end=point(trail.last());p.setBrush(QColor(10,20,28));p.setPen(QPen(Qt::white,2));p.drawEllipse(end,6,6);p.setPen(Qt::NoPen);p.setBrush(blue);p.drawEllipse(end,3.5,3.5);
+            const auto end=point(trail.last());p.setBrush(QColor(10,20,28));p.setPen(QPen(Qt::white,std::max(1.,marker*.33)));p.drawEllipse(end,marker,marker);p.setPen(Qt::NoPen);p.setBrush(blue);p.drawEllipse(end,marker*.58,marker*.58);
         }
     }
     static void draw(QPainter &p,QRectF area,const QString &action,double phase,bool frame=true,bool click=false) {
@@ -34,14 +35,14 @@ public:
         if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle")) {
             // ShuttleGlide GestureMonitorCanvasView.drawJogwheel: cyan ring,
             // 32 ticks, gold hub, and signed-motion marker.
-            const double diameter=std::min(w,h)*.80;const QColor cyan(66,209,230),blue(87,176,232),gold(235,166,61);
-            p.setBrush(Qt::NoBrush);p.setPen(QPen(cyan,2));p.drawEllipse(center,diameter/2,diameter/2);
+            const double diameter=std::min(w,h)*.88;const double stroke=std::max(1.,diameter*.009),markerRadius=std::clamp(diameter*.028,3.,20.);const QColor cyan(66,209,230),blue(87,176,232),gold(235,166,61);
+            p.setBrush(Qt::NoBrush);p.setPen(QPen(cyan,stroke));p.drawEllipse(center,diameter/2,diameter/2);
             p.save();p.translate(center);p.rotate(phase*180/3.141592653589793);
-            for(int tick=0;tick<32;++tick){p.save();p.rotate(tick*360.0/32);QColor color=blue;color.setAlphaF(tick%4==0?.8:.32);p.setPen(QPen(color,tick%4==0?2:1));p.drawLine(QPointF(diameter*.37,0),QPointF(diameter*.44,0));p.restore();}
+            for(int tick=0;tick<32;++tick){p.save();p.rotate(tick*360.0/32);QColor color=blue;color.setAlphaF(tick%4==0?.8:.32);p.setPen(QPen(color,tick%4==0?stroke:stroke*.5));p.drawLine(QPointF(diameter*.37,0),QPointF(diameter*.44,0));p.restore();}
             p.restore();p.setPen(Qt::NoPen);p.setBrush(gold);p.drawEllipse(center,diameter*.28,diameter*.28);
             const auto marker=center+QPointF(std::cos(phase),std::sin(phase))*diameter*.42;
-            if(click){p.setPen(Qt::NoPen);p.setBrush(QColor(87,176,232,75));p.drawEllipse(marker,12,12);}
-            p.setBrush(Qt::white);p.drawEllipse(marker,7,7);p.setBrush(blue);p.drawEllipse(marker,5,5);
+            if(click){p.setPen(Qt::NoPen);p.setBrush(QColor(87,176,232,75));p.drawEllipse(marker,markerRadius*1.7,markerRadius*1.7);}
+            p.setBrush(Qt::white);p.drawEllipse(marker,markerRadius,markerRadius);p.setBrush(blue);p.drawEllipse(marker,markerRadius*.70,markerRadius*.70);
         } else if(name.contains("timeline zoom") || name.contains("zoom timeline")) {
             // ShuttleGlide's original Timeline zoom icon with a responsive clip strip.
             const bool zoomIn=name.contains("in") && !name.contains("out");

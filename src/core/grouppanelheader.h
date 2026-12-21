@@ -13,7 +13,7 @@ class GroupPanelHeader : public QObject {
 public:
     GroupPanelHeader(QWidget *wrapper,const QString &title,std::function<double()> scale,std::function<void(double)> setScale,
         std::function<void()> detach,std::function<void()> hide,std::function<void(QMenu *)> extras):QObject(wrapper),detachAction(std::move(detach)),hideAction(std::move(hide)),extrasAction(std::move(extras)) {
-        bar=new QWidget(wrapper);bar->setObjectName("openGateGroupHeaderBar");auto row=new QHBoxLayout(bar);row->setContentsMargins(6,1,4,1);
+        bar=new QWidget(wrapper);bar->setObjectName("openGateGroupHeaderBar");bar->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);auto row=new QHBoxLayout(bar);row->setContentsMargins(6,1,4,1);
         registerDockTitle(wrapper,bar);
         label=new QLabel(title,bar);label->setObjectName("unboundGroupHeader");label->setMinimumWidth(0);label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
         label->setToolTip(title+"; drag to move or detach");row->addWidget(label,1);
