@@ -49,6 +49,8 @@ public:
         reset();ownedChordKeys.clear();return result;
     }
     bool active() const{return state==State::Active;}
+    bool owns(Key key) const{return (state!=State::Idle && key==held) || ownedChordKeys.count(key)!=0;}
+    bool chordAssigned(Key key) const{return state!=State::Idle && current.chords.count(key)!=0;}
 private:
     enum class State {Idle,Admitting,Active,Rejected};
     State state=State::Idle;

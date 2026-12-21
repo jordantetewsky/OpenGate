@@ -50,6 +50,7 @@ public:
         delete runtime;runtime=nullptr;
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
+    QString prepareKeyboardJog() {const auto result=routing.acquire();return result.ok?QString():QString::fromLatin1(result.reason);}
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(!runtime->needsRefresh())return false;

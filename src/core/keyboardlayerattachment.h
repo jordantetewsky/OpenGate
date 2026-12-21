@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "keyboardgesturelayerwidget.h"
+#include "keyboardlayerselection.h"
+#include "diagnostics.h"
+#include <QAbstractButton>
+#include <QDialog>
+#include <QPushButton>
+#include <QTimer>
+
+namespace Unbound {
+// Hosts one additional layer selector and an assignment surface over the
+// native Active Key area. The keyboard diagram and native command editor
+// remain owned by Resolve. An exact native modifier anchor takes precedence.
+class KeyboardLayerAttachment : public QObject {
+public:
+    static void install(QDialog *editor,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
+                        KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed) {
+        if(!editor || editor->findChild<QObject *>("openGateKeyboardLayerAttachment"))return;
+        QWidget *keyboard=nullptr;
+        for(auto *candidate:editor->findChildren<QWidget *>())if(candidate->inherits("UiKeyboardLayout")){if(keyboard)return;keyboard=candidate;}
+        auto *info=editor->findChild<QWidget *>("frameKeyboardKeyInfo");
+        if(!keyboard || !info){logEvent("keyboard.double-tap.layer-unavailable",{{"keyboard",bool(keyboard)},{"key_info",bool(info)}});return;}
+        new KeyboardLayerAttachment(editor,keyboard,info,doubles,holds,std::move(profile),std::move(changed));
+    }
+protected:
+    bool eventFilter(QObject *object,QEvent *event) override {
+        if((object==keyboard || object==info) && (event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest || event->type()==QEvent::Show))place();
+        return false;
+    }
+private:
+    QPointer<QWidget> keyboard,info;
+    QPointer<QPushButton> button;
+    QPointer<KeyboardGestureLayerWidget> layer;
+    QTimer refresh;
+    KeyboardLayerAttachment(QDialog *editor,QWidget *keyboard,QWidget *info,KeyboardDoubleTapProfiles &doubles,
+        KeyboardHeldEditProfiles &holds,KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed)
+        :QObject(editor),keyboard(keyboard),info(info) {
+        setObjectName("openGateKeyboardLayerAttachment");
+        auto currentProfile=[editor,profile] {
+            if(auto *preset=editor->findChild<QAbstractButton *>("buttonListPresets")) {
+                const auto name=preset->text().trimmed();if(!name.isEmpty() && name!="Presets")return name;
+            }
+            return profile?profile():QString();
+        };
+        layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info);layer->changed=std::move(changed);layer->hide();
+        button=new QPushButton(tr("Double Tap"),keyboard);button->setObjectName("openGateKeyboardDoubleTapSelector");button->setCheckable(true);
+        connect(button,&QPushButton::toggled,this,[this](bool selected){
+            if(!layer)return;
+            layer->setVisible(selected);if(selected){place();layer->raise();layer->refresh();refresh.start();}else refresh.stop();
+        });
+        refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && layer->isVisible())layer->refresh();});
+        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){if(layer)layer->selectKey(key);};
+        const auto connected=selection->bind(keyboard);
+        keyboard->installEventFilter(this);info->installEventFilter(this);place();
+        logEvent("keyboard.double-tap.layer",{{"native_key_selection_connected",connected}});
+    }
+    void place() {
+        if(!keyboard || !info || !button || !layer)return;
+        layer->setGeometry(info->rect());
+        QRect target;
+        for(auto *candidate:keyboard->findChildren<QAbstractButton *>())if(candidate!=button && candidate->text().trimmed().endsWith("Cmd")) {
+            target=QRect(candidate->mapTo(keyboard,QPoint(0,candidate->height()*2)),candidate->size());break;
+        }
+        if(!target.isValid()) {
+            // UiKeyboardLayout draws its modifier stack internally. The exact
+            // supported Mac layout reserves the lower-left modifier cell under
+            // Cmd. Scale within that cell, rather than overlaying keys.
+            const auto h=keyboard->height();
+            if(h<120 || keyboard->width()<h*2){button->hide();return;}
+            target=QRect(qRound(h*0.12),qRound(h*0.89),qRound(h*0.35),qRound(h*0.09));
+        }
+        if(!keyboard->rect().contains(target)){button->hide();return;}
+        button->setGeometry(target);button->setFont(keyboard->font());button->show();button->raise();
+        if(layer->isVisible())layer->raise();
+    }
+};
+}

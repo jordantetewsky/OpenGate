@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/keyboardheldeditsession.h"
+#include "../../../src/platforms/macos/keyboardheldjogcapture.h"
 #include <cassert>
 #include <cstdio>
 using Session=Unbound::KeyboardHeldEditSession;
@@ -25,5 +26,10 @@ int main() {
     session.press(2,{Session::Operation::TrimIn,{}});session.admit(true);
     assert(session.cancel().kind==Session::Kind::End);
     assert(!session.active());
-    std::puts("Keyboard held-edit motion and chord fixtures passed");
+    using Capture=Unbound::KeyboardHeldJogCapture;
+    assert(!Capture::offer(7));Capture::begin();
+    assert(Capture::offer(5) && Capture::offer(-2) && Capture::take()==3);
+    assert(Capture::offer(1000) && Capture::end()==120);
+    assert(!Capture::offer(5));Capture::begin();assert(Capture::take()==0);Capture::end();
+    std::puts("Keyboard held-edit motion, physical jog capture and chord fixtures passed");
 }

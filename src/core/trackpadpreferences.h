@@ -31,7 +31,7 @@ public:
         if(entries.isEmpty() || entries.size()>256){failure="Trackpad profile list is invalid.";return;}
         for(const auto &entry:entries) {
             const auto row=entry.toObject();const auto id=row["id"].toString(),name=row["name"].toString();Value value;
-            if(id.isEmpty() || name.trimmed().isEmpty() || ids.contains(id) || names.contains(name.toCaseFolded()) || !decode(row["settings"].toObject(),value)) {
+            if(id.isEmpty() || name.trimmed().isEmpty() || ids.contains(id) || names.contains(name.toCaseFolded()) || !row["settings"].isObject() || !decode(row["settings"].toObject(),value)) {
                 failure="Trackpad profile could not be read.";return;
             }
             ids.insert(id);names.insert(name.toCaseFolded());

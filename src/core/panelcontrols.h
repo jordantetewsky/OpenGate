@@ -79,6 +79,11 @@ class PanelControls : public QWidget
         QJsonObject saved = {};
     };
 public:
+    QString activeKeyboardPreset() const {return commands?commands->activeKeyboardPreset():QString();}
+    void setKeyboardLayer(std::function<void(QDialog *)> attach,std::function<void()> changed) {
+        inputCustomizationPanel.setKeyboardLayer(std::move(attach));
+        if(commands)commands->keyboardPresetChanged=std::move(changed);
+    }
     explicit PanelControls(Unbound::InputCustomizationPanel::Factory keyboardFactory=Unbound::NativeKeyboardEditor::create,
         std::shared_ptr<Unbound::SpeedEditorProfiles> deviceProfiles={},
         Unbound::SpeedEditorCustomization::RuntimeStatus speedEditorRuntimeStatus={},

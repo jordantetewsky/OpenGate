@@ -37,6 +37,7 @@ public:
     static QString id() {return "openGateInputCustomizationPanel";}
     static QString label() {return "Keyboard & Speed Editor Customization";}
     std::function<void()> closeRequested;
+    void setKeyboardLayer(std::function<void(QDialog *)> attach) {keyboardLayer=std::move(attach);if(keyboard && keyboardLayer)keyboardLayer(keyboard);}
     QWidget *ensure(QWidget *page,QString &error) {
         if(content)return content;
         if(!page){error="The Edit workspace is not available.";return nullptr;}
@@ -58,6 +59,7 @@ public:
         tabs->addTab(editor,"Keyboard Customization");
         new EmbeddedDialogAnchor(editor);
         NativeKeyboardInputGuard::install(editor);
+        if(keyboardLayer)keyboardLayer(editor);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
         KeyboardDoubleTapLayoutProbe::schedule(editor);
 #endif
@@ -85,6 +87,7 @@ public:
     void abandonForQuit() {abandoned=true;closeRequested={};disconnectCallbacks();}
 private:
     Factory factory;
+    std::function<void(QDialog *)> keyboardLayer;
     std::shared_ptr<SpeedEditorProfiles> deviceProfiles;
     SpeedEditorCustomization::RuntimeStatus runtimeStatus;
     std::shared_ptr<TrackpadPreferences> trackpadPreferences;

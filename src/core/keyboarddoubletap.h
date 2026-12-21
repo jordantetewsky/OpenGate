@@ -13,7 +13,7 @@ public:
     struct Edge {bool consumed=false;Decision decision;};
     explicit KeyboardDoubleTap(double interval=0.23):interval(interval){}
     Edge press(Key key,double time,bool assigned,bool repeat) {
-        if(repeat)return {state!=State::Idle && key==current,{}};
+        if(repeat)return {state!=State::Idle && state!=State::Held && key==current,{}};
         Decision previous;
         if(state==State::Waiting) {
             if(key==current && assigned && time<=deadline && time>=released) {
@@ -47,6 +47,8 @@ public:
         if(state==State::FirstDown)state=State::Held;else clear();
         return result;
     }
+    bool owns(Key key) const{return state!=State::Idle && key==current;}
+    bool interceptRepeat(Key key) const{return owns(key) && state!=State::Held;}
     bool awaiting() const {return state==State::Waiting || state==State::FirstDown;}
     // Focus, preset, application and binding changes retire pending commands.
     void cancel(){clear();}

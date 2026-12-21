@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorinputlease.h"
+#include "keyboardheldjogcapture.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <execinfo.h>
 #include <algorithm>
@@ -294,6 +295,10 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const auto value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
         const bool clearsQueue=selector==0x70010000 && (std::uint32_t(value)&0x70010200U)==0x70010200U;
         const bool trackedSelector=selector>=308 && selector<=313;
+        if(s.accepting && selector==557 && coalesce==1 && MacSpeedEditorEvents::origin(frame.link,s.slide)==MacSpeedEditorEvents::Origin::Dial) {
+            const auto device=frame.preserved[2];int mode=0;
+            if(speedEditorDevice(s,device) && read(device+0x90,mode) && mode==1 && KeyboardHeldJogCapture::offer(value))return;
+        }
         if(!trackedSelector && !clearsQueue) {
             forwarded=true;
             reinterpret_cast<void (*)(void *,int,int,int)>(s.originalEnqueue)(reinterpret_cast<void *>(receiver),selector,value,coalesce);

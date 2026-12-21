@@ -25,6 +25,8 @@ public:
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{cancel();hardware.stop();});
         QTimer::singleShot(0,this,[this]{refresh();});
     }
+    std::function<bool()> heldEditActive;
+    std::function<bool(int)> heldEditMotion;
     ~TrackpadRuntime() override {preferences->changed={};cancel();hardware.stop();}
 private:
     std::shared_ptr<TrackpadPreferences> preferences;
@@ -34,13 +36,13 @@ private:
     QTimer timer;
     int pending=0;
     QString pendingCommand;
-    bool gestureRouted=false,assignmentsActive=false;
+    bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false;
     int contactCount=0;
     bool claimed=false,blockedUntilLift=false;
     double lastContact=0;
     QString lastFailure;
     void releaseWheel() {if(claimed){if(qApp)qApp->removeEventFilter(this);claimed=false;}}
-    void cancel(){timer.stop();pending=0;pendingCommand.clear();contactCount=0;gestureRouted=false;physics.stop();commands.end();releaseWheel();}
+    void cancel(){timer.stop();pending=0;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();releaseWheel();}
     bool eventFilter(QObject *,QEvent *event) override {
         // An admitted gesture owns scroll events through staggered release.
         // After full lift, only the bounded momentum tail is suppressed.
@@ -73,7 +75,7 @@ private:
             const auto &sample=frames[i];
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
-                releaseWheel();pending=0;pendingCommand.clear();gestureRouted=false;commands.end();
+                releaseWheel();pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;commands.end();
             } else if(sample.fingers!=contactCount && !claimed)pending=0;
             contactCount=sample.fingers;lastContact=sample.time;
             const auto delta=physics.sample(sample);
@@ -82,12 +84,14 @@ private:
             }
             if(delta && gestureRouted)route(delta,sample.time);
             if(delta && !claimed && gestureRouted) {claimed=true;qApp->installEventFilter(this);}
-            if(!contactCount && commands.usedCustom())physics.stop();
+            if(!contactCount && (commands.usedCustom() || heldGesture))physics.stop();
         }
         if((pending || !pendingCommand.isEmpty() || physics.moving() || claimed) && !timer.isActive())timer.start();
     }
     void flush() {
         const auto now=TrackpadHardware::now();
+        const bool heldNow=heldEditActive && heldEditActive();
+        if(pendingHeld!=heldNow){pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         if(claimed && now-lastContact>0.15) {
             if(contactCount){blockedUntilLift=true;cancel();return;}
             releaseWheel();
@@ -100,13 +104,17 @@ private:
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
         }
         if(pending) {
-            const auto error=MacTrackpadJogDelivery::send(pending);pending=0;
+            const auto delta=pending;pending=0;
+            const auto error=heldEditMotion && heldEditMotion(delta)?QString():MacTrackpadJogDelivery::send(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
         }
         if(!physics.moving() && !claimed && pendingCommand.isEmpty())timer.stop();
     }
     void route(int delta,double now) {
+        const bool heldNow=heldEditActive && heldEditActive();
+        if(pendingHeld!=heldNow){pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        if(heldNow){heldGesture=true;pendingCommand.clear();pending=std::clamp(pending+delta,-120,120);return;}
         if(!assignmentsActive){pending=std::clamp(pending+delta,-120,120);return;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
         QString gesture;

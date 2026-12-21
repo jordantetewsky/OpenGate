@@ -14,6 +14,8 @@
 #include "speededitorruntime.h"
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
 #include "trackpadruntime.h"
+#include "keyboardgestureinput.h"
+#include "../../core/keyboardlayerattachment.h"
 #endif
 #include "boundarydiagnostics.h"
 #include "pagepanelinventory.h"
@@ -57,7 +59,10 @@ public:
         speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         trackpadPreferences=std::make_shared<TrackpadPreferences>();
-        new TrackpadRuntime(trackpadPreferences,this);
+        heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
+        auto *trackpad=new TrackpadRuntime(trackpadPreferences,this);
+        trackpad->heldEditActive=[adapter=heldAdapter]{return adapter && adapter->active();};
+        trackpad->heldEditMotion=[adapter=heldAdapter](int delta){return adapter && adapter->move(delta);};
 #endif
         launches=new ControlLaunchRequests(this,directory,[this]{showControls();});
         #ifdef UNBOUND_FEATURE_MANIFEST
@@ -67,6 +72,11 @@ public:
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
         controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+        keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();
+        keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this);
+        connectKeyboardLayers();
+#endif
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
         new WorkflowCommandBridge(this,directory,[this](QString id) {
             return controls && controls->invokeWorkflowCommand(id);
@@ -82,10 +92,20 @@ public:
         launches->consume(true);
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this] { journal->markClean(); });
     }
-    ~ControlService() override { delete controls.data(); }
+    ~ControlService() override {
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+        delete keyboardInput.data();
+#endif
+        delete controls.data();
+    }
     void showControls()
     {
-        if (!controls) controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);
+        if (!controls) {
+            controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+            connectKeyboardLayers();
+#endif
+        }
         controls->showNormal();
         keepOnDisplay(controls);
         controls->raise();
@@ -100,6 +120,18 @@ private:
     std::shared_ptr<TrackpadPreferences> trackpadPreferences;
     QPointer<PanelControls> controls;
     QString directory;
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+    QPointer<KeyboardHeldEditAdapter> heldAdapter;
+    QPointer<KeyboardGestureInput> keyboardInput;
+    std::unique_ptr<KeyboardDoubleTapProfiles> keyboardDoubles;
+    std::unique_ptr<KeyboardHeldEditProfiles> keyboardHolds;
+    void connectKeyboardLayers() {
+        controls->setKeyboardLayer([this](QDialog *editor) {
+            KeyboardLayerAttachment::install(editor,*keyboardDoubles,*keyboardHolds,[this]{return controls?controls->activeKeyboardPreset():QString();},
+                [input=keyboardInput]{if(input)input->refresh();});
+        },[input=keyboardInput]{if(input)input->refresh(false);});
+    }
+#endif
     SpeedEditorCustomization::RuntimeStatus speedEditorStatus() const {
         return [runtime=speedEditorRuntime](const QString &key) {
             return runtime?runtime->describe(key):QString("Hardware remapping is not active.");

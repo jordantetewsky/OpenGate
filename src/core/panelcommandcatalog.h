@@ -26,6 +26,7 @@ public:
         if (enabled) {
             preset=new NativePresetBindings(this,qEnvironmentVariable("OPENGATE_PRESET_DIRECTORY",
                 nativePresetDirectory()));
+            preset->changed=[this]{if(keyboardPresetChanged)keyboardPresetChanged();};
             nativeMatch=[this](const QKeySequence &pressed) { return matchPreset(pressed); };
             nativeOwnedShortcut=[this](const QKeySequence &pressed) {
                 const auto &snapshot=preset->snapshot();
@@ -67,7 +68,8 @@ public:
         if (!nativeEditor.open("OpenGate"))
             logEvent("keyboard.native.unavailable",{{"origin","opengate-command-menu"},{"duplicate_editor_opened",false}});
     }
-    std::function<void()> customizationPanelRequested;
+    std::function<void()> customizationPanelRequested,keyboardPresetChanged;
+    QString activeKeyboardPreset() const {return preset && preset->snapshot().error.isEmpty()?preset->snapshot().preset:QString();}
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {
         if(!preset || currentWorkspacePage(resolveMainWindow())!="edit" ||
            !preset->snapshot().error.isEmpty() || !preset->snapshot().present)return {};
