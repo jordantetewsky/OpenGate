@@ -64,5 +64,16 @@ int main() {
             }
         }
     }
+    settings.three=settings.four=Physics::Mode::Automatic;settings.invert=false;
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double radius:{0.06,0.25}) {
+        engine.configure(settings);
+        int finalArc=0;
+        for(int i=0;i<100;++i) {
+            const auto angle=sign*i*0.04;
+            const int delta=engine.sample({7+i*0.01,0.5+radius*std::cos(angle),0.5+radius*std::sin(angle),fingers,9});
+            if(i>=25)finalArc+=delta;
+        }
+        assert((finalArc>0)==(sign<0));
+    }
     std::puts("Trackpad physics fixtures passed");
 }

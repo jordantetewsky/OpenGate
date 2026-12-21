@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -54,21 +55,31 @@ public:
             if(haveHeading) {
                 const double difference=std::remainder(heading-lastHeading,2*pi);
                 // A near-180-degree change is a reversal, not half a wheel turn.
-                if(std::abs(difference)>pi*0.75){velocity=0;fraction=0;}
-                else turn=-difference; // Trackpad Y points up; clockwise is forward.
+                if(std::abs(difference)>pi*0.75){velocity=0;fraction=0;turnCount=0;}
+                else {
+                    turn=-difference; // Trackpad Y points up; clockwise is forward.
+                    turns[turnCount++%turns.size()]=turn;
+                }
             }
             lastHeading=heading;haveHeading=true;headingX=headingY=0;
-            accumulatedTurn+=turn;
         }
         double motion=0;
+        double curve=0,absoluteCurve=0;
+        const auto available=std::min(turnCount,turns.size());
+        for(std::size_t i=0;i<available;++i){curve+=turns[i];absoluteCurve+=std::abs(turns[i]);}
+        const bool curved=available>=3 && path>=0.015 && std::abs(curve)>=0.18 && std::abs(curve)>=0.75*absoluteCurve;
         if(selected==Mode::Automatic) {
-            if(path>=0.015 && std::abs(accumulatedTurn)>0.55) {
-                selected=Mode::Circular;motion=accumulatedTurn*settings.circularSensitivity;
-            } else if(path>=0.06) {
+            if(curved) {
+                selected=Mode::Circular;motion=curve*settings.circularSensitivity;
+            } else if(path>=0.035) {
                 selected=Mode::Linear;motion=horizontal*settings.linearSensitivity;
             }
         } else if(selected==Mode::Circular)motion=turn*settings.circularSensitivity;
-        else motion=dx*settings.linearSensitivity;
+        else if(mode==Mode::Automatic && curved) {
+            // A wide arc may begin almost straight. Follow the sustained bend
+            // when it becomes clear, without replaying prior displacement.
+            selected=Mode::Circular;velocity=0;fraction=0;motion=turn*settings.circularSensitivity;
+        } else motion=dx*settings.linearSensitivity;
         if(settings.invert)motion=-motion;
         const double instantaneous=std::clamp(motion/dt,-600.0,600.0);
         // Reverse motion must override the previous velocity immediately.
@@ -94,11 +105,13 @@ private:
     Sample last;
     Mode selected=Mode::Off;
     bool active=false,coasting=false,haveHeading=false;
-    double path=0,horizontal=0,accumulatedTurn=0,headingX=0,headingY=0,lastHeading=0;
+    double path=0,horizontal=0,headingX=0,headingY=0,lastHeading=0;
+    std::array<double,8> turns{};
+    std::size_t turnCount=0;
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
         active=true;selected=mode;last=sample;haveHeading=false;
-        path=horizontal=accumulatedTurn=headingX=headingY=lastHeading=0;
+        path=horizontal=headingX=headingY=lastHeading=0;turnCount=0;
     }
     int emitMotion(double motion) {
         fraction+=motion;
