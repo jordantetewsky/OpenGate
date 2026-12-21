@@ -21,6 +21,12 @@ def load_inputs(root, artifacts, receipts, version, candidate=False, tester_prev
     bundle = artifacts / 'io-helper/Unbound.dvcp.bundle'
     manifest = json.loads((bundle / 'Contents/Resources/build-manifest.json').read_text())
     commit = manifest['commit']
+    # The widget probe embeds the manifest at compilation. A separately copied
+    # manifest must never attest to a stale binary from an earlier build.
+    embedded = json.dumps(manifest, separators=(',', ':')).encode() + b'\0'
+    widget = bundle / 'Contents/MacOS/UnboundWidgetProbe.dylib'
+    if embedded not in widget.read_bytes():
+        raise ValueError('Compiled widget runtime does not match the bundled build manifest.')
     if manifest.get('dirty') or not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('Runtime must come from a clean, identified source commit.')
     subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', commit, 'HEAD'], check=True)
