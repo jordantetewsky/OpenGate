@@ -104,9 +104,13 @@ Removing only the launcher does not remove the resident plugin.
 
 Previews of what I'm building next!
 
-Dockable Keyboard & Panel Editor
+**Dockable Keyboard & Panel Editor**
 
 <img width="2056" height="1263" alt="Screenshot 2026-12-21 at 3 42 37 AM" src="https://github.com/user-attachments/assets/621358cc-ca45-44a2-9f85-893f014feeda" />
+
+**Double Tap Keymap Surface**
+
+<img width="665" height="1106" alt="Screenshot 2026-12-21 at 6 18 52 AM" src="https://github.com/user-attachments/assets/d26229f3-6d36-4b80-a129-b8a7fc57c805" />
 
 
 ## Verification and development
