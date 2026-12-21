@@ -15,11 +15,11 @@ public:
         setMinimumSize(240,220);timer.setInterval(16);
         connect(&timer,&QTimer::timeout,this,[this]{advance();});
     }
-    void selectGesture(QString value,QString label){gesture=std::move(value);action=std::move(label);play(0.75);update();}
+    void selectGesture(QString value,QString label,int count=3){fingers=count;gesture=std::move(value);action=std::move(label);play(0.75);update();}
     void configure(TrackpadPhysics::Settings settings){motion=settings;reset();}
     void play(double turnsPerSecond) {
         if(!isVisible())return;
-        reset();speed=turnsPerSecond;auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.threeVertical=true;physics.configure(simulation);timer.start();
+        reset();speed=turnsPerSecond;auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.four=simulation.three;simulation.threeVertical=true;simulation.fourVertical=true;physics.configure(simulation);timer.start();
     }
 protected:
     void hideEvent(QHideEvent *) override {timer.stop();}
@@ -30,16 +30,16 @@ protected:
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,9,9);
         const QRectF pad(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16);
         TrackpadGestureArt::Trails trails;
-        for(int finger=0;finger<3;++finger){
+        for(int finger=0;finger<fingers;++finger){
             for(int step=0;step<=24;++step){
                 const double fraction=std::min(1.,time*speed)*step/24.;
                 const double turn=(gesture=="counterclockwise"?1:-1)*fraction*6.283185307179586;
                 const double x=gesture.contains("clockwise")?std::cos(turn):horizontal()*(fraction*2-1);
                 const double y=gesture.contains("clockwise")?std::sin(turn):vertical()*(fraction*2-1);
-                trails[finger].append(QPointF(.5+x*.19+(finger-1)*.16,.5+y*.28+(finger-1)*.09));
+                trails[finger].append(QPointF(.5+x*.19+(finger-(fingers-1)*.5)*.16,.5+y*.28+(finger-(fingers-1)*.5)*.09));
             }
         }
-        TrackpadGestureArt::drawTouches(p,pad,trails,3);
+        TrackpadGestureArt::drawTouches(p,pad,trails,fingers);
         TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),action,angle,false);
         p.setPen(QColor(218,223,230));p.drawText(QRect(0,height()-32,width(),24),Qt::AlignCenter,action);
 
@@ -49,7 +49,7 @@ private:
     TrackpadPhysics physics;
     QTimer timer;
     double angle=0,time=0,speed=0.5;
-    int total=0;
+    int total=0,fingers=3;
     QString gesture="clockwise",action="Timeline Jog";
     double progress() const{return std::min(1.0,time*speed)*2-1;}
     int horizontal() const{return gesture=="left"?-1:gesture=="right"?1:0;}
@@ -57,7 +57,7 @@ private:
     void reset(){timer.stop();physics.configure(motion);angle=0;time=0;total=0;update();}
     void advance() {
         time+=0.016;angle=(gesture=="counterclockwise"?1:-1)*time*speed*6.283185307179586;
-        total+=physics.sample({time,0.5+0.20*(gesture.contains("clockwise")?std::cos(angle):horizontal()*progress()),0.5+0.20*(gesture.contains("clockwise")?std::sin(angle):-vertical()*progress()),3,1});
+        total+=physics.sample({time,0.5+0.20*(gesture.contains("clockwise")?std::cos(angle):horizontal()*progress()),0.5+0.20*(gesture.contains("clockwise")?std::sin(angle):-vertical()*progress()),fingers,1});
         if(time>=1/speed)timer.stop();
         update();
     }

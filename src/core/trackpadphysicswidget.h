@@ -44,7 +44,7 @@ public:
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
         assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);left->insertWidget(0,assignments->gestureSelector(),1);
         lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);
-        assignments->setCommandBrowser(commandBrowser);assignments->previewChanged=[preview](QString gesture,QString action){preview->selectGesture(gesture,action);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
+        assignments->setCommandBrowser(commandBrowser);assignments->previewChanged=[preview](QString gesture,QString action,int fingers){preview->selectGesture(gesture,action,fingers);};splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         auto *speed=new QComboBox(this);speed->addItem(tr("Slow"),0.25);speed->addItem(tr("Moderate"),0.75);speed->addItem(tr("Fast"),2.0);
         speed->setCurrentIndex(1);right->addWidget(speed);
         auto *play=new QPushButton(tr("Preview Selected Gesture"),this);right->addWidget(play);

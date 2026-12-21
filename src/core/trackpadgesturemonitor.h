@@ -43,10 +43,11 @@ protected:
         const QRectF canvas(12,top,width()-24,canvasHeight);
         auto surface=QRectF(canvas.left()+canvas.width()*.70,canvas.top()+8,canvas.width()*.26,canvas.height()-16);
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
-        TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),frame.action.isEmpty() && sticky->isChecked()?lastAction:frame.action,angle,false);
+        const QString action=frame.fingers>=3 && !frame.action.isEmpty()?frame.action:sticky->isChecked()?lastAction:QString();
+        TrackpadGestureArt::draw(p,QRectF(canvas.left()+4,canvas.top()+4,canvas.width()*.68,canvas.height()-8),action,angle,false);
         if(frame.fingers || sticky->isChecked())TrackpadGestureArt::drawTouches(p,surface,trails,frame.pointCount);
-        p.setPen(fg);p.drawText(QRect(10,4,width()-20,23),Qt::AlignLeft|Qt::AlignVCenter,frame.fingers?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture):tr("Waiting for gesture"));
-        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,(frame.action.isEmpty() && sticky->isChecked()?lastAction:frame.action)+(frame.delta?tr("  ·  %1 increments").arg(frame.delta):QString()));
+        p.setPen(fg);p.drawText(QRect(10,4,width()-20,23),Qt::AlignLeft|Qt::AlignVCenter,frame.fingers>=3?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture):tr("Waiting for gesture"));
+        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,action+(frame.delta?tr("  ·  %1 increments").arg(frame.delta):QString()));
     }
 private:
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;

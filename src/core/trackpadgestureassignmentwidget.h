@@ -79,7 +79,7 @@ public:
     void setCommandBrowser(NativeCommandBrowser *value){browser=value;if(browser){browser->assignRequested=[this]{assignSelected();};browser->catalogChanged=[this]{arm();};}}
     bool bindNativeCommands(){const bool bound=browser && editor && browser->bind(editor);arm();return bound;}
     std::function<void()> changed;
-    std::function<void(QString,QString)> previewChanged;
+    std::function<void(QString,QString,int)> previewChanged;
 private:
     std::shared_ptr<TrackpadProfileDraft> draft;QPointer<QWidget> editor;QPointer<NativeCommandBrowser> browser;
     QWidget *selector;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table;
@@ -112,7 +112,7 @@ private:
         heading->setText(tr("%1 · %2 · %3").arg(fingers->currentText(),layer(),directionLabels[selected]));
         for(int i=0;i<table->topLevelItemCount();++i)table->topLevelItem(i)->setText(1,label(effective(i,gesture())));
         for(int i=0;i<directions.size();++i){const auto name=label(effective(panel->currentIndex(),TrackpadGestureBindings::gestures().at(i)));directions[i]->setToolTip(name);directions[i]->setText(directionLabels[i]+"\n"+name);}
-        if(previewChanged)previewChanged(gesture(),label(effective(panel->currentIndex(),gesture())));
+        if(previewChanged)previewChanged(gesture(),label(effective(panel->currentIndex(),gesture())),count());
     }
     void arm(){if(browser)browser->chooseFor(heading->text()+" · "+panel->currentText(),false);}
     void assignSelected(){
