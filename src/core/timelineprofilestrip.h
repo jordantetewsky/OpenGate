@@ -4,7 +4,6 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QResizeEvent>
-#include <QTimer>
 #include <QToolButton>
 #include <functional>
 #include <array>
@@ -24,16 +23,16 @@ public:
         auto *row=new QHBoxLayout(this);row->setContentsMargins(0,0,0,0);row->setSpacing(3);
         for(int i=0;i<3;++i){
             dividers[i]=divider();row->addWidget(dividers[i]);
-            buttons[i]=button();buttons[i]->setObjectName("openGateTimelineProfile"+QString::number(i));row->addWidget(buttons[i],1);
+            buttons[i]=button();buttons[i]->setObjectName("openGateTimelineProfile"+QString::number(i));row->addWidget(buttons[i]);
             auto *menu=new QMenu(buttons[i]);buttons[i]->setMenu(menu);
             connect(menu,&QMenu::aboutToShow,this,[this,menu,i]{populate(menu,i);});
         }
-        overflow=button();overflow->setText("Profiles");auto *menu=new QMenu(overflow);overflow->setMenu(menu);row->addWidget(overflow,1);
+        overflow=button();overflow->setText("Profiles");auto *menu=new QMenu(overflow);overflow->setMenu(menu);row->addWidget(overflow);
         connect(menu,&QMenu::aboutToShow,this,[this,menu]{menu->clear();for(int i=0;i<3;++i)populate(menu->addMenu(this->sources[i].label),i);});
-        row->addWidget(divider());
-        refresh();auto *timer=new QTimer(this);timer->setInterval(500);
-        connect(timer,&QTimer::timeout,this,[this]{if(isVisible())refresh();});timer->start();
+        row->addWidget(divider());row->addStretch(1);
+        refresh();
     }
+    void refreshProfiles(){refresh();}
     QSize minimumSizeHint() const override{return {92,22};}
     QSize sizeHint() const override{return {610,22};}
 protected:
@@ -43,7 +42,7 @@ private:
     std::array<QToolButton *,3> buttons{};std::array<QFrame *,3> dividers{};
     QToolButton *overflow=nullptr;
     QFrame *divider(){auto *line=new QFrame(this);line->setFrameShape(QFrame::VLine);line->setFixedWidth(1);line->setFixedHeight(16);return line;}
-    QToolButton *button(){auto *b=new QToolButton(this);b->setAutoRaise(true);b->setFocusPolicy(Qt::NoFocus);b->setPopupMode(QToolButton::InstantPopup);b->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);return b;}
+    QToolButton *button(){auto *b=new QToolButton(this);b->setAutoRaise(true);b->setFocusPolicy(Qt::NoFocus);b->setPopupMode(QToolButton::InstantPopup);b->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);return b;}
     void refresh(){
         const bool compact=width()<350;
         overflow->setVisible(compact);

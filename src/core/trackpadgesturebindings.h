@@ -41,7 +41,34 @@ public:
     static QJsonObject explicitBinding(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture) {
         return bindings[group(fingers)].toObject()[scope].toObject()[gesture].toObject();
     }
-    static QJsonObject resolve(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture) {
+    static QJsonObject mouseDragBinding(){return {{"type","command"},{"id","opengate.trackpad.mouse-drag"},{"label","Mouse Drag"},{"repeat",false}};}
+    static bool mouseDrag(const QJsonObject &binding){return binding["type"]=="command" && binding["id"]=="opengate.trackpad.mouse-drag";}
+    static QString horizontalDirection(const QString &gesture) {
+        if(gesture=="counterclockwise")return "left";
+        if(gesture=="clockwise")return "right";
+        return gesture;
+    }
+    static QString rotationDirection(const QString &gesture) {
+        if(gesture=="left")return "counterclockwise";
+        if(gesture=="right")return "clockwise";
+        return gesture;
+    }
+    static QJsonObject pairedBinding(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture) {
+        const auto linear=explicitBinding(bindings,fingers,scope,horizontalDirection(gesture));
+        const auto circular=explicitBinding(bindings,fingers,scope,rotationDirection(horizontalDirection(gesture)));
+        if(!circular.isEmpty() && circular["type"]!="none")return circular;
+        if(!linear.isEmpty())return linear;
+        return circular;
+    }
+    static bool hasDistinctPairs(const QJsonObject &bindings,int fingers) {
+        const auto layers=bindings[group(fingers)].toObject();
+        for(const auto &scope:layers.keys())for(const auto &direction:QStringList{"left","right"}) {
+            const auto linear=explicitBinding(bindings,fingers,scope,direction),circular=explicitBinding(bindings,fingers,scope,rotationDirection(direction));
+            if(!linear.isEmpty() && !circular.isEmpty() && linear["type"]!="none" && circular["type"]!="none" && linear!=circular)return true;
+        }
+        return false;
+    }
+    static QJsonObject resolve(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,bool combined=false) {
         const auto parts=scope.split(':');
         const auto page=parts.size()==3?parts[0]:QString("edit");
         const auto panel=parts.size()==3?parts[1]:QString("any");
@@ -61,7 +88,7 @@ public:
         if(selectionLayer(selection))append(selection,specific?QString("selected"):QString());
         append("default");
         for(const auto &candidate:candidates) {
-            const auto value=explicitBinding(bindings,fingers,candidate,gesture);
+            const auto value=combined?pairedBinding(bindings,fingers,candidate,gesture):explicitBinding(bindings,fingers,candidate,gesture);
             if(!value.isEmpty())return value;
         }
         return page=="edit"?nativeDefault(gesture):QJsonObject{{"type","none"}};
@@ -71,6 +98,11 @@ public:
         if(value.isEmpty())byScope.remove(gesture);else byScope[gesture]=value;
         if(byScope.isEmpty())byFinger.remove(scope);else byFinger[scope]=byScope;
         if(byFinger.isEmpty())bindings.remove(group(fingers));else bindings[group(fingers)]=byFinger;
+    }
+    static void assignPair(QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,const QJsonObject &value) {
+        assign(bindings,fingers,scope,horizontalDirection(gesture),value);
+        const auto rotation=rotationDirection(horizontalDirection(gesture));
+        if(rotation!=horizontalDirection(gesture))assign(bindings,fingers,scope,rotation,value);
     }
     static bool valid(const QJsonObject &bindings) {
         for(auto finger=bindings.begin();finger!=bindings.end();++finger) {
@@ -96,7 +128,7 @@ public:
         QSet<QString> ids;
         for(int fingers:{3,4})for(const auto &scope:bindings[group(fingers)].toObject().keys())for(const auto &gesture:gestures()) {
             const auto binding=explicitBinding(bindings,fingers,scope,gesture);
-            if(binding["type"]=="command")ids.insert(binding["id"].toString());
+            if(binding["type"]=="command" && !mouseDrag(binding))ids.insert(binding["id"].toString());
         }
         return ids;
     }

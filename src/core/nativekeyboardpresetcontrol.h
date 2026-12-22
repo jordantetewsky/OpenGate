@@ -19,6 +19,7 @@ class NativeKeyboardPresetControl : public QObject {
 public:
     explicit NativeKeyboardPresetControl(QObject *parent):QObject(parent){}
     std::function<void(QString)> report;
+    std::function<void(QString)> confirmed;
     void select(const QString &name) {
         if(name.isEmpty() || pending)return;
         QSet<QAction *> matches;
@@ -41,7 +42,8 @@ public:
             timer->stop();timer->deleteLater();pending=false;
             if(!file.open(QIODevice::ReadOnly)){QFile::remove(request);fail("Resolve did not confirm the keyboard preset change.");return;}
             const auto data=QJsonDocument::fromJson(file.readAll()).object();file.close();QFile::remove(result);
-            if(!data["success"].toBool())fail(data["error"].toString("Resolve could not load the keyboard preset."));
+            if(!data["success"].toBool() || data["active"].toString()!=name)fail(data["error"].toString("Resolve could not load the keyboard preset."));
+            else if(confirmed)confirmed(name);
         });timer->start();
     }
 private:

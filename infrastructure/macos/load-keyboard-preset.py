@@ -22,7 +22,7 @@ if data is not None:
         elif name not in resolve.GetKeyboardPresetList():
             result['error'] = 'The keyboard preset is unavailable.'
         elif resolve.LoadKeyboardPreset(name) and resolve.GetCurrentKeyboardPreset() == name:
-            result = {'success': True}
+            result = {'success': True, 'active': name}
     except Exception as error:
         result['error'] = str(error)
     destination = base / ('keyboard-preset-' + token + '.json')

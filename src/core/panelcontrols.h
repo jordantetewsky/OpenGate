@@ -428,7 +428,11 @@ public:
             nativeToggles->add(panels[i].toggle,[this,i] { return ownsPanelDoor(i); },
                 [this,i] { return panelShown(i); },[this,i] { queuePanelDoor(i); });
         commands=new Unbound::PanelCommandCatalog(this,[this] { return !quitting; });
+        inputCustomizationPanel.setProfileSelectionChanged([this]{refreshTimelineProfiles();});
+        commands->keyboardProfileChanged=[this]{refreshTimelineProfiles();inputCustomizationPanel.setActiveKeyboardPreset(commands->displayedKeyboardPreset());};
+        inputCustomizationPanel.setActiveKeyboardPreset(commands->displayedKeyboardPreset());
         keyboardPresetControl=new Unbound::NativeKeyboardPresetControl(this);keyboardPresetControl->report=[this](QString error){status->setText(error);QMessageBox::warning(this,"Keyboard presets",error);};
+        keyboardPresetControl->confirmed=[this](QString name){commands->refreshKeyboardPreset();inputCustomizationPanel.setActiveKeyboardPreset(name);refreshTimelineProfiles();};
         for (int i=0;i<panels.size();++i)if(panels[i].name!="frameEditToolbarTop")
             commands->addPanel(panels[i].name,panels[i].label,
                 [this] { return page() && page()->isVisible(); },
@@ -1471,15 +1475,18 @@ private:
     Unbound::ColorManagerPanel colorManagerPanel;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
     Unbound::NativeKeyboardPresetControl *keyboardPresetControl=nullptr;
+    QList<QPointer<Unbound::TimelineProfileStrip>> timelineProfiles;
+    void refreshTimelineProfiles(){for(int i=timelineProfiles.size()-1;i>=0;--i)if(timelineProfiles[i])timelineProfiles[i]->refreshProfiles();else timelineProfiles.removeAt(i);}
     QWidget *createTimelineProfiles(QWidget *parent) {
         using Source=Unbound::TimelineProfileStrip::Source;
         const auto choices=[](const QJsonArray &list){QList<QPair<QString,QString>> values;for(const auto &entry:list){auto row=entry.toObject();values.append(qMakePair(row["id"].toString(),row["name"].toString()));}return values;};
         const auto active=[choices](const auto &owner){if(owner)for(const auto &entry:choices(owner->list()))if(entry.first==owner->activeId())return entry.second;return QString();};
-        return new Unbound::TimelineProfileStrip(parent,{{
-            Source{"Keys",[this]{return activeKeyboardPreset();},[this]{QList<QPair<QString,QString>> result;if(commands)for(const auto &name:commands->keyboardPresets())result.append(qMakePair(name,name));return result;},[this](QString id){if(keyboardPresetControl && id!=activeKeyboardPreset())keyboardPresetControl->select(id);}},
+        auto *strip=new Unbound::TimelineProfileStrip(parent,{{
+            Source{"Keys",[this]{return commands?commands->displayedKeyboardPreset():QString();},[this]{QList<QPair<QString,QString>> result;if(commands)for(const auto &name:commands->keyboardPresets())result.append(qMakePair(name,name));return result;},[this](QString id){if(!keyboardPresetControl || id==activeKeyboardPreset())return;if(inputCustomizationPanel.nativeKeyboardDraftPending()){QMessageBox::information(this,"Keyboard presets","Save or discard your pending keyboard customization before switching presets.");return;}keyboardPresetControl->select(id);}},
             Source{"Speed Editor",[this,active]{return active(inputCustomizationPanel.speedProfiles());},[this,choices]{auto owner=inputCustomizationPanel.speedProfiles();return choices(owner?owner->list():QJsonArray{});},[this](QString id){inputCustomizationPanel.selectSpeedProfile(id);}},
             Source{"Trackpad",[this,active]{return active(inputCustomizationPanel.trackpadProfiles());},[this,choices]{auto owner=inputCustomizationPanel.trackpadProfiles();return choices(owner?owner->list():QJsonArray{});},[this](QString id){inputCustomizationPanel.selectTrackpadProfile(id);}}
         }});
+        timelineProfiles.append(strip);return strip;
     }
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
     Unbound::TrackpadGestureMonitorPanel gestureMonitor;

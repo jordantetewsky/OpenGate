@@ -21,13 +21,13 @@ namespace Unbound {
 class KeyboardLayerAttachment : public QObject {
 public:
     static void install(QDialog *editor,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
-                        KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot) {
+                        KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot,std::shared_ptr<KeyboardLayerEditingState> state={}) {
         if(!editor || editor->findChild<QObject *>("openGateKeyboardLayerAttachment"))return;
         QWidget *keyboard=nullptr;
         for(auto *candidate:editor->findChildren<QWidget *>())if(candidate->inherits("UiKeyboardLayout")){if(keyboard)return;keyboard=candidate;}
         auto *info=editor->findChild<QWidget *>("frameKeyboardKeyInfo");
         if(!keyboard || !info){logEvent("keyboard.double-tap.layer-unavailable",{{"keyboard",bool(keyboard)},{"key_info",bool(info)}});return;}
-        new KeyboardLayerAttachment(editor,keyboard,info,doubles,holds,std::move(profile),std::move(changed),std::move(loader));
+        new KeyboardLayerAttachment(editor,keyboard,info,doubles,holds,std::move(profile),std::move(changed),std::move(loader),std::move(state));
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
@@ -54,7 +54,7 @@ private:
     QTimer refresh;
     QString lastPreset;
     KeyboardLayerAttachment(QDialog *editor,QWidget *keyboard,QWidget *info,KeyboardDoubleTapProfiles &doubles,
-        KeyboardHeldEditProfiles &holds,KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed,NativeCommandCatalog::Loader loader)
+        KeyboardHeldEditProfiles &holds,KeyboardGestureLayerWidget::Profile profile,std::function<void()> changed,NativeCommandCatalog::Loader loader,std::shared_ptr<KeyboardLayerEditingState> state)
         :QObject(editor),keyboard(keyboard),info(info) {
         setObjectName("openGateKeyboardLayerAttachment");
         auto currentProfile=[editor,profile] {
@@ -92,7 +92,7 @@ private:
             NativeKeyboardCommandCategories::install(commandsHost,editor);
         }
         artwork=new KeyboardLayerArtwork(keyboard);
-        layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info);layer->changed=[this,changed]{if(changed)changed();refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();
+        layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info,std::move(state));layer->changed=[this,changed]{if(changed)changed();refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();
         button=new QPushButton(tr("Double Tap"),keyboard);button->setObjectName("openGateKeyboardDoubleTapSelector");button->setCheckable(true);
         button->setFocusPolicy(Qt::NoFocus);
         button->setStyleSheet("QPushButton { color: #929292; border: 1px solid #434952; background: transparent; border-radius: 10px; } "

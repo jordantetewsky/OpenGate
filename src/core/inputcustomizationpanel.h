@@ -9,6 +9,8 @@
 #endif
 #include "embeddeddialoganchor.h"
 #include "nativekeyboardinputguard.h"
+#include "nativekeyboardpreseteditor.h"
+#include <QPushButton>
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
 #include "keyboarddoubletaplayoutprobe.h"
 #endif
@@ -31,7 +33,7 @@ public:
     InputCustomizationPanel(const InputCustomizationPanel &)=delete;
     InputCustomizationPanel &operator=(const InputCustomizationPanel &)=delete;
     ~InputCustomizationPanel() {
-        disconnectCallbacks();
+        disconnectCallbacks();setProfileSelectionChanged({});
         if(abandoned)return;
         delete content;
         delete parking;
@@ -39,6 +41,7 @@ public:
     static QString id() {return "openGateInputCustomizationPanel";}
     static QString label() {return "Keyboard & Panels Customization";}
     std::function<void()> closeRequested;
+    void setProfileSelectionChanged(std::function<void()> notify){if(deviceProfiles)deviceProfiles->selectionChanged=notify;if(trackpadPreferences)trackpadPreferences->selectionChanged=notify;}
     void setKeyboardLayer(std::function<void(QDialog *)> attach) {keyboardLayer=std::move(attach);if(keyboard && keyboardLayer)keyboardLayer(keyboard);}
     QWidget *ensure(QWidget *page,QString &error) {
         if(content)return content;
@@ -55,13 +58,8 @@ public:
         tabs->setProperty("openGatePersistSelectedTab",true);
         tabs->setDocumentMode(true);
         tabs->setPalette(editor->palette());tabs->setFont(editor->font());
-        editor->setParent(tabs,Qt::Widget);
-        editor->setWindowModality(Qt::NonModal);
-        editor->setMinimumSize(nativeSize);
+        prepareKeyboard(editor);
         tabs->addTab(editor,"Keyboard Customization");
-        new EmbeddedDialogAnchor(editor);
-        NativeKeyboardInputGuard::install(editor);
-        if(keyboardLayer)keyboardLayer(editor);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
         KeyboardDoubleTapLayoutProbe::schedule(editor);
 #endif
@@ -75,11 +73,9 @@ public:
 #endif
         device->bindNativeCommands(editor);
         device->closeRequested=[this]{if(closeRequested)closeRequested();};
-        finishedConnection=QObject::connect(editor,&QDialog::finished,tabs,[this]{
-            if(closeRequested)closeRequested();
-        });
+
         tabConnection=QObject::connect(tabs,&QTabWidget::currentChanged,tabs,[this,device](int index){
-            if(index==0 && keyboard)keyboard->show();
+            if(index==0){synchronizeKeyboard();if(keyboard)keyboard->show();}
             if(index==1 && keyboard)device->bindNativeCommands(keyboard);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
             if(index==2 && trackpadWidget)trackpadWidget->bindNativeCommands();
@@ -99,7 +95,13 @@ public:
 #endif
         if(trackpadPreferences)trackpadPreferences->select(id);
     }
-    void recalled() {if(keyboard && content && content->currentIndex()==0)keyboard->show();}
+    bool nativeKeyboardDraftPending() const{return NativeKeyboardPresetEditor::pending(keyboard);}
+    void setActiveKeyboardPreset(QString preset) {
+        if(preset.isEmpty() || preset==activeNativePreset)return;
+        activeNativePreset=std::move(preset);
+        if(content && content->isVisible())synchronizeKeyboard();
+    }
+    void recalled() {synchronizeKeyboard();if(keyboard && content && content->currentIndex()==0)keyboard->show();}
     void abandonForQuit() {abandoned=true;closeRequested={};disconnectCallbacks();}
 private:
     Factory factory;
@@ -116,6 +118,35 @@ private:
 #endif
     QMetaObject::Connection finishedConnection,tabConnection;
     bool abandoned=false;
+    QString activeNativePreset;
+    QPointer<QWidget> keyboardPlaceholder;
+    void prepareKeyboard(QDialog *editor) {
+        editor->ensurePolished();const auto nativeSize=editor->size().expandedTo(editor->minimumSizeHint());
+        editor->setParent(content,Qt::Widget);editor->setWindowModality(Qt::NonModal);editor->setMinimumSize(nativeSize);
+        new EmbeddedDialogAnchor(editor);NativeKeyboardInputGuard::install(editor);if(keyboardLayer)keyboardLayer(editor);
+        finishedConnection=QObject::connect(editor,&QDialog::finished,content,[this]{if(closeRequested)closeRequested();});
+    }
+    void synchronizeKeyboard() {
+        if(!content || !parking || activeNativePreset.isEmpty())return;
+        const auto displayed=NativeKeyboardPresetEditor::displayed(keyboard);
+        if(keyboard && (displayed.isEmpty() || displayed==activeNativePreset || nativeKeyboardDraftPending()))return;
+        const QSignalBlocker blocker(content);const int selected=content->currentIndex();
+        if(keyboard){QObject::disconnect(finishedConnection);content->removeTab(0);delete keyboard.data();}
+        if(keyboardPlaceholder){content->removeTab(0);delete keyboardPlaceholder.data();}
+        QString error;auto *replacement=factory(parking,error);
+        if(!replacement) {
+            auto *notice=new QLabel(error.isEmpty()?QString("Keyboard preset could not be refreshed."):error,content);
+            notice->setWordWrap(true);keyboardPlaceholder=notice;content->insertTab(0,notice,"Keyboard Customization");
+            content->setCurrentIndex(selected);return;
+        }
+        keyboard=replacement;prepareKeyboard(replacement);content->insertTab(0,replacement,"Keyboard Customization");content->setCurrentIndex(selected);
+        if(speedEditor)speedEditor->bindNativeCommands(keyboard);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(trackpadWidget){trackpadWidget->setNativeEditor(keyboard);trackpadWidget->bindNativeCommands();}
+#endif
+        if(selected==0)keyboard->show();
+        logEvent("keyboard.preset.editor-synchronized",{{"requested",activeNativePreset},{"displayed",NativeKeyboardPresetEditor::displayed(keyboard)}});
+    }
     void disconnectCallbacks() {
         QObject::disconnect(finishedConnection);QObject::disconnect(tabConnection);
         if(speedEditor)speedEditor->closeRequested={};

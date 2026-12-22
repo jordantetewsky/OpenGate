@@ -45,6 +45,7 @@ int main(int argc,char **argv) {
         auto *strip=header.bar->findChild<QWidget *>("openGateTimelineProfiles");check(strip && strip->findChildren<QFrame *>().size()==4,"Timeline header includes trailing and intervening dividers");
         auto *keys=strip->findChild<QToolButton *>("openGateTimelineProfile0");check(keys && keys->menu(),"Timeline profile selector exposes a menu");
         QMetaObject::invokeMethod(keys->menu(),"aboutToShow",Qt::DirectConnection);keys->menu()->actions().last()->trigger();check(active=="Other","Timeline menu uses the shared profile selection callback");
+        active="Default";static_cast<Unbound::TimelineProfileStrip *>(strip)->refreshProfiles();check(keys->toolTip()=="Keys: Default","external active profile change refreshes the header immediately");
         strip->resize(200,24);app.processEvents();check(keys->isHidden(),"narrow profile strip uses overflow");
     }
     if (!failures) std::puts("PASS: independent Timeline control, toolbar attachment, click dispatch and teardown");

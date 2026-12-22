@@ -220,6 +220,25 @@ int main() {
     engine.sample({15.31,0.3,0.5,3,1});engine.sample({15.32,0.4,0.5,3,1});
     engine.sample({15.33,0,0,0,0});
     assert(!engine.moving() && engine.tick(15.35)==0);
+    // Shared horizontal and rotary motion starts quickly and keeps the
+    // admitted horizontal direction when the arc subsequently turns.
+    settings.three=Physics::Mode::Combined;settings.threeVertical=true;settings.threeLockAxis=true;
+    settings.precisionGain=.35;settings.invert=false;settings.flickHalfLife=0.28;
+    for(int sign:{-1,1}) {
+        engine.configure(settings);int total=0,first=-1;
+        for(int i=0;i<22;++i){const auto delta=engine.sample({16+i*.01,.5+sign*i*.004,.5,3,1});if(delta && first<0)first=i;assert(delta*sign>=0);total+=delta;}
+        assert(first>=0 && first<9 && total*sign>0);
+        const double origin=.5+sign*21*.004;bool rotated=false;
+        for(int i=1;i<=45;++i){const double angle=i*.07;const int delta=engine.sample({16.21+i*.01,origin+sign*.12*std::sin(angle),.5+.12*(1-std::cos(angle)),3,1});
+            if(engine.axis()==Physics::Axis::Circular)rotated=true;assert(delta*sign>=0);}
+        assert(rotated);
+        int reversal=0;for(int i=1;i<22;++i){const double angle=(45-i)*.07;reversal+=engine.sample({16.66+i*.01,origin+sign*.12*std::sin(angle),.5+.12*(1-std::cos(angle)),3,1});}
+        assert(reversal*sign<0);
+    }
+    // Slow micro-movement accumulates to whole frames with no burst or flick.
+    engine.configure(settings);int fine=0;
+    for(int i=0;i<55;++i){const auto delta=engine.sample({17+i*.025,.4+i*.001,.5,3,3});assert(delta>=0 && delta<=1);fine+=delta;}
+    assert(fine>0);engine.sample({18.38,0,0,0,0});assert(!engine.moving());
     Unbound::TrackpadWheelLifecycle wheel;
     wheel.configure(true,false);
     wheel.observe(2,16);assert(!wheel.suppress(16,false));

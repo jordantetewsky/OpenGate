@@ -96,7 +96,11 @@ public:
         timer.setSingleShot(true);timer.setInterval(100);
         connect(&timer,&QTimer::timeout,this,[this]{reload();});
         connect(&watcher,&QFileSystemWatcher::fileChanged,this,[this]{invalidate();});
-        connect(&watcher,&QFileSystemWatcher::directoryChanged,this,[this]{invalidate();});
+        connect(&watcher,&QFileSystemWatcher::directoryChanged,this,[this]{
+            // Atomic replacement drops an individual watch. Unrelated files in
+            // Resolve's preferences directory must not invalidate shortcuts.
+            if(!watcher.files().contains(this->directory+"/config.user.xml") || !watcher.files().contains(this->directory+"/keyboard.preset.xml"))invalidate();
+        });
         reload();
     }
     // The Edit clip toggle shares a shortcut with Color and Fairlight actions.
@@ -117,17 +121,28 @@ public:
         return result;
     }
     const NativePresetSnapshot &snapshot() const {return state;}
+    const NativePresetSnapshot &committedSnapshot() const{return stable;}
     std::function<void()> changed;
     void reload() {
         auto read=[this](QString name){QFile f(directory+'/'+name);return f.open(QIODevice::ReadOnly)&&f.size()<=16*1024*1024 ? f.readAll():QByteArray();};
-        state=decode(read("config.user.xml"),read("keyboard.preset.xml"));
+        const auto config=read("config.user.xml"),presets=read("keyboard.preset.xml");
+        const bool identical=loaded && config==lastConfig && presets==lastPresets;
+        const auto before=stable;
+        if(!identical){
+            bool valid=false;const auto active=field(config,"CustomKeyboardPreset",valid);
+            if(!loaded || !valid || stable.error!="" || active!=stable.preset || presets!=lastPresets)stable=decode(config,presets);
+            lastConfig=config;lastPresets=presets;loaded=true;
+        }
+        state=stable;
         QStringList paths{directory,directory+"/config.user.xml",directory+"/keyboard.preset.xml"};
         for(const auto &p:paths)if(!watcher.files().contains(p)&&!watcher.directories().contains(p))watcher.addPath(p);
+        const bool modified=!identical && (before.preset!=stable.preset || before.presets!=stable.presets || before.error!=stable.error || before.present!=stable.present || before.commands!=stable.commands || before.owners!=stable.owners);
+        if(!modified)return;
         logEvent("command.preset.loaded",{{"preset",state.preset},{"present",state.present},{"error",state.error},{"commands",state.commands.size()}});
         if(changed)changed();
     }
 private:
     void invalidate(){state.commands.clear();state.owners.clear();state.error="reload-pending";timer.start();}
-    QString directory;NativePresetSnapshot state;QFileSystemWatcher watcher;QTimer timer;
+    QString directory;NativePresetSnapshot state,stable;QByteArray lastConfig,lastPresets;bool loaded=false;QFileSystemWatcher watcher;QTimer timer;
 };
 }

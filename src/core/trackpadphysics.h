@@ -10,10 +10,10 @@ namespace Unbound {
 // time-based flick decay. Samples and returned deltas use monotonic seconds.
 class TrackpadPhysics {
 public:
-    enum class Mode { Off, Linear, Circular, Automatic };
+    enum class Mode { Off, Linear, Circular, Automatic, Combined };
     enum class Axis { Horizontal,Vertical,Circular };
     struct Settings {
-        Mode three=Mode::Automatic, four=Mode::Off;
+        Mode three=Mode::Combined, four=Mode::Off;
         double linearSensitivity=180, circularSensitivity=18;
         double flickHalfLife=0.28;
         double precisionGain=0.35;
@@ -26,6 +26,8 @@ public:
     void configure(Settings value) {settings=value;stop();}
     void stop() {active=false;coasting=false;releasing=false;motionOwned=false;observedCount=0;fraction=0;velocity=0;}
     bool moving() const {return coasting;}
+    double frameRate() const{return std::abs(velocity);}
+    bool combined() const{return gestureMode==Mode::Combined;}
     Axis axis() const {return selected==Mode::Circular?Axis::Circular:linearAxis;}
     int sample(const Sample &next) {
         if(!std::isfinite(next.time) || !std::isfinite(next.x) || !std::isfinite(next.y)){stop();return 0;}
@@ -35,7 +37,7 @@ public:
                 active=false;
                 const auto releaseTime=releasing?releaseBegan:next.time;
                 coasting=settings.flickHalfLife>0 && releaseTime>=last.time && releaseTime-last.time<0.08 &&
-                    next.time>=releaseTime && next.time-releaseTime<0.12 && std::abs(velocity)>2;
+                    next.time>=releaseTime && next.time-releaseTime<0.12 && std::abs(velocity)>12;
                 lastTick=next.time;
                 if(!coasting)stop();
             }
@@ -82,6 +84,7 @@ public:
                 // A near-180-degree change is a reversal, not half a wheel turn.
                 if(std::abs(difference)>pi*0.75){
                     turnCount=0;
+                    if(gestureMode==Mode::Combined && selected==Mode::Circular){fraction=0;velocity=0;}
                     if(selected!=Mode::Linear){velocity=0;fraction=0;}
                     if(selected==Mode::Automatic){
                         path=std::hypot(headingX,headingY);travelX=headingX;travelY=headingY;
@@ -96,7 +99,7 @@ public:
             if(haveHeading)turnInterval=std::max(dt,next.time-lastHeadingTime);
             lastHeadingTime=next.time;lastHeading=heading;haveHeading=true;headingX=headingY=0;
         }
-        double motion=0;
+        double motion=0,admissionInterval=0;
         double curve=0,absoluteCurve=0;
         const auto available=std::min(turnCount,turns.size());
         for(std::size_t i=0;i<available;++i){curve+=turns[i];absoluteCurve+=std::abs(turns[i]);}
@@ -108,7 +111,23 @@ public:
         const bool axisCorridor=std::min(maxTravelX,maxTravelY)<0.004 && efficiency>=0.97;
         const bool curved=available>=(lockAxis?4u:3u) && path>=0.015 && std::abs(curve)>=(lockAxis?0.26:0.18) &&
             std::abs(curve)>=(lockAxis?0.85:0.75)*absoluteCurve && (!lockAxis || (efficiency<0.992 && !axisCorridor));
-        if(selected==Mode::Automatic) {
+        if(gestureMode==Mode::Combined && selected==Mode::Automatic) {
+            // Admit small deliberate strokes without waiting for the long six-way
+            // classifier. A vertical stroke wins only with clear dominance.
+            const bool vertical=verticalEnabled && std::abs(travelY)>1.7*std::abs(travelX);
+            if(curved){selected=Mode::Circular;motion=turn*settings.circularSensitivity;}
+            else if(path>=(vertical?0.012:0.006) && (vertical || std::abs(travelX)>1.35*std::abs(travelY))) {
+                selected=Mode::Linear;linearAxis=vertical?Axis::Vertical:Axis::Horizontal;axisChosen=true;
+                motion=(vertical?travelY:travelX)*settings.linearSensitivity;admissionInterval=next.time-beganAt;
+            }
+        } else if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && curved) {
+            // A horizontal stroke can become a circle. Keep the direction the
+            // editor was already moving, regardless of which side of the arc
+            // the fingers started on. Reversing the rotation reverses motion.
+            const double initial=lastDirection?lastDirection:(travelX<0?-1:1);
+            circularSign=initial*curve<0?-1:1;
+            selected=Mode::Circular;velocity=0;fraction=0;motion=0;
+        } else if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
             } else if((lockAxis && path>=0.032 && efficiency>=0.985 && std::abs(curve)<0.09) ||
@@ -116,7 +135,7 @@ public:
                 selected=Mode::Linear;motion=0;
                 linearAxis=verticalEnabled && std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
             }
-        } else if(selected==Mode::Circular)motion=turn*settings.circularSensitivity;
+        } else if(selected==Mode::Circular)motion=turn*settings.circularSensitivity*circularSign;
         else if(mode==Mode::Automatic && curved && (!lockAxis || !motionOwned)) {
             // A wide arc may begin almost straight. Follow the sustained bend
             // when it becomes clear, without replaying prior displacement.
@@ -128,7 +147,7 @@ public:
         }
         // Slow motion uses a continuous lower gain for single-frame control.
         // Faster motion reaches the original sensitivity without a speed jump.
-        const auto motionInterval=selected==Mode::Circular?turnInterval:dt;
+        const auto motionInterval=admissionInterval>0?admissionInterval:(selected==Mode::Circular?turnInterval:dt);
         const auto rate=std::abs(motion)/motionInterval;
         const auto x=std::clamp((rate-12.0)/88.0,0.0,1.0);
         const auto gain=std::clamp(settings.precisionGain,0.1,1.0);
@@ -137,13 +156,16 @@ public:
         // The first admitted movement is limited to one increment. Placement
         // noise or the initial classification boundary cannot create a burst.
         if(!motionOwned)motion=std::clamp(motion,-1.0,1.0);
-        const double instantaneous=std::clamp(motion/dt,-600.0,600.0);
+        const double instantaneous=std::clamp(motion/motionInterval,-600.0,600.0);
         // Reverse motion must override the previous velocity immediately.
         const double weight=1-std::exp(-dt/0.035);
-        if(motion*fraction<0)fraction=0;
+        // Sub-frame jitter cancels naturally. A definite reversal drops the
+        // residual from the previous direction without discarding fine motion.
+        if(motion*fraction<0 && std::abs(motion)>=0.25)fraction=0;
         if(instantaneous*velocity<0)velocity=instantaneous;
         else velocity+=(instantaneous-velocity)*weight;
         const auto delta=emitMotion(motion);
+        if(delta)lastDirection=(delta>0)!=settings.invert?1:-1;
         motionOwned=motionOwned || delta!=0;
         return delta;
     }
@@ -163,17 +185,18 @@ private:
     static constexpr double pi=3.14159265358979323846;
     Settings settings;
     Sample last;
-    Mode selected=Mode::Off;
+    Mode selected=Mode::Off,gestureMode=Mode::Off;
+    int circularSign=1,lastDirection=0;
     Axis linearAxis=Axis::Horizontal;bool axisChosen=false;double travelX=0,travelY=0,maxTravelX=0,maxTravelY=0;
     bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
     int observedCount=0;
-    double releaseBegan=0;
+    double releaseBegan=0,beganAt=0;
     double path=0,headingX=0,headingY=0,lastHeading=0,lastHeadingTime=0;
     std::array<double,8> turns{};
     std::size_t turnCount=0;
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
-        active=true;selected=mode;last=sample;haveHeading=false;
+        active=true;gestureMode=mode;selected=mode==Mode::Combined?Mode::Automatic:mode;last=sample;beganAt=sample.time;haveHeading=false;circularSign=1;lastDirection=0;
         path=headingX=headingY=lastHeading=travelX=travelY=maxTravelX=maxTravelY=0;turnCount=0;
         linearAxis=Axis::Horizontal;axisChosen=false;
     }

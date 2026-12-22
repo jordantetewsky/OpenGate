@@ -32,7 +32,7 @@ public:
         auto *header=new QHBoxLayout;
         auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->addWidget(enabled);header->addStretch();
         auto *profiles=new TrackpadProfileControls(this->preferences,this);profileControls=profiles;header->addWidget(profiles);layout->addLayout(header);
-        auto *overview=new QLabel(tr("Assign directional swipes and rotations to editing commands. Physics controls how movement translates into editing increments."),this);
+        auto *overview=new QLabel(tr("Swipe or rotate to move backward and forward. Up and Down can be assigned independently."),this);
         overview->setWordWrap(true);layout->addWidget(overview);
         auto *settingsToggle=new QToolButton(this);settingsToggle->setObjectName("trackpadAdvancedToggle");
         settingsToggle->setText(tr("Advanced Trackpad Physics Controls"));settingsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -67,8 +67,8 @@ public:
         };
         auto *three=new QComboBox(this),*four=new QComboBox(this);
         three->setObjectName("trackpadThreeMode");four->setObjectName("trackpadFourMode");
-        for(auto *mode:{three,four})mode->addItems({tr("Off"),tr("Directional only"),tr("Circular only"),tr("Directional + circular")});
-        settingRow(tr("Three fingers"),three,tr("Choose which movements are recognized. Directional-only or circular-only avoids ambiguity."));
+        for(auto *mode:{three,four})mode->addItems({tr("Off"),tr("Swipes only"),tr("Rotations only"),tr("Separate swipes and rotations"),tr("Combined swipe & rotation")});
+        settingRow(tr("Three fingers"),three,tr("Combined mode shares Left/Counterclockwise and Right/Clockwise. Separate mode keeps six independent assignments."));
         settingRow(tr("Four fingers"),four,tr("Choose independently for four-finger movements."));
         auto spin=[this](double minimum,double maximum,double step,int decimals) {
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
@@ -80,6 +80,8 @@ public:
         settingRow(tr("Linear sensitivity"),linear,tr("Higher values move more frames or editing increments per swipe."));
         settingRow(tr("Circular sensitivity"),circular,tr("Higher values move more frames or editing increments per rotation."));
         settingRow(tr("Slow-motion sensitivity"),precision,tr("Lower values give finer control when moving slowly."));
+        auto *haptic=new QCheckBox(tr("Haptic ticks for slow jog increments"),this);haptic->setObjectName("trackpadHapticFrames");
+        form->addRow(haptic);
         form->addRow(flickEnabled);
         settingRow(tr("Flick decay"),flick,tr("Higher values let a timeline jog coast longer after lift."));
         auto *flickHelp=new QLabel(tr("Like a physical jog wheel, jogging decelerates after lift. Touch the trackpad again to stop it."),physicsSettings);
@@ -104,11 +106,11 @@ public:
         const auto restore=[=] {
             if(!this->preferences)return;
             const auto value=draft->value;
-            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom);
+            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom),l(haptic);
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
             flick->setValue(value.motion.flickHalfLife);invert->setChecked(value.motion.invert);
-            precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);flick->setEnabled(value.flickEnabled);configurePreview(value);refreshDirty();
+            precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);haptic->setChecked(value.hapticFrames);flick->setEnabled(value.flickEnabled);configurePreview(value);refreshDirty();
         };
         restore();
         const auto edit=[=] {
@@ -117,16 +119,17 @@ public:
             value.enabled=enabled->isChecked();value.motion.three=TrackpadPhysics::Mode(three->currentIndex());
             value.motion.four=TrackpadPhysics::Mode(four->currentIndex());value.motion.linearSensitivity=linear->value();
             value.motion.circularSensitivity=circular->value();value.motion.flickHalfLife=flick->value();value.motion.invert=invert->isChecked();
-            value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();value.pinchZoom=pinchZoom->isChecked();
+            value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();value.pinchZoom=pinchZoom->isChecked();value.hapticFrames=haptic->isChecked();
             draft->changed();flick->setEnabled(value.flickEnabled);configurePreview(value);
             status->setText(tr("Unsaved profile changes"));refreshDirty();
         };
         connect(enabled,&QCheckBox::toggled,this,[=](bool value){
             const auto error=draft->setEnabled(value);if(!error.isEmpty()){status->setText(error);restore();}
         });
+        connect(haptic,&QCheckBox::toggled,this,edit);
         connect(flickEnabled,&QCheckBox::toggled,this,edit);connect(pinchZoom,&QCheckBox::toggled,this,edit);connect(invert,&QCheckBox::toggled,this,edit);
-        connect(three,QOverload<int>::of(&QComboBox::currentIndexChanged),this,edit);
-        connect(four,QOverload<int>::of(&QComboBox::currentIndexChanged),this,edit);
+        connect(three,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{edit();assignments->reloadProfile();});
+        connect(four,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{edit();assignments->reloadProfile();});
         for(auto *box:{linear,circular,flick,precision})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,edit);
         const auto apply=[=] {
             const auto error=draft->save();status->setText(error.isEmpty()?tr("Profile saved"):error);refreshDirty();return error.isEmpty();
@@ -167,6 +170,7 @@ public:
         profiles->profileChanged=[=](const QString &error){draft->reload();restore();assignments->reloadProfile();status->setText(error.isEmpty()?tr("Trackpad profile active."):error);};
     }
     std::function<void()> closeRequested;
+    void setNativeEditor(QWidget *value){if(assignments)assignments->setNativeEditor(value);}
     bool bindNativeCommands(){return assignments && assignments->bindNativeCommands();}
 private:
     TrackpadProfileControls *profileControls=nullptr;

@@ -2,8 +2,8 @@
 #pragma once
 #include "keyboarddoubletapprofiles.h"
 #include "keyboardheldeditprofiles.h"
-#include "keyboardlayerdraft.h"
-#include "keyboarddoubletaptransfer.h"
+#include "keyboardlayereditingstate.h"
+#include <memory>
 #include "keyboarddelaycontrol.h"
 #include <QDialogButtonBox>
 #include "nativecommandbrowser.h"
@@ -27,8 +27,8 @@ namespace Unbound {
 class KeyboardGestureLayerWidget : public QWidget {
 public:
     using Profile=std::function<QString()>;
-    KeyboardGestureLayerWidget(QWidget *editor,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,Profile profile,QWidget *parent)
-        :QWidget(parent),editor(editor),draft(doubles,holds),profile(std::move(profile)) {
+    KeyboardGestureLayerWidget(QWidget *editor,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,Profile profile,QWidget *parent,std::shared_ptr<KeyboardLayerEditingState> state={})
+        :QWidget(parent),editor(editor),state(state?std::move(state):std::make_shared<KeyboardLayerEditingState>(doubles,holds)),draft(this->state->draft),profile(std::move(profile)),transfer(this->state->transfer) {
         setAutoFillBackground(true);setObjectName("openGateKeyboardGestureLayer");
         auto *layout=new QVBoxLayout(this);
         auto *heading=new QHBoxLayout;
@@ -182,8 +182,9 @@ public:
     }
 private:
     QPointer<QWidget> editor;
-    KeyboardLayerDraft draft;Profile profile;
-    KeyboardDoubleTapTransfer transfer;
+    std::shared_ptr<KeyboardLayerEditingState> state;
+    KeyboardLayerDraft &draft;Profile profile;
+    KeyboardDoubleTapTransfer &transfer;
     KeyboardDoubleTapTransfer::Layer doubleTapLayer() {
         const auto &entry=draft.entry(profile());return {entry.doubles,entry.keyIntervals,entry.interval};
     }

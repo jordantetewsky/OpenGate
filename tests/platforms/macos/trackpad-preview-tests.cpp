@@ -38,6 +38,9 @@ int main(int argc,char **argv) {
     assert(directionPad->width()<=1250 && directionPad->height()<340);
     assert(std::abs(preview->mapTo(directionPad,preview->rect().center()).x()-directionPad->rect().center().x())<10);
     assert(assignmentTable->mapTo(trackpad,QPoint()).y()-directionPad->mapTo(trackpad,QPoint(0,directionPad->height())).y()<130);
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_clockwise")->isHidden());
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_right")->text().contains("Forward"));
+    auto *haptic=trackpad->findChild<QCheckBox *>("trackpadHapticFrames");assert(haptic && !haptic->isChecked());haptic->click();
     auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked());
     assert(settings->value().motion.flickHalfLife==0.28);
     auto *pinch=trackpad->findChild<QCheckBox *>("trackpadPinchZoom");assert(pinch && pinch->isChecked());
@@ -54,7 +57,7 @@ int main(int argc,char **argv) {
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
-    assert(restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
+    assert(restored.value().hapticFrames && restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
     enabled->click();
     assert(!Unbound::TrackpadPreferences(path).value().enabled);
@@ -137,5 +140,29 @@ int main(int argc,char **argv) {
     const auto exportPath=directory.filePath("Export.json");assert(settings->exportProfile(exportPath).isEmpty());
     Unbound::TrackpadPreferences imported(directory.filePath("ImportedSettings.json"));
     assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings);
+    QJsonObject paired;
+    Bindings::assign(paired,3,"default","left",{{"type","none"}});
+    Bindings::assign(paired,3,"default","counterclockwise",{{"type","move-clips"}});
+    assert(Bindings::resolve(paired,3,"default","left",true)["type"]=="move-clips");
+    assert(Bindings::resolve(paired,3,"default","counterclockwise",true)["type"]=="move-clips");
+    Bindings::assignPair(paired,3,"default","left",{{"type","jog"}});
+    assert(Bindings::resolve(paired,3,"default","counterclockwise",true)["type"]=="jog");
+    session.begin(paired,3,"default","selected",Session::Route::None,true);
+    assert(session.resolve("left",30).kind==Session::Route::Jog && session.resolve("counterclockwise",31).kind==Session::Route::Jog);
+    for(const auto &direction:Bindings::gestures())Bindings::assign(paired,3,"shift",direction,Bindings::mouseDragBinding());
+    session.begin(paired,3,"shift","default",Session::Route::None,true);
+    assert(session.resolve("up",32).kind==Session::Route::MouseDrag && session.resolve("clockwise",33).kind==Session::Route::MouseDrag);
+    QString global="First";int creations=0;
+    Unbound::InputCustomizationPanel synchronized([&](QWidget *parent,QString &){
+        ++creations;auto *editor=new QDialog(parent);auto *label=new QLabel(global,editor);label->setObjectName("lblPresetName");return editor;
+    },profiles,{},settings);
+    synchronized.setActiveKeyboardPreset(global);auto *synchronizedTabs=qobject_cast<QTabWidget *>(synchronized.ensure(&page,error));assert(synchronizedTabs && creations==1);
+    auto *deviceTab=synchronizedTabs->widget(1);auto *gestureTab=synchronizedTabs->widget(2);
+    global="Second";synchronized.setActiveKeyboardPreset(global);synchronized.recalled();
+    assert(creations==2 && synchronizedTabs->widget(1)==deviceTab && synchronizedTabs->widget(2)==gestureTab);
+    assert(synchronizedTabs->widget(0)->findChild<QLabel *>("lblPresetName")->text()==global);
+    auto *dirtySave=new QPushButton("Save",synchronizedTabs->widget(0));dirtySave->setEnabled(true);
+    global="Third";synchronized.setActiveKeyboardPreset(global);synchronized.recalled();assert(creations==2);
+    dirtySave->setEnabled(false);synchronized.recalled();assert(creations==3);
     std::puts("Trackpad preview profiles, context, command cadence and gesture persistence passed");
 }
