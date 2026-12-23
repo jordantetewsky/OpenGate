@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboardchordprofiles.h"
+#include "diagnostics.h"
 #include <QImage>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -21,9 +22,14 @@ public:
     }
     void measure() {
         if(!keyboard || !keyboard->isVisible() || keyboard->width()*qint64(keyboard->height())>4000000)return;
-        QImage image(keyboard->size(),QImage::Format_RGB32);image.fill(keyboard->palette().color(QPalette::Window));
-        keyboard->render(&image,QPoint(),QRegion(),QWidget::DrawWindowBackground);
-        keyRects=detect(image);updateNativeStroke(image);setGeometry(keyboard->rect());update();
+        const auto image=captureNative();
+        auto measured=detect(image);
+        if(measured.isEmpty())measured=detect(image,34);
+        if(measured.isEmpty()!=keyRects.isEmpty() || !measurementReported) {
+            logEvent("keyboard.layer.artwork.measured",{{"keys",measured.size()},{"width",image.width()},{"height",image.height()}});
+            measurementReported=true;
+        }
+        keyRects=std::move(measured);updateNativeStroke(image);setGeometry(keyboard->rect());update();
     }
     void setLayer(const QJsonObject &bindings,const QKeySequence &selected) {
         if(!chordMode && assignments==bindings && selection==selected)return;
@@ -37,9 +43,7 @@ public:
     }
     void refreshStroke() {
         if(!keyboard || !keyboard->isVisible() || keyboard->width()*qint64(keyboard->height())>4000000)return;
-        QImage image(keyboard->size(),QImage::Format_RGB32);image.fill(keyboard->palette().color(QPalette::Window));
-        keyboard->render(&image,QPoint(),QRegion(),QWidget::DrawWindowBackground);
-        updateNativeStroke(image);update();
+        updateNativeStroke(captureNative());update();
     }
     static QImage blueSelectionStroke(const QImage &image) {
         return selectionStrokeImage(image,true);
@@ -55,19 +59,19 @@ public:
         for(int y=0;y<image.height();++y)for(int x=left;x<image.width();++x){
             const auto pixel=image.pixel(x,y);
             const int r=qRed(pixel),g=qGreen(pixel),b=qBlue(pixel);
-            if(r<75 || r-g<24 || r-b<24)continue;
+            if(r<(blue?75:48) || r-g<(blue?24:12) || r-b<(blue?24:12))continue;
             const int intensity=std::clamp(r,95,255);
             stroke.setPixelColor(x,y,blue?QColor(qRound(intensity*.32),qRound(intensity*.68),intensity):QColor(12,12,14));
         }
         return stroke;
     }
-    static QMap<int,QRect> detect(const QImage &image) {
+    static QMap<int,QRect> detect(const QImage &image,int dark=28) {
         const int width=image.width(),height=image.height();
         if(width<400 || height<100 || qint64(width)*height>4000000)return {};
         std::vector<unsigned char> mask(std::size_t(width)*height);
         for(int y=0;y<height;++y)for(int x=0;x<width;++x) {
             const auto pixel=image.pixel(x,y);
-            mask[std::size_t(y)*width+x]=(qRed(pixel)<28 && qGreen(pixel)<28 && qBlue(pixel)<28) ||
+            mask[std::size_t(y)*width+x]=(qRed(pixel)<dark && qGreen(pixel)<dark && qBlue(pixel)<dark) ||
                 (qRed(pixel)>120 && qGreen(pixel)<75 && qBlue(pixel)<75);
         }
         QMap<int,QList<QRect>> rows;
@@ -126,11 +130,21 @@ protected:
         }
     }
 private:
+    QImage captureNative() const {
+        // Match the native backing scale so Retina antialiasing cannot break
+        // the thin closed key contours before measuring their logical bounds.
+        const qreal scale=qBound(qreal(1),keyboard->devicePixelRatioF(),qreal(2));
+        QImage image(keyboard->size()*scale,QImage::Format_RGB32);image.setDevicePixelRatio(scale);
+        image.fill(keyboard->palette().color(QPalette::Window));
+        keyboard->render(&image,QPoint(),QRegion(),QWidget::DrawWindowBackground);
+        if(scale!=1)image=image.scaled(keyboard->size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+        image.setDevicePixelRatio(1);return image;
+    }
     void updateNativeStroke(const QImage &image){if(chordMode)neutralStroke=neutralSelectionStroke(image);else selectionStroke=blueSelectionStroke(image);}
     void paintChords(QPainter &p) {
         if(!neutralStroke.isNull())p.drawImage(0,0,neutralStroke);
         QHash<int,int> counts;QSet<int> partners;
-        for(auto it=chordBindings.begin();it!=chordBindings.end();++it){const auto chord=KeyboardChord::decode(it.key());if(chord.modifiers==activeChord.modifiers){for(int key:chord.keys)++counts[key];if(activeChord.keys.size()==1 && chord.keys.contains(*activeChord.keys.begin()))partners.unite(chord.keys);}}
+        for(auto it=chordBindings.begin();it!=chordBindings.end();++it){const auto chord=KeyboardChord::decode(it.key());for(int key:chord.keys)++counts[key];if(chord.modifiers==activeChord.modifiers && activeChord.keys.size()==1 && chord.keys.contains(*activeChord.keys.begin()))partners.unite(chord.keys);}
         for(auto it=counts.begin();it!=counts.end();++it){const auto rect=keyRects.value(it.key());if(!rect.isValid())continue;
             p.setPen(Qt::NoPen);p.setBrush(QColor(200,154,55,65));p.drawRoundedRect(rect.adjusted(1,1,-1,-1),3,3);
             const auto text=QString::number(it.value());const int width=p.fontMetrics().horizontalAdvance(text)+4,height=p.fontMetrics().height();
@@ -145,7 +159,7 @@ private:
         for(const auto &rect:selected)p.drawRoundedRect(rect.adjusted(1,1,-1,-1),3,3);
         for(int i=1;i<selected.size();++i){const auto a=selected[i-1],b=selected[i];const int gap=b.left()-a.right();if(std::abs(a.center().y()-b.center().y())<=2 && gap>=1 && gap<12)p.drawLine(QPoint(a.right()-1,a.center().y()),QPoint(b.left()+1,b.center().y()));}
     }
-    bool chordMode=false;QJsonObject chordBindings;KeyboardChord activeChord;
+    bool chordMode=false,measurementReported=false;QJsonObject chordBindings;KeyboardChord activeChord;
     QWidget *keyboard;
     QMap<int,QRect> keyRects;
     QImage selectionStroke,neutralStroke;

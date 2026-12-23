@@ -206,6 +206,13 @@ int main(int argc, char **argv) {
     assert(footer && footer->isVisible());
     footer->click();
     assert(profiles.layer("UI Editing").bindings.contains(pair.id()));
+    button->click();keyboard->selectKey(Qt::Key_O,0);button->click();app.processEvents();
+    assert(widget->selection().keys==pair.keys && inventory->currentItem() && browser->selectedCommand()=="markResetInOut");
+    QKeyEvent shiftDown(QEvent::KeyPress,Qt::Key_Shift,Qt::ShiftModifier),shiftUp(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+    QApplication::sendEvent(widget,&shiftDown);QApplication::sendEvent(widget,&shiftUp);
+    assert(widget->selection().modifiers==0 && widget->selection().keys==pair.keys);
+    auto *delay=widget->findChild<QSpinBox *>("keyboardChordWindow");
+    assert(delay && delay->suffix()==" ms" && delay->width()>=delay->fontMetrics().horizontalAdvance("250 ms")+36);
     keyboard->selectKey(Qt::Key_P, 0);
     assert(widget->selection().keys == triple.keys);
     inventory->itemClicked(inventory->topLevelItem(0), 0);

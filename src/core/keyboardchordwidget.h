@@ -55,6 +55,7 @@ class KeyboardChordWidget : public QWidget {
         hold = new KeyboardDelayControl("keyboardChordHold", this, KeyboardChordProfiles::minHold,
                                         KeyboardChordProfiles::maxHold, KeyboardChordProfiles::defaultHold);
         form->addRow(tr("Recognition"), delay);
+        delay->setToolTip(tr("Maximum time between the first and last key pressed. Releasing an unmatched key resolves it early."));
         form->addRow(tr("Hold delay"), hold);
         holdLabel = form->labelForField(hold);
         auto *useDefault = new QPushButton(tr("Use Profile Default"), this);
@@ -178,6 +179,31 @@ class KeyboardChordWidget : public QWidget {
         selected.modifiers = value & KeyboardChord::modifierMask;
         refresh(true);
     }
+    void selectNativeKey(int combined,int mods) {
+        selected.keys.clear();selected.modifiers=mods & KeyboardChord::modifierMask;
+        if(combined && !KeyboardChord::modifierKey(KeyboardChord::physical(combined))) {
+            const int key=KeyboardChord::physical(combined);selected.keys.insert(key);
+            const auto value=draft.entry(profile());
+            QString match;int count=0;
+            for(auto it=value.bindings.begin();it!=value.bindings.end();++it) {
+                const auto chord=KeyboardChord::decode(it.key());
+                if(chord.modifiers==selected.modifiers && chord.keys.contains(key) && !it.value().toObject()["assignments"].toObject().isEmpty()) {
+                    match=it.key();++count;
+                }
+            }
+            if(count==1) {
+                selected=KeyboardChord::decode(match);
+                const auto entries=value.bindings[match].toObject()["assignments"].toObject();
+                if(!entries.contains(context))context=entries.keys().value(0);
+            }
+        }
+        refresh(true);
+        if(inventory->currentItem())inventory->scrollToItem(inventory->currentItem());
+        else if(selected.keys.size()==1)for(int i=0;i<inventory->topLevelItemCount();++i) {
+            auto item=inventory->topLevelItem(i);const auto chord=KeyboardChord::decode(item->data(0,Qt::UserRole).toString());
+            if(chord.modifiers==selected.modifiers && chord.keys.contains(*selected.keys.begin())){inventory->scrollToItem(item);break;}
+        }
+    }
     void selectPhysical(const QSet<int> &keys, int mods) {
         selected.keys = keys;
         selected.modifiers = mods;
@@ -238,6 +264,7 @@ class KeyboardChordWidget : public QWidget {
         inventory->verticalScrollBar()->setValue(inventoryScroll);
         if (browser && isVisible()) {
             browser->setAssignments(assignments);
+            if(reveal && active.isEmpty())browser->clearCommandSelection();
             if (valid) {
                 if (reveal && !active.isEmpty())
                     browser->revealCommand(active["command"].toString());

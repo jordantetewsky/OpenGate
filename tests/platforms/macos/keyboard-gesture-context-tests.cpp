@@ -2,6 +2,8 @@
 #include "../../../src/platforms/macos/keyboardgestureinput.h"
 #include <QApplication>
 #include <QTemporaryDir>
+#include <QEventLoop>
+#include <QTimer>
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QGraphicsTextItem>
@@ -53,6 +55,20 @@ int main(int argc,char **argv) {
     assert(tap(&timelineCanvas,Qt::Key_I,"i"));assert(timelineCanvas.typed=="i");timelineCanvas.typed.clear();
     clips.setFocus();app.processEvents();assert(!tap(&clips,Qt::Key_I,"i"));assert(!tap(&clips,Qt::Key_O,"o"));assert(clips.typed=="eeio");clips.typed="ee";
     timelineCanvas.setFocus();app.processEvents();
+    // With I assigned to both a chord and Double Tap, a subsequent press can
+    // still form I+O. A completed chord resolves the earlier individual tap.
+    assert(doubles.assign("Editing",QKeySequence(Qt::Key_I),"undo","Undo").isEmpty());
+    assert(doubles.setIntervalMs("Editing",80).isEmpty());input.refresh();
+    assert(tap(&timelineCanvas,Qt::Key_I,"i"));
+    keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_I,"i");
+    keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_O,"o");
+    keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_I,"i");keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_O,"o");
+    assert(timelineCanvas.typed=="i");timelineCanvas.typed.clear();
+    assert(tap(&timelineCanvas,Qt::Key_I,"i"));
+    keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_I,"i");
+    QEventLoop wait;QTimer::singleShot(90,&wait,&QEventLoop::quit);wait.exec();
+    keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_I,"i");
+    assert(timelineCanvas.typed.isEmpty());
     // A pending timeline tap must never combine with the first rename character.
     assert(tap(&timelineCanvas,Qt::Key_E,"e"));clips.setFocus();app.processEvents();
     assert(!tap(&clips,Qt::Key_E,"e"));assert(clips.typed=="eee");

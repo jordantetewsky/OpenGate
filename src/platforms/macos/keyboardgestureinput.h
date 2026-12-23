@@ -38,7 +38,12 @@ public:
         chordInput.execute=[this](const KeyboardChordInput::Route &route){if(tap.awaiting())deliver(tap.tick(now()+0.35));if(route.behavior=="jog"){const auto error=this->adapter.begin(KeyboardHeldEditSession::Operation(KeyboardHeldEditProfiles::operationForCommand(route.command)));if(!error.isEmpty())logEvent("keyboard.chord.jog-rejected",{{"reason",error}});}else execute(route.command);};
         chordInput.endJog=[this]{this->adapter.finish();};
         timer.setInterval(10);timer.setTimerType(Qt::PreciseTimer);
-        connect(&timer,&QTimer::timeout,this,[this]{deliver(tap.tick(now()));if(!tap.awaiting())timer.stop();});
+        connect(&timer,&QTimer::timeout,this,[this]{
+            // A second down can still complete a simultaneous chord. Until
+            // arbitration resolves it, preserve its original physical time.
+            if(tap.waitingKey() && chordInput.awaitingKey(KeyboardChord::physical(int(tap.waitingKey()))))return;
+            deliver(tap.tick(now()));if(!tap.awaiting())timer.stop();
+        });
         connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){if(state!=Qt::ApplicationActive)cancel();else refresh();});
         connect(qApp,&QApplication::focusChanged,this,[this](QWidget *,QWidget *next){
             if(replaying)return;
@@ -82,7 +87,7 @@ protected:
         if(name.isEmpty())return false;
         const auto speedEditorAction=nativeActions.value(name).toString();
         if(!replayingChord && !chordBindings.isEmpty() && (chordInput.busy() || chordIndex.contains(int(key)))){
-            const bool allow=!QApplication::activePopupWidget() && !held.active() && !held.owns(key) && !held.chordAssigned(key) && !tap.owns(key) && !nativeActionKeys.contains(physical) && !(trackpadEditing && trackpadEditing());
+            const bool allow=!QApplication::activePopupWidget() && !held.active() && !held.owns(key) && !held.chordAssigned(key) && (!tap.owns(key) || tap.waitingKey()==key) && !nativeActionKeys.contains(physical) && !(trackpadEditing && trackpadEditing());
             if(chordInput.handle(QApplication::focusWidget(),keyEvent,allow)){event->accept();return true;}
         }
 

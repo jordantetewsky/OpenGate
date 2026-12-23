@@ -43,6 +43,7 @@ class KeyboardChordInput : public QObject {
     bool busy() const {
         return !pending.isEmpty() || !owned.isEmpty();
     }
+    bool awaitingKey(int physical) const {return pending.contains(physical);}
     bool owns(int physical) const {
         return pending.contains(physical) || owned.contains(physical);
     }
@@ -71,7 +72,7 @@ class KeyboardChordInput : public QObject {
                     if (!exact.command.isEmpty() && exact.behavior == "press")
                         fire(exact);
                     else
-                        flush();
+                        flush("incompatible-key");
                 }
             }
             return overrideKey(combined, keyEvent->isAutoRepeat(), allowNew);
@@ -100,7 +101,7 @@ class KeyboardChordInput : public QObject {
                 // A complete held chord released before its hold threshold is
                 // an intentional aborted hold; preserve the individual keys.
                 if (completed.behavior == "hold") {
-                    flush();
+                    flush("hold-released");
                     return false;
                 }
                 fire(completed);
@@ -113,7 +114,7 @@ class KeyboardChordInput : public QObject {
                 owned.remove(physical);
                 return true;
             }
-            flush();
+            flush("key-released");
             return false;
         }
         if (type != QEvent::KeyPress)
@@ -122,11 +123,11 @@ class KeyboardChordInput : public QObject {
             return true;
         if (!owned.isEmpty() || !allowNew || keyEvent->isAutoRepeat() || KeyboardChord::modifierKey(key)) {
             if (!pending.isEmpty())
-                flush();
+                flush("unavailable");
             return false;
         }
         if (!pending.isEmpty() && (combined & KeyboardChord::modifierMask) != modifiers)
-            flush();
+            flush("modifiers-changed");
         else if (!pending.isEmpty() && time > latestDeadline())
             resolve(time);
         if (!owned.isEmpty())
@@ -143,7 +144,7 @@ class KeyboardChordInput : public QObject {
             if (!exact.command.isEmpty() && exact.behavior != "hold")
                 fire(exact);
             else
-                flush();
+                flush("incompatible-key");
             if (!owned.isEmpty())
                 return false;
         }
@@ -244,7 +245,7 @@ class KeyboardChordInput : public QObject {
             schedule(deadline, time);
             return;
         }
-        flush();
+        flush("no-candidate");
     }
     void resolve(double time) {
         if (!valid || !valid()) {
@@ -270,7 +271,7 @@ class KeyboardChordInput : public QObject {
             } else
                 fire(exact);
         } else
-            flush();
+            flush("deadline");
     }
     void fire(Route route) {
         timer.stop();
@@ -291,8 +292,11 @@ class KeyboardChordInput : public QObject {
             execute(route);
         }
     }
-    void flush() {
+    void flush(const char *reason) {
         timer.stop();
+        if(!buffer.isEmpty())logEvent("keyboard.chord.fallback",{{"reason",reason},
+            {"keys",pending.size()},{"window_ms",(latestDeadline()-started)*1000},
+            {"decision_ms",(now()-started)*1000}});
         auto saved = buffer;
         buffer.clear();
         pending.clear();

@@ -50,6 +50,7 @@ public:
     bool owns(Key key) const{return state!=State::Idle && key==current;}
     bool interceptRepeat(Key key) const{return owns(key) && state!=State::Held;}
     bool awaiting() const {return state==State::Waiting || state==State::FirstDown;}
+    Key waitingKey() const{return state==State::Waiting?current:0;}
     // Focus, preset, application and binding changes retire pending commands.
     void cancel(){clear();}
 private:

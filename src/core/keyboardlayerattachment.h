@@ -44,7 +44,7 @@ protected:
                 if(event->type()==QEvent::KeyRelease){captureDown.remove(key->key());if(captureDown.isEmpty() && captureStroke.size()>1 && chords->awaitingCapture())chords->completeCapture();return true;}
                 if(key->key()==Qt::Key_Return && chords->awaitingCapture()){chords->completeCapture();return true;}
                 if(key->key()==Qt::Key_Escape){chords->cancelCapture();captureDown.clear();return true;}
-                if(KeyboardChord::modifierKey(key->key())){chords->modifiers(int(key->modifiers()));return true;}
+                if(KeyboardChord::modifierKey(key->key()))return true;
                 const int physical=KeyboardChord::physical(key->key()|int(key->modifiers()));
                 if(captureDown.isEmpty()){captureStroke.clear();if(chords->selectedAssigned())chords->addKey(0);}
                 captureDown.insert(key->key());captureStroke.insert(physical);
@@ -74,6 +74,7 @@ private:
     QPointer<KeyboardGestureLayerWidget> layer;
     QPointer<KeyboardLayerArtwork> artwork;
     QKeySequence selectedKey;
+    int nativeModifiers=0,nativePhysicalModifiers=0;
     QTimer refresh;
     QString lastPreset;
     KeyboardLayerAttachment(QDialog *editor,QWidget *keyboard,QWidget *info,KeyboardDoubleTapProfiles &doubles,
@@ -128,7 +129,7 @@ private:
             chordButton=new QPushButton(tr("Chords"),keyboard);chordButton->setObjectName("openGateKeyboardChordSelector");chordButton->setCheckable(true);chordButton->setFocusPolicy(Qt::NoFocus);
             chordButton->setStyleSheet("QPushButton { color: #929292; border: 1px solid #434952; background: transparent; border-radius: 10px; } QPushButton:checked { color: #e8bd61; border: 1px solid #c69b40; background: #403728; }");
             connect(chordButton,&QPushButton::toggled,this,[this,editor](bool selected){
-                if(selected){const QSignalBlocker b(button);button->setChecked(false);layer->hide();chords->show();chords->setFocus(Qt::OtherFocusReason);artwork->show();showBrowser(true,editor);chords->setBrowser(browser);if(selectedKey.count()==1)chords->modifiers(selectedKey[0]);lastPreset=layer->selectedProfile();place();chords->raise();artwork->measure();refresh.start();}
+                if(selected){const QSignalBlocker b(button);button->setChecked(false);layer->hide();chords->show();chords->setFocus(Qt::OtherFocusReason);artwork->show();showBrowser(true,editor);chords->setBrowser(browser);const int released=nativePhysicalModifiers & ~int(QApplication::keyboardModifiers());chords->selectNativeKey(selectedKey.count()==1?selectedKey[0]:0,nativeModifiers & ~released);lastPreset=layer->selectedProfile();place();chords->raise();artwork->measure();refresh.start();}
                 else {chords->hide();artwork->hide();showBrowser(false,nullptr);refresh.stop();captureDown.clear();}
                 refreshArtwork();syncSave();
             });
@@ -164,8 +165,8 @@ private:
             connect(candidate,&QPushButton::clicked,this,[this]{if(layer && layer->dirty())saveLayers();});break;
         }
         refresh.setInterval(250);connect(&refresh,&QTimer::timeout,this,[this]{if(layer && (layer->isVisible() || (chords && chords->isVisible())) && lastPreset!=layer->selectedProfile()){lastPreset=layer->selectedProfile();if(chords && chords->isVisible())chords->addKey(0);else layer->selectKey(selectedKey);refreshArtwork();syncSave();}});
-        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){const auto before=selectedKey;selectedKey=key;if(chords && chordButton && chordButton->isChecked()){if(key.count()==1){if(before.count()==1 && KeyboardChord::physical(before[0])==KeyboardChord::physical(key[0]) && ((before[0]^key[0])&KeyboardChord::modifierMask))chords->modifiers(key[0]);else {const bool nativeModsChanged=before.count()==1 && ((before[0]^key[0])&KeyboardChord::modifierMask);const int mods=nativeModsChanged?key[0]&KeyboardChord::modifierMask:chords->selection().modifiers;chords->addKey(KeyboardChord::physical(key[0])|mods,true);}chords->setFocus(Qt::OtherFocusReason);}}else if(layer)layer->selectKey(key);refreshArtwork();syncSave();if(artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork && artwork->isVisible())artwork->refreshStroke();});};
-        selection->modifiersOnly=[this](int mods){if(chords && chordButton && chordButton->isChecked())chords->modifiers(mods);};
+        auto *selection=new KeyboardLayerSelection(this);selection->selected=[this](const QKeySequence &key){const auto before=selectedKey;selectedKey=key;if(key.count()==1){nativeModifiers=key[0]&KeyboardChord::modifierMask;nativePhysicalModifiers=nativeModifiers & int(QApplication::keyboardModifiers());}if(chords && chordButton && chordButton->isChecked()){if(key.count()==1){if(before.count()==1 && KeyboardChord::physical(before[0])==KeyboardChord::physical(key[0]) && ((before[0]^key[0])&KeyboardChord::modifierMask))chords->modifiers(key[0]);else {const bool nativeModsChanged=before.count()==1 && ((before[0]^key[0])&KeyboardChord::modifierMask);const int mods=nativeModsChanged?key[0]&KeyboardChord::modifierMask:chords->selection().modifiers;chords->addKey(KeyboardChord::physical(key[0])|mods,true);}chords->setFocus(Qt::OtherFocusReason);}}else if(layer)layer->selectKey(key);refreshArtwork();syncSave();if(artwork && artwork->isVisible())QTimer::singleShot(0,artwork,[this]{if(artwork && artwork->isVisible())artwork->refreshStroke();});};
+        selection->modifiersOnly=[this](int mods){nativeModifiers=mods&KeyboardChord::modifierMask;nativePhysicalModifiers=nativeModifiers & int(QApplication::keyboardModifiers());if(chords && chordButton && chordButton->isChecked())chords->modifiers(mods);};
         const auto connected=selection->bind(keyboard);
         keyboard->installEventFilter(this);info->installEventFilter(this);
         KeyboardCustomizationHeader::install(editor,keyboard);

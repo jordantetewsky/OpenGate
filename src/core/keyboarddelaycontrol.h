@@ -17,6 +17,9 @@ public:
         spin=new QSpinBox(this);spin->setObjectName(name);spin->setSuffix(tr(" ms"));
         slider->setRange(minimum,maximum);
         spin->setRange(slider->minimum(),slider->maximum());slider->setSingleStep(1);spin->setSingleStep(1);
+        // Keep the unit and native stepper visible at narrow panel widths.
+        spin->setMinimumWidth(qMax(spin->sizeHint().width(),spin->fontMetrics().horizontalAdvance(QString::number(maximum)+spin->suffix())+36));
+        spin->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
         layout->addWidget(slider,1);layout->addWidget(spin);
         connect(slider,&QSlider::valueChanged,this,[this](int value){const QSignalBlocker block(spin);spin->setValue(value);if(changed)changed(value);});
         connect(spin,QOverload<int>::of(&QSpinBox::valueChanged),this,[this](int value){const QSignalBlocker block(slider);slider->setValue(value);if(changed)changed(value);});
