@@ -668,3 +668,8 @@ in Desktop/OpenGate Before Fresh Install 20261022-111757/Settings. Native Resolv
 preferences, projects/media and diagnostic logs were not reset. Recovery:
 /Library/Application Support/CineWaltz/OpenGate/Transactions/2FC8056B-A91C-4B67-9CD4-6E93BD92332A/Restore Previous OpenGate.command
 No revision 3 installation performed: Jordan will download and double-click it.
+
+2026-12-23: Separate chord, panel interaction performance, Gesture Monitor artwork
+and native command-target fixes are combined only on a candidate integration branch.
+See the December 23 audit entry in `opengate-task-audit-20261020.md` for measured
+fixture results, installed baseline timings, and remaining live acceptance gaps.

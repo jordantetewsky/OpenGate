@@ -3040,3 +3040,51 @@ with a separate checked customization doorway. Its docking, close and recall
 must be live-tested, including across page changes and Native return. Existing
 ordinary-launch hotkeys and command submenu remain in the regression set. No
 installation, public release, main merge or Windows rebuild occurred.
+
+## December 23 chord and panel interaction follow-up
+
+Accepted main remains `3e26c4dd`; installed live candidate was `12399b97` during
+Jordan's 17:01 recording. Independent work is in `feature/keyboard-chords`,
+`feature/panel-interaction-performance`, `fix/gesture-monitor-retained-artwork`
+and `fix/gesture-monitor-native-command`, combined in
+`integration/chords-panel-performance-candidate`.
+
+Evidence from installed Resolve: 16 maximize operations had synchronous CPU p95
+40.64 ms; restore p95 38.83 ms. The recording shows the Gesture Monitor sticky
+artwork lost across a temporary hide. Timeline maximize requested its same
+viewport repeatedly over 247 ms. These are not display presentation timestamps.
+Premiere ARM64 binary SHA-256 `7dfa9b5079ba7bf82beccff2b31daafa2a92bbfa3b82a1b2bb1086bd7847952d`:
+REA opened the image; the provider's broad procedure search did not return usable
+results. Xcode symbol/disassembly inspection located `LayoutManager::SetMaximizedFrame`
+at `0x103f51c5c`, storing the maximized frame, retaining other frame identities and
+performing one virtual layout call. `WorkspaceFrame::UpdateLayout` at `0x103f8cc9c`
+retrieves existing child views and positions them. This supports a retained-layout
+approach, not a measured Premiere-equivalent frame rate.
+
+The shared splitter now commits the first movement immediately, coalesces excessive
+moves, and paints a visible divider. Its nested-layout fixture measured 120 to two
+resize notifications, 1.683 to 0.291 ms CPU burst duration, and 120 to 16 paced
+notifications with identical final position. Grouped Timeline expansion prepares
+final viewport geometry before showing and restores in one transaction; other
+panel animations remain. Toolbar sets presentation only when needed. Unchanged
+native checkpoint restores still reconcile headers but bypass the full coordinator
+refresh. The assembled retained-preset test measured scoped unchanged restore CPU
+p95 0.147 to 0.069 ms and managed 0.238 to 0.176 ms. Gesture Monitor hides stop
+observation and retain last artwork. Native workflow build now emits both monitor
+visibility and maximize targets; dynamic custom-color native registration remains open.
+
+The earlier combined c00ee135 matrix passed 56/57; paced divider assertion failed
+under concurrent load and passed on an unchanged isolated rerun. The fixture now
+measures settle time while allowing a bounded event delivery interval. Chord editor,
+mixed native-context input, monitor hide/show, shared layout, and assembled native
+entry/retained preset focused fixtures passed. The final integrated runtime and
+hidden matrix will carry their own clean receipt. Windows build and live Resolve
+GPU presentation/physical gestures remain unverified.
+
+Numbered native entry contract reread: grouped Timeline maximize uses the existing
+content viewport and restore transaction (4, 7, 10); divider retains opaque native
+geometry and persistence (8); toolbar/monitor preserve existing flat callers,
+pinned band ownership, panel identity and command routing (6, 9). First-open,
+preset, page/restart, native-return and direct drag entry points remain exercised
+by the assembled hidden flow; displayed/live physical and GPU acceptance (12)
+remain required. No install, main merge or publication performed in this pass.
