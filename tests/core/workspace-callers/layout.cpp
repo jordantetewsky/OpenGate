@@ -12,12 +12,14 @@
 
 #include "tabpointerchecks.h"
 #include "layoutupdatechecks.h"
+#include "dividerperformancechecks.h"
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
     auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
     using namespace Unbound;
     OpenGateTest::tabPointerChecks(check);
+    OpenGateTest::dividerPerformanceChecks(check);
     OpenGateTest::layoutReconcileChecks(check);
     {
         QWidget host;host.setAttribute(Qt::WA_DontShowOnScreen);host.resize(500,300);

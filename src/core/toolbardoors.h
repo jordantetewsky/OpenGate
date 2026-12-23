@@ -124,9 +124,21 @@ private:
         const QString old=strip->property("openGateDoorMode").toString();
         const QString mode=available>=labeled+(old=="labels"?0:24)?"labels":available>=icons+(old=="icons"?0:12)?"icons":"overflow";
         const int width=mode=="labels"?labeled:mode=="icons"?icons:28;
-        auto controls=strip->findChild<QWidget *>("openGateDoorControls");controls->setFixedWidth(qMin(qMin(available,strip->width()),width));controls->setVisible(available>=28);
-        for(auto divider:strip->findChildren<QFrame *>("openGateDoorDivider"))divider->setVisible(mode!="overflow");
-        for(auto button:buttons){const bool more=button->objectName()=="openGateToolbarOverflow";button->setVisible(more?mode=="overflow":mode!="overflow");if(!more){button->setToolButtonStyle(mode=="labels"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);button->setMinimumWidth(mode=="labels"?button->fontMetrics().size(Qt::TextShowMnemonic,button->text()).width()+42:24);}}
+        auto controls=strip->findChild<QWidget *>("openGateDoorControls");
+        const int controlWidth=qMin(qMin(available,strip->width()),width);
+        if(controls->minimumWidth()!=controlWidth || controls->maximumWidth()!=controlWidth)controls->setFixedWidth(controlWidth);
+        const auto show=[](QWidget *widget,bool visible){if(widget->isHidden()==visible)widget->setVisible(visible);};
+        show(controls,available>=28);
+        for(auto divider:strip->findChildren<QFrame *>("openGateDoorDivider"))show(divider,mode!="overflow");
+        for(auto button:buttons){
+            const bool more=button->objectName()=="openGateToolbarOverflow";
+            show(button,more?mode=="overflow":mode!="overflow");
+            if(more)continue;
+            const auto style=mode=="labels"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly;
+            if(button->toolButtonStyle()!=style)button->setToolButtonStyle(style);
+            const int minimum=mode=="labels"?button->fontMetrics().size(Qt::TextShowMnemonic,button->text()).width()+42:24;
+            if(button->minimumWidth()!=minimum)button->setMinimumWidth(minimum);
+        }
         if(old!=mode || strip->property("openGateDoorAvailable").toInt()!=available){
             strip->setProperty("openGateDoorMode",mode);strip->setProperty("openGateDoorAvailable",available);
             logEvent("header.controls.mode",{{"mode",mode},{"available",available},{"slot_width",strip->width()},
