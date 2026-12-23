@@ -73,6 +73,7 @@ public:
         connect(tree->header(),&QHeaderView::sectionResized,this,[this] {queue();});
         tree->installEventFilter(this);tree->viewport()->installEventFilter(this);queue();
     }
+    void settle(){timer.stop();fit();}
     ~KeyboardCommandReadability() override {
         if(!tree)return;
         tree->removeEventFilter(this);tree->viewport()->removeEventFilter(this);
@@ -128,8 +129,9 @@ inline bool wireKeyboardCommandReadability(QWidget *commands){
         if(view->model() && view->model()->columnCount()>=2)matches.append(view);
     if(matches.size()!=1)return false;
     auto view=matches.first();
-    if(!view->findChild<QObject *>("openGateKeyboardCommandReadability",Qt::FindDirectChildrenOnly))
-        new KeyboardCommandReadability(view);
+    auto *existing=view->findChild<QObject *>("openGateKeyboardCommandReadability",Qt::FindDirectChildrenOnly);
+    auto *adapter=existing?static_cast<KeyboardCommandReadability *>(existing):new KeyboardCommandReadability(view);
+    adapter->settle();
     return true;
 }
 }

@@ -16,7 +16,7 @@ template<class Check> void speedEditorNativeCommandChecks(Check check) {
               "native operation descriptors refer to real controls and retain evidence/semantics");
         for(const auto &gesture:entry.supportedGestures)
             check(Unbound::SpeedEditorProfile::validateAssignment({{"command",entry.id}}).isEmpty() &&
-                  nativeLabel(entry.key,gesture)==entry.name,
+                  (forKey(entry.key)!=&entry || nativeLabel(entry.key,gesture)==entry.name),
                   "supported native operation identities fit the existing profile schema and label their default gesture");
     }
     const auto roll=find("speed-editor.native.roll");

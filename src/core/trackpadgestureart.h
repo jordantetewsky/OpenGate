@@ -118,12 +118,23 @@ public:
             const bool zoom=name.contains("zoom");
             const double delta=(move || trim?continuousShift:shift)*tw*.10;
             for(int i=0;i<3;++i){
+                if(move && i==1)continue;
                 QRectF clip(x+i*tw/3,y,tw/3-3,h*.29);
-                if(move && i==1)clip.translate(delta,0);
                 if(trim && i==1)clip.setRight(clip.right()+delta);
                 if(trim && i==2)clip.setLeft(clip.left()+delta);
                 if(zoom) {clip.setWidth(clip.width()*(1+.22*shift));clip.translate((i-1)*delta,0);}
                 p.setPen(Qt::NoPen);p.setBrush(i==1?accent:QColor(74,99,126));p.drawRoundedRect(clip,3,3);
+            }
+            if(move) {
+                // The selected clip wraps outside the illustrated track. Its
+                // signed phase follows delivered increments continuously.
+                const double clipWidth=tw/3-3,period=tw+clipWidth;
+                const double travel=phase/6.283185307179586*tw+tw/3+clipWidth;
+                const double wrapped=std::fmod(std::fmod(travel,period)+period,period);
+                p.save();p.setClipRect(QRectF(x,y,tw,h*.29),Qt::IntersectClip);
+                p.setPen(Qt::NoPen);p.setBrush(accent);
+                p.drawRoundedRect(QRectF(x+wrapped-clipWidth,y,clipWidth,h*.29),3,3);
+                p.restore();
             }
             const double playhead=center.x()+(move||trim?0:delta);
             p.setPen(QPen(QColor(246,105,98),2));p.drawLine(QPointF(playhead,y-h*.16),QPointF(playhead,y+h*.42));

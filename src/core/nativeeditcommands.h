@@ -7,7 +7,7 @@
 #include <QMenu>
 #include <QSet>
 #include "panelcommands.h"
-#include "nativeeditmenutarget.h"
+#include "nativefixedplayhead.h"
 #include "editcontrolinspection.h"
 namespace Unbound {
 // Dispatch the actual native action/signal; never hardcode an internal address,
@@ -24,38 +24,8 @@ public:
     // Edit-page presentation command: no clip-selection or focused-panel requirement.
     bool fixedPlayhead() {
         if(!ready())return unavailable("fixed-playhead",0,"Fixed Playhead requires the Edit page.");
-        // Native UiMenuButton prepares its menu through this signal before
-        // displaying it. Invoke only that preparation phase: no click, popup,
-        // timeline focus, native key mapping or visible-panel prerequisite.
-        QList<QPointer<QWidget>> buttons,editButtons;
-        for(auto widget:QApplication::allWidgets())
-            if(widget->objectName()=="btnEditToolbarPreferences") {
-                buttons.append(widget);
-                // Page and timeline ownership survive hiding and reparenting
-                // into a floating group; visibility/focus must not pick a mode.
-                for(auto parent=widget->parentWidget();parent;parent=parent->parentWidget())
-                    if(parent==(editPage?editPage():nullptr) || parent->objectName()=="frameConformTimelines") {
-                        editButtons.append(widget);break;
-                    }
-            }
-        if(!editButtons.isEmpty())buttons=editButtons;
-        if(buttons.size()>1)return unavailable("fixed-playhead",buttons.size(),"Edit timeline settings owner is ambiguous.");
-        if(buttons.size()==1 && buttons.front()) {
-            auto button=buttons.front();
-            if(button->metaObject()->indexOfSignal("MenuAboutToShow()")>=0)
-                QMetaObject::invokeMethod(button,"MenuAboutToShow",Qt::DirectConnection);
-        }
-        QSet<QAction *> matches;
-        // Prefer the native Timeline Options row that owns the actual setting.
-        // A different View action's Qt checked flag changed without the
-        // custom-painted popup's mode changing; it is not acceptance evidence.
-        if(ready())for(auto widget:QApplication::allWidgets())if(auto menu=qobject_cast<QMenu *>(widget)) {
-            if(!nativeTimelineOptionsMenu(menu))continue;
-            if(!editButtons.isEmpty() && menu->parentWidget()!=buttons.front())continue;
-            for(auto action:menu->actions())if(nativeEditActionLabel(action,"Fixed Playhead",true))matches.insert(action);
-        }
-        if (matches.size()!=1 || !(*matches.begin())->isEnabled()) return unavailable("fixed-playhead",matches.size(),"Edit's native Fixed Playhead action is unavailable or ambiguous; no scrolling state was changed.");
-        auto action=*matches.begin();
+        auto action=nativeFixedPlayheadAction(editPage?editPage():nullptr);
+        if(!action)return unavailable("fixed-playhead",0,"Edit timeline Fixed Playhead is unavailable or ambiguous.");
         logEvent("command.edit-target.invoke",{{"command","fixed-playhead"},{"object",action->objectName()},
             {"checkable",action->isCheckable()},{"checked_before",action->isChecked()}});
         QAction *target=action;

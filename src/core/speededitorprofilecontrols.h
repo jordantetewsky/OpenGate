@@ -35,7 +35,7 @@ public:
         menu->addSeparator();
         add(menu,"Import Preset…",[this]{
             const auto path=QFileDialog::getOpenFileName(this,"Import Speed Editor preset",{},"Speed Editor profiles (*.json)");
-            if(!path.isEmpty())report(this->profiles->importProfile(path));
+            if(!path.isEmpty() && (!beforeChange || beforeChange()))report(this->profiles->importProfile(path));
         });
         exportAction=add(menu,"Export Saved Preset…",[this]{
             const auto path=QFileDialog::getSaveFileName(this,"Export saved Speed Editor preset",{},"Speed Editor profiles (*.json)");
@@ -56,11 +56,17 @@ public:
                 report(this->profiles->recoverPrevious());
         });
         connect(selector,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index){
-            if(index>=0)report(this->profiles->select(selector->itemData(index).toString()));
+            if(index>=0)selectProfile(selector->itemData(index).toString());
         });
         refresh();
     }
     std::function<void()> changed;
+    std::function<bool()> beforeChange;
+    void selectProfile(const QString &id){
+        if(id==profiles->activeId())return;
+        if(!beforeChange || beforeChange())report(profiles->select(id));else refresh();
+    }
+    bool saveAs(){return nameOperation("Save Speed Editor profile as",true); }
     void refresh() {
         const QSignalBlocker block(selector);
         const auto entries=profiles->list();int index=0;
@@ -91,9 +97,10 @@ private:
     QAction *add(QMenu *menu,const QString &label,std::function<void()> action) {
         auto item=menu->addAction(label);connect(item,&QAction::triggered,this,std::move(action));return item;
     }
-    void nameOperation(const QString &title,bool duplicate) {
+    bool nameOperation(const QString &title,bool duplicate) {
         bool ok=false;const auto name=QInputDialog::getText(this,title,"Name",QLineEdit::Normal,{},&ok);
-        if(ok)report(profiles->create(name,duplicate));
+        if(!ok || (!duplicate && beforeChange && !beforeChange()))return false;
+        const auto error=profiles->create(name,duplicate);report(error);return error.isEmpty();
     }
 };
 }

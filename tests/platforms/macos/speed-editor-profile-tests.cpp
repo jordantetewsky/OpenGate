@@ -79,7 +79,7 @@ int main(int argc,char **argv) {
         check(!owner->current()["controls"].toObject()["in"].toObject()["gestures"].toObject().contains("right"),"UI Native choice resets only selected direction through shared owner");
         OpenGateTest::assignmentChoice(&view,"left")->setCurrentIndex(0);
         view.hide();view.show();check(owner->dirty(),"hide/recall preserves unsaved draft");
-        for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Save")button->click();
+        for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Update Current Profile")button->click();
         check(!owner->dirty(),"real Save control commits profile draft");
     }
     check(bytes(directory.filePath("arrangements.json"))==workspaceBytes,"device operations never change workspace store");

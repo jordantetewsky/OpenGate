@@ -52,6 +52,9 @@ public:
         if(panelFor(widget)!="timeline")return {};
         QList<QGraphicsView *> views;
         for(auto *ancestor=widget;ancestor;ancestor=ancestor->parentWidget()) {
+            if(ancestor->objectName()=="openGateTimelineContentViewport") {
+                views=ancestor->findChildren<QGraphicsView *>("m_TiTimelineView",Qt::FindDirectChildrenOnly);break;
+            }
             if(ancestor->objectName()=="m_TiTimelineView") {
                 if(auto *view=qobject_cast<QGraphicsView *>(ancestor))views.append(view);break;
             }

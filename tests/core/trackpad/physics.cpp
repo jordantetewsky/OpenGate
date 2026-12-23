@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/trackpadphysics.h"
+#include "../../../src/core/timelineclipfollow.h"
 #include "../../../src/core/trackpadwheellifecycle.h"
 #include <cassert>
 #include <cmath>
@@ -7,6 +8,19 @@
 
 using Physics=Unbound::TrackpadPhysics;
 int main() {
+    using Unbound::timelineClipFollowOffset;
+    assert(timelineClipFollowOffset(100,200,500,1)==0);
+    assert(timelineClipFollowOffset(440,490,500,1)>0);
+    assert(timelineClipFollowOffset(5,55,500,-1)<0);
+    assert(timelineClipFollowOffset(-150,-100,500,1)<0);
+    assert(timelineClipFollowOffset(510,560,500,-1)>0);
+    assert(timelineClipFollowOffset(-500,1000,500,1)>0);
+    assert(timelineClipFollowOffset(-500,1000,500,-1)<0);
+    using Unbound::ClipMoveFollow;
+    assert(timelineClipFollowOffset(440,490,500,1,ClipMoveFollow::PageJump)>400);
+    assert(timelineClipFollowOffset(5,55,500,-1,ClipMoveFollow::PageJump)<-400);
+    assert(timelineClipFollowOffset(440,490,500,1,ClipMoveFollow::Off)==0);
+    assert(timelineClipFollowOffset(-100,-50,500,1,ClipMoveFollow::PageJump)==0);
     Physics::Settings settings;
     settings.three=Physics::Mode::Linear;
     settings.four=Physics::Mode::Off;
@@ -290,6 +304,33 @@ int main() {
         for(int i=1;i<=160;++i){const int delta=point(54.8+i*.02,sign*(160+i)*.007);assert(delta*sign<=0);resumed+=delta;}
         for(int i=1;i<=160;++i)reverse+=point(58+i*.02,sign*(320-i)*.007);
         assert(forward*sign<0 && resumed*sign<0 && reverse*sign>0);
+    }
+    // A human horizontal reversal often has some vertical drift at each
+    // turnaround. That alone must never promote it into continuous rotation.
+    settings.three=Physics::Mode::Combined;settings.threeVertical=true;settings.threeLockAxis=true;
+    engine.configure(settings);int changes=0,previousDirection=0;
+    for(int i=0;i<1200;++i) {
+        const double angle=.785398+i*.014;
+        const int delta=engine.sample({65+i*.025,.5+.17*std::cos(angle),.5+.025*std::sin(angle+.3)+.0012*std::sin(i*.7),3,8});
+        if(!delta)continue;
+        assert(engine.axis()==Physics::Axis::Horizontal);
+        if(previousDirection*delta<0)++changes;
+        previousDirection=delta>0?1:-1;
+    }
+    assert(changes>=5);
+    // Slow, differently sized noisy circles begin as a short horizontal
+    // swipe, then become rotary before the tangent reverses horizontally.
+    settings.four=Physics::Mode::Combined;settings.fourVertical=true;settings.fourLockAxis=true;
+    for(int sign:{-1,1})for(double radius:{.02,.04,.08,.12})for(double speed:{.006,.02,.05}) {
+        engine.configure(settings);int frames=0;bool rotary=false;
+        for(int i=0;i<int(18.84/speed);++i) {
+            const double angle=1.5707963267948966+sign*i*speed;
+            const double r=radius+.0015*std::sin(i*.7);
+            const int delta=engine.sample({70+i*.025,.5+r*std::cos(angle),.5+r*std::sin(angle)*1.05,4,8});
+            assert(delta*sign<=0);frames+=delta;
+            if(delta && engine.axis()==Physics::Axis::Circular)rotary=true;
+        }
+        assert(rotary && frames*sign<0);
     }
     settings.three=Physics::Mode::Combined;
     // Four fingers can momentarily be reported as three. Resume the same

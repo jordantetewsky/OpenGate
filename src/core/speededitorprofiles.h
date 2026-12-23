@@ -55,7 +55,7 @@ public:
         const auto problem=validName(name);if(!problem.isEmpty())return problem;
         auto profile=duplicate?current():SpeedEditorProfile::native();
         profile["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);profile["name"]=name.trimmed();
-        return append(profile);
+        return append(profile,duplicate);
     }
     QString rename(const QString &name) {
         if(!writable())return protectedError();
@@ -202,8 +202,9 @@ private:
         return {};
     }
     QString protectedError() const {return failure.isEmpty()?QString("Native Speed Editor is read-only. Create a custom profile first."):failure;}
-    QString append(const QJsonObject &profile) {
+    QString append(const QJsonObject &profile,bool clearDraft=false) {
         auto next=state;auto entries=next["profiles"].toArray();entries.append(profile);
+        if(clearDraft){auto drafts=next["drafts"].toObject();drafts.remove(activeId());next["drafts"]=drafts;}
         next["profiles"]=entries;next["active"]=profile["id"];return commit(next);
     }
     QString commit(QJsonObject next) {

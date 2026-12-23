@@ -33,9 +33,18 @@ private:
     void update(){
         const auto viewport=area->viewport();const auto bar=area->horizontalScrollBar();
         const bool fits=viewport->width()>=40 && viewport->height()>=24;
-        left->move(0,qMax(0,(viewport->height()-24)/2));right->move(qMax(0,viewport->width()-18),qMax(0,(viewport->height()-24)/2));
-        left->setVisible(fits&&bar->value()>bar->minimum());right->setVisible(fits&&bar->value()<bar->maximum());
-        left->raise();right->raise();
+        const int y=qMax(0,(viewport->height()-24)/2);
+        const auto place=[this](QToolButton *button,QPoint position,bool shown){
+            if(button->pos()!=position)button->move(position);
+            if(button->isHidden()==shown)button->setVisible(shown);
+            if(shown){
+                const auto siblings=button->parentWidget()->children();
+                const int content=siblings.indexOf(area->widget());
+                if(content>=0 && siblings.indexOf(button)<content)button->raise();
+            }
+        };
+        place(left,{0,y},fits&&bar->value()>bar->minimum());
+        place(right,{qMax(0,viewport->width()-18),y},fits&&bar->value()<bar->maximum());
     }
     QScrollArea *area;QToolButton *left,*right;
 };

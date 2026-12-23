@@ -307,6 +307,9 @@ protected:
             if (event->type() == QEvent::MouseButtonRelease || event->type()==QEvent::Hide || event->type()==QEvent::UngrabMouse) {headerPressed = false;pressedHeader=nullptr;}
         }
         if (object == host && event->type() == QEvent::Close) {
+            for(auto member:members)if(member && member->beforeUserClose && !member->beforeUserClose()){
+                static_cast<QCloseEvent *>(event)->ignore();return true;
+            }
             setWindowHidden(true,false); static_cast<QCloseEvent *>(event)->accept(); return true;
         }
         if (object==host && event->type()==QEvent::DynamicPropertyChange &&

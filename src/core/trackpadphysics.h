@@ -93,8 +93,9 @@ public:
         }
         headingX+=dx;headingY+=dy;
         double turn=0,turnInterval=dt;
-        const double headingDistance=selected==Mode::Circular?0.006:0.003;
-        if(std::hypot(headingX,headingY)>=headingDistance) {
+        const double headingDistance=selected==Mode::Circular || (gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal)?0.012:0.003;
+        const bool newChord=std::hypot(headingX,headingY)>=headingDistance;
+        if(newChord) {
             const double heading=std::atan2(headingY,headingX);
             if(haveHeading) {
                 const double difference=std::remainder(heading-lastHeading,2*pi);
@@ -121,7 +122,17 @@ public:
         double curve=0,absoluteCurve=0;
         const auto available=std::min(turnCount,turns.size());
         for(std::size_t i=0;i<available;++i){curve+=turns[i];absoluteCurve+=std::abs(turns[i]);}
+        double recentCurve=0,recentAbsolute=0;
+        const auto recent=std::min(available,std::size_t(6));
+        for(std::size_t i=0;i<recent;++i){const auto value=turns[(turnCount-1-i)%turns.size()];recentCurve+=value;recentAbsolute+=std::abs(value);}
         const double efficiency=path>0?std::hypot(travelX,travelY)/path:0;
+        const bool lateralExcursion=maxTravelY>=std::max(0.006,0.40*maxTravelX);
+        const bool continuingArc=recent>=2 && path>=0.025 && lateralExcursion && efficiency<0.995 &&
+            std::abs(recentCurve)>=0.22 && std::abs(recentCurve)>=0.65*recentAbsolute;
+        // When a previously horizontal swipe reaches a clearly vertical
+        // tangent, the path has bent even if noisy local turns canceled.
+        const bool verticalTangent=newChord && haveHeading && path>=0.022 && lateralExcursion &&
+            efficiency<0.997 && std::abs(std::sin(lastHeading))>=0.80;
         // A mapped directional edit must survive small bends in an ordinary
         // swipe. Require consistent curvature and real loss of straight-line
         // efficiency before committing the circular route. Free jog retains
@@ -149,12 +160,13 @@ public:
                 motion=(vertical?travelY:travelX)*settings.linearSensitivity;admissionInterval=next.time-beganAt;
                 admittedMotion=!vertical;
             }
-        } else if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && curved && maxTravelY>=0.006) {
+        } else if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && (continuingArc || verticalTangent)) {
             // A horizontal stroke can become a circle. Keep the direction the
             // editor was already moving, regardless of which side of the arc
             // the fingers started on. Reversing the rotation reverses motion.
             const double initial=lastDirection?lastDirection:(travelX<0?-1:1);
-            circularSign=initial*curve<0?-1:1;
+            const double arcTurn=continuingArc?recentCurve:-initial*std::sin(lastHeading);
+            circularSign=initial*arcTurn<0?-1:1;
             selected=Mode::Circular;velocity=0;fraction=0;motion=0;rotationDirection=initial;oppositeTurn=0;
         } else if(selected==Mode::Automatic) {
             if(curved) {
@@ -214,6 +226,10 @@ public:
                 else {
                     lastDirection=direction;motion=oppositeLinear*settings.linearSensitivity;
                     oppositeLinear=0;fraction=0;velocity=0;admittedMotion=true;
+                    // A confirmed straight reversal starts a new chord, so
+                    // its previous stroke cannot masquerade as curvature.
+                    path=travelX=travelY=maxTravelX=maxTravelY=0;
+                    headingX=headingY=0;haveHeading=false;turnCount=0;
                 }
             } else oppositeLinear=0;
         }

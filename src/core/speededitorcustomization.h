@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "profileeditfooter.h"
 #include "speededitordiagram.h"
 #include "nativecommandbrowser.h"
 #include "speededitorprofilecontrols.h"
@@ -18,7 +19,8 @@ public:
         NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot,RuntimeStatus runtimeStatus={})
         :QWidget(owner),profileOwner(std::move(profiles)),runtimeStatus(std::move(runtimeStatus)) {
         setObjectName("openGateSpeedEditorCustomization");
-        auto layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);
+        auto outer=new QVBoxLayout(this);outer->setContentsMargins(20,12,20,16);
+        auto layout=ProfileEditFooter::scrollBody(this,outer);layout->setContentsMargins(0,0,0,0);
         auto header=new QHBoxLayout;
         header->addWidget(new QLabel("Speed Editor Customization",this));
         header->addStretch();header->addWidget(new QLabel("Context",this));
@@ -42,11 +44,16 @@ public:
         browser=new NativeCommandBrowser(lowerContent,std::move(loader));lower->addWidget(browser,3);
         splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         splitter->handle(1)->setToolTip("Drag to resize the Speed Editor diagram. This divider position is remembered.");
-        auto footer=new QHBoxLayout;footer->addStretch();
-        auto close=new QPushButton("Close",this);save=new QPushButton("Save",this);
-        footer->addWidget(close);footer->addWidget(save);layout->addLayout(footer);
-        connect(close,&QPushButton::clicked,this,[this]{if(closeRequested)closeRequested();});
-        connect(save,&QPushButton::clicked,this,[this]{profileControls->report(profileOwner->save());});
+        footer=new ProfileEditFooter(this);outer->addWidget(footer);save=footer->save;
+        const auto apply=[this]{const auto error=profileOwner->save();profileControls->report(error);return error.isEmpty();};
+        const auto discard=[this]{const auto error=profileOwner->discard();profileControls->report(error);return error.isEmpty();};
+        const auto copy=[this]{return profileControls->saveAs();};
+        resolvePending=[this,apply,discard,copy]{return footer->resolve(profileOwner->dirty(),apply,copy,discard);};
+        profileControls->beforeChange=resolvePending;
+        connect(footer->close,&QPushButton::clicked,this,[this]{if(closeRequested)closeRequested();});
+        connect(save,&QPushButton::clicked,this,[apply]{apply();});
+        connect(footer->discard,&QPushButton::clicked,this,[discard]{discard();});
+        connect(footer->saveAs,&QPushButton::clicked,this,[copy]{copy();});
         connect(reset,&QPushButton::clicked,this,[this]{
             if(behaviorControls->confirmReset())profileControls->report(profileOwner->resetKey(diagram->selectedKey()));
         });
@@ -102,9 +109,10 @@ public:
         browser->assignRequested={};browser->catalogChanged={};browser->choiceCanceled={};
         rows->revealRequested={};rows->selectionUpdated={};rows->chooseCommandRequested={};rows->editRequested={};behaviorControls->behaviorRequested={};
     }
-    void selectProfile(const QString &id){profileControls->report(profileOwner->select(id));}
+    void selectProfile(const QString &id){profileControls->selectProfile(id);}
     bool bindNativeCommands(QWidget *editor) {return browser->bind(editor);}
     std::function<void()> closeRequested;
+    std::function<bool()> resolvePending;
 private:
     SpeedEditorDiagram *diagram;
     NativeCommandBrowser *browser;
@@ -115,11 +123,13 @@ private:
     SpeedEditorAssignmentRows *rows;
     QComboBox *contextChoice;
     QPushButton *save,*reset;
+    ProfileEditFooter *footer;
     QLabel *notice;
     void refresh() {
         const auto controls=profileOwner->current()["controls"].toObject();
         behaviorControls->showControl(diagram->selectedKey(),controls,profileOwner->writable(),profileOwner->error().isEmpty());
-        refreshRows();save->setEnabled(profileOwner->writable() && profileOwner->dirty());
+        refreshRows();footer->refresh(profileOwner->dirty(),profileOwner->writable(),profileOwner->current()["name"].toString());
+        footer->saveAs->setEnabled(profileOwner->error().isEmpty());
         reset->setEnabled(profileOwner->writable() && controls.contains(diagram->selectedKey()));
         browser->setProfile(profileOwner->current());refreshDiagram();
         const auto runtime=runtimeStatus?runtimeStatus(diagram->selectedKey()):QString("Hardware remapping is not active.");

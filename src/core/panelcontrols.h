@@ -477,6 +477,8 @@ public:
                 revealOwnedPanel(Unbound::InputCustomizationPanel::id());return true;
             };
             commands->customizationPanelRequested=[this]{revealOwnedPanel(Unbound::InputCustomizationPanel::id());};
+            for(auto &panel:panels)if(panel.name==Unbound::InputCustomizationPanel::id())
+                panel.session->beforeUserClose=[this]{return inputCustomizationPanel.resolvePendingProfiles();};
             inputCustomizationPanel.closeRequested=[this]{
                 for(int i=0;i<panels.size();++i)if(panels[i].name==Unbound::InputCustomizationPanel::id())showPanel(i,false);
             };
@@ -651,7 +653,7 @@ public:
         qDeleteAll(groups); groups.clear();
         delete nativeMenus;
         qApp->removeEventFilter(this);
-        for (auto &panel : panels) { panel.session->prepareFloating = {}; panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
+        for (auto &panel : panels) { panel.session->beforeUserClose = {}; panel.session->prepareFloating = {}; panel.session->expandedClosed = {}; panel.session->changed = {}; panel.session->arrangementChanged = {}; panel.session->attachRequested = {}; panel.session->beforeLayoutTransfer = {}; }
     }
 protected:
     void closeEvent(QCloseEvent *event) override
@@ -712,6 +714,7 @@ private:
     }
     void showPanel(int i,bool visible,bool activate=true)
     {
+        if(!visible && panels[i].name==Unbound::InputCustomizationPanel::id() && !inputCustomizationPanel.resolvePendingProfiles())return;
         if(visible&&panels[i].name==Unbound::InputCustomizationPanel::id())inputCustomizationPanel.recalled();
         if(visible&&(panels[i].name==Unbound::ColorManagerPanel::id()||panels[i].name==Unbound::InputCustomizationPanel::id()||panels[i].name=="openGateGestureMonitor")&&!panels[i].session->active()){requestUndock(i);return;}
         if(!visible && expansionController->retainsExpansionOnHide(i)){expansionController->close(i);return;}

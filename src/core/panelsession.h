@@ -89,6 +89,7 @@ public:
     std::function<QWidget *(QWidget *)> headerAccessory;
     std::function<void()> changed;
     std::function<void()> expandedClosed;
+    std::function<bool()> beforeUserClose;
     std::function<void()> arrangementChanged;
     std::function<void(WorkspaceFloatingHost *)> prepareFloating;
     std::function<void()> releaseGroup;
@@ -625,6 +626,7 @@ protected:
             static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName()=="unboundPinned" && arrangementChanged)
             arrangementChanged();
         if (object == host && event->type() == QEvent::Close) {
+            if(beforeUserClose && !beforeUserClose()){static_cast<QCloseEvent *>(event)->ignore();return true;}
             setHiddenByUser(true);
             logEvent(QStringLiteral("panel.close.result"), {{"success", true}, {"action", "hide"}});
             static_cast<QCloseEvent *>(event)->accept();

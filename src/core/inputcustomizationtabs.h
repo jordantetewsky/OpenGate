@@ -44,6 +44,12 @@ class InputCustomizationTabs : public QTabWidget {
 public:
     explicit InputCustomizationTabs(QWidget *parent=nullptr):QTabWidget(parent) {
         setTabBar(new InputCustomizationTabBar(this));
+        connect(this,&QTabWidget::currentChanged,this,[this]{updateGeometry();});
+    }
+    QSize minimumSizeHint() const override {
+        if(currentIndex()==0)return QTabWidget::minimumSizeHint();
+        const auto minimum=currentWidget()?currentWidget()->minimumSizeHint():QSize(520,160);
+        return QSize(qMax(520,minimum.width()+8),tabBar()->sizeHint().height()+qMax(160,minimum.height()));
     }
 };
 }

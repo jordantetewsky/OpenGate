@@ -90,7 +90,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     check(diagram->button("shtl")->hasModeIndicator() && diagram->button("scrl")->hasModeIndicator() &&
         !diagram->button("cam_1")->hasModeIndicator() && diagram->button("shtl")->toolTip().contains(labels[2]) &&
         diagram->button("shtl")->toolTip().contains(labels[3]),"mode indicator and tooltip describe both directions without claiming live LED state");
-    for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Save")button->click();
+    for(auto button:view.findChildren<QPushButton *>())if(button->text()=="Update Current Profile")button->click();
     check(!owner->dirty(),"assembled Save commits command assignments");
     const auto expected=owner->current();
     control("cam_1");selectAssignmentRow(&view,"press");QApplication::processEvents();

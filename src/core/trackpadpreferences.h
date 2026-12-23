@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadphysics.h"
+#include "timelineclipfollow.h"
 #include "trackpadgesturebindings.h"
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
@@ -10,11 +11,11 @@
 #include <functional>
 
 namespace Unbound {
-// Sole owner of the global enable switch and independently selectable Trackpad
-// Physics profiles. Version 1 settings migrate into the first saved profile.
+// Sole owner of global Trackpad preferences and independently selectable motion
+// profiles. Older per-profile preferences migrate from the active profile.
 class TrackpadPreferences {
 public:
-    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;bool hapticFrames=false;TrackpadPhysics::Settings motion;QJsonObject bindings;};
+    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;bool hapticFrames=false;ClipMoveFollow clipMoveFollow=ClipMoveFollow::PageJump;TrackpadPhysics::Settings motion;QJsonObject bindings;};
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
         profiles.append(profile("default","Default",{}));active="default";
         QFile file(this->path);if(!file.exists())return;
@@ -39,10 +40,12 @@ public:
         }
         if(!found){failure="Active Trackpad profile is unavailable.";return;}
         profiles=entries;active=data["active"].toString();current=loaded;current.enabled=data["enabled"].toBool();
+        if(data["global"].isObject())decodeGlobal(data["global"].toObject(),current);
     }
     Value value() const {return current;}
     QString error() const {return failure;}
     QString activeId() const{return active;}
+    QString activeName() const{const auto index=find(active);return index<0?QString():profiles[index].toObject()["name"].toString();}
     QJsonArray list() const{return profiles;}
     std::function<void(Value)> changed;
     std::function<void()> selectionChanged;
@@ -53,10 +56,17 @@ public:
         entries.replace(index,profile(active,entries[index].toObject()["name"].toString(),next));
         return commit(entries,active,next);
     }
+    QString saveGlobal(Value next) {
+        auto committed=current;copyGlobal(next,committed);return commit(profiles,active,committed);
+    }
+    static void copyGlobal(const Value &from,Value &to) {
+        to.enabled=from.enabled;to.flickEnabled=from.flickEnabled;to.pinchZoom=from.pinchZoom;
+        to.hapticFrames=from.hapticFrames;to.clipMoveFollow=from.clipMoveFollow;
+    }
     QString select(const QString &id) {
         const auto index=find(id);if(index<0)return "Trackpad profile no longer exists.";
         Value next;if(!decode(profiles[index].toObject()["settings"].toObject(),next))return "Invalid Trackpad profile.";
-        next.enabled=current.enabled;return commit(profiles,id,next);
+        copyGlobal(current,next);return commit(profiles,id,next);
     }
     QString create(QString name,bool duplicate) {
         return insert(std::move(name),duplicate?current:Value{});
@@ -65,6 +75,9 @@ public:
     QString exportProfile(const QString &destination) const {
         const int index=find(active);if(index<0)return "Active Trackpad profile is unavailable.";
         auto saved=profiles[index].toObject();saved.remove("id");
+        auto settings=saved["settings"].toObject();
+        for(const auto &key:encodeGlobal(current).keys())settings.remove(key);
+        saved["settings"]=settings;
         return AtomicJsonFile::write(destination,{{"format","opengate-trackpad-profile"},{"version",1},{"profile",saved}})?QString():QString("Could not export Trackpad profile.");
     }
     QString importProfile(const QString &source) {
@@ -89,7 +102,7 @@ public:
         const auto index=find(active);if(index<0)return "Trackpad profile no longer exists.";
         auto entries=profiles;entries.removeAt(index);const auto row=entries.first().toObject();
         Value next;if(!decode(row["settings"].toObject(),next))return "Invalid Trackpad profile.";
-        next.enabled=current.enabled;return commit(entries,row["id"].toString(),next);
+        copyGlobal(current,next);return commit(entries,row["id"].toString(),next);
     }
 private:
     QString path,failure,active;
@@ -98,7 +111,7 @@ private:
     QString insert(QString name,Value next) {
         name=name.trimmed();const auto error=validName(name);if(!error.isEmpty())return error;
         if(profiles.size()>=256)return "Too many Trackpad profiles.";
-        const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);next.enabled=current.enabled;
+        const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);copyGlobal(current,next);
         auto entries=profiles;entries.append(profile(id,name,next));return commit(entries,id,next);
     }
     int find(const QString &id) const {
@@ -113,7 +126,7 @@ private:
     }
     QString commit(const QJsonArray &entries,const QString &id,Value next) {
         if(!failure.isEmpty())return failure;
-        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",2},{"enabled",next.enabled},{"active",id},{"profiles",entries}}))
+        if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",2},{"enabled",next.enabled},{"active",id},{"profiles",entries},{"global",encodeGlobal(next)}}))
             return "Trackpad preferences could not be saved.";
         const auto oldNames=profileNames(profiles);const auto oldId=active;
         profiles=entries;active=id;current=next;if(changed)changed(current);
@@ -123,14 +136,21 @@ private:
         QStringList names;for(const auto &entry:entries){const auto row=entry.toObject();names.append(row["id"].toString());names.append(row["name"].toString());}return names;
     }
     static QJsonObject profile(const QString &id,const QString &name,const Value &value) {
-        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"pinchZoom",value.pinchZoom},{"hapticFrames",value.hapticFrames},{"gestureModesVersion",1},{"three",int(value.motion.three==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.three)},{"four",int(value.motion.four==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.four)},
+        const QJsonObject settings{{"gestureModesVersion",1},{"three",int(value.motion.three==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.three)},{"four",int(value.motion.four==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.four)},
             {"combinedThree",value.motion.three==TrackpadPhysics::Mode::Combined},{"combinedFour",value.motion.four==TrackpadPhysics::Mode::Combined},
             {"linear",value.motion.linearSensitivity},{"circular",value.motion.circularSensitivity},{"flick",value.motion.flickHalfLife},
             {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings}};
         return {{"id",id},{"name",name},{"settings",settings}};
     }
+    static QJsonObject encodeGlobal(const Value &v) {
+        return {{"flickEnabled",v.flickEnabled},{"pinchZoom",v.pinchZoom},{"hapticFrames",v.hapticFrames},{"clipMoveFollow",int(v.clipMoveFollow)}};
+    }
+    static void decodeGlobal(const QJsonObject &data,Value &value) {
+        value.flickEnabled=data["flickEnabled"].toBool(value.flickEnabled);value.pinchZoom=data["pinchZoom"].toBool(true);value.hapticFrames=data["hapticFrames"].toBool(false);
+        value.clipMoveFollow=ClipMoveFollow(std::clamp(data["clipMoveFollow"].toInt(int(ClipMoveFollow::PageJump)),0,2));
+    }
     static bool decode(const QJsonObject &data,Value &value) {
-        value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);value.pinchZoom=data["pinchZoom"].toBool(true);value.hapticFrames=data["hapticFrames"].toBool(false);
+        value.enabled=data["enabled"].toBool();decodeGlobal(data,value);
         value.motion.three=mode(data["three"],value.motion.three);value.motion.four=mode(data["four"],value.motion.four);
         value.motion.linearSensitivity=std::clamp(data["linear"].toDouble(180),20.0,600.0);
         value.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);

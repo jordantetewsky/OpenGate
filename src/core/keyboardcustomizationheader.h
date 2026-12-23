@@ -3,7 +3,7 @@
 #include <QEvent>
 #include <QLayout>
 #include <QPointer>
-#include <QTimer>
+#include <QScopedValueRollback>
 #include <QWidget>
 
 namespace Unbound {
@@ -19,34 +19,36 @@ public:
         auto *owner=new KeyboardCustomizationHeader(editor,keyboard,header);
         owner->align();
     }
+    static void settle(QWidget *editor) {
+        if(!editor)return;
+        for(auto *child:editor->findChildren<QObject *>("openGateKeyboardCustomizationHeader",Qt::FindDirectChildrenOnly))
+            static_cast<KeyboardCustomizationHeader *>(child)->align();
+    }
 protected:
     bool eventFilter(QObject *,QEvent *event) override {
-        if(event->type()==QEvent::Resize || event->type()==QEvent::Show || event->type()==QEvent::FontChange) {
-            if(!refresh.isActive())refresh.start();
-        }
+        if(event->type()==QEvent::Resize || event->type()==QEvent::Show || event->type()==QEvent::FontChange)align();
         return false;
     }
 private:
     QPointer<QWidget> keyboard,header;
-    QTimer refresh;
+    bool aligning=false;
     KeyboardCustomizationHeader(QWidget *editor,QWidget *keyboard,QWidget *header)
         :QObject(editor),keyboard(keyboard),header(header) {
         setObjectName("openGateKeyboardCustomizationHeader");
-        refresh.setSingleShot(true);refresh.setInterval(0);
-        connect(&refresh,&QTimer::timeout,this,[this]{align();});
         keyboard->installEventFilter(this);editor->installEventFilter(this);
     }
     void align() {
-        if(!keyboard || !keyboard->parentWidget())return;
+        if(aligning || !keyboard || !keyboard->parentWidget())return;
+        QScopedValueRollback<bool> guard(aligning,true);
         auto *row=keyboard->parentWidget()->layout();
         if(!row || row->indexOf(keyboard)<0)return;
-        row->setAlignment(keyboard,Qt::AlignHCenter);
+        if(row->itemAt(row->indexOf(keyboard))->alignment()!=Qt::AlignHCenter)row->setAlignment(keyboard,Qt::AlignHCenter);
         const int cap=qMax(keyboard->minimumSizeHint().width(),qRound(keyboard->height()*5.0));
         if(cap>0 && keyboard->maximumWidth()!=cap)keyboard->setMaximumWidth(cap);
         if(!header || !header->parentWidget())return;
         auto *headerLayout=header->parentWidget()->layout();
         if(!headerLayout || headerLayout->indexOf(header)<0)return;
-        headerLayout->setAlignment(header,Qt::AlignHCenter);
+        if(headerLayout->itemAt(headerLayout->indexOf(header))->alignment()!=Qt::AlignHCenter)headerLayout->setAlignment(header,Qt::AlignHCenter);
         // Both widgets use the native keyboard's bounded diagram width. A
         // fixed header width prevents the native preset row's short size hint
         // from collapsing the title and preset controls into its center.
