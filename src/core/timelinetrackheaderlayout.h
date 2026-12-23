@@ -79,7 +79,9 @@ struct TimelineTrackHeaderLayout {
     }
     double maximumOffset() const {return qMax(0.,nativeWidth-nominalWidth/ratio);}
     QPointF toNative(QPointF point) const {
-        const auto parts=slices();
+        return toNative(point, slices());
+    }
+    QPointF toNative(QPointF point, const QVector<Slice> &parts) const {
         for(auto it=parts.crbegin();it!=parts.crend();++it)if(it->target.contains(point) && !it->target.isEmpty()) {
             if(it->background)return {nativeWidth-1,it->source.top()+(point.y()-it->target.top())*it->source.height()/it->target.height()};
             return it->source.topLeft()+QPointF((point.x()-it->target.x())*it->source.width()/it->target.width(),
@@ -89,8 +91,11 @@ struct TimelineTrackHeaderLayout {
         return point;
     }
     QRegion presentationDamage(const QRectF &native,double scale) const {
+        return presentationDamage(native, scale, slices());
+    }
+    QRegion presentationDamage(const QRectF &native,double scale,const QVector<Slice> &parts) const {
         QRegion result;
-        for(const auto &slice:slices()) {
+        for(const auto &slice:parts) {
             const auto hit=native.intersected(slice.source);if(hit.isEmpty() || slice.source.isEmpty())continue;
             if(slice.background){result+=QRectF(slice.target.topLeft()*scale,slice.target.size()*scale).toAlignedRect();continue;}
             const double x=slice.target.width()/slice.source.width(),y=slice.target.height()/slice.source.height();

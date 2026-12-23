@@ -264,7 +264,7 @@ private:
             minimumSize().expandedTo(minimumSizeHint()).expandedTo(QSize(80, 40)), maximumSize()));
         else {
             const QRect desired(startGeometry.topLeft() + delta, size());
-            setGeometry(desired);
+            if (geometry() != desired) setGeometry(desired);
             geometryTrace.sample(this,global,desired,"after-set-geometry");
             if (movedEnough) previewSnap(desired, bypass);
             else { snapPosition = {}; attachmentTarget = nullptr; hidePreviews(); }
@@ -380,12 +380,11 @@ private:
                 label->setStyleSheet(QStringLiteral("background:#34475b; color:white; border:1px solid #80a5c9; border-radius:4px;"));
                 dropMarker = label;
             }
-            dropMarker->setToolTip(chosen.edge == Qt::Edge(0) ? QStringLiteral("Add as tab") :
-                attachmentTarget && attachmentTarget->isWindow() && surfacesAreGrouped(attachmentTarget) ? QStringLiteral("Split group") : QStringLiteral("Split panel"));
             const auto caption = dropCaption(drop.placement, !dockSectionKey(surface).isEmpty()?QStringLiteral("entire stack"):surface ? surface->windowTitle() : QString(),
                 surface && surface->isWindow() && surfacesAreGrouped(surface));
             auto label = static_cast<QLabel *>(dropMarker);
-            label->setText(caption); label->setToolTip(caption);
+            if (label->text() != caption) label->setText(caption);
+            if (label->toolTip() != caption) label->setToolTip(caption);
             const QSize labelSize(qMax(120, label->fontMetrics().horizontalAdvance(caption) + 24), 26);
             const QRect labelFrame(chosen.target.center() - QPoint(labelSize.width()/2, labelSize.height()/2), labelSize);
             if (dropMarker->geometry() != labelFrame) dropMarker->setGeometry(labelFrame);

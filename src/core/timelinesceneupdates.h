@@ -116,16 +116,19 @@ protected:
             NativeCommandActivity::shared()->completed(QStringLiteral("native-timeline-input"));
         refresh();
         if(event->type()==QEvent::Paint && captureActive())return false;
+        bool mappedViewportPaint = false;
         if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
             QList<QRectF> rects;
             for(const auto &rect:static_cast<QPaintEvent *>(event)->region())rects.append(view->mapToScene(rect).boundingRect());
             if(damaged)damaged(rects);
-        } else if(observeViewportPaint && event->type()==QEvent::Paint && !view->viewport()->testAttribute(Qt::WA_WState_InPaintEvent)) {
+        } else if(observeViewportPaint && event->type()==QEvent::Paint) {
             // Child paints caused by the parent's paint are already covered by
             // that parent's damage; they are not new full-widget invalidations.
             for(const auto &entry:nestedViews)if(entry.view && object==entry.view->viewport()) {
+                mappedViewportPaint = true;
                 if(entry.view->scene()!=entry.scene)requestLayout();
-                mappedDamage(entry.view,entry.proxy,static_cast<QPaintEvent *>(event)->region());
+                if (!view->viewport()->testAttribute(Qt::WA_WState_InPaintEvent))
+                    mappedDamage(entry.view,entry.proxy,static_cast<QPaintEvent *>(event)->region());
                 break;
             }
         }
@@ -139,7 +142,7 @@ protected:
             requestLayout();break;
         default:break;
         }
-        if(repaint && ((event->type()==QEvent::Paint && object!=view && object!=view->viewport()) || event->type()==QEvent::KeyPress ||
+        if(repaint && ((event->type()==QEvent::Paint && object!=view && object!=view->viewport() && !mappedViewportPaint) || event->type()==QEvent::KeyPress ||
             event->type()==QEvent::InputMethod || event->type()==QEvent::FocusIn || event->type()==QEvent::FocusOut))repaint();
         return false;
     }
