@@ -126,11 +126,12 @@ public:
         const auto recent=std::min(available,std::size_t(6));
         for(std::size_t i=0;i<recent;++i){const auto value=turns[(turnCount-1-i)%turns.size()];recentCurve+=value;recentAbsolute+=std::abs(value);}
         const double efficiency=path>0?std::hypot(travelX,travelY)/path:0;
-        const bool continuingArc=recent>=2 && path>=0.025 && maxTravelY>=0.006 && efficiency<0.995 &&
+        const bool lateralExcursion=maxTravelY>=std::max(0.006,0.40*maxTravelX);
+        const bool continuingArc=recent>=2 && path>=0.025 && lateralExcursion && efficiency<0.995 &&
             std::abs(recentCurve)>=0.22 && std::abs(recentCurve)>=0.65*recentAbsolute;
         // When a previously horizontal swipe reaches a clearly vertical
         // tangent, the path has bent even if noisy local turns canceled.
-        const bool verticalTangent=newChord && haveHeading && path>=0.022 && maxTravelY>=0.006 &&
+        const bool verticalTangent=newChord && haveHeading && path>=0.022 && lateralExcursion &&
             efficiency<0.997 && std::abs(std::sin(lastHeading))>=0.80;
         // A mapped directional edit must survive small bends in an ordinary
         // swipe. Require consistent curvature and real loss of straight-line
@@ -225,6 +226,10 @@ public:
                 else {
                     lastDirection=direction;motion=oppositeLinear*settings.linearSensitivity;
                     oppositeLinear=0;fraction=0;velocity=0;admittedMotion=true;
+                    // A confirmed straight reversal starts a new chord, so
+                    // its previous stroke cannot masquerade as curvature.
+                    path=travelX=travelY=maxTravelX=maxTravelY=0;
+                    headingX=headingY=0;haveHeading=false;turnCount=0;
                 }
             } else oppositeLinear=0;
         }

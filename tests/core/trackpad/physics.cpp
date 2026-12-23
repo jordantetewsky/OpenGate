@@ -305,6 +305,19 @@ int main() {
         for(int i=1;i<=160;++i)reverse+=point(58+i*.02,sign*(320-i)*.007);
         assert(forward*sign<0 && resumed*sign<0 && reverse*sign>0);
     }
+    // A human horizontal reversal often has some vertical drift at each
+    // turnaround. That alone must never promote it into continuous rotation.
+    settings.three=Physics::Mode::Combined;settings.threeVertical=true;settings.threeLockAxis=true;
+    engine.configure(settings);int changes=0,previousDirection=0;
+    for(int i=0;i<1200;++i) {
+        const double angle=.785398+i*.014;
+        const int delta=engine.sample({65+i*.025,.5+.17*std::cos(angle),.5+.025*std::sin(angle+.3)+.0012*std::sin(i*.7),3,8});
+        if(!delta)continue;
+        assert(engine.axis()==Physics::Axis::Horizontal);
+        if(previousDirection*delta<0)++changes;
+        previousDirection=delta>0?1:-1;
+    }
+    assert(changes>=5);
     // Slow, differently sized noisy circles begin as a short horizontal
     // swipe, then become rotary before the tangent reverses horizontally.
     settings.four=Physics::Mode::Combined;settings.fourVertical=true;settings.fourLockAxis=true;
