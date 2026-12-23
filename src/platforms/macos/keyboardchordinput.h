@@ -43,7 +43,9 @@ class KeyboardChordInput : public QObject {
     bool busy() const {
         return !pending.isEmpty() || !owned.isEmpty();
     }
-    bool awaitingKey(int physical) const {return pending.contains(physical);}
+    bool awaitingKey(int combined) const {
+        return modifiers==(combined & KeyboardChord::modifierMask) && pending.contains(KeyboardChord::physical(combined));
+    }
     bool owns(int physical) const {
         return pending.contains(physical) || owned.contains(physical);
     }

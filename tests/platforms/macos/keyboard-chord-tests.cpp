@@ -125,6 +125,7 @@ int main(int argc, char **argv) {
     routes = {{shifted, "shifted", "press", 40, 300}};
     assert(!edge(QEvent::KeyPress, Qt::Key_I));
     assert(edge(QEvent::KeyPress, Qt::Key_I, Qt::ShiftModifier));
+    assert(input.awaitingKey(Qt::SHIFT|Qt::Key_I) && !input.awaitingKey(Qt::Key_I));
     assert(edge(QEvent::KeyPress, Qt::Key_O, Qt::ShiftModifier));
     assert(fired.last() == "shifted");
     for (int key : pair.keys)
