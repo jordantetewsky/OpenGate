@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/trackpadphysics.h"
+#include "../../../src/core/timelineclipfollow.h"
 #include "../../../src/core/trackpadwheellifecycle.h"
 #include <cassert>
 #include <cmath>
@@ -7,6 +8,14 @@
 
 using Physics=Unbound::TrackpadPhysics;
 int main() {
+    using Unbound::timelineClipFollowOffset;
+    assert(timelineClipFollowOffset(100,200,500,1)==0);
+    assert(timelineClipFollowOffset(440,490,500,1)>0);
+    assert(timelineClipFollowOffset(5,55,500,-1)<0);
+    assert(timelineClipFollowOffset(-150,-100,500,1)<0);
+    assert(timelineClipFollowOffset(510,560,500,-1)>0);
+    assert(timelineClipFollowOffset(-500,1000,500,1)>0);
+    assert(timelineClipFollowOffset(-500,1000,500,-1)<0);
     Physics::Settings settings;
     settings.three=Physics::Mode::Linear;
     settings.four=Physics::Mode::Off;

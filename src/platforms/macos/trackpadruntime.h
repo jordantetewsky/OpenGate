@@ -89,12 +89,6 @@ private:
         }
         if(event->type()==QEvent::Shortcut && receiver->objectName()=="editNudgeTrimStepExtendEdit")
             logEvent("trackpad.edit-chord.native-shortcut",{{"fingers",contactCount}});
-        if(event->type()==QEvent::Show || event->type()==QEvent::Hide){
-            auto *menu=qobject_cast<QMenu *>(receiver);
-            const bool timelineOptions=menu && menu->parentWidget() && menu->parentWidget()->objectName()=="btnEditToolbarPreferences";
-            if(timelineOptions || receiver->objectName()=="btnEditToolbarPreferences")
-                QTimer::singleShot(0,this,[this]{if(!contactCount && !continuousGesture)continuous.refreshViewportPolicy();});
-        }
         if(event->type()==QEvent::Show && receiver->objectName()=="widgetEditTimelinePlayer")QTimer::singleShot(0,this,[this]{if(!playbackGesture)playback.discover();});
         if(playbackGesture && event->type()==QEvent::KeyPress)playback.cancelResume();
         if(event->type()==QEvent::NativeGesture && pinchEnabled && !QApplication::activeModalWidget() &&
@@ -112,7 +106,7 @@ private:
                 return true;
             }
         }
-        if(event->type()!=QEvent::Wheel || keyboardMode.deliveringWheel() || QApplication::activeModalWidget())return false;
+        if(event->type()!=QEvent::Wheel || keyboardMode.deliveringWheel() || continuous.deliveringWheel() || QApplication::activeModalWidget())return false;
         const auto phase=static_cast<QWheelEvent *>(event)->phase();
         const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd,phase==Qt::ScrollMomentum);
         if(!fingers)return false;
@@ -137,7 +131,6 @@ private:
             hardware.stop();return;
         }
         commands.configure(preferencesValue.bindings);
-        continuous.refreshViewportPolicy();
         playback.discover();
         hardware.configureWheel(motion.three!=TrackpadPhysics::Mode::Off,motion.four!=TrackpadPhysics::Mode::Off);
         const auto error=hardware.start();
@@ -209,6 +202,7 @@ private:
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             recordDelivery(TrackpadHardware::now(),monitorAction.isEmpty()?QString("Continuous edit"):monitorAction,delta);
         }
+        else if(continuousGesture && contactCount && activeOperation==Operation::Move)continuous.followMove();
         if(continuousGesture && !contactCount){continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;}
         if(!pendingCommand.isEmpty()) {
             const auto id=pendingCommand;pendingCommand.clear();

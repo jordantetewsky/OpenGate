@@ -28,7 +28,8 @@ public:
         if(operation==MacSpeedEditorNativeOperation::Operation::Move)selection.reveal(delta);
         return {};
     }
-    void refreshViewportPolicy(){selection.refreshViewportPolicy();}
+    bool deliveringWheel()const{return selection.deliveringWheel();}
+    void followMove(){if(session.pending() && !finishing)selection.reveal(0);}
     void finish() {
         cleanup.stop();
         if(!session.pending()){finishing=false;selection.clear();return;}

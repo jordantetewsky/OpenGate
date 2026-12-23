@@ -3,6 +3,8 @@
 #include "../../../src/core/inputcustomizationpanel.h"
 #include "../../../src/core/trackpadgesturesession.h"
 #include "../../../src/core/trackpadcontactevidence.h"
+#include "../../../src/platforms/macos/trackpadmoveviewport.h"
+#include <QGraphicsScene>
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cassert>
@@ -10,6 +12,26 @@
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
+    // Exercise the same native viewport wheel delivery used by clip follow.
+    struct WheelObserver : QObject {
+        int count=0,pixels=0;
+        bool eventFilter(QObject *,QEvent *event) override {
+            if(event->type()!=QEvent::Wheel)return false;
+            auto *wheel=static_cast<QWheelEvent *>(event);
+            assert(wheel->modifiers()==Qt::NoModifier && wheel->pixelDelta().y()==0);
+            ++count;pixels=wheel->pixelDelta().x();event->accept();return true;
+        }
+    } observer;
+    QGraphicsScene rootScene;
+    QGraphicsView root(&rootScene);root.setAttribute(Qt::WA_DontShowOnScreen);root.resize(620,300);
+    auto *tracks=new QGraphicsView;tracks->resize(400,200);rootScene.addWidget(tracks);root.show();tracks->show();
+    root.viewport()->installEventFilter(&observer);
+    Unbound::TrackpadMoveViewport follower;
+    follower.reveal(tracks,&root,QRect(100,10,100,20),1);assert(observer.count==0);
+    follower.reveal(tracks,&root,QRect(380,10,100,20),1);assert(observer.count==1 && observer.pixels<0);
+    follower.reveal(tracks,&root,QRect(380,10,100,20),1);assert(observer.count==1);
+    follower.reveal(tracks,&root,QRect(-4,10,100,20),-1);assert(observer.count==2 && observer.pixels>0);
+    root.hide();
     QTemporaryDir directory;
     assert(directory.isValid());
     const auto path=directory.filePath("TrackpadPhysics.json");

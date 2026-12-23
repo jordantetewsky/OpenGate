@@ -10,6 +10,9 @@
 #include "embeddeddialoganchor.h"
 #include "nativekeyboardinputguard.h"
 #include "nativekeyboardpreseteditor.h"
+#include "keyboardcustomizationheader.h"
+#include "keyboardcommandreadability.h"
+#include <QLayout>
 #include <QPushButton>
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
 #include "keyboarddoubletaplayoutprobe.h"
@@ -126,7 +129,17 @@ private:
         editor->ensurePolished();const auto nativeSize=editor->size().expandedTo(editor->minimumSizeHint());
         editor->setParent(content,Qt::Widget);editor->setWindowModality(Qt::NonModal);editor->setMinimumSize(nativeSize);
         new EmbeddedDialogAnchor(editor);NativeKeyboardInputGuard::install(editor);if(keyboardLayer)keyboardLayer(editor);
+        // Apply the native readability delegate before the first visible frame.
+        if(auto *commands=findCommandsWidget(editor))wireKeyboardCommandReadability(commands);
         finishedConnection=QObject::connect(editor,&QDialog::finished,content,[this]{if(closeRequested)closeRequested();});
+    }
+    static QWidget *findCommandsWidget(QDialog *editor) {
+        QWidget *result=nullptr;
+        for(auto *widget:editor->findChildren<QWidget *>())if(widget->inherits("UiActionsEditorCommandsWidgetImp")) {
+            if(result)return nullptr;
+            result=widget;
+        }
+        return result;
     }
     void synchronizeKeyboard() {
         if(!content || !parking || activeNativePreset.isEmpty())return;
@@ -161,11 +174,19 @@ private:
         content->insertTab(0,replacement,"Keyboard Customization");
         if(keyboardPlaceholder){content->removeTab(content->indexOf(keyboardPlaceholder));delete keyboardPlaceholder.data();}
         content->setCurrentIndex(selected);
-        if(speedEditor)speedEditor->bindNativeCommands(keyboard);
+        // Only the visible device tab needs its newly created native model
+        // immediately. The existing tab entry path binds the others on recall.
+        if(selected==1 && speedEditor)speedEditor->bindNativeCommands(keyboard);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        if(trackpadWidget){trackpadWidget->setNativeEditor(keyboard);trackpadWidget->bindNativeCommands();}
+        if(trackpadWidget){trackpadWidget->setNativeEditor(keyboard);if(selected==2)trackpadWidget->bindNativeCommands();}
 #endif
-        if(selected==0)keyboard->show();
+        if(selected==0){
+            keyboard->show();
+            if(keyboard->layout())keyboard->layout()->activate();
+            KeyboardCustomizationHeader::settle(keyboard);
+            if(keyboard->layout())keyboard->layout()->activate();
+            if(auto *commands=findCommandsWidget(keyboard))wireKeyboardCommandReadability(commands);
+        }
         if(restoreUpdates)content->setUpdatesEnabled(true);
         logEvent("keyboard.preset.editor-synchronized",{{"requested",activeNativePreset},{"displayed",NativeKeyboardPresetEditor::displayed(keyboard)}});
     }

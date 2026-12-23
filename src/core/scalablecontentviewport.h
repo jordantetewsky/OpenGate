@@ -70,14 +70,24 @@ private:
             if(exposed.isEmpty() || backing<=0. || exposed.width()*backing>16384 || exposed.height()*backing>16384 ||
                exposed.width()*exposed.height()*backing*backing>64.*1024*1024)return;
             const QSize pixels(qCeil(exposed.width()*backing),qCeil(exposed.height()*backing));
-            if (image.size() != pixels) image = QImage(pixels,QImage::Format_ARGB32_Premultiplied);
+            // Reuse the scratch backing store through adjacent divider sizes.
+            // Only the exact exposed rectangle participates in the render.
+            if(image.width()<pixels.width() || image.height()<pixels.height() ||
+               image.width()>pixels.width()+128 || image.height()>pixels.height()+128) {
+                const QSize bucket((pixels.width()+63)/64*64,(pixels.height()+63)/64*64);
+                const auto capacity=qint64(bucket.width())*bucket.height()<=64LL*1024*1024?bucket:pixels;
+                image=QImage(capacity,QImage::Format_ARGB32_Premultiplied);
+            }
             if(image.isNull())return;
-            image.setDevicePixelRatio(backing);image.fill(Qt::transparent);
+            image.setDevicePixelRatio(backing);
             {
                 QPainter nativePainter(&image);
+                nativePainter.setCompositionMode(QPainter::CompositionMode_Source);
+                nativePainter.fillRect(QRectF(0,0,pixels.width()/backing,pixels.height()/backing),Qt::transparent);
+                nativePainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
                 content->render(&nativePainter,QPoint(),QRegion(exposed));
             }
-            painter->drawImage(QRectF(exposed),image,QRectF(QPointF(),image.size()));
+            painter->drawImage(QRectF(exposed),image,QRectF(QPointF(),pixels));
         }
     private:
         QImage image;
