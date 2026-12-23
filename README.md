@@ -112,6 +112,9 @@ Previews of what I'm building next!
 
 <img width="665" height="1106" alt="Screenshot 2026-12-21 at 6 18 52 AM" src="https://github.com/user-attachments/assets/d26229f3-6d36-4b80-a129-b8a7fc57c805" />
 
+**Chords surface**
+
+<img width="2684" height="2226" alt="chords" src="https://github.com/user-attachments/assets/cbab90f0-c84e-42f6-b2c1-53847743343b" />
 
 ## Verification and development
 
