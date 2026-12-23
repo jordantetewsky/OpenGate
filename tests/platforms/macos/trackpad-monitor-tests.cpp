@@ -39,7 +39,15 @@ int main(int argc,char **argv) {
         assert(pixel(15,40)==canvas);
         assert(pixel(size.width()-15,size.height()-94)==canvas);
     }
+    // Temporary hiding during layout transfer must preserve the sticky tool.
+    Unbound::TrackpadMonitorFeed::publish({});
+    const auto remembered=monitor->grab().toImage();
     QHideEvent hide;QCoreApplication::sendEvent(monitor,&hide);
     assert(!Unbound::TrackpadMonitorFeed::observed());
+    QCoreApplication::sendEvent(monitor,&show);
+    assert(monitor->grab().toImage()==remembered);
+    monitor->findChild<QCheckBox *>()->setChecked(false);
+    assert(monitor->grab().toImage()!=remembered);
+    QCoreApplication::sendEvent(monitor,&hide);
     std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");
 }
