@@ -242,13 +242,13 @@ int main() {
     // A slow arc initially pointing up/down must establish the rotary route
     // before a vertical one-shot command can be emitted.
     for(int sign:{-1,1}) {
-        engine.configure(settings);int total=0;
+        engine.configure(settings);int total=0,first=-1;
         for(int i=0;i<=180;++i){const double angle=i*.007;
             const int delta=engine.sample({20+i*.012,.5+.12*(1-std::cos(angle)),.5+sign*.12*std::sin(angle),3,8});
-            if(delta)assert(engine.axis()==Physics::Axis::Circular);
+            if(delta){assert(engine.axis()==Physics::Axis::Circular);if(first<0)first=i;}
             total+=delta;
         }
-        assert(total*sign>0);
+        assert(total*sign>0 && first>=0 && first<=34);
     }
     for(int sign:{-1,1}) {
         engine.configure(settings);int total=0;
@@ -258,13 +258,13 @@ int main() {
     }
     // Slow left/right reversals stay linear through small lateral noise.
     for(int sign:{-1,1}) {
-        engine.configure(settings);int first=0,back=0;
+        engine.configure(settings);int first=0,back=0,firstBack=-1;
         for(int i=0;i<=60;++i){const int delta=engine.sample({23+i*.025,.5+sign*i*.0009,.5+.0003*std::sin(i*.4),3,8});
             assert(delta*sign>=0);if(delta){assert(engine.axis()==Physics::Axis::Horizontal);if(!first)first=i;}}
         assert(first>0 && first<=12);
         for(int i=1;i<=60;++i){const int delta=engine.sample({24.5+i*.025,.5+sign*(60-i)*.0009,.5+.0003*std::sin((60+i)*.4),3,8});
-            assert(delta*sign<=0);if(delta)assert(engine.axis()==Physics::Axis::Horizontal);back+=delta;}
-        assert(back*sign<0);
+            assert(delta*sign<=0);if(delta){assert(engine.axis()==Physics::Axis::Horizontal);if(firstBack<0)firstBack=i;}back+=delta;}
+        assert(back*sign<0 && firstBack>0 && firstBack<=5);
     }
     // Small radius variations change the local tangent of a slow rotation.
     // They must not reverse the jog direction, while a deliberate traversal

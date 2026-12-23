@@ -92,7 +92,7 @@ public:
                 const double difference=std::remainder(heading-lastHeading,2*pi);
                 // A near-180-degree change is a reversal, not half a wheel turn.
                 if(std::abs(difference)>pi*0.75){
-                    turnCount=0;oppositeTurn=0;oppositeLinear=0;
+                    turnCount=0;oppositeTurn=0;
                     if(gestureMode==Mode::Combined && selected==Mode::Circular){fraction=0;velocity=0;}
                     if(selected!=Mode::Linear){velocity=0;fraction=0;}
                     if(selected==Mode::Automatic){
@@ -126,7 +126,12 @@ public:
             // classifier. A vertical stroke wins only with clear dominance.
             const bool vertical=verticalEnabled && std::abs(travelY)>2.0*std::abs(travelX) &&
                 path>=0.024 && std::abs(curve)<0.065 && efficiency>=0.97;
-            if(curved){
+            // A slow, coherently bending arc can start nearly vertical. Its
+            // direction is established spatially before a one-shot vertical
+            // command, even if its chord still looks almost straight.
+            const bool initialArc=available>=3 && path>=0.018 && std::abs(curve)>=0.16 &&
+                std::abs(curve)>=0.9*absoluteCurve && std::min(maxTravelX,maxTravelY)>=0.0015;
+            if(curved || initialArc){
                 selected=Mode::Circular;
                 const double admittedTurn=turn*curve>0?turn:std::copysign(std::min(std::abs(curve),0.06),curve);
                 motion=admittedTurn*settings.circularSensitivity;admittedMotion=true;
@@ -171,7 +176,7 @@ public:
                 if(std::abs(oppositeTurn)<0.085)motion=0;
                 else {
                     rotationDirection=direction;motion=oppositeTurn*settings.circularSensitivity;
-                    oppositeTurn=0;fraction=0;velocity=0;
+                    oppositeTurn=0;fraction=0;velocity=0;admittedMotion=true;
                 }
             } else {rotationDirection=direction;oppositeTurn=0;}
         }
@@ -182,7 +187,7 @@ public:
                 if(std::abs(oppositeLinear)<0.003)motion=0;
                 else {
                     lastDirection=direction;motion=oppositeLinear*settings.linearSensitivity;
-                    oppositeLinear=0;fraction=0;velocity=0;
+                    oppositeLinear=0;fraction=0;velocity=0;admittedMotion=true;
                 }
             } else oppositeLinear=0;
         }
@@ -193,8 +198,8 @@ public:
         const auto x=std::clamp((rate-12.0)/88.0,0.0,1.0);
         const auto gain=std::clamp(settings.precisionGain,0.1,1.0);
         motion*=gain+(1-gain)*x*x*(3-2*x);
-        // Deliberate combined jog motion earns its first single frame at
-        // admission, even at precision gain. Subsequent motion is
+        // Deliberately admitted or reversed jog motion earns its first frame
+        // even at precision gain. Subsequent motion is
         // still fractional and speed-sensitive.
         if(admittedMotion && motion!=0)motion=std::copysign(std::max(1.0,std::abs(motion)),motion);
         if(settings.invert)motion=-motion;
