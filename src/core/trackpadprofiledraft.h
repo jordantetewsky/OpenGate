@@ -15,7 +15,7 @@ public:
     void reload(){if(preferences)value=preferences->value();modified=false;}
     QString save() {
         if(!preferences)return "Trackpad profile is unavailable.";
-        value.enabled=preferences->value().enabled;
+        TrackpadPreferences::copyGlobal(preferences->value(),value);
         const auto error=preferences->save(value);if(error.isEmpty())modified=false;
         return error;
     }
@@ -23,13 +23,13 @@ public:
         if(!preferences)return "Trackpad profile is unavailable.";
         const auto error=preferences->createFrom(name,value);if(error.isEmpty())reload();return error;
     }
-    QString setEnabled(bool enabled) {
+    QString setGlobal(const TrackpadPreferences::Value &next) {
         if(!preferences)return "Trackpad profile is unavailable.";
-        auto committed=preferences->value();committed.enabled=enabled;
-        const auto error=preferences->save(committed);
-        if(error.isEmpty())value.enabled=enabled;
+        const auto error=preferences->saveGlobal(next);
+        if(error.isEmpty())TrackpadPreferences::copyGlobal(next,value);
         return error;
     }
+    QString setEnabled(bool enabled) {auto next=value;next.enabled=enabled;return setGlobal(next);}
 private:
     std::shared_ptr<TrackpadPreferences> preferences;
     bool modified=false;

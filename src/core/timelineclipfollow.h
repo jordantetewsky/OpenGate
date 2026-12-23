@@ -18,7 +18,8 @@ inline int timelineClipFollowOffset(int left,int right,int width,int direction,C
         if(left<margin)correction=left-margin;
         else if(left>trailing)correction=left-trailing;
     }
-    if(mode==ClipMoveFollow::PageJump && correction*direction>0) {
+    if(mode==ClipMoveFollow::PageJump) {
+        if(correction*direction<=0)return 0;
         const int page=std::max(1,trailing-margin);
         correction=correction>0?std::max(correction,page):std::min(correction,-page);
     }

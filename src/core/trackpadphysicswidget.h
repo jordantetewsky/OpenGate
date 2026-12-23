@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "profileeditfooter.h"
 #include "trackpadpreferences.h"
 #include "trackpadprofilecontrols.h"
 #include "trackpadmotionpreview.h"
@@ -28,7 +29,8 @@ public:
     void selectProfile(const QString &id){if(profileControls)profileControls->selectProfile(id);}
     explicit TrackpadPhysicsWidget(std::shared_ptr<TrackpadPreferences> preferences,QWidget *parent=nullptr,QWidget *editor=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot)
         :QWidget(parent),preferences(std::move(preferences)),draft(std::make_shared<TrackpadProfileDraft>(this->preferences)) {
-        auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,12,20,16);layout->setSpacing(8);
+        auto *outer=new QVBoxLayout(this);outer->setContentsMargins(20,12,20,16);
+        auto *layout=ProfileEditFooter::scrollBody(this,outer);layout->setContentsMargins(0,0,0,0);layout->setSpacing(8);
         auto *header=new QHBoxLayout;
         auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->addWidget(enabled);header->addStretch();
         auto *profiles=new TrackpadProfileControls(this->preferences,this);profileControls=profiles;header->addWidget(profiles);layout->addLayout(header);
@@ -82,7 +84,7 @@ public:
         settingRow(tr("Flick decay"),flick,tr("Higher values let timeline jog coast longer after lift. Touch again to stop."));
         auto *clipMoveFollow=new QComboBox(physicsSettings);clipMoveFollow->setObjectName("trackpadClipMoveFollow");
         clipMoveFollow->addItems({tr("Smooth scroll"),tr("Page jump"),tr("Off")});
-        settingRow(tr("Clip move view"),clipMoveFollow,tr("Keep selected clips visible while dragging them horizontally."));
+        settingRow(tr("Clip move view (all profiles)"),clipMoveFollow,tr("Page jump follows clips at the viewport edge. Smooth scroll uses Fixed Playhead; Off keeps the view stationary."));
         settingRow(tr("Linear sensitivity"),linear,tr("Higher values move more frames or editing increments per swipe."));
         settingRow(tr("Circular sensitivity"),circular,tr("Higher values move more frames or editing increments per rotation."));
         settingRow(tr("Slow-motion sensitivity"),precision,tr("Lower values give finer control when moving slowly."));
@@ -97,13 +99,11 @@ public:
         settingRow(tr("Preview animation speed"),speed,tr("Changes the local illustration only. Your actual gestures keep their configured sensitivity."));
         connect(speed,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{preview->setPreviewSpeed(speed->currentData().toDouble());});
 
-        auto *status=new QLabel(this);
-        status->setWordWrap(true);layout->addWidget(status);
-        auto *saveButton=new QPushButton(tr("Save"),this);saveButton->setObjectName("trackpadSave");
-        auto *closeButton=new QPushButton(tr("Cancel"),this);closeButton->setObjectName("trackpadClose");
-        auto *buttons=new QHBoxLayout;buttons->addStretch();buttons->addWidget(closeButton);buttons->addWidget(saveButton);layout->addLayout(buttons);
-        saveButton->setEnabled(false);
-        const auto refreshDirty=[=] {saveButton->setEnabled(draft->dirty());};
+        auto *footer=new ProfileEditFooter(this);outer->addWidget(footer);
+        auto *status=footer->status;
+        auto *saveButton=footer->save;saveButton->setObjectName("trackpadSave");
+        auto *closeButton=footer->close;closeButton->setObjectName("trackpadClose");
+        const auto refreshDirty=[=] {footer->refresh(draft->dirty(),this->preferences && this->preferences->error().isEmpty(),this->preferences?this->preferences->activeName():QString());};
         const auto configurePreview=[preview](const TrackpadPreferences::Value &value){auto motion=value.motion;if(!value.flickEnabled)motion.flickHalfLife=0;preview->configure(motion);};
         const auto restore=[=] {
             if(!this->preferences)return;
@@ -122,35 +122,39 @@ public:
             value.enabled=enabled->isChecked();value.motion.three=TrackpadPhysics::Mode(three->currentIndex());
             value.motion.four=TrackpadPhysics::Mode(four->currentIndex());value.motion.linearSensitivity=linear->value();
             value.motion.circularSensitivity=circular->value();value.motion.flickHalfLife=flick->value();value.motion.invert=invert->isChecked();
-            value.clipMoveFollow=ClipMoveFollow(clipMoveFollow->currentIndex());
-            value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();value.pinchZoom=pinchZoom->isChecked();value.hapticFrames=haptic->isChecked();
+            value.motion.precisionGain=precision->value()/100;
             draft->changed();flick->setEnabled(value.flickEnabled);configurePreview(value);
             status->setText(tr("Unsaved profile changes"));refreshDirty();
         };
-        connect(enabled,&QCheckBox::toggled,this,[=](bool value){
-            const auto error=draft->setEnabled(value);if(!error.isEmpty()){status->setText(error);restore();}
-        });
-        connect(haptic,&QCheckBox::toggled,this,edit);
-        connect(clipMoveFollow,QOverload<int>::of(&QComboBox::currentIndexChanged),this,edit);
-        connect(flickEnabled,&QCheckBox::toggled,this,edit);connect(pinchZoom,&QCheckBox::toggled,this,edit);connect(invert,&QCheckBox::toggled,this,edit);
+        const auto globalEdit=[=]{
+            auto value=draft->value;value.enabled=enabled->isChecked();value.flickEnabled=flickEnabled->isChecked();
+            value.pinchZoom=pinchZoom->isChecked();value.hapticFrames=haptic->isChecked();value.clipMoveFollow=ClipMoveFollow(clipMoveFollow->currentIndex());
+            const auto error=draft->setGlobal(value);restore();if(!error.isEmpty())status->setText(error);
+        };
+        for(auto *box:{enabled,haptic,flickEnabled,pinchZoom})connect(box,&QCheckBox::toggled,this,globalEdit);
+        connect(clipMoveFollow,QOverload<int>::of(&QComboBox::currentIndexChanged),this,globalEdit);
+        connect(invert,&QCheckBox::toggled,this,edit);
         connect(three,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{edit();assignments->reloadProfile();});
         connect(four,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{edit();assignments->reloadProfile();});
         for(auto *box:{linear,circular,flick,precision})connect(box,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,edit);
         const auto apply=[=] {
-            const auto error=draft->save();status->setText(error.isEmpty()?tr("Profile saved"):error);refreshDirty();return error.isEmpty();
+            const auto error=draft->save();refreshDirty();if(!error.isEmpty())status->setText(error);return error.isEmpty();
         };
         connect(saveButton,&QPushButton::clicked,this,[=]{apply();});
-        const auto resolveDraft=[=] {
-            if(!draft->dirty())return true;
-            const auto response=QMessageBox::question(this,tr("Trackpad profile"),tr("Save changes to this profile?"),QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);
-            if(response==QMessageBox::Save)return apply();
-            if(response==QMessageBox::Discard){draft->reload();restore();assignments->reloadProfile();return true;}
-            return false;
+        const auto discard=[=]{draft->reload();restore();assignments->reloadProfile();return true;};
+        const auto saveAs=[=]{
+            bool ok=false;const auto name=QInputDialog::getText(this,tr("Save Trackpad profile as"),tr("Profile name"),QLineEdit::Normal,{},&ok);
+            if(!ok)return false;
+            const auto error=draft->saveAs(name);if(!error.isEmpty()){status->setText(error);return false;}
+            profiles->refreshSaved();restore();assignments->reloadProfile();return true;
         };
-        profiles->beforeChange=resolveDraft;
+        resolvePending=[=]{return footer->resolve(draft->dirty(),apply,saveAs,discard);};
+        profiles->beforeChange=resolvePending;
         profiles->saveAsRequested=[=](const QString &name){return draft->saveAs(name);};
-        profiles->discardRequested=[=]{draft->reload();restore();assignments->reloadProfile();status->setText(tr("Pending changes discarded"));};
-        connect(closeButton,&QPushButton::clicked,this,[=]{draft->reload();restore();assignments->reloadProfile();if(closeRequested)closeRequested();});
+        profiles->discardRequested=[=]{discard();};
+        connect(footer->discard,&QPushButton::clicked,this,[=]{discard();});
+        connect(footer->saveAs,&QPushButton::clicked,this,[=]{saveAs();});
+        connect(closeButton,&QPushButton::clicked,this,[=]{if(closeRequested)closeRequested();});
         assignments->changed=refreshDirty;
         if(!this->preferences || !this->preferences->error().isEmpty()) {
             enabled->setEnabled(false);three->setEnabled(false);four->setEnabled(false);
@@ -172,9 +176,10 @@ public:
         connect(check,&QPushButton::clicked,this,[status]{status->setText(trackpadNativeJogReadiness());});
         connect(back,&QPushButton::clicked,this,[test]{test(-1);});
         connect(forward,&QPushButton::clicked,this,[test]{test(1);});
-        profiles->profileChanged=[=](const QString &error){draft->reload();restore();assignments->reloadProfile();status->setText(error.isEmpty()?tr("Trackpad profile active."):error);};
+        profiles->profileChanged=[=](const QString &error){draft->reload();restore();assignments->reloadProfile();if(!error.isEmpty())status->setText(error);};
     }
     std::function<void()> closeRequested;
+    std::function<bool()> resolvePending;
     void setNativeEditor(QWidget *value){if(assignments)assignments->setNativeEditor(value);}
     bool bindNativeCommands(){return assignments && assignments->bindNativeCommands();}
 private:

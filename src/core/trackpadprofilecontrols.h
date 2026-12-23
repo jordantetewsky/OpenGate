@@ -43,10 +43,11 @@ public:
         add(menu,tr("Discard Pending Changes…"),[this]{if(discardRequested)discardRequested();});
         auto *reset=add(menu,tr("Reset Selected Gesture to Default"),[this]{if(resetGestureRequested)resetGestureRequested();});
         connect(menu,&QMenu::aboutToShow,this,[this,reset]{reset->setEnabled(canResetGesture && canResetGesture());});
-        connect(picker,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{if(this->preferences){const auto id=picker->currentData().toString();if(allowChange())report(this->preferences->select(id));else refresh();}});
+        connect(picker,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{if(this->preferences){const auto id=picker->currentData().toString();if(id==this->preferences->activeId())return;if(allowChange())report(this->preferences->select(id));else refresh();}});
         setEnabled(bool(this->preferences) && this->preferences->error().isEmpty());refresh();
     }
     void selectProfile(const QString &id){if(preferences && id!=preferences->activeId() && allowChange())report(preferences->select(id));}
+    void refreshSaved(){refresh();}
     std::function<void(QString)> profileChanged;
     std::function<bool()> beforeChange;
     std::function<void()> discardRequested,resetGestureRequested;

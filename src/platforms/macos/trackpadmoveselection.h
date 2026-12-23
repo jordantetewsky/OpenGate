@@ -19,6 +19,7 @@ public:
             if(!timelineRoot)timelineRoot=root;
             else if(timelineRoot!=root)ambiguousTimeline=true;
         }
+        if(!items.isEmpty() && !ambiguousTimeline)viewport.begin(followMode);
     }
     void reveal(int delta){
         if(delta)direction=delta>0?1:-1;
@@ -27,6 +28,7 @@ public:
         QRect bounds;
         for(const auto &item:items){
             if(!valid(item))continue;
+            if(anchor && anchor!=item.clip)continue;
             const auto rect=item.view->mapFromScene(item.clip->sceneBoundingRect()).boundingRect();
             if(!rect.isValid())continue;
             // A selection can span linked audio/video lanes. Choose its
@@ -35,7 +37,10 @@ public:
                 surface=item.view;timeline=item.timeline;bounds=rect;
             }
         }
-        if(surface)viewport.reveal(surface,timeline,bounds,direction,followMode);
+        if(surface){
+            if(!anchor)for(const auto &item:items)if(valid(item) && item.view==surface && item.view->mapFromScene(item.clip->sceneBoundingRect()).boundingRect()==bounds){anchor=item.clip;break;}
+            viewport.reveal(surface,timeline,bounds,direction,followMode);
+        }
     }
     bool deliveringWheel()const{return viewport.deliveringWheel();}
     void restore(){
@@ -51,13 +56,14 @@ public:
             !item.selected->isSelected() && (item.selected->flags()&QGraphicsItem::ItemIsSelectable))item.selected->setSelected(true);
         clear();
     }
-    void clear(){items.clear();viewport.reset();direction=0;timelineRoot=nullptr;ambiguousTimeline=false;}
+    void clear(){items.clear();anchor=nullptr;viewport.reset();direction=0;timelineRoot=nullptr;ambiguousTimeline=false;}
 private:
     struct Item {QPointer<QGraphicsView> view,timeline;QPointer<QGraphicsObject> selected,clip;QPointer<QGraphicsScene> scene;};
     QList<Item> items;
+    QPointer<QGraphicsObject> anchor;
     TrackpadMoveViewport viewport;
     int direction=0;
-    ClipMoveFollow followMode=ClipMoveFollow::Smooth;
+    ClipMoveFollow followMode=ClipMoveFollow::PageJump;
     QPointer<QGraphicsView> timelineRoot;bool ambiguousTimeline=false;
     static bool valid(const Item &item){
         return item.view && item.view->isVisible() && item.clip && item.scene &&

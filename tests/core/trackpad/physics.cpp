@@ -20,7 +20,7 @@ int main() {
     assert(timelineClipFollowOffset(440,490,500,1,ClipMoveFollow::PageJump)>400);
     assert(timelineClipFollowOffset(5,55,500,-1,ClipMoveFollow::PageJump)<-400);
     assert(timelineClipFollowOffset(440,490,500,1,ClipMoveFollow::Off)==0);
-    assert(timelineClipFollowOffset(-100,-50,500,1,ClipMoveFollow::PageJump)==timelineClipFollowOffset(-100,-50,500,1));
+    assert(timelineClipFollowOffset(-100,-50,500,1,ClipMoveFollow::PageJump)==0);
     Physics::Settings settings;
     settings.three=Physics::Mode::Linear;
     settings.four=Physics::Mode::Off;

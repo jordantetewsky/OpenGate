@@ -99,6 +99,13 @@ public:
 #endif
         if(trackpadPreferences)trackpadPreferences->select(id);
     }
+    bool resolvePendingProfiles(){
+        if(speedEditor && speedEditor->resolvePending && !speedEditor->resolvePending())return false;
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(trackpadWidget && trackpadWidget->resolvePending && !trackpadWidget->resolvePending())return false;
+#endif
+        return true;
+    }
     bool nativeKeyboardDraftPending() const{return NativeKeyboardPresetEditor::pending(keyboard);}
     void setActiveKeyboardPreset(QString preset) {
         if(preset.isEmpty() || preset==activeNativePreset)return;

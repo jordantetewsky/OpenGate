@@ -30,7 +30,7 @@ template<class Check> void speedEditorBehaviorPreviewChecks(QWidget *page,Check 
     check(behavior->currentText()=="Jogwheel mode" && !help->text().isEmpty(),"native Jog retains its mode role");
     diagram->clearSelection();
     check(help->text().isEmpty() && rows->topLevelItemCount()==0,"clearing selection retains the empty assignment region");
-    for(auto button:page->findChildren<QPushButton *>())if(button->text()=="Save"||button->text()=="Reset Key to Native")
+    for(auto button:page->findChildren<QPushButton *>())if(button->text()=="Update Current Profile"||button->text()=="Reset Key to Native")
         check(!button->isEnabled(),"Native profile remains protected");
 }
 }
