@@ -27,7 +27,9 @@ commands += [('clip-color.'+surface+'.'+operation,label+' Clip Color-'+title)
              for surface,label in [('timeline','Timeline'),('media-pool','Media Pool')]
              for operation,title in [('red','Preview Red (Temporary)'),('clear','Clear Temporary Preview')]]
 if args.input_customization_preview and args.platform=='macos':
-    commands += [('keyboard.preset.load','Load Keyboard Preset')]
+    commands += [('keyboard.preset.load','Load Keyboard Preset'),
+                 ('panel.toggle.openGateGestureMonitor','Show-Hide Gesture Monitor'),
+                 ('panel.expand.openGateGestureMonitor','Maximize-Restore Gesture Monitor')]
     commands += [('keyboard.held.'+id,'Speed Editor - '+label+' (Hold + Jog)')
                  for id,label in [('roll','Roll'),('trim-in','Trim In'),('trim-out','Trim Out'),('audio-level','Audio Level'),('move','Move'),('slip-source','Slip Source'),('slip-destination','Slip Destination'),
                                   ('transition-duration','Transition Duration'),('slide','Slide')]]
