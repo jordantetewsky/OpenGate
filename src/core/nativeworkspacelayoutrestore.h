@@ -128,15 +128,19 @@ public:
         }
         return {};
     }
-    QString restorePresentation(const QJsonObject &saved) {
+    QString restorePresentation(const QJsonObject &saved,bool *presentationChanged=nullptr) {
+        if(presentationChanged)*presentationChanged=false;
         const auto regions=NativeWorkspaceLayoutPlan::layouts(saved);
         if (regions.size()!=layouts.saved().size()) return QStringLiteral("The native regions changed.");
+        bool changed=false;
         {
             QList<QPair<NativeArrangement *,QJsonObject>> previous;
             for (const auto &region:regions) {
                 auto layout=layouts.get(region["anchor"].toString());
                 if (!layout || !layout->active()) return QStringLiteral("A native region is unavailable.");
-                previous.append({layout,layout->savedPlan("edit")});
+                const auto current=layout->savedPlan("edit");
+                changed |= current!=region;
+                previous.append({layout,current});
             }
             for (int i=0;i<regions.size();++i) {
                 const auto error=previous[i].first->restorePresentation(regions[i]);
@@ -147,6 +151,7 @@ public:
                 return error;
             }
         }
+        if(presentationChanged)*presentationChanged=changed;
         return {};
     }
 private:

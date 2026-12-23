@@ -33,11 +33,29 @@ void checkRetainedPresets(PanelControls &controls,QWidget *source,Check check) {
     };
     auto exercise=[&](const QString &kind) {
         const auto initial=binding->saved();
+        const auto notify=binding->changed;int fullChanges=0;
+        binding->changed=[&]{++fullChanges;if(notify)notify();};
+        Unbound::LatencyStats previousWork,currentWork;
+        for(int i=0;i<12;++i) {
+            QElapsedTimer timer;timer.start();
+            const auto oldError=binding->restorePresentation(initial);
+            if(notify)notify(); // Previous unconditional coordinator refresh.
+            previousWork.add(timer.nsecsElapsed());
+            timer.restart();
+            const auto newError=binding->restorePresentation(initial);
+            currentWork.add(timer.nsecsElapsed());
+            check(oldError.isEmpty() && newError.isEmpty() && fullChanges==0,
+                  "restoring an unchanged checkpoint reconciles headers without a full workspace refresh");
+        }
+        std::printf("%s unchanged restore CPU p95: old %.3f ms, new %.3f ms\n",qPrintable(kind),
+            previousWork.summary()["p95_ms"].toDouble(),currentWork.summary()["p95_ms"].toDouble());
         const auto first=save(kind+" horizontal");
         QPointer<QWidget> splitContainer=source->parentWidget()->parentWidget();
         auto alternate=initial;auto tree=alternate["tree"].toObject();tree["orientation"]="vertical";alternate["tree"]=tree;
         auto visibility=alternate["panels"].toObject();visibility[source->objectName()]=QJsonObject{{"hidden",true}};alternate["panels"]=visibility;
-        check(binding->restorePresentation(alternate).isEmpty(),"second preset changes the existing layout presentation");settle(150);
+        const int beforeChange=fullChanges;
+        check(binding->restorePresentation(alternate).isEmpty() && fullChanges>beforeChange,"second preset changes the existing layout presentation and notifies the workspace");settle(150);
+        binding->changed=notify;
         check(splitContainer && source->parentWidget()->parentWidget()==splitContainer,
               "axis and proportion changes preserve the native panel container without reparenting");
         const auto second=save(kind+" vertical");
