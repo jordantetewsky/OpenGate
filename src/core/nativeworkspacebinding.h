@@ -178,12 +178,15 @@ public:
     }
     QString restorePresentation(const QJsonObject &saved) {
         if (busy) return QStringLiteral("The native workspace is changing.");
-        QString error;
+        QString error;bool presentationChanged=false;
         {
             QScopedValueRollback<bool> guard(busy,true);
-            error=restorePlan.restorePresentation(saved);
+            error=restorePlan.restorePresentation(saved,&presentationChanged);
         }
-        if (error.isEmpty() && changed) changed();
+        // The planner still reconciles panel headers and visibility after an
+        // expansion transfer. Only a changed checkpoint needs a full caller,
+        // native toggle and docking-target refresh.
+        if (error.isEmpty() && presentationChanged && changed) changed();
         return error;
     }
     QString dock(QWidget *page,const QHash<QString,ManagedPanelSession *> &sessions,const QJsonObject &tree,
