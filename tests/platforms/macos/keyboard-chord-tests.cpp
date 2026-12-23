@@ -14,6 +14,36 @@ static void waitMs(int value) {
     QTimer::singleShot(value, &loop, &QEventLoop::quit);
     loop.exec();
 }
+// A native-style custom-painted keyboard deliberately retaining the last red
+// selection even when the chord inventory selects a different combination.
+class PaintedChordKeyboard : public UiKeyboardLayout {
+  public:
+    using UiKeyboardLayout::UiKeyboardLayout;
+    void selectKey(int key, int mods) {
+        last = key;
+        update();
+        UiKeyboardLayout::selectKey(key, mods);
+    }
+
+  protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.fillRect(rect(), QColor(40, 40, 46));
+        const int counts[] = {21, 21, 21, 17, 17, 12};
+        for (int row = 0; row < 6; ++row)
+            for (int column = 0; column < counts[row]; ++column) {
+                const bool red =
+                    row == 2 && ((column == 8 && last == Qt::Key_I) || (column == 9 && last == Qt::Key_O) ||
+                                 (column == 10 && last == Qt::Key_P));
+                p.setPen(QPen(red ? QColor(240, 35, 35) : QColor(8, 8, 8), 2));
+                p.setBrush(QColor(58, 60, 66));
+                p.drawRoundedRect(QRect(147 + column * 42, 8 + row * 40, 36, row == 0 ? 18 : 32), 3, 3);
+            }
+    }
+
+  private:
+    int last = 0;
+};
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir dir;
@@ -41,6 +71,16 @@ int main(int argc, char **argv) {
     assert(KeyboardChordDraft::importFile(dir.filePath("export.json"), imported).isEmpty() &&
            imported == profiles.layer("Edit"));
     assert(KeyboardChordProfiles(dir.filePath("chords.json")).layer("Other") == imported);
+    QImage nativeStroke(800, 160, QImage::Format_RGB32);
+    nativeStroke.fill(QColor(45, 45, 50));
+    nativeStroke.setPixelColor(200, 30, QColor(240, 35, 35));
+    nativeStroke.setPixelColor(220, 30, QColor(118, 64, 61));
+    const auto neutral = KeyboardLayerArtwork::neutralSelectionStroke(nativeStroke);
+    assert(neutral.pixelColor(200, 30) == QColor(12, 12, 14));
+    assert(neutral.pixelColor(220, 30) == QColor(12, 12, 14));
+    assert(neutral.pixelColor(201, 30).alpha() == 0);
+    const auto blue = KeyboardLayerArtwork::blueSelectionStroke(nativeStroke);
+    assert(blue.pixelColor(200, 30).blue() > blue.pixelColor(200, 30).red());
     QWidget target;
     KeyboardChordInput input(nullptr);
     QList<KeyboardChordInput::Route> routes{{pair, "pair", "press", 40, 300}};
@@ -108,8 +148,8 @@ int main(int argc, char **argv) {
     // shared native Save and the native preset identity.
     QDialog editor;
     editor.resize(1300, 920);
-    auto *keyboard = new UiKeyboardLayout(&editor);
-    keyboard->setGeometry(0, 0, 1250, 240);
+    auto *keyboard = new PaintedChordKeyboard(&editor);
+    keyboard->setGeometry(0, 0, 1250, 248);
     auto *preset = new QLabel("UI Editing", &editor);
     preset->setObjectName("lblPresetName");
     auto *options = new QToolButton(&editor);
@@ -146,6 +186,8 @@ int main(int argc, char **argv) {
     app.processEvents();
     auto *button = editor.findChild<QPushButton *>("openGateKeyboardChordSelector");
     assert(button);
+    auto *doubleButton = keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");
+    assert(doubleButton && !doubleButton->geometry().intersects(button->geometry()));
     button->click();
     app.processEvents();
     auto *widget = dynamic_cast<KeyboardChordWidget *>(editor.findChild<QWidget *>("openGateKeyboardChords"));
@@ -168,6 +210,25 @@ int main(int argc, char **argv) {
     assert(widget->selection().keys == triple.keys);
     inventory->itemClicked(inventory->topLevelItem(0), 0);
     assert(widget->selection().keys == pair.keys && browser->selectedCommand() == "markResetInOut");
+    QApplication::processEvents();
+    const auto rendered = keyboard->grab().toImage();
+    // Native P remains selected internally, but the overlay must show only I/O.
+    int strayRed = 0, yellowI = 0, yellowO = 0;
+    const qreal ratio = rendered.devicePixelRatio();
+    for (int y = qRound(78 * ratio); y < qRound(126 * ratio); ++y)
+        for (int x = qRound(145 * ratio); x < rendered.width(); ++x) {
+            const auto pixel = rendered.pixelColor(x, y);
+            if (pixel.red() > 100 && pixel.green() < pixel.red() * .55 && pixel.blue() < pixel.red() * .55)
+                ++strayRed;
+            if (pixel.red() > 210 && pixel.green() > 140 && pixel.blue() < 120) {
+                if (x >= qRound(480 * ratio) && x < qRound(521 * ratio))
+                    ++yellowI;
+                if (x >= qRound(522 * ratio) && x < qRound(563 * ratio))
+                    ++yellowO;
+            }
+        }
+    assert(strayRed == 0 && yellowI > 0 && yellowO > 0);
+
     QAction *copyChord = nullptr;
     for (auto *action : menu->actions())
         if (action->text() == "Copy Chord Assignments")
@@ -195,6 +256,23 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "captured %s focus %s\n", qPrintable(widget->selection().label()),
                      qPrintable(QApplication::focusWidget()->objectName()));
     assert(widget->selection().keys == QSet<int>({Qt::Key_I, Qt::Key_P}));
+    QApplication::processEvents();
+    const auto nonAdjacent = keyboard->grab().toImage();
+    const qreal deviceRatio = nonAdjacent.devicePixelRatio();
+    const auto unrelated = nonAdjacent.pixelColor(qRound(543 * deviceRatio), qRound(89 * deviceRatio));
+    assert(unrelated.green() < 140); // O is not part of the selected I+P chord.
+    doubleButton->click();
+    QApplication::processEvents();
+    const auto blueLayer = keyboard->grab().toImage();
+    int amberPixels = 0;
+    for (int y = qRound(78 * deviceRatio); y < qRound(126 * deviceRatio); ++y)
+        for (int x = qRound(145 * deviceRatio); x < blueLayer.width(); ++x) {
+            const auto pixel = blueLayer.pixelColor(x, y);
+            if (pixel.red() > 210 && pixel.green() > 140 && pixel.blue() < 120)
+                ++amberPixels;
+        }
+    assert(amberPixels == 0);
+
     std::puts("PASS: chord recognition, overlap, modifiers, hold/jog, native-profile transfer and assembled keyboard "
               "editor flow");
 }
