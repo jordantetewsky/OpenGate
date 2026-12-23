@@ -41,7 +41,7 @@ public:
         connect(&timer,&QTimer::timeout,this,[this]{
             // A second down can still complete a simultaneous chord. Until
             // arbitration resolves it, preserve its original physical time.
-            if(tap.waitingKey() && chordInput.awaitingKey(KeyboardChord::physical(int(tap.waitingKey()))))return;
+            if(tap.waitingKey() && chordInput.awaitingKey(int(tap.waitingKey())))return;
             deliver(tap.tick(now()));if(!tap.awaiting())timer.stop();
         });
         connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){if(state!=Qt::ApplicationActive)cancel();else refresh();});
