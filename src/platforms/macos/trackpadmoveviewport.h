@@ -20,10 +20,10 @@ public:
             {"observed_motion",observedMotion},{"requested_pixels",requestedPixels}});
         lastView=nullptr;lastBounds={};lastShift=0;attempts=accepted=observedMotion=requestedPixels=0;delivering=false;
     }
-    void reveal(QGraphicsView *surface,QGraphicsView *timeline,const QRect &bounds,int direction) {
+    void reveal(QGraphicsView *surface,QGraphicsView *timeline,const QRect &bounds,int direction,ClipMoveFollow mode=ClipMoveFollow::Smooth) {
         if(!surface || !surface->viewport() || !surface->isVisible())return;
         const int width=surface->viewport()->width();
-        const int shift=timelineClipFollowOffset(bounds.left(),bounds.right(),width,direction);
+        const int shift=timelineClipFollowOffset(bounds.left(),bounds.right(),width,direction,mode);
         if(!shift){lastShift=0;return;}
         // A clamped or unavailable native scroll must not repeat indefinitely
         // while fingers are stationary. Actual movement changes the bounds.

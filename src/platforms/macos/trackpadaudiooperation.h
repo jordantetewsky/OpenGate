@@ -28,6 +28,7 @@ public:
         if(operation==MacSpeedEditorNativeOperation::Operation::Move)selection.reveal(delta);
         return {};
     }
+    void configureFollow(ClipMoveFollow value){selection.configureFollow(value);}
     bool deliveringWheel()const{return selection.deliveringWheel();}
     void followMove(){if(session.pending() && !finishing)selection.reveal(0);}
     void finish() {

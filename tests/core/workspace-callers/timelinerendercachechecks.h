@@ -15,6 +15,14 @@ public:
     }
 };
 template<class Check> void timelineRenderCacheChecks(Check check) {
+    {
+        QGraphicsScene scene;auto *background=scene.addRect(QRectF(0,0,120,60),Qt::NoPen,QBrush(Qt::blue));
+        Unbound::TimelineSceneRenderer samples;const QRectF area(0,0,120,60);
+        samples.render(&scene,area,2.,{});
+        check(samples.backgroundColor(area,Qt::black)==QColor(Qt::blue),"header background sample is cached from native pixels");
+        background->setBrush(Qt::red);samples.invalidate(area);samples.render(&scene,area,2.,{});
+        check(samples.backgroundColor(area,Qt::black)==QColor(Qt::red),"native damage retires cached header backgrounds before repaint");
+    }
     TimelineViewportFixture fixture;auto view=fixture.view;
     auto glyph=new CountedGlyph;glyph->setPos(220,110);view->tracksScene->addItem(glyph);
     auto playhead=new QGraphicsRectItem(0,0,2,view->viewport()->height());

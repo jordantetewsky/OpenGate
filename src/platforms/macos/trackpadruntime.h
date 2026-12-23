@@ -118,6 +118,7 @@ private:
     void refresh() {
         cancel();pinch.reset();blockedUntilLift=false;qApp->removeEventFilter(this);
         const auto preferencesValue=preferences->value();
+        continuous.configureFollow(preferencesValue.clipMoveFollow);
         pinchEnabled=preferencesValue.pinchZoom;hapticEnabled=preferencesValue.hapticFrames;linearSensitivity=preferencesValue.motion.linearSensitivity;
         auto motion=preferencesValue.motion;
         if(!preferencesValue.flickEnabled)motion.flickHalfLife=0;
@@ -249,6 +250,7 @@ private:
             case TrackpadPhysics::Axis::Vertical:gesture=positive?"up":"down";break;
             case TrackpadPhysics::Axis::Circular:gesture=positive?"clockwise":"counterclockwise";break;
         }
+        contactEvidence.routedAxis(physics.axis(),now);
         if(TrackpadMonitorFeed::observed())monitorDirection=gesture=="left"||gesture=="right"||gesture=="up"||gesture=="down"?gesture+" swipe":gesture+" rotation";
         if(heldNow && physics.axis()!=TrackpadPhysics::Axis::Vertical){lastRouteJog=false;if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();accumulate(pending,delta);return;}
         if(heldNow)return;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadphysics.h"
+#include "timelineclipfollow.h"
 #include "trackpadgesturebindings.h"
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
@@ -14,7 +15,7 @@ namespace Unbound {
 // Physics profiles. Version 1 settings migrate into the first saved profile.
 class TrackpadPreferences {
 public:
-    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;bool hapticFrames=false;TrackpadPhysics::Settings motion;QJsonObject bindings;};
+    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;bool hapticFrames=false;ClipMoveFollow clipMoveFollow=ClipMoveFollow::Smooth;TrackpadPhysics::Settings motion;QJsonObject bindings;};
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
         profiles.append(profile("default","Default",{}));active="default";
         QFile file(this->path);if(!file.exists())return;
@@ -123,7 +124,7 @@ private:
         QStringList names;for(const auto &entry:entries){const auto row=entry.toObject();names.append(row["id"].toString());names.append(row["name"].toString());}return names;
     }
     static QJsonObject profile(const QString &id,const QString &name,const Value &value) {
-        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"pinchZoom",value.pinchZoom},{"hapticFrames",value.hapticFrames},{"gestureModesVersion",1},{"three",int(value.motion.three==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.three)},{"four",int(value.motion.four==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.four)},
+        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"pinchZoom",value.pinchZoom},{"hapticFrames",value.hapticFrames},{"clipMoveFollow",int(value.clipMoveFollow)},{"gestureModesVersion",1},{"three",int(value.motion.three==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.three)},{"four",int(value.motion.four==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.four)},
             {"combinedThree",value.motion.three==TrackpadPhysics::Mode::Combined},{"combinedFour",value.motion.four==TrackpadPhysics::Mode::Combined},
             {"linear",value.motion.linearSensitivity},{"circular",value.motion.circularSensitivity},{"flick",value.motion.flickHalfLife},
             {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings}};
@@ -131,6 +132,7 @@ private:
     }
     static bool decode(const QJsonObject &data,Value &value) {
         value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);value.pinchZoom=data["pinchZoom"].toBool(true);value.hapticFrames=data["hapticFrames"].toBool(false);
+        value.clipMoveFollow=ClipMoveFollow(std::clamp(data["clipMoveFollow"].toInt(0),0,2));
         value.motion.three=mode(data["three"],value.motion.three);value.motion.four=mode(data["four"],value.motion.four);
         value.motion.linearSensitivity=std::clamp(data["linear"].toDouble(180),20.0,600.0);
         value.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);

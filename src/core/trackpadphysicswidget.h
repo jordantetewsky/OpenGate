@@ -32,6 +32,9 @@ public:
         auto *header=new QHBoxLayout;
         auto *enabled=new QCheckBox(tr("Enable Trackpad Physics in Resolve"),this);enabled->setObjectName("trackpadEnabled");header->addWidget(enabled);header->addStretch();
         auto *profiles=new TrackpadProfileControls(this->preferences,this);profileControls=profiles;header->addWidget(profiles);layout->addLayout(header);
+        auto *flickEnabled=new QCheckBox(tr("Enable jog wheel flick"),this);flickEnabled->setObjectName("trackpadFlickEnabled");
+        flickEnabled->setToolTip(tr("Let timeline jog coast after lifting your fingers. Adjust decay in Advanced Trackpad Physics Controls."));
+        layout->addWidget(flickEnabled,0,Qt::AlignLeft);
         auto *overview=new QLabel(tr("Swipe or rotate to move backward and forward. Up and Down can be assigned independently."),this);
         overview->setWordWrap(true);layout->addWidget(overview);
         auto *settingsToggle=new QToolButton(this);settingsToggle->setObjectName("trackpadAdvancedToggle");
@@ -74,13 +77,12 @@ public:
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };
         auto *linear=spin(20,600,10,0),*circular=spin(2,100,1,0),*flick=spin(0,0.8,0.05,2);
-        auto *flickEnabled=new QCheckBox(tr("Enable jog wheel flick"),this);flickEnabled->setObjectName("trackpadFlickEnabled");
         auto *precision=spin(10,100,5,0);precision->setSuffix(tr("%"));
         flick->setSuffix(tr(" s"));
-        auto *flickControls=new QWidget(physicsSettings);auto *flickLayout=new QHBoxLayout(flickControls);
-        flickLayout->setContentsMargins(0,0,0,0);flickLayout->addWidget(flickEnabled);
-        flickLayout->addWidget(new QLabel(tr("Decay"),flickControls));flickLayout->addWidget(flick);
-        settingRow(tr("Jog inertia"),flickControls,tr("Coasts after lift. A longer decay keeps the jog moving longer. Touch again to stop."));
+        settingRow(tr("Flick decay"),flick,tr("Higher values let timeline jog coast longer after lift. Touch again to stop."));
+        auto *clipMoveFollow=new QComboBox(physicsSettings);clipMoveFollow->setObjectName("trackpadClipMoveFollow");
+        clipMoveFollow->addItems({tr("Smooth scroll"),tr("Page jump"),tr("Off")});
+        settingRow(tr("Clip move view"),clipMoveFollow,tr("Keep selected clips visible while dragging them horizontally."));
         settingRow(tr("Linear sensitivity"),linear,tr("Higher values move more frames or editing increments per swipe."));
         settingRow(tr("Circular sensitivity"),circular,tr("Higher values move more frames or editing increments per rotation."));
         settingRow(tr("Slow-motion sensitivity"),precision,tr("Lower values give finer control when moving slowly."));
@@ -106,9 +108,10 @@ public:
         const auto restore=[=] {
             if(!this->preferences)return;
             const auto value=draft->value;
-            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom),l(haptic);
+            const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom),l(haptic),m(clipMoveFollow);
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
+            clipMoveFollow->setCurrentIndex(int(value.clipMoveFollow));
             flick->setValue(value.motion.flickHalfLife);invert->setChecked(value.motion.invert);
             precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);haptic->setChecked(value.hapticFrames);flick->setEnabled(value.flickEnabled);configurePreview(value);refreshDirty();
         };
@@ -119,6 +122,7 @@ public:
             value.enabled=enabled->isChecked();value.motion.three=TrackpadPhysics::Mode(three->currentIndex());
             value.motion.four=TrackpadPhysics::Mode(four->currentIndex());value.motion.linearSensitivity=linear->value();
             value.motion.circularSensitivity=circular->value();value.motion.flickHalfLife=flick->value();value.motion.invert=invert->isChecked();
+            value.clipMoveFollow=ClipMoveFollow(clipMoveFollow->currentIndex());
             value.motion.precisionGain=precision->value()/100;value.flickEnabled=flickEnabled->isChecked();value.pinchZoom=pinchZoom->isChecked();value.hapticFrames=haptic->isChecked();
             draft->changed();flick->setEnabled(value.flickEnabled);configurePreview(value);
             status->setText(tr("Unsaved profile changes"));refreshDirty();
@@ -127,6 +131,7 @@ public:
             const auto error=draft->setEnabled(value);if(!error.isEmpty()){status->setText(error);restore();}
         });
         connect(haptic,&QCheckBox::toggled,this,edit);
+        connect(clipMoveFollow,QOverload<int>::of(&QComboBox::currentIndexChanged),this,edit);
         connect(flickEnabled,&QCheckBox::toggled,this,edit);connect(pinchZoom,&QCheckBox::toggled,this,edit);connect(invert,&QCheckBox::toggled,this,edit);
         connect(three,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{edit();assignments->reloadProfile();});
         connect(four,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[=]{edit();assignments->reloadProfile();});

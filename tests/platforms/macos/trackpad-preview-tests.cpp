@@ -31,7 +31,14 @@ int main(int argc,char **argv) {
     follower.reveal(tracks,&root,QRect(380,10,100,20),1);assert(observer.count==1 && observer.pixels<0);
     follower.reveal(tracks,&root,QRect(380,10,100,20),1);assert(observer.count==1);
     follower.reveal(tracks,&root,QRect(-4,10,100,20),-1);assert(observer.count==2 && observer.pixels>0);
+    follower.reveal(tracks,&root,QRect(380,10,100,20),1,Unbound::ClipMoveFollow::PageJump);
+    assert(observer.count==3 && observer.pixels<-300);
+    follower.reveal(tracks,&root,QRect(380,10,100,20),1,Unbound::ClipMoveFollow::Off);
+    assert(observer.count==3);
     root.hide();
+    const auto moveArt=[](double phase){QImage image(360,140,QImage::Format_ARGB32_Premultiplied);image.fill(Qt::transparent);
+        QPainter painter(&image);Unbound::TrackpadGestureArt::draw(painter,QRectF(0,0,360,140),"Drag Selected Clips",phase,false);painter.end();return image;};
+    assert(moveArt(7.)!=moveArt(9.) && moveArt(-7.)!=moveArt(-9.));
     QTemporaryDir directory;
     assert(directory.isValid());
     const auto path=directory.filePath("TrackpadPhysics.json");
@@ -68,6 +75,8 @@ int main(int argc,char **argv) {
     Unbound::TrackpadPhysics::Sample sample{1,.5,.5,3,1};sample.rawContacts=4;
     assert(evidence.observe(sample,1.002).isEmpty());
     assert(evidence.admitted(1.03)>29);
+    evidence.routedAxis(Unbound::TrackpadPhysics::Axis::Horizontal,1.03);
+    evidence.routedAxis(Unbound::TrackpadPhysics::Axis::Circular,1.06);
     assert(evidence.firstDelivery(1.04,"Timeline Jog",1)["route_to_delivery_ms"].toDouble()>9);
     assert(evidence.firstDelivery(1.05,"Timeline Jog",1).isEmpty());
     assert(evidence.firstDelivery(1.06,"Timeline Jog",-1)["direction_change"].toInt()==1);
@@ -76,12 +85,16 @@ int main(int argc,char **argv) {
     const auto contactSummary=evidence.observe(sample,1.102);
     assert(contactSummary["peak_fingers"].toInt()==3 && contactSummary["peak_raw_contacts"].toInt()==4);
     assert(contactSummary["contact_changes"].toArray().size()==2);
+    assert(contactSummary["axis_changes"].toArray().size()==2);
     auto *haptic=trackpad->findChild<QCheckBox *>("trackpadHapticFrames");assert(haptic && !haptic->isChecked());haptic->click();
-    auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked());
+    auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked() && !controls->isAncestorOf(flick));
     assert(settings->value().motion.flickHalfLife==0.28);
     auto *pinch=trackpad->findChild<QCheckBox *>("trackpadPinchZoom");assert(pinch && pinch->isChecked());
     pinch->click();assert(settings->value().pinchZoom);
     flick->click();assert(settings->value().flickEnabled);
+    auto *followMode=trackpad->findChild<QComboBox *>("trackpadClipMoveFollow");assert(followMode && followMode->currentIndex()==0);
+    followMode->setCurrentIndex(int(Unbound::ClipMoveFollow::PageJump));
+    assert(settings->value().clipMoveFollow==Unbound::ClipMoveFollow::Smooth);
     auto *save=trackpad->findChild<QPushButton *>("trackpadSave");assert(save && save->isEnabled());
     enabled->click();
     assert(settings->value().enabled);
@@ -93,6 +106,7 @@ int main(int argc,char **argv) {
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
+    assert(restored.value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
     assert(restored.value().hapticFrames && restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
     enabled->click();
@@ -164,10 +178,10 @@ int main(int argc,char **argv) {
     const auto original=settings->activeId();
     const auto originalBindings=settings->value().bindings;
     assert(settings->create("Editing",false).isEmpty());
-    assert(settings->value().pinchZoom);
+    assert(settings->value().pinchZoom && settings->value().clipMoveFollow==Unbound::ClipMoveFollow::Smooth);
     const auto second=settings->activeId();assert(second!=original && settings->value().bindings.isEmpty());
     auto separate=settings->value();separate.motion.circularSensitivity=41;assert(settings->save(separate).isEmpty());
-    assert(settings->select(original).isEmpty());assert(settings->value().bindings==originalBindings && !settings->value().pinchZoom);
+    assert(settings->select(original).isEmpty());assert(settings->value().bindings==originalBindings && !settings->value().pinchZoom && settings->value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
     assert(settings->select(second).isEmpty() && settings->value().motion.circularSensitivity==41);
     assert(settings->rename("Editing two").isEmpty());
     assert(Unbound::TrackpadPreferences(path).activeId()==second);
@@ -175,7 +189,7 @@ int main(int argc,char **argv) {
     assert(settings->value().bindings==originalBindings);
     const auto exportPath=directory.filePath("Export.json");assert(settings->exportProfile(exportPath).isEmpty());
     Unbound::TrackpadPreferences imported(directory.filePath("ImportedSettings.json"));
-    assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings);
+    assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings && imported.value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
     QJsonObject paired;
     Bindings::assign(paired,3,"default","left",{{"type","none"}});
     Bindings::assign(paired,3,"default","counterclockwise",{{"type","move-clips"}});

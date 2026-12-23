@@ -27,7 +27,7 @@ public:
     TimelineSceneRenderer &operator=(const TimelineSceneRenderer &)=delete;
     ~TimelineSceneRenderer() { reset(); }
     void reset() {
-        exposure.reset();scene=nullptr;bands.clear();canvas=QSize();damage=QRegion();full=true;
+        exposure.reset();scene=nullptr;bands.clear();backgroundSamples.clear();canvas=QSize();damage=QRegion();full=true;
     }
     void releasePixels() {bands.clear();invalidateAll();}
     qint64 rasterBytes() const {qint64 total=0;for(const auto &band:bands)total+=band.image.sizeInBytes();return total;}
@@ -44,6 +44,7 @@ public:
         return hash;
     }
     QColor backgroundColor(const QRectF &area,QColor fallback) const {
+        for(const auto &sample:backgroundSamples)if(sample.area==area && sample.fallback==fallback)return sample.color;
         QHash<QRgb,int> counts;int most=0;QRgb selected=fallback.rgba();
         for(int y=0;y<8;++y)for(int x=0;x<16;++x) {
             const QPointF at(area.left()+area.width()*(x+.5)/16.,area.top()+area.height()*(y+.5)/8.);
@@ -54,15 +55,19 @@ public:
                 const int count=++counts[color];if(count>most){most=count;selected=color;}break;
             }
         }
-        return QColor::fromRgba(selected);
+        const auto color=QColor::fromRgba(selected);
+        if(backgroundSamples.size()<128)backgroundSamples.append({area,fallback,color});
+        return color;
     }
-    void invalidateAll() { full=true;damage=QRegion(); }
+    void invalidateAll() { full=true;damage=QRegion();backgroundSamples.clear(); }
     static QRectF damageBounds(const QRectF &area) {return area.adjusted(-4,-4,4,4);}
     void invalidate(const QRectF &area) {
         if(full || bands.isEmpty())return;
         if(!area.isValid()) {invalidateAll();return;}
         // The outer proxy and nested native view each expand antialias damage.
         const auto logical=damageBounds(area).translated(-source.topLeft());
+        for(int i=backgroundSamples.size()-1;i>=0;--i)
+            if(backgroundSamples[i].area.intersects(logical))backgroundSamples.removeAt(i);
         damage+=QRectF(logical.topLeft()*backing,logical.size()*backing).toAlignedRect().intersected(QRect(QPoint(),canvas));
         if(damage.rectCount()>16)damage=QRegion(damage.boundingRect());
     }
@@ -129,6 +134,8 @@ public:
     }
 private:
     struct Band {QRectF rect;int pixelTop=0;QSize pixels;QImage image;};
+    struct BackgroundSample {QRectF area;QColor fallback,color;};
+    mutable QVector<BackgroundSample> backgroundSamples;
     static void clearPixels(QImage &target,const QRegion &region) {
         // Physical integer bounds avoid fractional-DPR fill rounding into a
         // neighboring cached pixel that is outside this repaint's copy region.

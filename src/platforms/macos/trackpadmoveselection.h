@@ -9,6 +9,7 @@ namespace Unbound {
 // restoration is independent of the native viewport scrolling adapter.
 class TrackpadMoveSelection {
 public:
+    void configureFollow(ClipMoveFollow value){followMode=value;}
     void capture(const QVector<TimelineClipSelection::Clip> &clips){
         clear();
         for(const auto &clip:clips){
@@ -21,7 +22,7 @@ public:
     }
     void reveal(int delta){
         if(delta)direction=delta>0?1:-1;
-        if(!direction || ambiguousTimeline)return;
+        if(!direction || ambiguousTimeline || followMode==ClipMoveFollow::Off)return;
         QGraphicsView *surface=nullptr,*timeline=nullptr;
         QRect bounds;
         for(const auto &item:items){
@@ -34,7 +35,7 @@ public:
                 surface=item.view;timeline=item.timeline;bounds=rect;
             }
         }
-        if(surface)viewport.reveal(surface,timeline,bounds,direction);
+        if(surface)viewport.reveal(surface,timeline,bounds,direction,followMode);
     }
     bool deliveringWheel()const{return viewport.deliveringWheel();}
     void restore(){
@@ -56,6 +57,7 @@ private:
     QList<Item> items;
     TrackpadMoveViewport viewport;
     int direction=0;
+    ClipMoveFollow followMode=ClipMoveFollow::Smooth;
     QPointer<QGraphicsView> timelineRoot;bool ambiguousTimeline=false;
     static bool valid(const Item &item){
         return item.view && item.view->isVisible() && item.clip && item.scene &&
