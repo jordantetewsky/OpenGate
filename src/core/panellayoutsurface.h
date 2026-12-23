@@ -12,6 +12,7 @@
 #include "grouplayout.h"
 #include "panellayouttitles.h"
 #include "panellayoutsnapshot.h"
+#include "paneldivider.h"
 namespace Unbound {
 struct PanelLayoutCallbacks {
     std::function<QWidget *(const QString &)> leaf;
@@ -90,7 +91,7 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
         return tabs;
     }
     if (node["orientation"]!="horizontal" && node["orientation"]!="vertical") return nullptr;
-    auto splitter=new QSplitter(node["orientation"]=="vertical" ? Qt::Vertical : Qt::Horizontal,parent);
+    auto splitter=new PanelSplitter(node["orientation"]=="vertical" ? Qt::Vertical : Qt::Horizontal,parent);
     splitter->setChildrenCollapsible(false); splitter->setHandleWidth(6);
     splitter->setProperty("openGateDockSection",groupSectionTarget(node));
     for (const auto &child : children) {

@@ -58,7 +58,7 @@ public:
         if(!window->isWindow() && window->parentWidget())
             bounds.moveTopLeft(window->parentWidget()->mapFromGlobal(bounds.topLeft()));
         if(window->geometry()!=bounds) {
-            if(!motion.active() || motion.destination()!=bounds)motion.start(window,bounds,{},animated);
+            if(!motion.active() || motion.destination()!=bounds)motion.start(window,bounds,{},animated && !directGroupedResize);
             logEvent("panel.expand.bounds",{{"panel",target.name},{"x",bounds.x()},{"y",bounds.y()},{"width",bounds.width()},{"height",bounds.height()},{"scope",standalone?"floating-screen":contentBounds?"workspace-viewport":"legacy-screen"}});
         }
         return true;
@@ -109,7 +109,16 @@ public:
         wasFloating=target.session->active(); wasGrouped=target.session->grouped();
         originalGroup=target.group;
         originalGroupState=originalGroup ? originalGroup->snapshot() : QJsonObject();
-        if (wasGrouped && !target.session->beginGroupedExpansion()) {preparing=false;return;}
+        // The Timeline has a live native graphics scene and a projected raster.
+        // Lay it out at the destination before exposing the borrowed surface.
+        // Other panels retain the existing short geometry animation.
+        QRect initialBounds;
+        if(wasGrouped && target.name=="frameConformTimelines" && target.workspace && contentBounds) {
+            initialBounds=contentBounds(target.workspace);
+            if(initialBounds.isValid())initialBounds.moveTopLeft(target.session->window()->window()->mapFromGlobal(initialBounds.topLeft()));
+        }
+        directGroupedResize=initialBounds.isValid();
+        if (wasGrouped && !target.session->beginGroupedExpansion(initialBounds)) {preparing=false;return;}
         if(auto window=host())originalBounds=window->geometry();
         current=target.index; const unsigned request=++version;
         if (!wasFloating) target.undock();
@@ -150,6 +159,7 @@ public:
     void toggleReturn() {
         if(current<0)return;
         if(returning){motion.cancel();returning=false;refreshGeometry(true);return;}
+        if(directGroupedResize){restore();return;}
         auto window=host();
         if(!window || originalBounds.isEmpty()){restore();return;}
         returning=true;
@@ -205,7 +215,7 @@ private:
     QPointer<PanelGroup> originalGroup;
     QJsonObject originalGroupState;
     QRect originalBounds;
-    bool returning=false,preparing=false;
+    bool returning=false,preparing=false,directGroupedResize=false;
     PanelGeometryTransition motion;
     PanelExpansion priority;
     PanelExpansionConstraints constraints;

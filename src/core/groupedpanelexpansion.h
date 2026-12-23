@@ -12,7 +12,7 @@ class GroupedPanelExpansion {
 public:
     ~GroupedPanelExpansion(){restore();}
     QWidget *surface() const {return overlay;}
-    bool begin(QWidget *cell) {
+    bool begin(QWidget *cell,const QRect &initialBounds={}) {
         if(overlay || !cell || !cell->layout())return false;
         SourceTransportTransfer transport(cell,"expand");
         origin=cell;
@@ -20,7 +20,7 @@ public:
         overlay->setObjectName("openGateExpandedPanel");
         overlay->setWindowTitle(cell->windowTitle());
         overlay->setAutoFillBackground(true);
-        overlay->setGeometry(QRect(cell->mapTo(cell->window(),QPoint()),cell->size()));
+        overlay->setGeometry(initialBounds.isValid()?initialBounds:QRect(cell->mapTo(cell->window(),QPoint()),cell->size()));
         // Native docked siblings can paint above an alien QWidget. Give the
         // temporary child the same native ordering/clipping as retained cells.
         setNativeGroupSurfaceClipping(overlay);

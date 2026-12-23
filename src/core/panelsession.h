@@ -181,11 +181,11 @@ public:
         reconcileOwnedSourcePresentation("leave-group");
     }
     QWidget *expandedWindow() const { return groupedExpansion.surface(); }
-    bool beginGroupedExpansion()
+    bool beginGroupedExpansion(const QRect &initialBounds={})
     {
         if (!grouped() || groupedExpansion.surface() || !groupContainer->layout()) return false;
         QScopedValueRollback<bool> moving(recovering, true);
-        if(!prepareScaleTransfer() || !groupedExpansion.begin(groupContainer))return false;
+        if(!prepareScaleTransfer() || !groupedExpansion.begin(groupContainer,initialBounds))return false;
         refreshMetricScale();
         auto surface=groupedExpansion.surface();
         surface->installEventFilter(this);surface->show();surface->raise();return true;
