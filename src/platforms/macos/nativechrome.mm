@@ -446,6 +446,20 @@ QJsonObject nativeWindowGeometryState(QWidget *widget)
         {"native_content_width",content.size.width},{"native_content_height",content.size.height},
         {"backing_scale",window.backingScaleFactor},{"native_primary_height",NSScreen.screens.firstObject.frame.size.height}};
 }
+QList<qint64> nativeDockWindowOrder()
+{
+    QList<qint64> result;
+    // Dock targeting needs only IDs. Requesting dictionaries for every visible
+    // window would populate geometry and ownership metadata on each move.
+    CFArrayRef ids = CGWindowListCreate(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (!ids) return result;
+    const auto count = CFArrayGetCount(ids);
+    result.reserve(int(count));
+    for (CFIndex i=0;i<count;++i)
+        result.append(qint64(reinterpret_cast<quintptr>(CFArrayGetValueAtIndex(ids,i))));
+    CFRelease(ids);
+    return result;
+}
 QList<qint64> nativeOrderedWindowNumbers()
 {
     QList<qint64> result;

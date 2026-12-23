@@ -131,7 +131,7 @@ public:
         if (beforeLayoutTransfer) {
             const auto error=beforeLayoutTransfer();if(!error.isEmpty())return error;
         }
-        if(!contentScale.suspend())return QStringLiteral("Could not restore the native content viewport before grouping.");
+        if(!prepareScaleTransfer())return QStringLiteral("Could not restore the native content viewport before grouping.");
         detachedGeometry = host->geometry();
         QScopedValueRollback<bool> moving(recovering, true);
         {
@@ -165,7 +165,7 @@ public:
         if (!grouped()) return;
         if (!host) return;
         QScopedValueRollback<bool> moving(recovering, true);
-        if(!contentScale.suspend())return;
+        if(!prepareScaleTransfer())return;
         groupWidth.restore();
         if (groupContainer->layout()) host->setLayout(groupContainer->layout());
         groupContainer->removeEventFilter(this);
@@ -184,7 +184,7 @@ public:
     {
         if (!grouped() || groupedExpansion.surface() || !groupContainer->layout()) return false;
         QScopedValueRollback<bool> moving(recovering, true);
-        if(!contentScale.suspend() || !groupedExpansion.begin(groupContainer))return false;
+        if(!prepareScaleTransfer() || !groupedExpansion.begin(groupContainer))return false;
         refreshMetricScale();
         auto surface=groupedExpansion.surface();
         surface->installEventFilter(this);surface->show();surface->raise();return true;
@@ -192,7 +192,7 @@ public:
     void endGroupedExpansion()
     {
         auto surface=groupedExpansion.surface();if(!surface)return;
-        contentScale.suspend();
+        prepareScaleTransfer();
         QScopedValueRollback<bool> moving(recovering, true);
         surface->removeEventFilter(this);groupedExpansion.restore();
         refreshMetricScale();
@@ -745,6 +745,11 @@ private:
     QWidget *scaleSurface() const {
         return content ? content.data() : transferredSurface ? transferredSurface.data() :
                groupedExpansion.surface() ? groupedExpansion.surface() : window();
+    }
+    // The internal panel root and its native restoration slots survive a move
+    // of the containing layout. Only the fallback host-as-root needs release.
+    bool prepareScaleTransfer() {
+        return content || transferredSurface || contentScale.suspend();
     }
     bool refreshMetricScale() {
         if (!active()) return contentScale.suspend();

@@ -18,6 +18,7 @@ int main(int argc,char **argv) {
     auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
     using namespace Unbound;
     OpenGateTest::tabPointerChecks(check);
+    OpenGateTest::layoutReconcileChecks(check);
     {
         QWidget host;host.setAttribute(Qt::WA_DontShowOnScreen);host.resize(500,300);
         QWidget viewport(&host);viewport.setGeometry(40,40,200,120);

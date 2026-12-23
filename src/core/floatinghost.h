@@ -341,7 +341,7 @@ private:
             DragTiming::Sample lookup(dragTiming,"destination_lookup");
             destination = resolveDockDestination(this, dragPointer,
                 {preview, dropMarker, compass, guideWidgets[0], guideWidgets[1]},
-                nativeOrderedWindowNumbers,hoverDestination,previousPlacement);
+                nativeDockWindowOrder,hoverDestination,previousPlacement);
         }
         auto surface = destination.surface;
         const auto surfaceFrame = destination.frame;

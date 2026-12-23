@@ -57,6 +57,19 @@ template<class Check> void timelineAttachedChecks(Check check) {
     page.hide(); page.show(); settledTimelineBoundary();
     check(session.hiddenByUser() && !session.window()->isVisible(), "header reconciliation never reveals a user-hidden Timeline host");
     session.setHiddenByUser(false, false);
+    QPointer<QWidget> presentation=timeline.findChild<QWidget *>("openGateTimelineContentViewport");
+    QWidget group(&page,Qt::Tool);group.setAttribute(Qt::WA_DontShowOnScreen);group.resize(800,500);group.show();
+    check(presentation && session.attachToGroup(&group).isEmpty(),"Timeline joins a group with its existing presentation");
+    settledTimelineBoundary();
+    check(presentation && timeline.findChild<QWidget *>("openGateTimelineContentViewport")==presentation,
+          "group transfer retains native Timeline presentation identity");
+    check(session.beginGroupedExpansion(),"grouped Timeline can maximize its existing content");
+    settledTimelineBoundary();
+    check(presentation && timeline.findChild<QWidget *>("openGateTimelineContentViewport")==presentation,
+          "maximize retains the existing Timeline presentation");
+    session.endGroupedExpansion();session.detachFromGroup();settledTimelineBoundary();
+    check(presentation && timeline.findChild<QWidget *>("openGateTimelineContentViewport")==presentation,
+          "restore and tear-off retain the same Timeline presentation");
     check(session.dock().isEmpty(), "native return releases toolbar/content presentation without a layout reset");
     TimelineViewportFixture::settle();
     check(toolbar->parentWidget() == &timeline && layout->indexOf(toolbar) == 0 && nativeInvocations == 1,

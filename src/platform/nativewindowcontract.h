@@ -19,6 +19,8 @@ qint64 nativeKeyWindowNumber();
 qint64 nativeWindowNumber(QWidget *widget);
 QJsonObject nativeWindowGeometryState(QWidget *widget);
 QList<qint64> nativeOrderedWindowNumbers();
+// Dock targeting filters this live front-to-back order against its own candidates.
+QList<qint64> nativeDockWindowOrder();
 double nativeInputAgeMilliseconds(quint64 timestamp);
 double nativeCurrentDragAgeMilliseconds();
 QObject *watchNativeCommandRequests(QObject *owner,std::function<void()> ready);
