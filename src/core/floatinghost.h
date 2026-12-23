@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QToolButton>
 #include <QPainter>
+#include <QPaintEvent>
 #include "../platform/workspacewindowintegration.h"
 #include "workspaceframepolicy.h"
 #include "dockoverlay.h"
@@ -171,7 +172,10 @@ protected:
     void resizeEvent(QResizeEvent *event) override
     {
         QWidget::resizeEvent(event);
-        if (pinButton) updatePin();
+        if (pinButton && !pinUpdateQueued) {
+            pinUpdateQueued=true;
+            QTimer::singleShot(0,this,[this]{pinUpdateQueued=false;updatePin();});
+        }
     }
     void showEvent(QShowEvent *event) override
     {
@@ -186,10 +190,11 @@ protected:
     void paintEvent(QPaintEvent *event) override
     {
         QWidget::paintEvent(event);
-        QPainter painter(this);
-        painter.setPen(palette().color(QPalette::WindowText));
-        if (chrome == WindowChrome::Hidden)
+        if (chrome == WindowChrome::Hidden && event->rect().intersects(QRect(0,0,width(),12))) {
+            QPainter painter(this);
+            painter.setPen(palette().color(QPalette::WindowText));
             painter.drawText(QRect(0, 0, width(), 12), Qt::AlignCenter, QStringLiteral("···"));
+        }
     }
     bool eventFilter(QObject *object, QEvent *event) override
     {
@@ -244,6 +249,7 @@ protected:
         return false;
     }
 private:
+    bool pinUpdateQueued=false;
     void updatePin()
     {
         if (!pinButton) return;
@@ -260,8 +266,11 @@ private:
         dragPointer = global;
         const QPoint delta = global - start;
         movedEnough |= delta.manhattanLength() >= QApplication::startDragDistance();
-        if (dragEdges) setGeometry(resizeFromEdge(startGeometry, delta, dragEdges,
-            minimumSize().expandedTo(minimumSizeHint()).expandedTo(QSize(80, 40)), maximumSize()));
+        if (dragEdges) {
+            const auto desired=resizeFromEdge(startGeometry, delta, dragEdges,
+                minimumSize().expandedTo(minimumSizeHint()).expandedTo(QSize(80, 40)), maximumSize());
+            if(geometry()!=desired)setGeometry(desired);
+        }
         else {
             const QRect desired(startGeometry.topLeft() + delta, size());
             if (geometry() != desired) setGeometry(desired);

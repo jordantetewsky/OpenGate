@@ -51,7 +51,7 @@ public:
         if(releasing && active && next.fingers==last.fingers && next.identity==last.identity &&
            next.time>=releaseBegan && next.time-releaseBegan<=0.045) {
             releasing=false;last=next;headingX=headingY=0;haveHeading=false;
-            velocity=0;oppositeTurn=0;oppositeLinear=0;
+            velocity=0;oppositeTurn=0;oppositeLinear=0;oppositeHeadings=0;rotaryReversal=false;
             return 0;
         }
         // Once contacts start lifting, the remaining fingers are still part of
@@ -75,6 +75,14 @@ public:
         const double dx=next.x-last.x,dy=next.y-last.y;
         last=next;
         const double distance=std::hypot(dx,dy);
+        if(distance>=0.00015)lastMovement=next.time;
+        // A fourth reported contact may still be transitioning into a pressed
+        // state. Delay only this ambiguous admission, never an owned gesture.
+        if(!motionOwned && next.fingers==3 && next.rawContacts==4 &&
+           settings.four!=Mode::Off && next.time-beganAt<0.045) {
+            headingX=headingY=0;haveHeading=false;
+            return 0;
+        }
         if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
         path+=distance;travelX+=dx;travelY+=dy;
         maxTravelX=std::max(maxTravelX,std::abs(travelX));maxTravelY=std::max(maxTravelY,std::abs(travelY));
@@ -92,7 +100,7 @@ public:
                 const double difference=std::remainder(heading-lastHeading,2*pi);
                 // A near-180-degree change is a reversal, not half a wheel turn.
                 if(std::abs(difference)>pi*0.75){
-                    turnCount=0;oppositeTurn=0;
+                    turnCount=0;oppositeTurn=0;oppositeHeadings=0;rotaryReversal=true;
                     if(gestureMode==Mode::Combined && selected==Mode::Circular){fraction=0;velocity=0;}
                     if(selected!=Mode::Linear){velocity=0;fraction=0;}
                     if(selected==Mode::Automatic){
@@ -169,16 +177,34 @@ public:
         // Rotary direction survives small opposite-heading fluctuations. A
         // deliberate reversal accumulates angular displacement, independent of
         // speed, and discards the former direction's fractional remainder.
+        if(selected==Mode::Circular && motion==0 && next.time-lastMovement>0.10) {
+            // A stationary pause must not carry tentative reversal evidence.
+            oppositeTurn=0;oppositeHeadings=0;velocity=0;
+        }
         if(selected==Mode::Circular && motion!=0) {
             const int direction=motion>0?1:-1;
             if(rotationDirection && direction!=rotationDirection) {
                 oppositeTurn+=motion/settings.circularSensitivity;
-                if(std::abs(oppositeTurn)<0.085)motion=0;
+                ++oppositeHeadings;
+                // A tangent flip followed by coherent motion is evidence of
+                // reversal. Ordinary wobble needs three independent chords.
+                const bool confirmed=rotaryReversal
+                    ? oppositeHeadings>=2 && std::abs(oppositeTurn)>=0.10
+                    : oppositeHeadings>=3 && std::abs(oppositeTurn)>=0.22;
+                if(!confirmed)motion=0;
                 else {
-                    rotationDirection=direction;motion=oppositeTurn*settings.circularSensitivity;
-                    oppositeTurn=0;fraction=0;velocity=0;admittedMotion=true;
+                    rotationDirection=direction;
+                    oppositeTurn=0;oppositeHeadings=0;rotaryReversal=false;
+                    fraction=0;velocity=0;admittedMotion=true;
                 }
-            } else {rotationDirection=direction;oppositeTurn=0;}
+            } else {
+                rotationDirection=direction;
+                if(oppositeTurn!=0) {
+                    const double remaining=oppositeTurn+motion/settings.circularSensitivity;
+                    if(remaining*oppositeTurn>0)oppositeTurn=remaining;
+                    else {oppositeTurn=0;oppositeHeadings=0;}
+                }
+            }
         }
         if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && motion!=0 && lastDirection) {
             const int direction=motion>0?1:-1;
@@ -238,10 +264,11 @@ private:
     Mode selected=Mode::Off,gestureMode=Mode::Off;
     int circularSign=1,lastDirection=0,rotationDirection=0;
     double oppositeTurn=0,oppositeLinear=0;
+    int oppositeHeadings=0;bool rotaryReversal=false;
     Axis linearAxis=Axis::Horizontal;bool axisChosen=false;double travelX=0,travelY=0,maxTravelX=0,maxTravelY=0;
     bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
     int observedCount=0;
-    double releaseBegan=0,beganAt=0;
+    double releaseBegan=0,beganAt=0,lastMovement=0;
     double path=0,headingX=0,headingY=0,lastHeading=0,lastHeadingTime=0;
     // Keep enough spatial heading changes to identify a slowly traversed
     // wide arc; a short sample-count window loses its accumulated curvature.
@@ -249,7 +276,7 @@ private:
     std::size_t turnCount=0;
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
-        active=true;gestureMode=mode;selected=mode==Mode::Combined?Mode::Automatic:mode;last=sample;beganAt=sample.time;haveHeading=false;circularSign=1;lastDirection=0;rotationDirection=0;oppositeTurn=oppositeLinear=0;
+        active=true;gestureMode=mode;selected=mode==Mode::Combined?Mode::Automatic:mode;last=sample;beganAt=lastMovement=sample.time;haveHeading=false;circularSign=1;lastDirection=0;rotationDirection=0;oppositeTurn=oppositeLinear=0;oppositeHeadings=0;rotaryReversal=false;
         path=headingX=headingY=lastHeading=travelX=travelY=maxTravelX=maxTravelY=0;turnCount=0;
         linearAxis=Axis::Horizontal;axisChosen=false;
     }

@@ -62,11 +62,19 @@ public:
     }
     std::function<void()> changed;
     void refresh() {
-        const QSignalBlocker block(selector);selector->clear();
-        for(const auto &value:profiles->list()) {
+        const QSignalBlocker block(selector);
+        const auto entries=profiles->list();int index=0;
+        for(const auto &value:entries) {
             const auto entry=value.toObject();const auto id=entry["id"].toString();
-            selector->addItem(entry["name"].toString()+(id==profiles->activeId() && profiles->dirty()?" *":""),id);
+            const auto label=entry["name"].toString()+(id==profiles->activeId() && profiles->dirty()?" *":"");
+            if(index>=selector->count())selector->addItem(label,id);
+            else {
+                if(selector->itemText(index)!=label)selector->setItemText(index,label);
+                if(selector->itemData(index)!=id)selector->setItemData(index,id);
+            }
+            ++index;
         }
+        while(selector->count()>index)selector->removeItem(selector->count()-1);
         selector->setCurrentIndex(selector->findData(profiles->activeId()));
         selector->setEnabled(profiles->error().isEmpty());
         rename->setEnabled(profiles->writable());remove->setEnabled(profiles->writable());

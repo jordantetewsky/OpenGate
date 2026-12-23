@@ -13,7 +13,7 @@ public:
     QJsonObject observe(const TrackpadPhysics::Sample &sample,double received) {
         if(!active && sample.fingers) {
             active=true;begin=sample.time;firstMulti=0;peak=rawPeak=previous=0;maxHandoff=0;routeTime=0;
-            transitions=QJsonArray();delivered=false;
+            transitions=QJsonArray();delivered=false;lastDirection=0;directionChanges=0;
         }
         if(!active)return {};
         peak=std::max(peak,sample.fingers);rawPeak=std::max(rawPeak,sample.rawContacts);
@@ -35,8 +35,16 @@ public:
         return firstMulti?1000*(time-firstMulti):-1.;
     }
     QJsonObject firstDelivery(double time,const QString &action,int delta) {
-        if(delivered || !routeTime || !firstMulti)return {};
-        delivered=true;
+        if(!routeTime || !firstMulti || !delta)return {};
+        const int direction=delta>0?1:-1;
+        if(delivered) {
+            if(direction==lastDirection)return {};
+            lastDirection=direction;
+            if(++directionChanges>32)return {};
+            return {{"action",action},{"delta",delta},{"direction_change",directionChanges},
+                    {"elapsed_ms",1000*(time-firstMulti)}};
+        }
+        delivered=true;lastDirection=direction;
         return {{"action",action},{"delta",delta},{"first_delivery_ms",1000*(time-firstMulti)},
                 {"route_to_delivery_ms",1000*(time-routeTime)}};
     }
@@ -44,7 +52,7 @@ public:
 private:
     QJsonArray transitions;
     double begin=0,firstMulti=0,routeTime=0,maxHandoff=0;
-    int peak=0,rawPeak=0,previous=0;
+    int peak=0,rawPeak=0,previous=0,lastDirection=0,directionChanges=0;
     bool active=false,delivered=false;
 };
 }

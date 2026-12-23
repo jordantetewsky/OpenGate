@@ -279,6 +279,18 @@ int main() {
             const int delta=engine.sample({41.98+i*.02,.5+radius*std::cos(angle),.5+radius*std::sin(angle),3,8});backward+=delta;}
         assert(forward*sign<0 && backward*sign>0);
     }
+    // A pause between arcs preserves direction and cannot initiate a flick.
+    for(int sign:{-1,1}) {
+        engine.configure(settings);int forward=0,resumed=0,reverse=0;
+        const auto point=[&](double time,double angle,double jitter=0.) {
+            return engine.sample({time,.5+(.12+jitter)*std::cos(angle),.5+(.12+jitter)*std::sin(angle),3,8});
+        };
+        for(int i=0;i<=160;++i)forward+=point(50+i*.02,sign*i*.007);
+        for(int i=1;i<=80;++i)assert(point(53.2+i*.02,sign*160*.007,.0004*std::sin(i*.7))==0);
+        for(int i=1;i<=160;++i){const int delta=point(54.8+i*.02,sign*(160+i)*.007);assert(delta*sign<=0);resumed+=delta;}
+        for(int i=1;i<=160;++i)reverse+=point(58+i*.02,sign*(320-i)*.007);
+        assert(forward*sign<0 && resumed*sign<0 && reverse*sign>0);
+    }
     settings.three=Physics::Mode::Combined;
     // Four fingers can momentarily be reported as three. Resume the same
     // identities without replaying the displaced centroid or changing routes.
@@ -289,6 +301,12 @@ int main() {
     assert(engine.sample({27.02,.6,.5,3,9})==0);
     assert(engine.sample({27.03,.43,.5,4,12})==0);
     assert(engine.sample({27.04,.45,.5,4,12})>0 && engine.axis()==Physics::Axis::Horizontal);
+    // A reported fourth contact may arrive before its pressed state.
+    engine.configure(settings);Physics::Sample pendingFourth{60,.4,.5,3,9};pendingFourth.rawContacts=4;
+    assert(engine.sample(pendingFourth)==0);
+    pendingFourth.time=60.01;pendingFourth.x=.42;assert(engine.sample(pendingFourth)==0);
+    pendingFourth.time=60.02;pendingFourth.fingers=4;pendingFourth.identity=12;assert(engine.sample(pendingFourth)==0);
+    pendingFourth.time=60.03;pendingFourth.x=.44;assert(engine.sample(pendingFourth)>0);
     Unbound::TrackpadWheelLifecycle wheel;
     wheel.configure(true,false);
     wheel.observe(2,16);assert(!wheel.suppress(16,false));

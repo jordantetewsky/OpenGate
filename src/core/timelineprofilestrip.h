@@ -30,15 +30,19 @@ public:
         overflow=button();overflow->setText("Profiles");auto *menu=new QMenu(overflow);overflow->setMenu(menu);row->addWidget(overflow);
         connect(menu,&QMenu::aboutToShow,this,[this,menu]{menu->clear();for(int i=0;i<3;++i)populate(menu->addMenu(this->sources[i].label),i);});
         row->addWidget(divider());row->addStretch(1);
+        refreshProfiles();
+    }
+    void refreshProfiles(){
+        for(int i=0;i<3;++i)titles[i]=sources[i].label+": "+(sources[i].active?sources[i].active():QString());
         refresh();
     }
-    void refreshProfiles(){refresh();}
     QSize minimumSizeHint() const override{return {92,22};}
     QSize sizeHint() const override{return {610,22};}
 protected:
     void resizeEvent(QResizeEvent *event) override{QWidget::resizeEvent(event);refresh();}
 private:
     std::array<Source,3> sources;
+    std::array<QString,3> titles;
     std::array<QToolButton *,3> buttons{};std::array<QFrame *,3> dividers{};
     QToolButton *overflow=nullptr;
     QFrame *divider(){auto *line=new QFrame(this);line->setFrameShape(QFrame::VLine);line->setFixedWidth(1);line->setFixedHeight(16);return line;}
@@ -47,8 +51,8 @@ private:
         const bool compact=width()<350;
         overflow->setVisible(compact);
         for(int i=0;i<3;++i){
-            auto &source=sources[i];auto *b=buttons[i];b->setVisible(!compact);dividers[i]->setVisible(!compact || i==0);
-            const auto title=source.label+": "+(source.active?source.active():QString());
+            auto *b=buttons[i];b->setVisible(!compact);dividers[i]->setVisible(!compact || i==0);
+            const auto &title=titles[i];
             const auto abbreviated=b->fontMetrics().elidedText(title,Qt::ElideRight,qMax(30,(width()-28)/3-18));
             if(b->text()!=abbreviated)b->setText(abbreviated);
             if(b->toolTip()!=title)b->setToolTip(title);
@@ -58,7 +62,7 @@ private:
         menu->clear();auto &source=sources[index];const auto active=source.active?source.active():QString();
         for(const auto &choice:source.choices()){
             auto *action=menu->addAction(choice.second);action->setCheckable(true);action->setChecked(choice.second==active);
-            connect(action,&QAction::triggered,this,[this,index,id=choice.first]{sources[index].select(id);refresh();});
+            connect(action,&QAction::triggered,this,[this,index,id=choice.first]{sources[index].select(id);refreshProfiles();});
         }
     }
 };

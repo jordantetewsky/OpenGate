@@ -61,8 +61,17 @@ private:
     }
     void refresh() {
         if(!preferences)return;
-        const QSignalBlocker block(picker);picker->clear();
-        for(const auto &entry:preferences->list())picker->addItem(entry.toObject()["name"].toString(),entry.toObject()["id"].toString());
+        const QSignalBlocker block(picker);int index=0;
+        for(const auto &entry:preferences->list()) {
+            const auto label=entry.toObject()["name"].toString(),id=entry.toObject()["id"].toString();
+            if(index>=picker->count())picker->addItem(label,id);
+            else {
+                if(picker->itemText(index)!=label)picker->setItemText(index,label);
+                if(picker->itemData(index)!=id)picker->setItemData(index,id);
+            }
+            ++index;
+        }
+        while(picker->count()>index)picker->removeItem(picker->count()-1);
         picker->setCurrentIndex(picker->findData(preferences->activeId()));remove->setEnabled(picker->count()>1);
     }
     void report(const QString &error){refresh();if(profileChanged)profileChanged(error);}

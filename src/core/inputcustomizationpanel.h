@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QSignalBlocker>
+#include <QScopedValueRollback>
 
 namespace Unbound {
 // Owns one native editor and its sibling device tab in a parked panel surface.
@@ -119,7 +120,8 @@ private:
     QMetaObject::Connection finishedConnection,tabConnection;
     bool abandoned=false;
     QString activeNativePreset;
-    QPointer<QWidget> keyboardPlaceholder;
+    bool syncingKeyboard=false;
+    QPointer<QLabel> keyboardPlaceholder;
     void prepareKeyboard(QDialog *editor) {
         editor->ensurePolished();const auto nativeSize=editor->size().expandedTo(editor->minimumSizeHint());
         editor->setParent(content,Qt::Widget);editor->setWindowModality(Qt::NonModal);editor->setMinimumSize(nativeSize);
@@ -130,21 +132,41 @@ private:
         if(!content || !parking || activeNativePreset.isEmpty())return;
         const auto displayed=NativeKeyboardPresetEditor::displayed(keyboard);
         if(keyboard && (displayed.isEmpty() || displayed==activeNativePreset || nativeKeyboardDraftPending()))return;
+        // Resolve allows only one live native editor. Retain its visible
+        // frame during reconstruction, with the remaining tabs intact.
+        if(syncingKeyboard)return;
+        QScopedValueRollback<bool> syncing(syncingKeyboard,true);
         const QSignalBlocker blocker(content);const int selected=content->currentIndex();
-        if(keyboard){QObject::disconnect(finishedConnection);content->removeTab(0);delete keyboard.data();}
-        if(keyboardPlaceholder){content->removeTab(0);delete keyboardPlaceholder.data();}
+        if(keyboard) {
+            auto *placeholder=new QLabel(content);
+            placeholder->setObjectName("openGateKeyboardPresetTransition");
+            placeholder->setAlignment(Qt::AlignLeft|Qt::AlignTop);
+            placeholder->setMinimumSize(keyboard->minimumSize());
+            if(selected==0 && keyboard->isVisible())placeholder->setPixmap(keyboard->grab());
+            keyboardPlaceholder=placeholder;
+            content->insertTab(0,placeholder,"Keyboard Customization");
+            content->setCurrentIndex(selected==0?0:selected+1);
+            QObject::disconnect(finishedConnection);
+            content->removeTab(content->indexOf(keyboard));delete keyboard.data();
+        }
         QString error;auto *replacement=factory(parking,error);
         if(!replacement) {
-            auto *notice=new QLabel(error.isEmpty()?QString("Keyboard preset could not be refreshed."):error,content);
-            notice->setWordWrap(true);keyboardPlaceholder=notice;content->insertTab(0,notice,"Keyboard Customization");
-            content->setCurrentIndex(selected);return;
+            if(keyboardPlaceholder)keyboardPlaceholder->setText(error.isEmpty()?QString("Keyboard preset could not be refreshed."):error);
+            logEvent("keyboard.preset.editor-refresh-failed",{{"requested",activeNativePreset},{"error",error}});
+            return;
         }
-        keyboard=replacement;prepareKeyboard(replacement);content->insertTab(0,replacement,"Keyboard Customization");content->setCurrentIndex(selected);
+        const bool restoreUpdates=content->updatesEnabled();
+        if(restoreUpdates)content->setUpdatesEnabled(false);
+        keyboard=replacement;prepareKeyboard(replacement);
+        content->insertTab(0,replacement,"Keyboard Customization");
+        if(keyboardPlaceholder){content->removeTab(content->indexOf(keyboardPlaceholder));delete keyboardPlaceholder.data();}
+        content->setCurrentIndex(selected);
         if(speedEditor)speedEditor->bindNativeCommands(keyboard);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
         if(trackpadWidget){trackpadWidget->setNativeEditor(keyboard);trackpadWidget->bindNativeCommands();}
 #endif
         if(selected==0)keyboard->show();
+        if(restoreUpdates)content->setUpdatesEnabled(true);
         logEvent("keyboard.preset.editor-synchronized",{{"requested",activeNativePreset},{"displayed",NativeKeyboardPresetEditor::displayed(keyboard)}});
     }
     void disconnectCallbacks() {
