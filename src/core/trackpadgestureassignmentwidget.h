@@ -182,8 +182,10 @@ private:
             const auto direction=TrackpadGestureBindings::gestures().at(i);
             const int target=panel->currentIndex();
             const auto name=label(effective(target,direction));
-            directions[i]->setToolTip(panel->itemText(target)+" · "+name);
-            directions[i]->setText(directionLabels[i]+"\n"+name+(!ownsBinding(target,direction) && name!=tr("Unassigned")?tr(" (inherited)"):QString()));
+            const auto explanation=combined() && i<2?(i==0?tr("Left swipe or counterclockwise rotation"):tr("Right swipe or clockwise rotation")):QString();
+            directions[i]->setToolTip(panel->itemText(target)+" · "+name+(explanation.isEmpty()?QString():"\n"+explanation));
+            directions[i]->setFixedHeight(explanation.isEmpty()?38:54);
+            directions[i]->setText(directionLabels[i]+"\n"+name+(!ownsBinding(target,direction) && name!=tr("Unassigned")?tr(" (inherited)"):QString())+(explanation.isEmpty()?QString():"\n"+explanation));
         }
         if(browser && draft) {
             QHash<QString,QStringList> labels;

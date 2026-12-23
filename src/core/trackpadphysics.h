@@ -21,7 +21,7 @@ public:
         bool threeVertical=false,fourVertical=false,threeLockAxis=false,fourLockAxis=false;
     };
     struct Sample {double time=0,x=0,y=0;int fingers=0;std::uint64_t identity=0;
-        std::array<float,8> monitorPoints{};int monitorCount=0;};
+        std::array<float,8> monitorPoints{};int monitorCount=0;int rawContacts=0;};
     explicit TrackpadPhysics(Settings settings):settings(settings) {}
     void configure(Settings value) {settings=value;stop();}
     void stop() {active=false;coasting=false;releasing=false;motionOwned=false;observedCount=0;fraction=0;velocity=0;}
@@ -46,8 +46,16 @@ public:
         }
         const int previousCount=observedCount;
         observedCount=next.fingers;
+        // A temporarily missing contact can reappear with the exact same
+        // identity. Resume only that gesture, re-anchored to avoid a jump.
+        if(releasing && active && next.fingers==last.fingers && next.identity==last.identity &&
+           next.time>=releaseBegan && next.time-releaseBegan<=0.045) {
+            releasing=false;last=next;headingX=headingY=0;haveHeading=false;
+            velocity=0;oppositeTurn=0;oppositeLinear=0;
+            return 0;
+        }
         // Once contacts start lifting, the remaining fingers are still part of
-        // the same gesture. Freeze motion until all are lifted; never reinterpret
+        // the same gesture. Freeze motion unless the same contacts recover; never reinterpret
         // a shrinking four-finger gesture as three or a three as two.
         if(releasing || (previousCount>=3 && next.fingers<previousCount) ||
            (motionOwned && (next.fingers!=previousCount || next.identity!=last.identity))) {
@@ -77,13 +85,14 @@ public:
         }
         headingX+=dx;headingY+=dy;
         double turn=0,turnInterval=dt;
-        if(std::hypot(headingX,headingY)>=0.003) {
+        const double headingDistance=selected==Mode::Circular?0.006:0.003;
+        if(std::hypot(headingX,headingY)>=headingDistance) {
             const double heading=std::atan2(headingY,headingX);
             if(haveHeading) {
                 const double difference=std::remainder(heading-lastHeading,2*pi);
                 // A near-180-degree change is a reversal, not half a wheel turn.
                 if(std::abs(difference)>pi*0.75){
-                    turnCount=0;
+                    turnCount=0;oppositeTurn=0;oppositeLinear=0;
                     if(gestureMode==Mode::Combined && selected==Mode::Circular){fraction=0;velocity=0;}
                     if(selected!=Mode::Linear){velocity=0;fraction=0;}
                     if(selected==Mode::Automatic){
@@ -100,6 +109,7 @@ public:
             lastHeadingTime=next.time;lastHeading=heading;haveHeading=true;headingX=headingY=0;
         }
         double motion=0,admissionInterval=0;
+        bool admittedMotion=false;
         double curve=0,absoluteCurve=0;
         const auto available=std::min(turnCount,turns.size());
         for(std::size_t i=0;i<available;++i){curve+=turns[i];absoluteCurve+=std::abs(turns[i]);}
@@ -114,19 +124,25 @@ public:
         if(gestureMode==Mode::Combined && selected==Mode::Automatic) {
             // Admit small deliberate strokes without waiting for the long six-way
             // classifier. A vertical stroke wins only with clear dominance.
-            const bool vertical=verticalEnabled && std::abs(travelY)>1.7*std::abs(travelX);
-            if(curved){selected=Mode::Circular;motion=turn*settings.circularSensitivity;}
-            else if(path>=(vertical?0.012:0.006) && (vertical || std::abs(travelX)>1.35*std::abs(travelY))) {
+            const bool vertical=verticalEnabled && std::abs(travelY)>2.0*std::abs(travelX) &&
+                path>=0.024 && std::abs(curve)<0.065 && efficiency>=0.97;
+            if(curved){
+                selected=Mode::Circular;
+                const double admittedTurn=turn*curve>0?turn:std::copysign(std::min(std::abs(curve),0.06),curve);
+                motion=admittedTurn*settings.circularSensitivity;admittedMotion=true;
+            }
+            else if(path>=0.006 && (vertical || std::abs(travelX)>1.35*std::abs(travelY))) {
                 selected=Mode::Linear;linearAxis=vertical?Axis::Vertical:Axis::Horizontal;axisChosen=true;
                 motion=(vertical?travelY:travelX)*settings.linearSensitivity;admissionInterval=next.time-beganAt;
+                admittedMotion=!vertical;
             }
-        } else if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && curved) {
+        } else if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && curved && maxTravelY>=0.006) {
             // A horizontal stroke can become a circle. Keep the direction the
             // editor was already moving, regardless of which side of the arc
             // the fingers started on. Reversing the rotation reverses motion.
             const double initial=lastDirection?lastDirection:(travelX<0?-1:1);
             circularSign=initial*curve<0?-1:1;
-            selected=Mode::Circular;velocity=0;fraction=0;motion=0;
+            selected=Mode::Circular;velocity=0;fraction=0;motion=0;rotationDirection=initial;oppositeTurn=0;
         } else if(selected==Mode::Automatic) {
             if(curved) {
                 selected=Mode::Circular;motion=0;
@@ -145,6 +161,31 @@ public:
             const double net=linearAxis==Axis::Vertical?travelY:travelX;
             if(std::abs(net)<0.003 || motion*net<0)motion=0;
         }
+        // Rotary direction survives small opposite-heading fluctuations. A
+        // deliberate reversal accumulates angular displacement, independent of
+        // speed, and discards the former direction's fractional remainder.
+        if(selected==Mode::Circular && motion!=0) {
+            const int direction=motion>0?1:-1;
+            if(rotationDirection && direction!=rotationDirection) {
+                oppositeTurn+=motion/settings.circularSensitivity;
+                if(std::abs(oppositeTurn)<0.085)motion=0;
+                else {
+                    rotationDirection=direction;motion=oppositeTurn*settings.circularSensitivity;
+                    oppositeTurn=0;fraction=0;velocity=0;
+                }
+            } else {rotationDirection=direction;oppositeTurn=0;}
+        }
+        if(gestureMode==Mode::Combined && selected==Mode::Linear && linearAxis==Axis::Horizontal && motion!=0 && lastDirection) {
+            const int direction=motion>0?1:-1;
+            if(direction!=lastDirection) {
+                oppositeLinear+=motion/settings.linearSensitivity;
+                if(std::abs(oppositeLinear)<0.003)motion=0;
+                else {
+                    lastDirection=direction;motion=oppositeLinear*settings.linearSensitivity;
+                    oppositeLinear=0;fraction=0;velocity=0;
+                }
+            } else oppositeLinear=0;
+        }
         // Slow motion uses a continuous lower gain for single-frame control.
         // Faster motion reaches the original sensitivity without a speed jump.
         const auto motionInterval=admissionInterval>0?admissionInterval:(selected==Mode::Circular?turnInterval:dt);
@@ -152,6 +193,10 @@ public:
         const auto x=std::clamp((rate-12.0)/88.0,0.0,1.0);
         const auto gain=std::clamp(settings.precisionGain,0.1,1.0);
         motion*=gain+(1-gain)*x*x*(3-2*x);
+        // Deliberate combined jog motion earns its first single frame at
+        // admission, even at precision gain. Subsequent motion is
+        // still fractional and speed-sensitive.
+        if(admittedMotion && motion!=0)motion=std::copysign(std::max(1.0,std::abs(motion)),motion);
         if(settings.invert)motion=-motion;
         // The first admitted movement is limited to one increment. Placement
         // noise or the initial classification boundary cannot create a burst.
@@ -186,17 +231,20 @@ private:
     Settings settings;
     Sample last;
     Mode selected=Mode::Off,gestureMode=Mode::Off;
-    int circularSign=1,lastDirection=0;
+    int circularSign=1,lastDirection=0,rotationDirection=0;
+    double oppositeTurn=0,oppositeLinear=0;
     Axis linearAxis=Axis::Horizontal;bool axisChosen=false;double travelX=0,travelY=0,maxTravelX=0,maxTravelY=0;
     bool active=false,coasting=false,haveHeading=false,releasing=false,motionOwned=false;
     int observedCount=0;
     double releaseBegan=0,beganAt=0;
     double path=0,headingX=0,headingY=0,lastHeading=0,lastHeadingTime=0;
-    std::array<double,8> turns{};
+    // Keep enough spatial heading changes to identify a slowly traversed
+    // wide arc; a short sample-count window loses its accumulated curvature.
+    std::array<double,24> turns{};
     std::size_t turnCount=0;
     double velocity=0,fraction=0,lastTick=0;
     void begin(const Sample &sample,Mode mode) {
-        active=true;gestureMode=mode;selected=mode==Mode::Combined?Mode::Automatic:mode;last=sample;beganAt=sample.time;haveHeading=false;circularSign=1;lastDirection=0;
+        active=true;gestureMode=mode;selected=mode==Mode::Combined?Mode::Automatic:mode;last=sample;beganAt=sample.time;haveHeading=false;circularSign=1;lastDirection=0;rotationDirection=0;oppositeTurn=oppositeLinear=0;
         path=headingX=headingY=lastHeading=travelX=travelY=maxTravelX=maxTravelY=0;turnCount=0;
         linearAxis=Axis::Horizontal;axisChosen=false;
     }

@@ -10,6 +10,7 @@
 #include "trackpadhaptics.h"
 #include "trackpadmousedrag.h"
 #include "../../core/trackpadpreferences.h"
+#include "../../core/trackpadcontactevidence.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
 #include <QWheelEvent>
@@ -56,13 +57,15 @@ private:
     using Operation=MacSpeedEditorNativeOperation::Operation;
     Operation activeOperation=Operation::Invalid;
     QTimer timer;
+    TrackpadContactEvidence contactEvidence;
+    bool deliveryQueued=false;
     int pending=0,pendingContinuous=0;
     QString pendingCommand;
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false,routeLogged=false;
     int contactCount=0;
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
-    void cancel(){mouseDrag.finish(false);timer.stop();keyboardMode.finish();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();}
+    void cancel(){mouseDrag.finish(false);timer.stop();keyboardMode.finish();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();contactEvidence.reset();}
     void prepareExtendEdit(){
         // A native Extend Edit must start with the current trim compound
         // committed. Flush the admitted increments before the native shortcut
@@ -153,6 +156,8 @@ private:
         if(contactCount && gesturePage!=page){cancel();blockedUntilLift=true;}
         for(std::size_t i=0;i<count;++i) {
             const auto &sample=frames[i];
+            const auto evidence=contactEvidence.observe(sample,TrackpadHardware::now());
+            if(!evidence.isEmpty())QTimer::singleShot(0,this,[evidence]{logEvent("trackpad.gesture.contacts",evidence);});
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
                 gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;lastRouteJog=false;commands.end();
@@ -176,7 +181,19 @@ private:
             if(!contactCount && (commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
         }
         if(!contactCount && !pending)keyboardMode.finish();
-        if((mouseDrag.active() || pending || pendingContinuous || continuousGesture || !pendingCommand.isEmpty() || physics.moving() || (playbackGesture && !contactCount)) && !timer.isActive())timer.start();
+        // An admitted sparse jog step or discrete command should leave on the
+        // next GUI turn. Keep the 16 ms cadence for coasting and native
+        // continuous edit batching, which can launch more expensive work.
+        const bool batched=mouseDrag.active() || pendingContinuous || continuousGesture || physics.moving();
+        if(batched || (playbackGesture && !contactCount && !pending)) {
+            if(!timer.isActive())timer.start();
+        } else if((pending || !pendingCommand.isEmpty()) && !timer.isActive() && !deliveryQueued) {
+            deliveryQueued=true;
+            QTimer::singleShot(0,this,[this]{
+                deliveryQueued=false;
+                if(pending || !pendingCommand.isEmpty())flush();
+            });
+        }
     }
     void flush() {
         const auto now=TrackpadHardware::now();
@@ -190,12 +207,14 @@ private:
             const auto delta=pendingContinuous;pendingContinuous=0;
             const auto error=continuous.move(delta,activeOperation,[this]{return commands.nativeEditUnchanged();},commands.clips());
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
+            recordDelivery(TrackpadHardware::now(),monitorAction.isEmpty()?QString("Continuous edit"):monitorAction,delta);
         }
         if(continuousGesture && !contactCount){continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;}
         if(!pendingCommand.isEmpty()) {
             const auto id=pendingCommand;pendingCommand.clear();
             const auto error=commands.execute(id);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
+            recordDelivery(TrackpadHardware::now(),id,1);
         }
         int deliveredJog=0;
         if(pending) {
@@ -206,6 +225,7 @@ private:
             const auto error=held?QString():ordinary?MacTrackpadJogDelivery::send(delta):keyboardMode.move(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
+            recordDelivery(TrackpadHardware::now(),held?QString("Held edit"):keyboardMode.label(),delta);
             if(!held && !pendingHeld && ordinary){deliveredJog=delta;if(hapticEnabled && contactCount && !physics.moving())haptics.pulse(delta,physics.frameRate(),now); }
         }
         if(TrackpadMonitorFeed::observed() && (deliveredJog || monitorCoasting || (!contactCount && physics.moving())))publishJog(deliveredJog);
@@ -214,6 +234,10 @@ private:
             if(playbackGesture && !contactCount){playback.finish(!commands.usedCustom() && !heldGesture);playbackGesture=false;}
             timer.stop();
         }
+    }
+    void recordDelivery(double time,const QString &action,int delta) {
+        const auto evidence=contactEvidence.firstDelivery(time,action,delta);
+        if(!evidence.isEmpty())QTimer::singleShot(0,this,[evidence]{logEvent("trackpad.gesture.delivery",evidence);});
     }
     void publishJog(int delivered) {
         const auto sample=hardware.monitorSample();
@@ -239,7 +263,8 @@ private:
         lastRouteJog=action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit" && keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
         if(!routeLogged) {
             routeLogged=true;
-            const QJsonObject decision{{"gesture",gesture},{"action",action.label},{"kind",int(action.kind)},{"selected_edit_points",commands.nativeEditPointCount()},{"delta",delta},{"context",commands.activeScope()}};
+            const QJsonObject decision{{"gesture",gesture},{"action",action.label},{"kind",int(action.kind)},{"selected_edit_points",commands.nativeEditPointCount()},{"delta",delta},{"context",commands.activeScope()},
+                {"fingers",contactCount},{"first_route_ms",contactEvidence.admitted(now)},{"gui_handoff_ms",1000*std::max(0.,TrackpadHardware::now()-now)}};
             QTimer::singleShot(0,this,[decision]{logEvent("trackpad.gesture.route",decision);});
         }
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;

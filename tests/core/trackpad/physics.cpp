@@ -239,6 +239,56 @@ int main() {
     engine.configure(settings);int fine=0;
     for(int i=0;i<55;++i){const auto delta=engine.sample({17+i*.025,.4+i*.001,.5,3,3});assert(delta>=0 && delta<=1);fine+=delta;}
     assert(fine>0);engine.sample({18.38,0,0,0,0});assert(!engine.moving());
+    // A slow arc initially pointing up/down must establish the rotary route
+    // before a vertical one-shot command can be emitted.
+    for(int sign:{-1,1}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<=180;++i){const double angle=i*.007;
+            const int delta=engine.sample({20+i*.012,.5+.12*(1-std::cos(angle)),.5+sign*.12*std::sin(angle),3,8});
+            if(delta)assert(engine.axis()==Physics::Axis::Circular);
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
+    for(int sign:{-1,1}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<=50;++i){const int delta=engine.sample({22+i*.02,.5+.0001*std::sin(i*.2),.4+sign*i*.001,3,8});
+            if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);total+=delta;}
+        assert(total*sign>0);
+    }
+    // Slow left/right reversals stay linear through small lateral noise.
+    for(int sign:{-1,1}) {
+        engine.configure(settings);int first=0,back=0;
+        for(int i=0;i<=60;++i){const int delta=engine.sample({23+i*.025,.5+sign*i*.0009,.5+.0003*std::sin(i*.4),3,8});
+            assert(delta*sign>=0);if(delta){assert(engine.axis()==Physics::Axis::Horizontal);if(!first)first=i;}}
+        assert(first>0 && first<=12);
+        for(int i=1;i<=60;++i){const int delta=engine.sample({24.5+i*.025,.5+sign*(60-i)*.0009,.5+.0003*std::sin((60+i)*.4),3,8});
+            assert(delta*sign<=0);if(delta)assert(engine.axis()==Physics::Axis::Horizontal);back+=delta;}
+        assert(back*sign<0);
+    }
+    // Small radius variations change the local tangent of a slow rotation.
+    // They must not reverse the jog direction, while a deliberate traversal
+    // of the same arc in reverse still changes it at precision speed.
+    settings.three=Physics::Mode::Circular;
+    for(int sign:{-1,1}) {
+        engine.configure(settings);int forward=0,backward=0;
+        for(int i=0;i<600;++i){const double angle=sign*i*.007,radius=.12+.0004*std::sin(i*.7);
+            const int delta=engine.sample({30+i*.02,.5+radius*std::cos(angle),.5+radius*std::sin(angle),3,8});
+            assert(delta*sign<=0);forward+=delta;}
+        for(int i=1;i<240;++i){const int point=599-i;const double angle=sign*point*.007,radius=.12+.0004*std::sin(point*.7);
+            const int delta=engine.sample({41.98+i*.02,.5+radius*std::cos(angle),.5+radius*std::sin(angle),3,8});backward+=delta;}
+        assert(forward*sign<0 && backward*sign>0);
+    }
+    settings.three=Physics::Mode::Combined;
+    // Four fingers can momentarily be reported as three. Resume the same
+    // identities without replaying the displaced centroid or changing routes.
+    settings.four=Physics::Mode::Combined;
+    engine.configure(settings);
+    engine.sample({27,.4,.5,4,12});
+    assert(engine.sample({27.01,.42,.5,4,12})>0);
+    assert(engine.sample({27.02,.6,.5,3,9})==0);
+    assert(engine.sample({27.03,.43,.5,4,12})==0);
+    assert(engine.sample({27.04,.45,.5,4,12})>0 && engine.axis()==Physics::Axis::Horizontal);
     Unbound::TrackpadWheelLifecycle wheel;
     wheel.configure(true,false);
     wheel.observe(2,16);assert(!wheel.suppress(16,false));

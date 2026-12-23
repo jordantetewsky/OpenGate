@@ -2,6 +2,7 @@
 #define OPENGATE_INPUT_CUSTOMIZATION_PREVIEW 1
 #include "../../../src/core/inputcustomizationpanel.h"
 #include "../../../src/core/trackpadgesturesession.h"
+#include "../../../src/core/trackpadcontactevidence.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cassert>
@@ -39,7 +40,18 @@ int main(int argc,char **argv) {
     assert(std::abs(preview->mapTo(directionPad,preview->rect().center()).x()-directionPad->rect().center().x())<10);
     assert(assignmentTable->mapTo(trackpad,QPoint()).y()-directionPad->mapTo(trackpad,QPoint(0,directionPad->height())).y()<130);
     assert(trackpad->findChild<QPushButton *>("trackpadAssignment_clockwise")->isHidden());
-    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_right")->text().contains("Forward"));
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_right")->text().contains("Right swipe or clockwise rotation"));
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_left")->text().contains("Left swipe or counterclockwise rotation"));
+    Unbound::TrackpadContactEvidence evidence;
+    Unbound::TrackpadPhysics::Sample sample{1,.5,.5,3,1};sample.rawContacts=4;
+    assert(evidence.observe(sample,1.002).isEmpty());
+    assert(evidence.admitted(1.03)>29);
+    assert(evidence.firstDelivery(1.04,"Timeline Jog",1)["route_to_delivery_ms"].toDouble()>9);
+    assert(evidence.firstDelivery(1.05,"Timeline Jog",1).isEmpty());
+    sample.time=1.1;sample.fingers=0;sample.rawContacts=0;
+    const auto contactSummary=evidence.observe(sample,1.102);
+    assert(contactSummary["peak_fingers"].toInt()==3 && contactSummary["peak_raw_contacts"].toInt()==4);
+    assert(contactSummary["contact_changes"].toArray().size()==2);
     auto *haptic=trackpad->findChild<QCheckBox *>("trackpadHapticFrames");assert(haptic && !haptic->isChecked());haptic->click();
     auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked());
     assert(settings->value().motion.flickHalfLife==0.28);

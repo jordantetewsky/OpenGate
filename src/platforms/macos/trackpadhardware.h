@@ -94,7 +94,7 @@ private:
     static int callback(void *device,void *contacts,int count,double,int) {
         std::lock_guard<std::mutex> lock(mutex());
         auto *owner=active();if(!owner || count<0 || count>32)return 0;
-        Sample sample;sample.time=now();
+        Sample sample;sample.time=now();sample.rawContacts=count;
         const auto *fingers=static_cast<const Finger *>(contacts);
         const bool monitor=TrackpadMonitorFeed::observed();
         for(int i=0;fingers && i<count;++i) {

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <algorithm>
+#include <QJsonArray>
+#include <QJsonObject>
+#include "trackpadphysics.h"
+
+namespace Unbound {
+// Collect bounded contact and admission evidence per gesture. No coordinates,
+// identifiers or per-frame logging are retained.
+class TrackpadContactEvidence {
+public:
+    QJsonObject observe(const TrackpadPhysics::Sample &sample,double received) {
+        if(!active && sample.fingers) {
+            active=true;begin=sample.time;firstMulti=0;peak=rawPeak=previous=0;maxHandoff=0;routeTime=0;
+            transitions=QJsonArray();delivered=false;
+        }
+        if(!active)return {};
+        peak=std::max(peak,sample.fingers);rawPeak=std::max(rawPeak,sample.rawContacts);
+        maxHandoff=std::max(maxHandoff,1000*std::max(0.,received-sample.time));
+        if(!firstMulti && sample.fingers>=3)firstMulti=sample.time;
+        if(sample.fingers!=previous && transitions.size()<16) {
+            transitions.append(QJsonObject{{"ms",1000*(sample.time-begin)},{"fingers",sample.fingers},{"raw",sample.rawContacts}});
+        }
+        previous=sample.fingers;
+        if(sample.fingers)return {};
+        active=false;
+        if(peak<3 && rawPeak<3)return {};
+        return {{"peak_fingers",peak},{"peak_raw_contacts",rawPeak},{"duration_ms",1000*(sample.time-begin)},
+                {"first_route_ms",routeTime && firstMulti?1000*(routeTime-firstMulti):-1.},
+                {"max_gui_handoff_ms",maxHandoff},{"contact_changes",transitions}};
+    }
+    double admitted(double time) {
+        routeTime=time;
+        return firstMulti?1000*(time-firstMulti):-1.;
+    }
+    QJsonObject firstDelivery(double time,const QString &action,int delta) {
+        if(delivered || !routeTime || !firstMulti)return {};
+        delivered=true;
+        return {{"action",action},{"delta",delta},{"first_delivery_ms",1000*(time-firstMulti)},
+                {"route_to_delivery_ms",1000*(time-routeTime)}};
+    }
+    void reset(){active=false;routeTime=0;delivered=false;}
+private:
+    QJsonArray transitions;
+    double begin=0,firstMulti=0,routeTime=0,maxHandoff=0;
+    int peak=0,rawPeak=0,previous=0;
+    bool active=false,delivered=false;
+};
+}
