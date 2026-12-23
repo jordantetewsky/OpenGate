@@ -125,3 +125,7 @@ flags or strings do not prove no action: direct handlers and page-specific
 paths exist. Keep truthful physical-key fallback for those cells. Complete
 43-button × all-gesture naming remains unfulfilled; the table identifies safe
 incremental display improvements without changing the compiled candidate.
+
+## Paired IN/OUT timer verification (2026-12-23)
+
+On the installed ARM64 slice, the IN callback at `0x1046c1cd4` checks the OUT timer's state at object offset `0x118`. The OUT callback at `0x1046c1d8c` checks the IN timer's state at `0xf8`. When the opposite timer is active, both stop the timers at `0xe8` and `0x108` and dispatch enum 8 (`markResetInOut`). The initializer at `0x10469a434–0x10469a454` sets both timers' intervals to `0x64` (100 ms). This is the paired input window in the static implementation, not measured physical press-to-command latency. The general Speed Editor gesture detector's 250 ms timer is separate. OpenGate keyboard Chords use a 100 ms profile default with explicit per-chord overrides and wait for a competing larger chord only when necessary.

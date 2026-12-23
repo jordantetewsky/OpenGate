@@ -75,8 +75,8 @@ public:
             const auto id=commands->commandIdentity(index);if(!id.isEmpty() && removeAssignment)removeAssignment(id,label);
         });
         assignmentDelegate->canRemove=[this]{return bool(removeAssignment);};
-        assignmentDelegate->canAdd=[this](const QModelIndex &index){return choosing && !commands->commandIdentity(index).isEmpty();};
-        assignmentDelegate->add=[this,accept](const QModelIndex &index){const auto command=index.sibling(index.row(),0);commandView->setCurrentIndex(command);accept(command);};
+        assignmentDelegate->canAdd=[this](const QModelIndex &index){return (choosing || bool(beginAssignment)) && !commands->commandIdentity(index).isEmpty();};
+        assignmentDelegate->add=[this,accept](const QModelIndex &index){const auto command=index.sibling(index.row(),0);commandView->setCurrentIndex(command);if(!choosing && beginAssignment)beginAssignment(selectedCommand());else accept(command);};
         commandView->setItemDelegateForColumn(1,assignmentDelegate);
         auto cancel=new QShortcut(QKeySequence(Qt::Key_Escape),this);
         cancel->setContext(Qt::WidgetWithChildrenShortcut);
@@ -147,6 +147,7 @@ public:
     void setAssignments(QHash<QString,QStringList> labels){commands->setAssignments(std::move(labels));}
     void setRemoveAssignment(std::function<void(QString,QString)> remove) {removeAssignment=std::move(remove);}
     std::function<void()> assignRequested,catalogChanged,choiceCanceled;
+    std::function<void(QString)> beginAssignment;
     bool bind(QWidget *nativeEditor) {
         auto source=nativeCommandModel(nativeEditor);
         bindModel(source);

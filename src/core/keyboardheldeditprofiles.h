@@ -28,6 +28,15 @@ public:
         }
         presets=data;
     }
+    static QString commandForOperation(int operation) {
+        const QStringList ids{QString(),"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};
+        return ids.value(operation);
+    }
+    static int operationForCommand(const QString &id) {
+        for(int operation=1;operation<=int(KeyboardHeldEditSession::Operation::Slide);++operation)
+            if(commandForOperation(operation)==id)return operation;
+        return 0;
+    }
     QString error() const{return failure;}
     QJsonObject assignments(const QString &preset) const{return presets[preset].toObject();}
     QString replace(const QString &preset,const QJsonObject &entries) {

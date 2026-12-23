@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "keyboardchordprofiles.h"
 #include <QImage>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -25,9 +26,14 @@ public:
         keyRects=detect(image);selectionStroke=blueSelectionStroke(image);setGeometry(keyboard->rect());update();
     }
     void setLayer(const QJsonObject &bindings,const QKeySequence &selected) {
-        if(assignments==bindings && selection==selected)return;
+        if(!chordMode && assignments==bindings && selection==selected)return;
+        chordMode=false;
         if(selection!=selected)selectionStroke=QImage();
         assignments=bindings;selection=selected;update();
+    }
+    void setChords(const QJsonObject &bindings,const KeyboardChord &active) {
+        if(chordMode && chordBindings==bindings && activeChord.keys==active.keys && activeChord.modifiers==active.modifiers)return;
+        chordMode=true;chordBindings=bindings;activeChord=active;update();
     }
     void refreshStroke() {
         if(!keyboard || !keyboard->isVisible() || keyboard->width()*qint64(keyboard->height())>4000000)return;
@@ -99,6 +105,7 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        if(chordMode){paintChords(p);return;}
         for(auto it=assignments.begin();it!=assignments.end();++it) {
             const auto key=QKeySequence::fromString(it.key(),QKeySequence::PortableText);
             if(key.count()!=1 || modifiers(key[0])!=modifiers(selection.count()==1?selection[0]:0))continue;
@@ -113,6 +120,23 @@ protected:
         }
     }
 private:
+    void paintChords(QPainter &p) {
+        QHash<int,int> counts;QSet<int> partners;
+        for(auto it=chordBindings.begin();it!=chordBindings.end();++it){const auto chord=KeyboardChord::decode(it.key());if(chord.modifiers==activeChord.modifiers){for(int key:chord.keys)++counts[key];if(activeChord.keys.size()==1 && chord.keys.contains(*activeChord.keys.begin()))partners.unite(chord.keys);}}
+        for(auto it=counts.begin();it!=counts.end();++it){const auto rect=keyRects.value(it.key());if(!rect.isValid())continue;
+            p.setPen(Qt::NoPen);p.setBrush(QColor(200,154,55,65));p.drawRoundedRect(rect.adjusted(1,1,-1,-1),3,3);
+            const auto text=QString::number(it.value());const int width=p.fontMetrics().horizontalAdvance(text)+4,height=p.fontMetrics().height();
+            const QRect badge(rect.right()-width-3,rect.bottom()-height-2,width,height);
+            p.fillRect(badge,QColor(62,52,33));p.setPen(QColor(245,194,85));p.drawText(badge,Qt::AlignCenter,text);
+            if(partners.contains(it.key()) && !activeChord.keys.contains(it.key())){p.setPen(QPen(QColor(176,139,60),1));p.setBrush(Qt::NoBrush);p.drawRoundedRect(rect,3,3);}}
+        QList<QRect> selected;
+        for(int key:activeChord.keys){const auto rect=keyRects.value(key);if(rect.isValid())selected.append(rect);}
+        std::sort(selected.begin(),selected.end(),[](const QRect &a,const QRect &b){return a.center().x()<b.center().x();});
+        p.setPen(QPen(QColor(236,185,72),2));p.setBrush(Qt::NoBrush);
+        for(const auto &rect:selected)p.drawRoundedRect(rect,3,3);
+        for(int i=1;i<selected.size();++i){const auto a=selected[i-1],b=selected[i];if(a.center().y()==b.center().y() && b.left()-a.right()<12)p.drawLine(QPoint(a.right(),a.center().y()),QPoint(b.left(),b.center().y()));}
+    }
+    bool chordMode=false;QJsonObject chordBindings;KeyboardChord activeChord;
     QWidget *keyboard;
     QMap<int,QRect> keyRects;
     QImage selectionStroke;

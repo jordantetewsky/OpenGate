@@ -58,7 +58,7 @@ public:
         auto *footer=new QHBoxLayout;revertButton=new QPushButton(tr("Revert"),this);saveButton=new QPushButton(tr("Save"),this);
         saveButton->setObjectName("keyboardLayerSave");footer->addStretch();footer->addWidget(revertButton);footer->addWidget(saveButton);layout->addLayout(footer);
         connect(saveButton,&QPushButton::clicked,this,[this]{save();});
-        connect(revertButton,&QPushButton::clicked,this,[this]{draft.revert(this->profile());report({});});
+        connect(revertButton,&QPushButton::clicked,this,[this]{revert();});
         connect(key,&QKeySequenceEdit::keySequenceChanged,this,[this]{refresh();});
         connect(chord,&QKeySequenceEdit::keySequenceChanged,this,[this]{refresh();if(browser && browser->isVisible())choose();});
         connect(behavior,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();if(browser && browser->isVisible())choose();});
@@ -75,13 +75,13 @@ public:
     }
     std::function<void()> changed,artworkChanged;
     void useExternalSave(){saveButton->hide();revertButton->hide();}
-    void revert(){draft.revert(profile());report({});}
+    void revert(){draft.revert(profile());state->chordDraft.revert(profile());report({});}
     bool assignOperationFromCatalog(const QString &id){return assignNativeOperation(id);}
     QJsonObject doubleTapAssignments(){return draft.entry(profile()).doubles;}
     QString selectedProfile() const{return profile();}
-    bool dirty() const{return draft.dirty(profile());}
+    bool dirty() const{return draft.dirty(profile()) || state->chordDraft.dirty(profile());}
     bool save() {
-        const auto error=draft.save(profile());status->setText(error.isEmpty()?tr("Profile saved."):error);refresh();
+        auto error=draft.save(profile());if(error.isEmpty())error=state->chordDraft.save(profile());status->setText(error.isEmpty()?tr("Profile saved."):error);refresh();
         if(error.isEmpty() && changed)changed();return error.isEmpty();
     }
     void setInlineBrowser(NativeCommandBrowser *value) {
@@ -168,7 +168,7 @@ public:
         for(int i=0;i<assignmentsTable->topLevelItemCount();++i){auto *row=assignmentsTable->topLevelItem(i);row->setText(1,row->text(0)==tr("Application")?selected["label"].toString():QString());}
         if(!valid && active.isEmpty())status->setText(tr("Select a saved keyboard preset."));
         else if(status->text()==tr("Select a saved keyboard preset."))status->clear();
-        if(browser) {
+        if(browser && isVisible()) {
             QHash<QString,QStringList> labels;
             if(hold)for(auto it=value.holds.begin();it!=value.holds.end();++it) {
                 const auto binding=it.value().toObject();const auto id=heldOperationId(binding["operation"].toInt());
@@ -209,7 +209,7 @@ private:
     QPushButton *saveButton,*revertButton,*useDefault;
     static QString displayKey(const QString &key){return QKeySequence::fromString(key,QKeySequence::PortableText).toString(QKeySequence::NativeText);}
     static QString chordLabel(const QString &first,const QString &second){return displayKey(first)+QString::fromUtf8(" → ")+displayKey(second);}
-    static QString heldOperationId(int operation){const QStringList ids{QString(),"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};return ids.value(operation); }
+    static QString heldOperationId(int operation){return KeyboardHeldEditProfiles::commandForOperation(operation);}
     bool isHold() const{return behavior->currentIndex()==1;}
     QString keyText() const{return key->keySequence().toString(QKeySequence::PortableText);}
     void setKeyDelay(int milliseconds) {
@@ -230,12 +230,11 @@ private:
         choose();
     }
     bool assignNativeOperation(const QString &id) {
-        const QStringList operations{"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};
-        const int selected=operations.indexOf(id);
-        if(selected<0)return false;
+        const int selected=KeyboardHeldEditProfiles::operationForCommand(id);
+        if(!selected)return false;
         if(profile().isEmpty() || keyText().isEmpty())return false;
         if(!draft.entry(profile()).doubles.value(keyText()).toObject().isEmpty()) {report(tr("Remove this key's Double Tap assignment before assigning a held operation."));return true;}
-        behavior->setCurrentIndex(1);operation->setCurrentIndex(selected+1);return true;
+        behavior->setCurrentIndex(1);operation->setCurrentIndex(selected);return true;
     }
     void assignValue(const QString &id,const QString &label) {
         auto &value=draft.entry(profile());

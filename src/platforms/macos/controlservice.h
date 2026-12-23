@@ -80,8 +80,8 @@ public:
         // without putting a second UI in front of Resolve on every launch.
         controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
-        keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();
-        keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this);
+        keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();keyboardChords=std::make_unique<KeyboardChordProfiles>();
+        keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this,[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},[]{return qApp->applicationState()==Qt::ApplicationActive;},keyboardChords.get());
         keyboardInput->nativeEditClipToggleShortcut=[this]{return controls?controls->nativeEditClipToggleShortcut():QKeySequence{};};
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
@@ -155,8 +155,9 @@ private:
     }
     std::unique_ptr<KeyboardDoubleTapProfiles> keyboardDoubles;
     std::unique_ptr<KeyboardHeldEditProfiles> keyboardHolds;
+    std::unique_ptr<KeyboardChordProfiles> keyboardChords;
     void connectKeyboardLayers() {
-        const auto state=std::make_shared<KeyboardLayerEditingState>(*keyboardDoubles,*keyboardHolds);
+        const auto state=std::make_shared<KeyboardLayerEditingState>(*keyboardDoubles,*keyboardHolds,keyboardChords.get());
         controls->setKeyboardLayer([this,state](QDialog *editor) {
             KeyboardLayerAttachment::install(editor,*keyboardDoubles,*keyboardHolds,[this]{return controls?controls->activeKeyboardPreset():QString();},
                 [input=keyboardInput]{if(input)input->refresh();},NativeCommandIdentity::snapshot,state);

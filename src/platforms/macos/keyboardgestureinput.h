@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboardheldeditadapter.h"
+#include "keyboardchordinput.h"
 #include "../../core/keyboarddoubletap.h"
 #include "../../core/keyboardgesturecontext.h"
 #include "../../core/keyboarddoubletapprofiles.h"
@@ -30,8 +31,12 @@ public:
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
                          DescriptorLoader loader=[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},
-                         std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;})
-        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)) {
+                         std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;},KeyboardChordProfiles *chords=nullptr)
+        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),chordInput(this) {
+        chordInput.routes=[this](int key){return eligibleChords(key);};chordInput.valid=[this]{return eligible() && !QApplication::activePopupWidget() && (!this->profile || this->profile()==preset);};
+        chordInput.replay=[this](const KeyboardChordInput::Event &edge){if(!edge.target || QApplication::focusWidget()!=edge.target)return;QScopedValueRollback<bool> guard(replayingChord,true);QScopedValueRollback<double> ts(chordTime,edge.time);QKeyEvent event(edge.type,edge.key,edge.mods,edge.scan,edge.virtualKey,edge.nativeModifiers,edge.text,edge.repeat,1);event.setTimestamp(edge.timestamp);QCoreApplication::sendEvent(edge.target,&event);};
+        chordInput.execute=[this](const KeyboardChordInput::Route &route){if(tap.awaiting())deliver(tap.tick(now()+0.35));if(route.behavior=="jog"){const auto error=this->adapter.begin(KeyboardHeldEditSession::Operation(KeyboardHeldEditProfiles::operationForCommand(route.command)));if(!error.isEmpty())logEvent("keyboard.chord.jog-rejected",{{"reason",error}});}else execute(route.command);};
+        chordInput.endJog=[this]{this->adapter.finish();};
         timer.setInterval(10);timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{deliver(tap.tick(now()));if(!tap.awaiting())timer.stop();});
         connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){if(state!=Qt::ApplicationActive)cancel();else refresh();});
@@ -39,6 +44,7 @@ public:
             if(replaying)return;
             if(!eligible())cancel();
             else if(press.target && press.target!=next)cancelTap();
+            if(!replayingChord)chordInput.cancel();
         });
         qApp->installEventFilter(this);QTimer::singleShot(0,this,[this]{refresh();});
     }
@@ -49,17 +55,21 @@ public:
         const auto actions=nativeSpeedEditorActions?nativeSpeedEditorActions():QJsonObject{};
         if(!force && next==preset && native==nativeBindings && actions==nativeActions)return;
         nativeBindings=native;nativeActions=actions;
-        cancel();preset=next;tap=KeyboardDoubleTap(doubles.intervalMs(preset)/1000.0);doubleBindings=doubles.assignments(preset);doubleKeyTiming=doubles.keyIntervals(preset);holdBindings=holds.assignments(preset);
+        cancel();preset=next;tap=KeyboardDoubleTap(doubles.intervalMs(preset)/1000.0);doubleBindings=doubles.assignments(preset);doubleKeyTiming=doubles.keyIntervals(preset);holdBindings=holds.assignments(preset);chordBindings=chordProfiles?chordProfiles->layer(preset).bindings:QJsonObject{};
         for(auto it=nativeBindings.begin();it!=nativeBindings.end();++it)holdBindings[it.key()]=it.value();
         QSet<QString> ids;
         for(const auto &entry:doubleBindings)ids.insert(entry.toObject()["command"].toString());
         for(const auto &entry:holdBindings)for(const auto &chord:entry.toObject()["chords"].toObject())ids.insert(chord.toObject()["command"].toString());
+        chordIndex.clear();for(auto it=chordBindings.begin();it!=chordBindings.end();++it){
+            const auto chord=KeyboardChord::decode(it.key());for(int key:chord.keys)chordIndex[key|chord.modifiers].append(it.key());
+            for(const auto &binding:it.value().toObject()["assignments"].toObject())ids.insert(binding.toObject()["command"].toString());
+        }
         ids.remove(QString());descriptors.clear();holdNativeAvailable=!holdBindings.isEmpty() && MacSpeedEditorNativeOperation::capability().isEmpty();
         if(!ids.isEmpty() && applicationActive())descriptors=loadDescriptors(ids);
     }
 protected:
     bool eventFilter(QObject *receiver,QEvent *event) override {
-        if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty()))return false;
+        if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
         if(!eligible(qobject_cast<QWidget *>(receiver)) || (profile && profile()!=preset)){cancel();return false;}
@@ -71,6 +81,11 @@ protected:
         const QKeySequence sequence{int(key)};const auto name=sequence.toString(QKeySequence::PortableText);
         if(name.isEmpty())return false;
         const auto speedEditorAction=nativeActions.value(name).toString();
+        if(!replayingChord && !chordBindings.isEmpty() && (chordInput.busy() || chordIndex.contains(int(key)))){
+            const bool allow=!QApplication::activePopupWidget() && !held.active() && !held.owns(key) && !held.chordAssigned(key) && !tap.owns(key) && !nativeActionKeys.contains(physical) && !(trackpadEditing && trackpadEditing());
+            if(chordInput.handle(QApplication::focusWidget(),keyEvent,allow)){event->accept();return true;}
+        }
+
         if(type==QEvent::KeyRelease && nativeActionKeys.remove(physical))return true;
         if(!speedEditorAction.isEmpty() && invokeNativeSpeedEditorAction && !held.active()) {
             if(type==QEvent::ShortcutOverride){event->accept();return true;}
@@ -92,7 +107,7 @@ protected:
         }
         if(type==QEvent::KeyRelease) {
             const auto edge=held.release(key);heldKeys.remove(physical);if(edge.consumed){heldKeys.insert(physical,key);apply(edge.effect);return true;}
-            const auto result=tap.release(key,now(),keyEvent->isAutoRepeat());if(!keyEvent->isAutoRepeat())tapKeys.remove(physical);deliver(result.decision);return result.consumed;
+            const auto result=tap.release(key,chordTime>0?chordTime:now(),keyEvent->isAutoRepeat());if(!keyEvent->isAutoRepeat())tapKeys.remove(physical);deliver(result.decision);return result.consumed;
         }
         if(holdAssigned || held.active() || held.owns(key) || held.chordAssigned(key)) {
             if(holdAssigned && tap.awaiting())deliver(tap.press(key,now(),false,false).decision);
@@ -100,7 +115,7 @@ protected:
             if(edge.consumed){heldKeys.insert(physical,key);apply(edge.effect);return true;}
             if(held.active())QTimer::singleShot(0,this,[this]{adapter.reconcile();});
         }
-        const auto result=tap.press(key,now(),doubleAssigned,keyEvent->isAutoRepeat(),doubleKeyTiming.value(name).toInt(0)/1000.0);
+        const auto result=tap.press(key,chordTime>0?chordTime:now(),doubleAssigned,keyEvent->isAutoRepeat(),doubleKeyTiming.value(name).toInt(0)/1000.0);
         deliver(result.decision);
         if(result.consumed)tapKeys.insert(physical,key);
         if(result.consumed && result.decision.action!=KeyboardDoubleTap::Action::Double && !keyEvent->isAutoRepeat() && !press.target) {
@@ -112,12 +127,24 @@ protected:
     }
 private:
     struct Retained {QPointer<QWidget> target;int key=0;Qt::KeyboardModifiers modifiers{};quint32 scan=0,virtualKey=0,nativeModifiers=0;QString text;ulong timestamp=0;};
+    QList<KeyboardChordInput::Route> eligibleChords(int key)const {
+        QList<KeyboardChordInput::Route> result;auto *focus=QApplication::focusWidget();
+        for(const auto &id:chordIndex.value(key)){const auto row=chordBindings[id].toObject(),bindings=row["assignments"].toObject();QJsonObject selected;bool scoped=false;
+            for(auto b=bindings.begin();b!=bindings.end();++b){const auto binding=b.value().toObject();const auto id=binding["command"].toString();const bool jog=binding["behavior"]=="jog";if(jog?(KeyboardHeldEditProfiles::operationForCommand(id)<=0 || currentWorkspacePage(resolveMainWindow())!="edit"):!doubleTapEligible(id))continue;
+                if(!b.key().isEmpty()){const auto scope=NativeShortcutContext::describe(b.key()+".chord");if(!scope.known || !KeyboardGestureContext::allowsDoubleTap(b.key()+".chord",focus))continue;if(scoped){selected={};break;}selected=binding;scoped=true;}
+                else if(!scoped)selected=binding;
+            }
+            if(!selected.isEmpty())result.append({KeyboardChord::decode(id),selected["command"].toString(),selected["behavior"].toString(),row["window"].toInt(),row["hold"].toInt()});
+        }
+        return result;
+    }
     Profile profile;
     KeyboardDoubleTapProfiles &doubles;
     KeyboardHeldEditProfiles &holds;
     KeyboardHeldEditAdapter &adapter;
     DescriptorLoader loadDescriptors;
     std::function<bool()> applicationActive;
+    KeyboardChordProfiles *chordProfiles;KeyboardChordInput chordInput;QJsonObject chordBindings;QHash<int,QStringList> chordIndex;bool replayingChord=false;double chordTime=0;
     QString preset;
     QJsonObject doubleBindings,doubleKeyTiming,holdBindings,nativeBindings,nativeActions;
     QSet<int> nativeActionKeys;
@@ -144,7 +171,7 @@ private:
         return NativeCommandDispatch::supports(command) && KeyboardGestureContext::allowsDoubleTap(command.nativeId,QApplication::focusWidget());
     }
     void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
-    void cancel(){cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
+    void cancel(){chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;

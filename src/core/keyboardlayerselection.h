@@ -12,6 +12,7 @@ class KeyboardLayerSelection : public QObject {
 public:
     explicit KeyboardLayerSelection(QObject *parent):QObject(parent){}
     std::function<void(QKeySequence)> selected;
+    std::function<void(int)> modifiersOnly;
     bool bind(QObject *layout) {
         if(!layout || !layout->inherits("UiKeyboardLayout"))return false;
         const auto *meta=layout->metaObject();
@@ -35,7 +36,7 @@ public:
             else if(first==QMetaType::Int)key=*static_cast<int *>(args[1]);
             const int mods=modifiersType?int(*static_cast<Qt::KeyboardModifiers *>(args[2])):
                 second==QMetaType::UInt?int(*static_cast<unsigned int *>(args[2])):*static_cast<int *>(args[2]);
-            if((mods&~int(Qt::KeyboardModifierMask))==0)selected(key?QKeySequence(key|mods):QKeySequence());
+            if((mods&~int(Qt::KeyboardModifierMask))==0){if(!key && modifiersOnly)modifiersOnly(mods);selected(key?QKeySequence(key|mods):QKeySequence());}
         }
         return call==QMetaObject::InvokeMetaMethod?id-1:id;
     }

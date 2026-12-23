@@ -17,7 +17,10 @@ public:
         auto *actions=new QHBoxLayout;layout->addLayout(actions);actions->addStretch();
         close=new QPushButton(tr("Close"),this);discard=new QPushButton(tr("Discard Changes"),this);
         saveAs=new QPushButton(tr("Save as New Profile…"),this);save=new QPushButton(tr("Update Current Profile"),this);
-        for(auto *button:{close,discard,saveAs,save})actions->addWidget(button);
+        for(auto *button:{close,discard,saveAs,save}){
+            button->setMinimumWidth(button->fontMetrics().horizontalAdvance(button->text())+24);
+            actions->addWidget(button);
+        }
     }
     void refresh(bool dirty,bool writable=true,const QString &name={}) {
         save->setEnabled(dirty && writable);discard->setEnabled(dirty);saveAs->setEnabled(writable);

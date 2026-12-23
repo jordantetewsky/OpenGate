@@ -30,9 +30,13 @@ int main(int argc,char **argv) {
     Unbound::KeyboardHeldEditProfiles holds(directory.filePath("holds.json"));
     assert(doubles.assign("Editing",QKeySequence(Qt::Key_E),"clipToggleClipEnabled","Enable / Disable Clip").isEmpty());
     assert(doubles.assign("Editing",QKeySequence(Qt::Key_R),"undo","Undo").isEmpty());
+    Unbound::KeyboardChordProfiles chords(directory.filePath("chords.json"));
+    Unbound::KeyboardChord chord{{Qt::Key_I,Qt::Key_O},0};Unbound::KeyboardChordProfiles::Layer layer;
+    layer.bindings[chord.id()]=QJsonObject{{"window",100},{"hold",300},{"assignments",QJsonObject{{"EditTimeline",QJsonObject{{"command","markResetInOut"},{"label","Clear In and Out"},{"behavior","press"}}}}}};
+    assert(chords.save("Editing",layer).isEmpty());
     Unbound::KeyboardHeldEditAdapter adapter([]{return QString();},nullptr);
     Unbound::KeyboardGestureInput input([]{return QString("Editing");},doubles,holds,adapter,nullptr,
-        [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;});
+        [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;},&chords);
     main.show();QApplication::setActiveWindow(&main);clips.setFocus();app.processEvents();input.refresh();
     assert(QApplication::focusWidget()==&clips);
     auto tap=[&](QWidget *target,int key,const QString &text){
@@ -44,6 +48,11 @@ int main(int argc,char **argv) {
     assert(!tap(&clips,Qt::Key_E,"e"));assert(!tap(&clips,Qt::Key_E,"e"));assert(clips.typed=="ee");
     timelineCanvas.setFocus();app.processEvents();
     assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(timelineCanvas.typed.isEmpty());
+    const auto keyEdge=[](QWidget *target,QEvent::Type type,int key,const QString &text){QKeyEvent event(type,key,Qt::NoModifier,text);QApplication::sendEvent(target,&event);};
+    keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_I,"i");keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_O,"o");keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_I,"i");keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_O,"o");assert(timelineCanvas.typed.isEmpty());
+    assert(tap(&timelineCanvas,Qt::Key_I,"i"));assert(timelineCanvas.typed=="i");timelineCanvas.typed.clear();
+    clips.setFocus();app.processEvents();assert(!tap(&clips,Qt::Key_I,"i"));assert(!tap(&clips,Qt::Key_O,"o"));assert(clips.typed=="eeio");clips.typed="ee";
+    timelineCanvas.setFocus();app.processEvents();
     // A pending timeline tap must never combine with the first rename character.
     assert(tap(&timelineCanvas,Qt::Key_E,"e"));clips.setFocus();app.processEvents();
     assert(!tap(&clips,Qt::Key_E,"e"));assert(clips.typed=="eee");
