@@ -52,10 +52,11 @@ def prepare(root, artifacts, inputs, payload, scripts):
     workflow_commands = artifacts / 'workflow-commands'
     if runtime.get('input_customization_preview'):
         workflow_commands = scripts.parent / 'workflow-input-commands'
-        previous_commands = json.loads((artifacts/'workflow-commands/manifest.json').read_text())
-        color_flags = ['--color-manager'] if any(entry['command']=='color-manager.open' for entry in previous_commands) else []
+        # The Mac runtime enables Color Manager and texture controls on ordinary
+        # launches. Fixture-generated workflow manifests are not build inputs
+        # for this combined candidate's native command inventory.
         subprocess.run(['python3', str(root/'infrastructure/shared/build-workflow-commands.py'),
-                        '--input-customization-preview', '--output', str(workflow_commands), *color_flags], check=True)
+                        '--input-customization-preview', '--color-manager', '--output', str(workflow_commands)], check=True)
     commands = json.loads((workflow_commands / 'manifest.json').read_text())
     for entry in commands:
         name = entry['file']
