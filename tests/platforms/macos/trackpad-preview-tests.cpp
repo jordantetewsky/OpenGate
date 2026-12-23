@@ -2,6 +2,7 @@
 #define OPENGATE_INPUT_CUSTOMIZATION_PREVIEW 1
 #include "../../../src/core/inputcustomizationpanel.h"
 #include "../../../src/core/trackpadgesturesession.h"
+#include "../../../src/core/trackpadcontactevidence.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cassert>
@@ -24,11 +25,11 @@ int main(int argc,char **argv) {
     assert(enabled && !enabled->isChecked());
     auto *advanced=trackpad->findChild<QToolButton *>("trackpadAdvancedToggle");
     auto *controls=trackpad->findChild<QScrollArea *>("trackpadAdvancedControls");
-    assert(advanced && controls && controls->isHidden() && advanced->arrowType()==Qt::RightArrow);
+    assert(advanced && controls && controls->isHidden() && !advanced->isChecked() && advanced->iconSize()==QSize(12,12));
     const auto *speed=controls->findChild<QComboBox *>("trackpadPreviewSpeed");
     assert(speed && controls->findChild<QWidget *>("trackpadJogDiagnostics"));
-    advanced->click();assert(!controls->isHidden() && advanced->arrowType()==Qt::DownArrow);
-    advanced->click();assert(controls->isHidden() && advanced->arrowType()==Qt::RightArrow);
+    advanced->click();assert(!controls->isHidden() && advanced->isChecked());
+    advanced->click();assert(controls->isHidden() && !advanced->isChecked() && advanced->iconSize()==QSize(12,12));
     for(auto *button:trackpad->findChildren<QPushButton *>())assert(button->text()!="Preview Selected Gesture");
     trackpad->resize(1600,900);trackpad->layout()->activate();trackpad->grab();
     auto *directionPad=trackpad->findChild<QWidget *>("trackpadDirectionPad");
@@ -38,6 +39,22 @@ int main(int argc,char **argv) {
     assert(directionPad->width()<=1250 && directionPad->height()<340);
     assert(std::abs(preview->mapTo(directionPad,preview->rect().center()).x()-directionPad->rect().center().x())<10);
     assert(assignmentTable->mapTo(trackpad,QPoint()).y()-directionPad->mapTo(trackpad,QPoint(0,directionPad->height())).y()<130);
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_clockwise")->isHidden());
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_right")->text().contains("Right swipe or clockwise rotation"));
+    assert(trackpad->findChild<QPushButton *>("trackpadAssignment_left")->text().contains("Left swipe or counterclockwise rotation"));
+    Unbound::TrackpadContactEvidence evidence;
+    Unbound::TrackpadPhysics::Sample sample{1,.5,.5,3,1};sample.rawContacts=4;
+    assert(evidence.observe(sample,1.002).isEmpty());
+    assert(evidence.admitted(1.03)>29);
+    assert(evidence.firstDelivery(1.04,"Timeline Jog",1)["route_to_delivery_ms"].toDouble()>9);
+    assert(evidence.firstDelivery(1.05,"Timeline Jog",1).isEmpty());
+    assert(evidence.firstDelivery(1.06,"Timeline Jog",-1)["direction_change"].toInt()==1);
+    assert(evidence.firstDelivery(1.07,"Timeline Jog",-1).isEmpty());
+    sample.time=1.1;sample.fingers=0;sample.rawContacts=0;
+    const auto contactSummary=evidence.observe(sample,1.102);
+    assert(contactSummary["peak_fingers"].toInt()==3 && contactSummary["peak_raw_contacts"].toInt()==4);
+    assert(contactSummary["contact_changes"].toArray().size()==2);
+    auto *haptic=trackpad->findChild<QCheckBox *>("trackpadHapticFrames");assert(haptic && !haptic->isChecked());haptic->click();
     auto *flick=trackpad->findChild<QCheckBox *>("trackpadFlickEnabled");assert(flick && flick->isChecked());
     assert(settings->value().motion.flickHalfLife==0.28);
     auto *pinch=trackpad->findChild<QCheckBox *>("trackpadPinchZoom");assert(pinch && pinch->isChecked());
@@ -54,7 +71,7 @@ int main(int argc,char **argv) {
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
-    assert(restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
+    assert(restored.value().hapticFrames && restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
     enabled->click();
     assert(!Unbound::TrackpadPreferences(path).value().enabled);
@@ -137,5 +154,33 @@ int main(int argc,char **argv) {
     const auto exportPath=directory.filePath("Export.json");assert(settings->exportProfile(exportPath).isEmpty());
     Unbound::TrackpadPreferences imported(directory.filePath("ImportedSettings.json"));
     assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings);
+    QJsonObject paired;
+    Bindings::assign(paired,3,"default","left",{{"type","none"}});
+    Bindings::assign(paired,3,"default","counterclockwise",{{"type","move-clips"}});
+    assert(Bindings::resolve(paired,3,"default","left",true)["type"]=="move-clips");
+    assert(Bindings::resolve(paired,3,"default","counterclockwise",true)["type"]=="move-clips");
+    Bindings::assignPair(paired,3,"default","left",{{"type","jog"}});
+    assert(Bindings::resolve(paired,3,"default","counterclockwise",true)["type"]=="jog");
+    session.begin(paired,3,"default","selected",Session::Route::None,true);
+    assert(session.resolve("left",30).kind==Session::Route::Jog && session.resolve("counterclockwise",31).kind==Session::Route::Jog);
+    for(const auto &direction:Bindings::gestures())Bindings::assign(paired,3,"shift",direction,Bindings::mouseDragBinding());
+    session.begin(paired,3,"shift","default",Session::Route::None,true);
+    assert(session.resolve("up",32).kind==Session::Route::MouseDrag && session.resolve("clockwise",33).kind==Session::Route::MouseDrag);
+    QString global="First";int creations=0;QTabWidget *synchronizedTabs=nullptr;
+    Unbound::InputCustomizationPanel synchronized([&](QWidget *parent,QString &){
+        ++creations;if(synchronizedTabs){
+            assert(synchronizedTabs->count()==3);
+            assert(synchronizedTabs->widget(0)->objectName()=="openGateKeyboardPresetTransition");
+        }
+        auto *editor=new QDialog(parent);auto *label=new QLabel(global,editor);label->setObjectName("lblPresetName");return editor;
+    },profiles,{},settings);
+    synchronized.setActiveKeyboardPreset(global);synchronizedTabs=qobject_cast<QTabWidget *>(synchronized.ensure(&page,error));assert(synchronizedTabs && creations==1);
+    auto *deviceTab=synchronizedTabs->widget(1);auto *gestureTab=synchronizedTabs->widget(2);
+    global="Second";synchronized.setActiveKeyboardPreset(global);synchronized.recalled();
+    assert(creations==2 && synchronizedTabs->widget(1)==deviceTab && synchronizedTabs->widget(2)==gestureTab);
+    assert(synchronizedTabs->widget(0)->findChild<QLabel *>("lblPresetName")->text()==global);
+    auto *dirtySave=new QPushButton("Save",synchronizedTabs->widget(0));dirtySave->setEnabled(true);
+    global="Third";synchronized.setActiveKeyboardPreset(global);synchronized.recalled();assert(creations==2);
+    dirtySave->setEnabled(false);synchronized.recalled();assert(creations==3);
     std::puts("Trackpad preview profiles, context, command cadence and gesture persistence passed");
 }

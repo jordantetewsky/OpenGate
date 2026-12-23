@@ -83,10 +83,25 @@ template<class Check> void timelineRenderCacheChecks(Check check) {
     renderer.releasePixels();check(renderer.rasterBytes()==0,"hidden presentations release raster memory without releasing native model ownership");
     check(renderer.render(view->sequence,source,6.,geometry.sectionTops),"presentation pixels rebuild from current native content after becoming visible");
     renderer.reset();check(view->tracksProxy->flags()==flags,"native exposure flags restore exactly with the renderer lease");
-    Unbound::TimelineSceneUpdates updates(view,&fixture.timeline);
+    struct InspectableUpdates : Unbound::TimelineSceneUpdates {
+        using TimelineSceneUpdates::TimelineSceneUpdates;
+        using TimelineSceneUpdates::eventFilter;
+    };
+    InspectableUpdates updates(view,&fixture.timeline);
     int layouts=0,damages=0;
     updates.layoutChanged=[&]{++layouts;updates.geometryObserved();};
     updates.damaged=[&](const QList<QRectF> &){++damages;};updates.refresh();TimelineViewportFixture::settle();
+    int fullRepaints=0;
+    updates.repaint=[&]{++fullRepaints;};
+    auto tracks=qobject_cast<QGraphicsView *>(view->tracksProxy->widget());
+    QPaintEvent nestedPaint(QRect(15,20,3,40));
+    layouts=damages=0;
+    updates.eventFilter(tracks->viewport(),&nestedPaint);
+    check(damages==1 && fullRepaints==0,"nested viewport damage maps once without requesting a full presentation repaint");
+    updates.observeViewportPaint=false;
+    updates.eventFilter(tracks->viewport(),&nestedPaint);
+    check(fullRepaints==1,"disabled native paint observation retains the presentation repaint fallback");
+    updates.observeViewportPaint=true;
     layouts=damages=0;
     for(int i=0;i<30;++i) {playhead->setX(510+i);TimelineViewportFixture::settle();}
     check(layouts==0 && damages>0,"playhead content updates invalidate pixels without rebuilding the track/header layout");

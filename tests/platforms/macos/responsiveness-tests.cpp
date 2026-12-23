@@ -126,8 +126,11 @@ int main(int argc,char **argv)
         if (iteration) {
             check(timeline->window() == program->window() && program->window()->frameGeometry() == commitFrame,
                 "every repeated drop commits the predicted group and frame");
-            for (auto button : timeline->window()->findChildren<QPushButton *>("unboundDetachPanel")) {
-                if (button->parentWidget()->parentWidget()->isAncestorOf(timeline)) { button->click(); break; }
+            for (auto button : timeline->window()->findChildren<QToolButton *>("unboundDetachPanel")) {
+                bool belongs=false;
+                for(auto *owner=button->parentWidget();owner;owner=owner->parentWidget())
+                    if(owner->property("groupPanel").toString()=="frameConformTimelines" && owner->isAncestorOf(timeline)){belongs=true;break;}
+                if(belongs){button->click();break;}
             }
             settle();
             check(timeline->window() != program->window(),"each repeated drop begins with two independently floating panels");

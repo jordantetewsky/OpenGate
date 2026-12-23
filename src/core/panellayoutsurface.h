@@ -56,9 +56,11 @@ inline bool validatePanelLayoutSurface(const QJsonObject &node,const PanelLayout
 // A layout surface has no OS window, pin, native restoration slot or session
 // ownership. Both a floating host and an embedded native host can render it.
 inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *parent,QObject *owner,
-    const PanelLayoutCallbacks &callbacks,const QList<QPointer<QWidget>> &leaves,int depth=0)
+    const PanelLayoutCallbacks &callbacks,const QList<QPointer<QWidget>> &leaves,int depth=0,
+    const std::function<QWidget *(const QJsonObject &)> &reuse={})
 {
     if (depth>24) return nullptr;
+    if (reuse) if (auto retained=reuse(node)) return retained;
     if (node.contains("panel")) return callbacks.leaf ? callbacks.leaf(node["panel"].toString()) : nullptr;
     const auto children=node["children"].toArray();
     if (children.size()<2 || children.size()>32) return nullptr;
@@ -68,7 +70,7 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
         tabs->setDocumentMode(true); tabs->setMovable(true);
         tabs->setElideMode(Qt::ElideRight);tabs->setUsesScrollButtons(true);
         for (const auto &child : children) {
-            auto widget=buildPanelLayoutSurfaceNode(child.toObject(),parent,owner,callbacks,leaves,depth+1);
+            auto widget=buildPanelLayoutSurfaceNode(child.toObject(),parent,owner,callbacks,leaves,depth+1,reuse);
             if (!widget) { abandonPanelLayoutSurface(tabs,parent,leaves); return nullptr; }
             const auto title=panelLayoutTitle(child.toObject(),callbacks.title);
             const int index=tabs->addTab(widget,title);tabs->setTabToolTip(index,title);
@@ -92,7 +94,7 @@ inline QWidget *buildPanelLayoutSurfaceNode(const QJsonObject &node,QWidget *par
     splitter->setChildrenCollapsible(false); splitter->setHandleWidth(6);
     splitter->setProperty("openGateDockSection",groupSectionTarget(node));
     for (const auto &child : children) {
-        auto widget=buildPanelLayoutSurfaceNode(child.toObject(),parent,owner,callbacks,leaves,depth+1);
+        auto widget=buildPanelLayoutSurfaceNode(child.toObject(),parent,owner,callbacks,leaves,depth+1,reuse);
         if (!widget) { abandonPanelLayoutSurface(splitter,parent,leaves); return nullptr; }
         splitter->addWidget(widget);
     }

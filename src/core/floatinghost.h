@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QToolButton>
 #include <QPainter>
+#include <QPaintEvent>
 #include "../platform/workspacewindowintegration.h"
 #include "workspaceframepolicy.h"
 #include "dockoverlay.h"
@@ -171,7 +172,10 @@ protected:
     void resizeEvent(QResizeEvent *event) override
     {
         QWidget::resizeEvent(event);
-        if (pinButton) updatePin();
+        if (pinButton && !pinUpdateQueued) {
+            pinUpdateQueued=true;
+            QTimer::singleShot(0,this,[this]{pinUpdateQueued=false;updatePin();});
+        }
     }
     void showEvent(QShowEvent *event) override
     {
@@ -186,10 +190,11 @@ protected:
     void paintEvent(QPaintEvent *event) override
     {
         QWidget::paintEvent(event);
-        QPainter painter(this);
-        painter.setPen(palette().color(QPalette::WindowText));
-        if (chrome == WindowChrome::Hidden)
+        if (chrome == WindowChrome::Hidden && event->rect().intersects(QRect(0,0,width(),12))) {
+            QPainter painter(this);
+            painter.setPen(palette().color(QPalette::WindowText));
             painter.drawText(QRect(0, 0, width(), 12), Qt::AlignCenter, QStringLiteral("···"));
+        }
     }
     bool eventFilter(QObject *object, QEvent *event) override
     {
@@ -244,6 +249,7 @@ protected:
         return false;
     }
 private:
+    bool pinUpdateQueued=false;
     void updatePin()
     {
         if (!pinButton) return;
@@ -260,11 +266,14 @@ private:
         dragPointer = global;
         const QPoint delta = global - start;
         movedEnough |= delta.manhattanLength() >= QApplication::startDragDistance();
-        if (dragEdges) setGeometry(resizeFromEdge(startGeometry, delta, dragEdges,
-            minimumSize().expandedTo(minimumSizeHint()).expandedTo(QSize(80, 40)), maximumSize()));
+        if (dragEdges) {
+            const auto desired=resizeFromEdge(startGeometry, delta, dragEdges,
+                minimumSize().expandedTo(minimumSizeHint()).expandedTo(QSize(80, 40)), maximumSize());
+            if(geometry()!=desired)setGeometry(desired);
+        }
         else {
             const QRect desired(startGeometry.topLeft() + delta, size());
-            setGeometry(desired);
+            if (geometry() != desired) setGeometry(desired);
             geometryTrace.sample(this,global,desired,"after-set-geometry");
             if (movedEnough) previewSnap(desired, bypass);
             else { snapPosition = {}; attachmentTarget = nullptr; hidePreviews(); }
@@ -341,7 +350,7 @@ private:
             DragTiming::Sample lookup(dragTiming,"destination_lookup");
             destination = resolveDockDestination(this, dragPointer,
                 {preview, dropMarker, compass, guideWidgets[0], guideWidgets[1]},
-                nativeOrderedWindowNumbers,hoverDestination,previousPlacement);
+                nativeDockWindowOrder,hoverDestination,previousPlacement);
         }
         auto surface = destination.surface;
         const auto surfaceFrame = destination.frame;
@@ -380,12 +389,11 @@ private:
                 label->setStyleSheet(QStringLiteral("background:#34475b; color:white; border:1px solid #80a5c9; border-radius:4px;"));
                 dropMarker = label;
             }
-            dropMarker->setToolTip(chosen.edge == Qt::Edge(0) ? QStringLiteral("Add as tab") :
-                attachmentTarget && attachmentTarget->isWindow() && surfacesAreGrouped(attachmentTarget) ? QStringLiteral("Split group") : QStringLiteral("Split panel"));
             const auto caption = dropCaption(drop.placement, !dockSectionKey(surface).isEmpty()?QStringLiteral("entire stack"):surface ? surface->windowTitle() : QString(),
                 surface && surface->isWindow() && surfacesAreGrouped(surface));
             auto label = static_cast<QLabel *>(dropMarker);
-            label->setText(caption); label->setToolTip(caption);
+            if (label->text() != caption) label->setText(caption);
+            if (label->toolTip() != caption) label->setToolTip(caption);
             const QSize labelSize(qMax(120, label->fontMetrics().horizontalAdvance(caption) + 24), 26);
             const QRect labelFrame(chosen.target.center() - QPoint(labelSize.width()/2, labelSize.height()/2), labelSize);
             if (dropMarker->geometry() != labelFrame) dropMarker->setGeometry(labelFrame);

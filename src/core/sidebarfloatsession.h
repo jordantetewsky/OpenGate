@@ -268,7 +268,7 @@ public:
         if (preserveNativeLayout && slot->objectName()==QStringLiteral("m_pFrameNodeGraph"))
             m_nodesBounds=new NodesCanvasBounds(m_content,this);
         if (fadeIn && !m_hiddenByUser) {
-            host->repaint();
+            host->update();
             host->setAttribute(Qt::WA_ShowWithoutActivating, false);
             m_returnFade->start();
         }

@@ -76,8 +76,9 @@ public:
             if(!configureBands()) {releasePixels();return false;}
             invalidateAll();
         }
-        exposure.apply(*scene);
         if (stats) stats->canvasPixels = qint64(canvas.width()) * canvas.height();
+        if (!full && damage.isEmpty()) return true;
+        exposure.apply(*scene);
         auto pending=full?QRegion(QRect(QPoint(),canvas)):damage;
         if(pending.isEmpty())return true;
         if(pending.rectCount()>16)pending=QRegion(pending.boundingRect());

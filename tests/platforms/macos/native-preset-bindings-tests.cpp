@@ -71,6 +71,9 @@ int main(int argc,char **argv){
  // Atomic rewrites invalidate old bindings and restore watches after replacement.
  Unbound::NativePresetBindings watched(nullptr,presetDirectory);
  auto settle=[] {QElapsedTimer timer;timer.start();while(timer.elapsed()<1500){QApplication::processEvents();QThread::msleep(1);}};
+ int changes=0;watched.changed=[&]{++changes;};
+ save("keyboard.preset.xml",xml);settle();check(changes==0,"identical preset files do not republish runtime bindings");
+ save("unrelated.xml","<other/>");settle();check(changes==0,"unrelated preference changes do not republish keyboard bindings");
  save("keyboard.preset.xml",nativePresetFixture({{stabilize,{t}}}));settle();
  check(watched.snapshot().commands.value(stabilize)==QList<QKeySequence>{t},"atomic assignment replacement reloads");
  press(&floating,Qt::Key_S,Qt::AltModifier|Qt::ShiftModifier,3,1);check(calls==3,"removed assignment no longer reaches the native API route");

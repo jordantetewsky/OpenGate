@@ -14,7 +14,7 @@ namespace Unbound {
 // Physics profiles. Version 1 settings migrate into the first saved profile.
 class TrackpadPreferences {
 public:
-    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;TrackpadPhysics::Settings motion;QJsonObject bindings;};
+    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;bool hapticFrames=false;TrackpadPhysics::Settings motion;QJsonObject bindings;};
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
         profiles.append(profile("default","Default",{}));active="default";
         QFile file(this->path);if(!file.exists())return;
@@ -45,6 +45,7 @@ public:
     QString activeId() const{return active;}
     QJsonArray list() const{return profiles;}
     std::function<void(Value)> changed;
+    std::function<void()> selectionChanged;
     QString save(Value next) {
         if(!TrackpadGestureBindings::valid(next.bindings))return "Invalid trackpad gesture assignment.";
         auto entries=profiles;const int index=find(active);
@@ -114,26 +115,39 @@ private:
         if(!failure.isEmpty())return failure;
         if(!QDir().mkpath(QFileInfo(path).absolutePath()) || !AtomicJsonFile::write(path,{{"version",2},{"enabled",next.enabled},{"active",id},{"profiles",entries}}))
             return "Trackpad preferences could not be saved.";
-        profiles=entries;active=id;current=next;if(changed)changed(current);return {};
+        const auto oldNames=profileNames(profiles);const auto oldId=active;
+        profiles=entries;active=id;current=next;if(changed)changed(current);
+        if(selectionChanged && (oldId!=active || oldNames!=profileNames(profiles)))selectionChanged();return {};
+    }
+    static QStringList profileNames(const QJsonArray &entries) {
+        QStringList names;for(const auto &entry:entries){const auto row=entry.toObject();names.append(row["id"].toString());names.append(row["name"].toString());}return names;
     }
     static QJsonObject profile(const QString &id,const QString &name,const Value &value) {
-        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"pinchZoom",value.pinchZoom},{"three",int(value.motion.three)},{"four",int(value.motion.four)},
+        const QJsonObject settings{{"flickEnabled",value.flickEnabled},{"pinchZoom",value.pinchZoom},{"hapticFrames",value.hapticFrames},{"gestureModesVersion",1},{"three",int(value.motion.three==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.three)},{"four",int(value.motion.four==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.four)},
+            {"combinedThree",value.motion.three==TrackpadPhysics::Mode::Combined},{"combinedFour",value.motion.four==TrackpadPhysics::Mode::Combined},
             {"linear",value.motion.linearSensitivity},{"circular",value.motion.circularSensitivity},{"flick",value.motion.flickHalfLife},
             {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings}};
         return {{"id",id},{"name",name},{"settings",settings}};
     }
     static bool decode(const QJsonObject &data,Value &value) {
-        value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);value.pinchZoom=data["pinchZoom"].toBool(true);
+        value.enabled=data["enabled"].toBool();value.flickEnabled=data["flickEnabled"].toBool(false);value.pinchZoom=data["pinchZoom"].toBool(true);value.hapticFrames=data["hapticFrames"].toBool(false);
         value.motion.three=mode(data["three"],value.motion.three);value.motion.four=mode(data["four"],value.motion.four);
         value.motion.linearSensitivity=std::clamp(data["linear"].toDouble(180),20.0,600.0);
         value.motion.circularSensitivity=std::clamp(data["circular"].toDouble(18),2.0,100.0);
         value.motion.flickHalfLife=std::clamp(data["flick"].toDouble(0.18),0.0,0.8);
         value.motion.invert=data["invert"].toBool();value.motion.precisionGain=std::clamp(data["precision"].toDouble(0.35),0.1,1.0);
         if(data.contains("bindings") && (!data["bindings"].isObject() || !TrackpadGestureBindings::valid(data["bindings"].toObject())))return false;
-        value.bindings=data["bindings"].toObject();return true;
+        value.bindings=data["bindings"].toObject();
+        if(data["combinedThree"].toBool())value.motion.three=TrackpadPhysics::Mode::Combined;
+        if(data["combinedFour"].toBool())value.motion.four=TrackpadPhysics::Mode::Combined;
+        if(!data.contains("gestureModesVersion")) {
+            if(value.motion.three==TrackpadPhysics::Mode::Automatic && !TrackpadGestureBindings::hasDistinctPairs(value.bindings,3))value.motion.three=TrackpadPhysics::Mode::Combined;
+            if(value.motion.four==TrackpadPhysics::Mode::Automatic && !TrackpadGestureBindings::hasDistinctPairs(value.bindings,4))value.motion.four=TrackpadPhysics::Mode::Combined;
+        }
+        return true;
     }
     static TrackpadPhysics::Mode mode(QJsonValue value,TrackpadPhysics::Mode fallback) {
-        const auto number=value.toInt(int(fallback));return number>=0 && number<=3?static_cast<TrackpadPhysics::Mode>(number):fallback;
+        const auto number=value.toInt(int(fallback));return number>=0 && number<=4?static_cast<TrackpadPhysics::Mode>(number):fallback;
     }
 };
 }

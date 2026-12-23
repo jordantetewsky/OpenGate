@@ -156,9 +156,10 @@ private:
     std::unique_ptr<KeyboardDoubleTapProfiles> keyboardDoubles;
     std::unique_ptr<KeyboardHeldEditProfiles> keyboardHolds;
     void connectKeyboardLayers() {
-        controls->setKeyboardLayer([this](QDialog *editor) {
+        const auto state=std::make_shared<KeyboardLayerEditingState>(*keyboardDoubles,*keyboardHolds);
+        controls->setKeyboardLayer([this,state](QDialog *editor) {
             KeyboardLayerAttachment::install(editor,*keyboardDoubles,*keyboardHolds,[this]{return controls?controls->activeKeyboardPreset():QString();},
-                [input=keyboardInput]{if(input)input->refresh();});
+                [input=keyboardInput]{if(input)input->refresh();},NativeCommandIdentity::snapshot,state);
         },[input=keyboardInput]{if(input)input->refresh(false);});
     }
 #endif

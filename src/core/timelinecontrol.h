@@ -9,9 +9,10 @@ class TimelineControl : public QObject {
 public:
     explicit TimelineControl(QObject *owner) : QObject(owner) {}
     ~TimelineControl() override { release(); }
-    void wire(QWidget *timeline,std::function<void()> toggle,std::function<void(QPoint)> drag) {
+    void wire(QWidget *timeline,std::function<void()> toggle,std::function<void(QPoint)> drag,std::function<QWidget *(QWidget *)> accessory={}) {
         if (!timeline) return;
-        if (timeline->window()->objectName().startsWith("unboundFloating_")) { if (row) row->hide(); return; }
+        const bool floating=timeline->window()->objectName().startsWith("unboundFloating_");
+        if (floating && !accessory) { if (row) row->hide(); return; }
         if (!row || !timeline->isAncestorOf(row)) {
             release();
             auto layout=qobject_cast<QBoxLayout *>(timeline->layout());
@@ -25,7 +26,7 @@ public:
             if (layout->direction()!=QBoxLayout::TopToBottom) layout->setDirection(QBoxLayout::TopToBottom);
             row=new QWidget(timeline); row->setObjectName("unboundTimelineHeader");
             auto tools=new QHBoxLayout(row); tools->setContentsMargins(4,0,4,0); tools->setSpacing(4);
-            tools->addWidget(new QLabel("Timeline",row)); tools->addStretch();
+            title=new QLabel("Timeline",row);tools->addWidget(title); if(accessory)tools->addWidget(accessory(row),1);else tools->addStretch();
             button=new NativeUndockButton(row); button->setObjectName("unboundTimelineUndock");
             button->setIcon(QIcon(new PanelUndockGlyph)); button->setIconSize(QSize(18,18));
             button->setFixedSize(24,24); button->setAutoRaise(true); button->setFocusPolicy(Qt::NoFocus);
@@ -40,7 +41,9 @@ public:
         bool grouped=false;
         for (auto parent=timeline;parent;parent=parent->parentWidget())
             grouped |= parent->objectName()=="unboundGroupCell_frameConformTimelines";
-        row->setVisible(!grouped && !timeline->window()->objectName().startsWith("unboundFloating_"));
+        if(title)title->setVisible(!floating);
+        button->setVisible(!floating);
+        row->setVisible(!grouped && (!floating || bool(accessory)));
     }
 private:
     void release() {
@@ -51,6 +54,7 @@ private:
     QPointer<QBoxLayout> originalLayout;
     QBoxLayout::Direction originalDirection=QBoxLayout::TopToBottom;
     QPointer<QWidget> row;
+    QPointer<QLabel> title;
     QPointer<NativeUndockButton> button;
     std::function<void()> invoke;
 };

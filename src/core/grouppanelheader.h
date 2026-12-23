@@ -12,11 +12,13 @@ namespace Unbound {
 class GroupPanelHeader : public QObject {
 public:
     GroupPanelHeader(QWidget *wrapper,const QString &title,std::function<double()> scale,std::function<void(double)> setScale,
-        std::function<void()> detach,std::function<void()> hide,std::function<void(QMenu *)> extras):QObject(wrapper),detachAction(std::move(detach)),hideAction(std::move(hide)),extrasAction(std::move(extras)) {
+        std::function<void()> detach,std::function<void()> hide,std::function<void(QMenu *)> extras,std::function<QWidget *(QWidget *)> accessory={}):QObject(wrapper),detachAction(std::move(detach)),hideAction(std::move(hide)),extrasAction(std::move(extras)) {
         bar=new QWidget(wrapper);bar->setObjectName("openGateGroupHeaderBar");bar->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);auto row=new QHBoxLayout(bar);row->setContentsMargins(6,1,4,1);
         registerDockTitle(wrapper,bar);
         label=new QLabel(title,bar);label->setObjectName("unboundGroupHeader");label->setMinimumWidth(0);label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
-        label->setToolTip(title+"; drag to move or detach");row->addWidget(label,1);
+        label->setToolTip(title+"; drag to move or detach");
+        if(accessory){label->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);row->addWidget(label);profileAccessory=accessory(bar);row->addWidget(profileAccessory,1);}
+        else row->addWidget(label,1);
         controls=new QWidget(bar);controls->setProperty("openGateChrome",true);auto tools=new QHBoxLayout(controls);tools->setContentsMargins(0,0,0,0);tools->setSpacing(2);
         tools->addWidget(new PanelScaleControls(controls,std::move(scale),std::move(setScale)));
         button=new NativeUndockButton(controls);button->setObjectName("unboundDetachPanel");button->setAutoRaise(true);button->setFocusPolicy(Qt::NoFocus);
@@ -57,13 +59,14 @@ public:
     void park() {
         if (!controls || !bar) return;
         if (tabs && tabs->cornerWidget(Qt::TopRightCorner)==controls) tabs->setCornerWidget(nullptr,Qt::TopRightCorner);
-        tabs=nullptr;if (controls->parentWidget()!=bar) { controls->setParent(bar);bar->layout()->addWidget(controls); }controls->show();
+        tabs=nullptr;if(profileAccessory && profileAccessory->parentWidget()!=bar){profileAccessory->setParent(bar);static_cast<QHBoxLayout *>(bar->layout())->insertWidget(1,profileAccessory,1);profileAccessory->show();}if (controls->parentWidget()!=bar) { controls->setParent(bar);bar->layout()->addWidget(controls); }controls->show();
     }
     void present(QTabWidget *owner,bool selected,bool toolbar=false) {
         if (!bar || !controls) return;
         bar->setVisible(!toolbar && !owner);
         if (owner && selected && !toolbar) {
             tabs=owner;
+            if(profileAccessory && profileAccessory->parentWidget()!=controls){profileAccessory->setParent(controls);static_cast<QHBoxLayout *>(controls->layout())->insertWidget(0,profileAccessory,1);profileAccessory->show();}
             if(owner->cornerWidget(Qt::TopRightCorner)!=controls)owner->setCornerWidget(controls,Qt::TopRightCorner);
             controls->show();
         }
@@ -75,6 +78,7 @@ private:
         auto stack=cell?qobject_cast<QStackedWidget *>(cell->parentWidget()):nullptr;
         return stack?qobject_cast<QTabWidget *>(stack->parentWidget()):nullptr;
     }
+    QPointer<QWidget> profileAccessory;
     QPointer<QTabWidget> tabs;NativePanelHeaderLease nativeHeader;
 };
 }

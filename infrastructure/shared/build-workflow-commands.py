@@ -27,6 +27,7 @@ commands += [('clip-color.'+surface+'.'+operation,label+' Clip Color-'+title)
              for surface,label in [('timeline','Timeline'),('media-pool','Media Pool')]
              for operation,title in [('red','Preview Red (Temporary)'),('clear','Clear Temporary Preview')]]
 if args.input_customization_preview and args.platform=='macos':
+    commands += [('keyboard.preset.load','Load Keyboard Preset')]
     commands += [('keyboard.held.'+id,'Speed Editor - '+label+' (Hold + Jog)')
                  for id,label in [('roll','Roll'),('trim-in','Trim In'),('trim-out','Trim Out'),('audio-level','Audio Level'),('move','Move'),('slip-source','Slip Source'),('slip-destination','Slip Destination'),
                                   ('transition-duration','Transition Duration'),('slide','Slide')]]
@@ -72,6 +73,8 @@ except (ImportError,AttributeError,OSError):
     message=register("OpenGate.WorkflowCommandReady.v1")
     if message: post(0xffff,message,0,0)
 '''+source[end:]
+    if command=='keyboard.preset.load':
+        source=(root/'infrastructure/macos/load-keyboard-preset.py').read_text()
     if command=='edit.inspector.stabilize':
         # Resolve supplies `resolve` in its internal Workflow Integration host.
         # Both menu and native-preset hotkey enter this one operation. Never post

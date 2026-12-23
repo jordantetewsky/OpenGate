@@ -72,6 +72,16 @@ int main(int argc,char **argv) {
     auto *secondary=layer->findChild<QKeySequenceEdit *>("keyboardLayerChordKey");secondary->setKeySequence(chord);layer->refresh();
     layer->removeAssignment("extend-edit",selected.toString(QKeySequence::NativeText)+QString::fromUtf8(" → ")+chord.toString(QKeySequence::NativeText));assert(!holds.binding("Editing",selected).chords.empty());save->click();assert(holds.binding("Editing",selected).chords.empty());
     selector->setText("Mixing");layer->refresh();assert(operation->currentIndex()==0);behavior->setCurrentIndex(0);assert(layer->doubleTapAssignments().size()==1);
+    auto *copy=presetMenu->findChild<QAction *>("openGateCopyDoubleTapKeys");auto *paste=presetMenu->findChild<QAction *>("openGatePasteDoubleTapKeys");assert(copy && paste && !paste->isEnabled());
+    copy->trigger();assert(!layer->canPasteDoubleTap());selector->setText("Editing");layer->refresh();
+    assert(layer->canPasteDoubleTap());QMetaObject::invokeMethod(presetMenu,"aboutToShow",Qt::DirectConnection);assert(paste->isEnabled());
+    // The source key conflicts with Editing's held operation; retain both profiles.
+    paste->trigger();assert(layer->doubleTapAssignments().isEmpty());
+    selector->setText("Transfer target");layer->refresh();paste->trigger();assert(layer->doubleTapAssignments().size()==1 && doubles.assignments("Transfer target").isEmpty());
+    save->click();assert(doubles.assignments("Transfer target")==doubles.assignments("Mixing"));
+    Unbound::KeyboardDoubleTapTransfer::Layer payload{doubles.assignments("Mixing"),doubles.keyIntervals("Mixing"),doubles.intervalMs("Mixing")},restored;
+    const auto path=dir.filePath("transfer.json");assert(Unbound::KeyboardDoubleTapTransfer::exportFile(path,payload).isEmpty());
+    assert(Unbound::KeyboardDoubleTapTransfer::importFile(path,restored).isEmpty() && restored.assignments==payload.assignments && restored.keyIntervals==payload.keyIntervals && restored.interval==payload.interval);
     assert(changes>=3);button->click();assert(layer->isHidden());
     std::puts("Keyboard Double Tap selector, native key selection, per-preset clear and held-edit UI fixtures passed");
 }

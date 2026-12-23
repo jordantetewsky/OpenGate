@@ -25,6 +25,7 @@ public:
     // Published only after a successful committed profile/selection change.
     // Draft edits never notify runtime consumers; this remains the sole writer.
     std::function<void(const QJsonObject &)> committedProfileChanged;
+    std::function<void()> selectionChanged;
     QJsonObject committedProfile() const {return saved(activeId());}
     QString error() const {return failure;}
     QString activeId() const {return state["active"].toString();}
@@ -148,11 +149,15 @@ public:
         }
         if(!AtomicJsonFile::replace(path,bytes))return "Cannot recover previous profiles.";
         const auto before=committedProfile();
+        const auto oldSelection=selectionIdentity();
         state=recovered;original=bytes;failure.clear();lock.unlock();
-        publishCommitted(before);return {};
+        publishCommitted(before);if(selectionChanged && oldSelection!=selectionIdentity())selectionChanged();return {};
     }
 private:
     QString path,failure;QByteArray original;QJsonObject state;
+    QStringList selectionIdentity() const {
+        QStringList identity{activeId()};for(const auto &entry:state["profiles"].toArray()){const auto row=entry.toObject();identity.append(row["id"].toString());identity.append(row["name"].toString());}return identity;
+    }
     void publishCommitted(const QJsonObject &before) {
         const auto after=committedProfile();
         const auto notify=committedProfileChanged;
@@ -225,8 +230,9 @@ private:
         if(!original.isEmpty() && !AtomicJsonFile::replace(path+".previous",original))return "Cannot preserve previous device profiles.";
         if(!AtomicJsonFile::replace(path,bytes))return "Cannot save Speed Editor profiles.";
         const auto before=committedProfile();
+        const auto oldSelection=selectionIdentity();
         state=next;original=bytes;lock.unlock();
-        publishCommitted(before);return {};
+        publishCommitted(before);if(selectionChanged && oldSelection!=selectionIdentity())selectionChanged();return {};
     }
 };
 }

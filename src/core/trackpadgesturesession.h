@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadgesturebindings.h"
+#include <QHash>
 
 namespace Unbound {
 // One gesture's immutable binding context, direction-specific single invocation,
 // and explicitly enabled repeat cadence. No host command executes here.
 class TrackpadGestureSession {
 public:
-    struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips,Roll,TrimIn,TrimOut} kind=None;QString id;QString label;};
-    void begin(QJsonObject bindings,int fingers,QString scope,QString selection={},Route::Kind editPoint=Route::None) {
-        end();this->editPoint=editPoint;this->bindings=std::move(bindings);this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
+    struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips,Roll,TrimIn,TrimOut,MouseDrag} kind=None;QString id;QString label;};
+    void begin(QJsonObject bindings,int fingers,QString scope,QString selection={},Route::Kind editPoint=Route::None,bool combined=false) {
+        end();this->combined=combined;this->editPoint=editPoint;this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
+        for(const auto &gesture:TrackpadGestureBindings::gestures()) {
+            const auto direction=combined?TrackpadGestureBindings::horizontalDirection(gesture):gesture;
+            if(!resolved.contains(direction))resolved.insert(direction,TrackpadGestureBindings::resolve(bindings,fingers,this->scope,direction,combined));
+        }
     }
-    void end(){bindings={};fingers=0;scope="default";invoked.clear();lastCommandTime=0;custom=false;editPoint=Route::None;}
+    void end(){resolved.clear();fingers=0;scope="default";invoked.clear();lastCommandTime=0;custom=false;editPoint=Route::None;}
     bool usedCustom() const {return custom;}
     Route resolve(const QString &gesture,double now) {
         if(!fingers)return {};
-        const auto binding=TrackpadGestureBindings::resolve(bindings,fingers,scope,gesture);
+        const auto direction=combined?TrackpadGestureBindings::horizontalDirection(gesture):gesture;
+        const auto binding=resolved.value(direction);
         const auto type=binding["type"].toString();
         if(editPoint!=Route::None && (type=="jog" || type=="move-clips") && gesture!="up" && gesture!="down") {
             custom=true;return {editPoint,{},editPoint==Route::Roll?"Roll":editPoint==Route::TrimIn?"Trim In":"Trim Out"};
         }
+        if(TrackpadGestureBindings::mouseDrag(binding)){custom=true;return {Route::MouseDrag,{},"Mouse Drag"};}
         if(type=="jog")return {Route::Jog,{},"Timeline Jog"};
         if(type=="audio-level") {
             custom=true;
@@ -41,17 +48,17 @@ public:
         if(type!="command")return {Route::None,{},"Unassigned"};
         custom=true;
         const bool repeat=binding["repeat"].toBool();
-        if((!repeat && invoked.contains(gesture)) || (lastCommandTime && now-lastCommandTime<0.1))return {Route::None,{},binding["label"].toString()};
-        invoked.insert(gesture);lastCommandTime=now;
+        if((!repeat && invoked.contains(direction)) || (lastCommandTime && now-lastCommandTime<0.1))return {Route::None,{},binding["label"].toString()};
+        invoked.insert(direction);lastCommandTime=now;
         return {Route::Command,binding["id"].toString(),binding["label"].toString()};
     }
 private:
-    QJsonObject bindings;
+    QHash<QString,QJsonObject> resolved;
     int fingers=0;
     QString scope="default",selection="default";
     QSet<QString> invoked;
     double lastCommandTime=0;
-    bool custom=false;
+    bool custom=false,combined=false;
     Route::Kind editPoint=Route::None;
 };
 }

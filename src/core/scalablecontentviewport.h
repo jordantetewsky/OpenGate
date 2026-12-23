@@ -38,7 +38,10 @@ public:
     void restoreCanvasWidth(int width) {if(width>0){canvasWidth=width;fitCanvas();}}
     bool owns(QWidget *widget) const {return proxy && proxy->widget()==widget;}
     void setContentScale(double factor) {
-        amount=factor;setTransform(QTransform::fromScale(factor,factor));fitCanvas();
+        if (amount != factor) {
+            amount=factor;setTransform(QTransform::fromScale(factor,factor));
+        }
+        fitCanvas();
     }
     QWidget *release(QWidget *owner) {
         if(!proxy || !content)return nullptr;
@@ -66,7 +69,8 @@ private:
                                  painter->device()->devicePixelRatioF();
             if(exposed.isEmpty() || backing<=0. || exposed.width()*backing>16384 || exposed.height()*backing>16384 ||
                exposed.width()*exposed.height()*backing*backing>64.*1024*1024)return;
-            QImage image(QSize(qCeil(exposed.width()*backing),qCeil(exposed.height()*backing)),QImage::Format_ARGB32_Premultiplied);
+            const QSize pixels(qCeil(exposed.width()*backing),qCeil(exposed.height()*backing));
+            if (image.size() != pixels) image = QImage(pixels,QImage::Format_ARGB32_Premultiplied);
             if(image.isNull())return;
             image.setDevicePixelRatio(backing);image.fill(Qt::transparent);
             {
@@ -75,12 +79,16 @@ private:
             }
             painter->drawImage(QRectF(exposed),image,QRectF(QPointF(),image.size()));
         }
+    private:
+        QImage image;
     };
     void fitCanvas() {
         if(!proxy || !content)return;
         const auto width=qMax(canvasWidth,int(viewport()->width()/amount));
         const auto height=qMax(minimumHeight,int(viewport()->height()/amount));
-        proxy->resize(width,height);setSceneRect(proxy->boundingRect());
+        const QSizeF wanted(width,height);
+        if (proxy->size() != wanted) proxy->resize(wanted);
+        if (sceneRect() != proxy->boundingRect()) setSceneRect(proxy->boundingRect());
     }
     QPointer<QWidget> content;
     QGraphicsProxyWidget *proxy=nullptr;

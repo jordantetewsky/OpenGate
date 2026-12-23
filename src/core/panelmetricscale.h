@@ -29,7 +29,7 @@ public:
     bool attach(QWidget *surface,double scale) {
         if (!surface || !qIsFinite(scale) || scale<0.7 || scale>3.0) return false;
         if (root!=surface) { restore(); root=surface; }
-        amount=scale; scan(surface); apply();
+        amount=scale; scan(surface);
         logEvent("panel.scale.applied",{{"panel",surface->objectName()},{"factor",amount},
             {"widgets",widgets.size()},{"layouts",layouts.size()},
             {"method","native-font-control-layout-metrics"},{"custom_paint_coverage","live-verification-required"}});
@@ -109,18 +109,33 @@ private:
             auto font=entry.font;
             if (font.pixelSize()>0) font.setPixelSize(scaled(font.pixelSize()));
             else if (font.pointSizeF()>0) font.setPointSizeF(entry.font.pointSizeF()*amount);
-            w->setFont(font);
-            w->setMinimumSize(QSize(0,0)); w->setMaximumSize(size(entry.maximum)); w->setMinimumSize(size(entry.minimum));
-            if (entry.icon.isValid()) {
-                if (auto button=qobject_cast<QAbstractButton *>(w)) button->setIconSize(size(entry.icon));
-                if (auto combo=qobject_cast<QComboBox *>(w)) combo->setIconSize(size(entry.icon));
-                if (auto view=qobject_cast<QAbstractItemView *>(w)) view->setIconSize(size(entry.icon));
+            bool changed=false;
+            if(w->font()!=font){w->setFont(font);changed=true;}
+            const auto minimum=size(entry.minimum), maximum=size(entry.maximum);
+            if(w->minimumSize()!=minimum || w->maximumSize()!=maximum) {
+                w->setMinimumSize(QSize(0,0)); w->setMaximumSize(maximum); w->setMinimumSize(minimum);
+                changed=true;
             }
-            w->updateGeometry();
+            if (entry.icon.isValid()) {
+                const auto icon=size(entry.icon);
+                if (auto button=qobject_cast<QAbstractButton *>(w)) {
+                    if(button->iconSize()!=icon){button->setIconSize(icon);changed=true;}
+                }
+                if (auto combo=qobject_cast<QComboBox *>(w)) {
+                    if(combo->iconSize()!=icon){combo->setIconSize(icon);changed=true;}
+                }
+                if (auto view=qobject_cast<QAbstractItemView *>(w)) {
+                    if(view->iconSize()!=icon){view->setIconSize(icon);changed=true;}
+                }
+            }
+            if(changed)w->updateGeometry();
         }
         for (const auto &entry:layouts) if (entry.layout) {
-            const auto m=entry.margins; entry.layout->setContentsMargins(scaled(m.left()),scaled(m.top()),scaled(m.right()),scaled(m.bottom()));
-            entry.layout->setSpacing(scaled(entry.spacing)); entry.layout->invalidate();
+            const auto m=entry.margins;
+            const QMargins margins(scaled(m.left()),scaled(m.top()),scaled(m.right()),scaled(m.bottom()));
+            const auto spacing=scaled(entry.spacing);
+            if(entry.layout->contentsMargins()!=margins)entry.layout->setContentsMargins(margins);
+            if(entry.layout->spacing()!=spacing)entry.layout->setSpacing(spacing);
         }
     }
 };

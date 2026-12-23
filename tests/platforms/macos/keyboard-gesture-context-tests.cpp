@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+#include "../../../src/platforms/macos/keyboardgestureinput.h"
+#include <QApplication>
+#include <QTemporaryDir>
+#include <QGraphicsScene>
+#include <QGraphicsView>
+#include <QGraphicsTextItem>
+#include <cassert>
+#include <cstdio>
+
+// Resolve's clip rename can keep focus on a custom canvas instead of exposing
+// a QLineEdit. Record delivered text while using that same widget identity.
+class ClipCanvas : public QWidget {
+public:
+    using QWidget::QWidget;
+    QString typed;
+protected:
+    void keyPressEvent(QKeyEvent *event) override {typed+=event->text();event->accept();}
+};
+
+int main(int argc,char **argv) {
+    QApplication app(argc,argv);QTemporaryDir directory;assert(directory.isValid());
+    QWidget main;main.setObjectName("UiMainWindow");main.resize(600,500);
+    QWidget edit(&main);edit.setObjectName("WStackPage_Conform");edit.setGeometry(main.rect());
+    QWidget pool(&edit);pool.setObjectName("frameEditPageMediaPool");pool.setGeometry(0,0,300,250);
+    ClipCanvas clips(&pool);clips.setObjectName("mediaPoolClipView");clips.setGeometry(pool.rect());clips.setFocusPolicy(Qt::StrongFocus);
+    QWidget timeline(&edit);timeline.setObjectName("frameConformTimelines");timeline.setGeometry(300,0,300,250);
+    ClipCanvas timelineCanvas(&timeline);timelineCanvas.setGeometry(timeline.rect());timelineCanvas.setFocusPolicy(Qt::StrongFocus);
+    Unbound::KeyboardDoubleTapProfiles doubles(directory.filePath("doubles.json"));
+    Unbound::KeyboardHeldEditProfiles holds(directory.filePath("holds.json"));
+    assert(doubles.assign("Editing",QKeySequence(Qt::Key_E),"clipToggleClipEnabled","Enable / Disable Clip").isEmpty());
+    assert(doubles.assign("Editing",QKeySequence(Qt::Key_R),"undo","Undo").isEmpty());
+    Unbound::KeyboardHeldEditAdapter adapter([]{return QString();},nullptr);
+    Unbound::KeyboardGestureInput input([]{return QString("Editing");},doubles,holds,adapter,nullptr,
+        [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;});
+    main.show();QApplication::setActiveWindow(&main);clips.setFocus();app.processEvents();input.refresh();
+    assert(QApplication::focusWidget()==&clips);
+    auto tap=[&](QWidget *target,int key,const QString &text){
+        QKeyEvent override(QEvent::ShortcutOverride,key,Qt::NoModifier,text);override.ignore();QApplication::sendEvent(target,&override);
+        QKeyEvent down(QEvent::KeyPress,key,Qt::NoModifier,text);QApplication::sendEvent(target,&down);
+        QKeyEvent up(QEvent::KeyRelease,key,Qt::NoModifier,text);QApplication::sendEvent(target,&up);
+        return override.isAccepted();
+    };
+    assert(!tap(&clips,Qt::Key_E,"e"));assert(!tap(&clips,Qt::Key_E,"e"));assert(clips.typed=="ee");
+    timelineCanvas.setFocus();app.processEvents();
+    assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(timelineCanvas.typed.isEmpty());
+    // A pending timeline tap must never combine with the first rename character.
+    assert(tap(&timelineCanvas,Qt::Key_E,"e"));clips.setFocus();app.processEvents();
+    assert(!tap(&clips,Qt::Key_E,"e"));assert(clips.typed=="eee");
+    // Application-wide Double Tap still works outside text editing, while a
+    // graphics-scene inline editor is protected even with unchanged QWidget focus.
+    assert(tap(&clips,Qt::Key_R,"r"));assert(tap(&clips,Qt::Key_R,"r"));assert(clips.typed=="eee");
+    QGraphicsScene scene;auto *text=scene.addText("");text->setTextInteractionFlags(Qt::TextEditorInteraction);
+    QGraphicsView view(&scene,&pool);view.setGeometry(pool.rect());view.show();view.setFocus();text->setFocus();app.processEvents();
+    assert(Unbound::textEditor(QApplication::focusWidget()));
+    tap(&view,Qt::Key_R,"r");tap(&view,Qt::Key_R,"r");assert(text->toPlainText()=="rr");
+    std::puts("PASS: Timeline Double Tap is scoped before capture; custom clip canvas and graphics rename retain typing");
+}

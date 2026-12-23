@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QResizeEvent>
+#include <QLineEdit>
 #include <QScopedValueRollback>
 #include <QtCore/qscopeguard.h>
 #include "timelinescenerenderer.h"
@@ -36,7 +37,7 @@ public:
         nativeView->setParent(this);
         nativeView->show();
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
-            return geometry.toNative(point / factor);
+            return geometry.toNative(point / factor, presentationSlices);
         }, [this] { return factor; });
         dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
@@ -81,7 +82,7 @@ public:
             for(const auto &rect:rects) {
                 if(!rect.isValid()){renderer.invalidateAll();updates->schedulePaint(QRegion(layer->rect()));return;}
                 renderer.invalidate(rect);
-                visible+=geometry.presentationDamage(view->viewportTransform().mapRect(TimelineSceneRenderer::damageBounds(rect)),factor);
+                visible+=geometry.presentationDamage(view->viewportTransform().mapRect(TimelineSceneRenderer::damageBounds(rect)),factor,presentationSlices);
             }
             if(!visible.isEmpty())updates->schedulePaint(visible);
         };
@@ -171,22 +172,28 @@ private:
         configureGeometry();
         const auto frame = view->size() - view->viewport()->size();
         const int nativeWidth = qMax(1, qCeil(width() / factor + geometry.nativeWidth - geometry.width)) + frame.width();
-        QList<QPair<QPointer<QGraphicsView>, QGraphicsView::ViewportAnchor>> anchors;
-        anchors.append({view, view->resizeAnchor()});
-        for (auto item : view->scene()->items()) {
-            auto proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
-            auto nested = proxy ? qobject_cast<QGraphicsView *>(proxy->widget()) : nullptr;
-            if (nested) anchors.append({nested, nested->resizeAnchor()});
-        }
-        for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(QGraphicsView::NoAnchor);
         const double nativeFooter=geometry.horizontalBar.isEmpty()?0.:geometry.horizontalBar.height();
-        timing.prepared();
-        view->setGeometry(0, 0, nativeWidth,
+        const QRect target(0, 0, nativeWidth,
             qMax(1,qCeil((height()-controls.footerHeight)/factor+nativeFooter))+frame.height());
+        const bool resizeNative = view->geometry() != target;
+        QList<QPair<QPointer<QGraphicsView>, QGraphicsView::ViewportAnchor>> anchors;
+        if (resizeNative) {
+            anchors.append({view, view->resizeAnchor()});
+            for (auto item : view->scene()->items()) {
+                auto proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
+                auto nested = proxy ? qobject_cast<QGraphicsView *>(proxy->widget()) : nullptr;
+                if (nested) anchors.append({nested, nested->resizeAnchor()});
+            }
+            for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(QGraphicsView::NoAnchor);
+        }
+        timing.prepared();
+        if (resizeNative) view->setGeometry(target);
         timing.nativeResized();
-        for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(entry.second);
-        geometry = TimelineTrackHeaderLayout::discover(view);
-        configureGeometry();
+        if (resizeNative) {
+            for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(entry.second);
+            geometry = TimelineTrackHeaderLayout::discover(view);
+            configureGeometry();
+        }
         const int barTop = qMax(0,height()-controls.footerHeight);
         controls.arrange(qRound(geometry.width * factor), height(), barTop, headerScale(), geometry.offset,
                          geometry.maximumOffset(), pinned);
@@ -199,6 +206,7 @@ private:
     void configureGeometry() {
         geometry.configure(QSizeF(width()/factor,height()/factor),requestedWidth,requestedOffset,pinned,
             controls.footerHeight/factor,headerScale()/factor,controls.minimumWidth/factor,controls.footerControlsWidth/factor);
+        presentationSlices = geometry.slices();
     }
     void paint(QWidget *surface,const QRegion &region) {
         if(rendering){updates->schedulePaint(region);return;}
@@ -219,21 +227,23 @@ private:
             dragPaint.isValid() ? &capture : nullptr))return;
         timing.sceneRendered();
         if(evidence.waiting() && !renderer.pendingDamage())evidence.presented(renderer.revision(),renderer.sampledFingerprint(),factor,headerScale(),view);
-        for(const auto &slice:geometry.slices()) {
+        for(const auto &slice:presentationSlices) {
             const QRectF destination(slice.target.topLeft()*factor,slice.target.size()*factor);
+            if(!region.intersects(destination.toAlignedRect().adjusted(-1,-1,1,1)))continue;
             if(slice.background){painter.fillRect(destination,renderer.backgroundColor(slice.source,palette().window().color()));continue;}
             painter.setRenderHint(QPainter::SmoothPixmapTransform,slice.target.width()<slice.source.width());
             renderer.draw(painter,slice.source,destination);
         }
-        for(auto editor:view->viewport()->findChildren<QWidget *>()) {
-            if(!editor->isVisible() || !editor->inherits("QLineEdit"))continue;
+        for(auto editor:view->viewport()->findChildren<QLineEdit *>()) {
+            if(!editor->isVisible())continue;
             updates->watchEditor(editor);
+            const QRectF bounds(editor->mapTo(view->viewport(),QPoint()),editor->size());
+            if (!geometry.presentationDamage(bounds,factor,presentationSlices).intersects(region)) continue;
             QImage image(QSize(qCeil(editor->width()*backing),qCeil(editor->height()*backing)),QImage::Format_ARGB32_Premultiplied);
             if(image.isNull())continue;
             image.setDevicePixelRatio(backing);image.fill(Qt::transparent);
             {QPainter native(&image);editor->render(&native);}
-            const QRectF bounds(editor->mapTo(view->viewport(),QPoint()),editor->size());
-            for(const auto &slice:geometry.slices()) {
+            for(const auto &slice:presentationSlices) {
                 const auto hit=bounds.intersected(slice.source);if(hit.isEmpty())continue;
                 const double x=slice.target.width()/slice.source.width(),y=slice.target.height()/slice.source.height();
                 const auto at=slice.target.topLeft()+QPointF((hit.left()-slice.source.left())*x,(hit.top()-slice.source.top())*y);
@@ -259,6 +269,7 @@ private:
     TimelineInputRouter *input = nullptr;
     TimelineTrackHeaderControls controls;
     TimelineTrackHeaderLayout geometry;
+    QVector<TimelineTrackHeaderLayout::Slice> presentationSlices;
     TimelineTrackHeightDamage trackHeightDamage;
     double factor = 1., requestedWidth = 0., requestedOffset = 0.,requestedHeaderScale=0.;
     bool pinned = true, arranging = false, rendering = false;

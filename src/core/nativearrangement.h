@@ -7,6 +7,7 @@
 #include "panellayoutsurface.h"
 #include "panellayoutproportions.h"
 #include "panellayoutupdate.h"
+#include "panellayoutreconcile.h"
 #include "panelsession.h"
 #include "nativedocksurfaces.h"
 #include "nativearrangementplan.h"
@@ -289,7 +290,6 @@ private:
         retire(); return result;
     }
     bool rebuild(const QJsonObject &tree) {
-        for(auto header:headers)if(header)header->park();
         PanelLayoutCallbacks callbacks;
         callbacks.changed=[this]{if(!changing){presentHeaders();if(restored)restored();}};
         callbacks.resized=[this]{if(!changing && resized)resized();};
@@ -313,20 +313,12 @@ private:
             const auto title=session?session->panelTitle():cells.value(id)?cells.value(id)->windowTitle():QString();
             return !title.isEmpty()?title:id==nativeLeaf()?QStringLiteral("Native workspace"):QStringLiteral("Panel");
         };
-        // Validate before moving any live cells out of their current surface.
-        QSet<QString> ids; QList<QPointer<QWidget>> leaves;
-        if (!validatePanelLayoutSurface(tree,callbacks,ids,leaves)) return false;
-        for (auto cell : cells) if (cell) cell->setParent(host);
+        auto next=PanelLayoutReconcile::apply(root,tree,host,this,callbacks);
+        if (!next) return false;
         visibility.reset();
-        if (root) {
-            host->layout()->removeWidget(root);
-            // A one-panel scoped arrangement renders the retained cell itself.
-            // Retire only generated split/tab containers, never that live leaf.
-            if (!cells.values().contains(root)) { root->hide(); root->deleteLater(); }
-        }
-        root=buildPanelLayoutSurface(tree,host,this,callbacks);
-        if (!root) return false;
-        host->layout()->addWidget(root); root->show();
+        root=next;
+        if(host->layout()->indexOf(root)<0)host->layout()->addWidget(root);
+        root->show();
         syncCellVisibility();
         host->layout()->activate();
         restorePanelLayoutProportions(root);
@@ -347,7 +339,7 @@ private:
         auto header=new GroupPanelHeader(cell,session->panelTitle(),[alive]{return alive?alive->interfaceScale():1.;},
             [alive,this](double factor){if(alive)alive->setInterfaceScale(factor);if(restored)restored();},
             [this,id]{if(detachRequested)detachRequested(id);},
-            [this,id]{if(setPanelVisible(id,false)&&restored)restored();},{});
+            [this,id]{if(setPanelVisible(id,false)&&restored)restored();},{},session->headerAccessory);
         header->label->setProperty("groupPanel",id);header->label->setProperty("openGatePanelTitleGesture",true);
         const auto queueDrag=[this,id](QPoint pointer,QPoint press) {
             auto cell=cells.value(id);if(!cell)return;

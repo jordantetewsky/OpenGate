@@ -4,6 +4,7 @@
 #include "../../../src/core/paneltitlegesture.h"
 #include "../../../src/core/panelhovertarget.h"
 #include "nativepaneltitledrags.h"
+#include "nativepaneldecoration.h"
 int main(int argc,char **argv){
  QApplication app(argc,argv);QPushButton title("Media Pool");title.setAttribute(Qt::WA_DontShowOnScreen);title.show();app.processEvents();int clicks=0,drags=0;
  QObject::connect(&title,&QPushButton::clicked,[&]{++clicks;});Unbound::PanelTitleGesture gesture(&title,&title,[&](QPoint pointer,QPoint press){if(pointer-press==QPoint(75,0))++drags;});
@@ -56,5 +57,9 @@ int main(int argc,char **argv){
  if(poolClicks!=1||poolMoves!=1||inspectorMoves!=1)return 10;
  QPushButton late("Media Pool",&toolbar);late.setGeometry(450,0,140,30);late.show();batch.wire(&toolbar,entries);input(&late,true);
  if(poolMoves!=2||batch.children().size()!=3)return 11;
+ Unbound::NativeUndockButton monitor(&toolbar);monitor.setText("Gesture Monitor");monitor.setGeometry(0,40,140,30);monitor.show();
+ int monitorMoves=0,monitorNativeMoves=0,monitorClicks=0;monitor.drag=[&](QPoint){++monitorMoves;};QObject::connect(&monitor,&QToolButton::clicked,[&]{++monitorClicks;});
+ batch.wire(&toolbar,{{"monitor","Gesture Monitor",[&](QPoint,QPoint){++monitorNativeMoves;}}});input(&monitor,false);input(&monitor,true);
+ if(monitorMoves!=1 || monitorNativeMoves!=0 || monitorClicks!=1)return 12;
  std::puts("PASS: native title click retained; threshold drag dispatches once without an accidental click");return 0;
 }

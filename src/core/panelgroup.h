@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "panellayoutupdate.h"
+#include "panellayoutreconcile.h"
 #include "panelscalecontrols.h"
 #include "grouppanelheader.h"
 #include "paneltitlegesture.h"
@@ -113,7 +114,7 @@ public:
             host->parentWidget() != other->host->parentWidget()) return "These groups cannot be merged.";
         if (!target.isEmpty() && !groupTreeHasTarget(treeSnapshot(root),target)) return "Dock target no longer exists.";
         const auto tree = insertGroupTree(treeSnapshot(root), other->treeSnapshot(other->root), target, orientation, before);
-        parkHeaders();other->parkHeaders();
+        other->parkHeaders();
         QScopedValueRollback<bool> moving(other->releasing, true);
         for (auto member : other->members) if (member) {
             auto wrapper = other->leaves.value(member);
@@ -263,7 +264,6 @@ public:
     }
     void detachMember(ManagedPanelSession *member,bool deferHostShow = false,bool notify = true)
     {
-        parkHeaders();
         if (!contains(member) || releasing) return;
         const QRect groupFrame = host->frameGeometry(); auto wrapper = leaves.value(member);
         if (!wrapper || !member->window()) { dissolve(); return; }
@@ -272,11 +272,11 @@ public:
         const auto tree = removeGroupLeaf(treeSnapshot(root), panelName(member));
         member->releaseGroup = {}; member->window()->removeEventFilter(this);
         QObject::disconnect(member->window(), nullptr, this, nullptr);
-        if(auto header=headers.value(member))header->releaseNativeHeader();
+        if(auto header=headers.value(member)){header->park();header->releaseNativeHeader();}
         member->detachFromGroup(deferHostShow); members.removeAll(member); leaves.remove(member); headers.remove(member); wrapper->hide(); wrapper->deleteLater();
         if (members.size() == 1) {
             auto remaining = members.first(); remaining->releaseGroup = {}; remaining->window()->removeEventFilter(this);
-            if(auto header=headers.value(remaining))header->releaseNativeHeader();
+            if(auto header=headers.value(remaining)){header->park();header->releaseNativeHeader();}
             remaining->detachFromGroup(); place(remaining, groupFrame); members.clear(); leaves.clear(); retireHost();
         } else if (members.isEmpty()) retireHost(); else rebuild(tree);
         place(member, detachedFrame);
@@ -331,7 +331,7 @@ private:
         auto header=new GroupPanelHeader(wrapper,title,[member] { return member->interfaceScale(); },
             [member](double factor) { member->setInterfaceScale(factor); },
             [this,member] { detachMember(member); },[this,member] { member->setHiddenByUser(true);syncVisibility(); },
-            [this](QMenu *menu) { hiddenCallers->populate(menu); });
+            [this](QMenu *menu) { hiddenCallers->populate(menu); },member->headerAccessory);
         header->label->setProperty("groupPanel",name);header->label->setProperty("groupMember",members.size());header->label->installEventFilter(this);
         auto content = new QWidget(wrapper);content->setObjectName(QStringLiteral("unboundGroupCell_")+name);content->setWindowTitle(title);
         layout->addWidget(header->bar);layout->addWidget(content,1);headers[member]=header;
@@ -405,23 +405,20 @@ private:
             auto floating=static_cast<WorkspaceFloatingHost *>(window);
             floating->beginTearOff(frame,pointer);
         };
-        return buildPanelLayoutSurface(node,host,this,callbacks);
+        return PanelLayoutReconcile::apply(root,node,host,this,callbacks);
     }
     void rebuild(const QJsonObject &tree)
     {
         UiWorkTiming timing("group.rebuild",host);
         QScopedValueRollback<bool> guard(rebuilding, true);
-        parkHeaders();
         visibility.reset();
         visibilityState.clear();
-        for (auto member : members) if (member) leaves.value(member)->setParent(host);
-        if (root) { host->layout()->removeWidget(root); root->hide(); root->deleteLater(); }
         root = buildTree(tree);
         if (!root || !host->layout()) {
             logEvent(QStringLiteral("group.rebuild.failed"), {{"tree", tree}, {"panels", QJsonArray::fromStringList(names())}, {"root", !root.isNull()}, {"layout", host->layout() != nullptr}});
             return;
         }
-        static_cast<QVBoxLayout *>(host->layout())->insertWidget(0,root);
+        if(host->layout()->indexOf(root)<0)static_cast<QVBoxLayout *>(host->layout())->insertWidget(0,root);
         for (auto member : members) if (member) {
             auto wrapper = leaves.value(member);
             // QStackedWidget owns tab-page visibility. Showing an inactive page

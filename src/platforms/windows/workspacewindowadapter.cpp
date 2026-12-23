@@ -110,6 +110,7 @@ QList<qint64> nativeOrderedWindowNumbers(){
     EnumWindows([](HWND window,LPARAM data)->BOOL{DWORD pid=0;GetWindowThreadProcessId(window,&pid);if(pid==GetCurrentProcessId())reinterpret_cast<QList<qint64> *>(data)->append(qint64(reinterpret_cast<quintptr>(window)));return TRUE;},reinterpret_cast<LPARAM>(&result));
     return result;
 }
+QList<qint64> nativeDockWindowOrder(){return nativeOrderedWindowNumbers();}
 QJsonObject nativeWindowGeometryState(QWidget *widget){
     if(!widget)return {};const auto native=handle(widget);RECT outer{},client{};POINT origin{};
     GetWindowRect(native,&outer);GetClientRect(native,&client);ClientToScreen(native,&origin);

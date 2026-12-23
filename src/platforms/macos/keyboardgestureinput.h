@@ -2,17 +2,14 @@
 #pragma once
 #include "keyboardheldeditadapter.h"
 #include "../../core/keyboarddoubletap.h"
+#include "../../core/keyboardgesturecontext.h"
 #include "../../core/keyboarddoubletapprofiles.h"
 #include "../../core/keyboardheldeditprofiles.h"
 #include "../../core/nativecommanddescriptors.h"
 #include "../../core/nativecommanddispatch.h"
 #include <QApplication>
-#include <QAbstractSpinBox>
 #include <QComboBox>
 #include <QKeyEvent>
-#include <QLineEdit>
-#include <QPlainTextEdit>
-#include <QTextEdit>
 #include <QPointer>
 #include <QScopedValueRollback>
 #include <QTimer>
@@ -29,13 +26,20 @@ public:
     std::function<bool(QString)> invokeNativeSpeedEditorAction;
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
+    using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
-                         KeyboardHeldEditAdapter &adapter,QObject *parent)
-        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter) {
+                         KeyboardHeldEditAdapter &adapter,QObject *parent,
+                         DescriptorLoader loader=[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},
+                         std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;})
+        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)) {
         timer.setInterval(10);timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{deliver(tap.tick(now()));if(!tap.awaiting())timer.stop();});
         connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){if(state!=Qt::ApplicationActive)cancel();else refresh();});
-        connect(qApp,&QApplication::focusChanged,this,[this](QWidget *,QWidget *){if(!replaying && !eligible())cancel();});
+        connect(qApp,&QApplication::focusChanged,this,[this](QWidget *,QWidget *next){
+            if(replaying)return;
+            if(!eligible())cancel();
+            else if(press.target && press.target!=next)cancelTap();
+        });
         qApp->installEventFilter(this);QTimer::singleShot(0,this,[this]{refresh();});
     }
     ~KeyboardGestureInput() override {if(qApp)qApp->removeEventFilter(this);cancel();}
@@ -51,14 +55,14 @@ public:
         for(const auto &entry:doubleBindings)ids.insert(entry.toObject()["command"].toString());
         for(const auto &entry:holdBindings)for(const auto &chord:entry.toObject()["chords"].toObject())ids.insert(chord.toObject()["command"].toString());
         ids.remove(QString());descriptors.clear();holdNativeAvailable=!holdBindings.isEmpty() && MacSpeedEditorNativeOperation::capability().isEmpty();
-        if(!ids.isEmpty() && qApp->applicationState()==Qt::ApplicationActive)descriptors=NativeCommandDescriptors{}.capture(ids).commands;
+        if(!ids.isEmpty() && applicationActive())descriptors=loadDescriptors(ids);
     }
 protected:
-    bool eventFilter(QObject *,QEvent *event) override {
+    bool eventFilter(QObject *receiver,QEvent *event) override {
         if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
-        if(!eligible() || (profile && profile()!=preset)){cancel();return false;}
+        if(!eligible(qobject_cast<QWidget *>(receiver)) || (profile && profile()!=preset)){cancel();return false;}
         auto *keyEvent=static_cast<QKeyEvent *>(event);
         if(!keyEvent->key() || keyEvent->key()==Qt::Key_unknown)return false;
         auto key=std::uint32_t(keyEvent->key()|int(keyEvent->modifiers()));
@@ -79,7 +83,7 @@ protected:
         const bool holdAssigned=holdNativeAvailable && holdBinding.operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
         const auto assigned=doubleBindings.value(name).toObject()["command"].toString();
         const bool editingChord=(held.active() || (trackpadEditing && trackpadEditing())) && !held.owns(key) && !held.chordAssigned(key);
-        const bool doubleAssigned=!editingChord && !holdAssigned && NativeCommandDispatch::supports(descriptors.value(assigned));
+        const bool doubleAssigned=type!=QEvent::KeyRelease && !editingChord && !holdAssigned && doubleTapEligible(assigned);
         if(type==QEvent::ShortcutOverride) {
             if(held.owns(key) || held.chordAssigned(key) || holdAssigned || (doubleAssigned && (!keyEvent->isAutoRepeat() || tap.interceptRepeat(key)))) {
                 event->accept();return true;
@@ -112,6 +116,8 @@ private:
     KeyboardDoubleTapProfiles &doubles;
     KeyboardHeldEditProfiles &holds;
     KeyboardHeldEditAdapter &adapter;
+    DescriptorLoader loadDescriptors;
+    std::function<bool()> applicationActive;
     QString preset;
     QJsonObject doubleBindings,doubleKeyTiming,holdBindings,nativeBindings,nativeActions;
     QSet<int> nativeActionKeys;
@@ -124,17 +130,21 @@ private:
     QTimer timer;
     bool replaying=false,holdNativeAvailable=false;
     static double now(){return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-    static bool eligible() {
-        if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget())return false;
-        auto *focus=QApplication::focusWidget();if(!focus)return false;
+    bool eligible(QWidget *receiver=nullptr) const {
+        if(!applicationActive() || QApplication::activeModalWidget())return false;
+        auto *focus=QApplication::focusWidget();if(!focus || textEditor(focus) || (receiver!=focus && textEditor(receiver)))return false;
         for(auto *widget=focus;widget;widget=widget->parentWidget()) {
             if(widget->inherits("UiActionsEditorDialogImp") || widget->objectName()=="openGateInputCustomizationPanel" ||
-               qobject_cast<QLineEdit *>(widget) || qobject_cast<QTextEdit *>(widget) || qobject_cast<QPlainTextEdit *>(widget) ||
-               qobject_cast<QAbstractSpinBox *>(widget) || qobject_cast<QComboBox *>(widget))return false;
+               qobject_cast<QComboBox *>(widget))return false;
         }
         return resolveMainWindow()!=nullptr;
     }
-    void cancel(){timer.stop();tap.cancel();press={};heldKeys.clear();tapKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
+    bool doubleTapEligible(const QString &id) const {
+        const auto command=descriptors.value(id);
+        return NativeCommandDispatch::supports(command) && KeyboardGestureContext::allowsDoubleTap(command.nativeId,QApplication::focusWidget());
+    }
+    void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
+    void cancel(){cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;
@@ -159,7 +169,9 @@ private:
         if(decision.action==KeyboardDoubleTap::Action::None)return;
         const auto saved=press;press={};
         if(decision.action==KeyboardDoubleTap::Action::Double) {
-            const auto id=doubleBindings[QKeySequence(int(decision.key)).toString(QKeySequence::PortableText)].toObject()["command"].toString();execute(id);return;
+            const auto id=doubleBindings[QKeySequence(int(decision.key)).toString(QKeySequence::PortableText)].toObject()["command"].toString();
+            if(saved.target && QApplication::focusWidget()==saved.target && eligible() && doubleTapEligible(id))execute(id);
+            return;
         }
         if(!saved.target || QApplication::focusWidget()!=saved.target || !eligible())return;
         // Qt's native non-spontaneous key delivery performs shortcut override

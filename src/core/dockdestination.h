@@ -26,7 +26,7 @@ inline DockDestination windowDockDestination(QWidget *window, QPoint pointer,
 // Window order matters only when multiple eligible windows cover the pointer.
 // Keep the provider live for overlaps; never retain a stale stack during a drag.
 inline DockDestination resolveDockDestination(QWidget *source, QPoint pointer, const QList<QWidget *> &overlays,
-    const std::function<QList<qint64>()> &orderedWindows = nativeOrderedWindowNumbers,
+    const std::function<QList<qint64>()> &orderedWindows = nativeDockWindowOrder,
     QWidget *previousSurface = nullptr, DropPlacement previousPlacement = DropPlacement::None)
 {
     QWidget *destination = nullptr;

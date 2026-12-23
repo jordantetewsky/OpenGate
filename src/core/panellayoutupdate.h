@@ -14,7 +14,6 @@ public:
         update(root,tree);
         return true;
     }
-private:
     static bool compatible(QWidget *node,const QJsonObject &tree) {
         if(!node)return false;
         if(tree.contains("panel"))
@@ -33,6 +32,7 @@ private:
             if(!compatible(tabs?tabs->widget(i):split->widget(i),children[i].toObject()))return false;
         return true;
     }
+private:
     static void update(QWidget *node,const QJsonObject &tree) {
         if(tree.contains("panel"))return;
         const auto children=tree["children"].toArray();
