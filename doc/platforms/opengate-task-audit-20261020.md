@@ -3088,3 +3088,22 @@ pinned band ownership, panel identity and command routing (6, 9). First-open,
 preset, page/restart, native-return and direct drag entry points remain exercised
 by the assembled hidden flow; displayed/live physical and GPU acceptance (12)
 remain required. No install, main merge or publication performed in this pass.
+
+Final runtime `b6b77f52fa` compiled, passed IO bootstrap and the unchanged-source
+hidden matrix `b6b77f52fa-hidden-20261223T234457Z` (57/57). Its shared-layout
+fixture recorded 120 to 2 burst geometry updates, 1.696 to 0.308 ms CPU time,
+and 120 to 17 paced updates, both with maximum 13 ms settled test intervals.
+The retained-preset measured fixture and monitor lifecycle tests also passed
+independently. Existing hidden native-entry QPainter warnings remain present.
+
+REA/Ghidra subsequently decompiled exact mapped binary regions extracted from
+Premiere's installed executable. Maximize at `0x103f51c5c` (764 bytes, SHA256
+`1bc260bbc81211008f88e926e3c900c999bc635b2ef9f3aaf6c634b966dbdac3`, evidence
+`ev_fce141b8694529c6e51ded291fa6b74634c2f1d5debef15ab04cff51b3c56436`)
+and layout at `0x103f589d8` (5108 bytes, SHA256
+`99f8e54f3484773777b53771990102e8f9340a984340b72a4fc7851fd122ae35`, evidence
+`ev_fb94c9db7016422c9aff4bf3d72c478e064b87ed3e72cb9dc829342b72a6b877`).
+Symbolized native call sites show LayoutEnabled, visible frame minimum sizes,
+ConstructFrameZones, SetSizeAndPos, PreLayout and FitNodeToRect on the retained
+root. The raw-region decompilation has no external bodies or original source.
+No live-preview timing comparison with the new OpenGate runtime has occurred.
