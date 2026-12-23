@@ -58,7 +58,7 @@ protected:
         update();
     }
     void hideEvent(QHideEvent *) override {
-        if(subscribed)TrackpadMonitorFeed::subscribe({});subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};angle=0;trails={};lastAction.clear();
+        if(subscribed)TrackpadMonitorFeed::subscribe({});subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};
     }
     void resizeEvent(QResizeEvent *event) override {sticky->setGeometry(10,height()-25,width()-20,22);QWidget::resizeEvent(event);}
     void paintEvent(QPaintEvent *) override {
