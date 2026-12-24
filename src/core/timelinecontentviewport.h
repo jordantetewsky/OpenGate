@@ -86,6 +86,9 @@ public:
             }
             if(!visible.isEmpty())updates->schedulePaint(visible);
         };
+        if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(updates,[this]{
+            updates->commandCompleted();
+        });
         updates->repaint=[this]{if(!arranging)updates->schedulePaint(QRegion(layer->rect()));};
         updates->paintReady=[this](const QRegion &region){layer->update(region);};
         input->beforePointer = [this](const QMouseEvent &event, QPointF point) {

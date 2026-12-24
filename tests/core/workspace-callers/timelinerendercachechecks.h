@@ -106,6 +106,13 @@ template<class Check> void timelineRenderCacheChecks(Check check) {
     layouts=damages=0;
     updates.eventFilter(tracks->viewport(),&nestedPaint);
     check(damages==1 && fullRepaints==0,"nested viewport damage maps once without requesting a full presentation repaint");
+    view->viewport()->setAttribute(Qt::WA_WState_InPaintEvent,true);
+    damages=0;updates.eventFilter(tracks->viewport(),&nestedPaint);
+    view->viewport()->setAttribute(Qt::WA_WState_InPaintEvent,false);
+    check(damages==1,"independent nested media damage survives a simultaneous root viewport paint");
+    QPaintEvent offscreenPaint(QRect(tracks->viewport()->width()+100,20,5,5));
+    damages=0;updates.eventFilter(tracks->viewport(),&offscreenPaint);
+    check(damages==0,"offscreen nested media damage does not trigger a projected repaint");
     updates.observeViewportPaint=false;
     updates.eventFilter(tracks->viewport(),&nestedPaint);
     check(fullRepaints==1,"disabled native paint observation retains the presentation repaint fallback");

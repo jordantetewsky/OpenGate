@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QSet>
+#include <functional>
 namespace Unbound {
 // One native root view owns weak clip/color bindings and their scene geometry.
 // No painter, project writer, command handler or second scene is owned here.
@@ -168,6 +169,9 @@ class TimelineClipColorBindings : public QObject {
             }
         return result;
     }
+    void subscribe(QObject *owner,std::function<void()> changed) {
+        if(owner && changed)listeners.append({owner,std::move(changed)});
+    }
     quint64 revision() const {
         return version;
     }
@@ -185,6 +189,8 @@ class TimelineClipColorBindings : public QObject {
         QVector<QRectF> labels{};
         quint64 labelEpoch = 0;
     };
+    struct Listener { QPointer<QObject> owner;std::function<void()> changed; };
+    QVector<Listener> listeners;
     QPointer<QGraphicsView> root;
     QPointer<ColorDisplaySettings> display;
     mutable QHash<QGraphicsObject *, Entry> entries;
@@ -201,6 +207,12 @@ class TimelineClipColorBindings : public QObject {
             return;
         }
         ++version;
+        // A projected viewport may cover the native viewport entirely. Its
+        // retained raster must receive assignment damage even if Qt suppresses
+        // painting the covered native view. Keep native invalidation too.
+        for(int i=listeners.size()-1;i>=0;--i)if(!listeners[i].owner)listeners.removeAt(i);
+        const auto current=listeners;
+        for(const auto &listener:current)if(listener.owner)listener.changed();
         // QObject children can clear bindings during QWidget destruction,
         // after the graphics-view subclass and its viewport have gone away.
         if (auto view = qobject_cast<QGraphicsView *>(root.data())) {
