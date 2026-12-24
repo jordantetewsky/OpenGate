@@ -90,7 +90,7 @@ private:
         if(event->type()==QEvent::Shortcut && receiver->objectName()=="editNudgeTrimStepExtendEdit")
             logEvent("trackpad.edit-chord.native-shortcut",{{"fingers",contactCount}});
         if(event->type()==QEvent::Show && receiver->objectName()=="widgetEditTimelinePlayer")QTimer::singleShot(0,this,[this]{if(!playbackGesture)playback.discover();});
-        if(playbackGesture && event->type()==QEvent::KeyPress)playback.cancelResume();
+        if(event->type()==QEvent::KeyPress)playback.cancelResume();
         if(event->type()==QEvent::NativeGesture && pinchEnabled && !QApplication::activeModalWidget() &&
            !QApplication::activePopupWidget() && commands.page()=="edit") {
             const bool owned=hardware.suppressWheel(false)!=0;
@@ -226,8 +226,11 @@ private:
         if(TrackpadMonitorFeed::observed() && (deliveredJog || monitorCoasting || (!contactCount && physics.moving())))publishJog(deliveredJog);
         if(!contactCount)keyboardMode.finish();
         if(!physics.moving() && pendingCommand.isEmpty() && !pendingContinuous){
-            if(playbackGesture && !contactCount){playback.finish(!commands.usedCustom() && !heldGesture);playbackGesture=false;}
             timer.stop();
+            if(playbackGesture && !contactCount){
+                playbackGesture=false;
+                playback.finish(!commands.usedCustom() && !heldGesture);
+            }
         }
     }
     void recordDelivery(double time,const QString &action,int delta) {

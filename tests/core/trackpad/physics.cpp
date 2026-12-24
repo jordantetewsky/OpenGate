@@ -270,6 +270,31 @@ int main() {
             if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);total+=delta;}
         assert(total*sign>0);
     }
+    // A vertical stroke with lateral finger-placement noise must still admit
+    // for both finger counts and directions, including precision-speed input.
+    settings.four=Physics::Mode::Combined;settings.fourVertical=true;settings.fourLockAxis=true;
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double speed:{.0008,.0014,.003,.006})
+        for(double amplitude:{.0001,.0005,.001})for(double drift:{0.,.06,.12})for(double phase:{0.,1.,2.}) {
+            engine.configure(settings);int total=0;
+            for(int i=0;i<60;++i) {
+                const double y=sign*i*speed;
+                const auto delta=engine.sample({30+i*.008,.5+y*drift+amplitude*(std::sin(i*.5+phase)-std::sin(phase)),.5+y,fingers,1});
+                if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);
+                total+=delta;
+            }
+            assert(total*sign>0);
+        }
+    // Stronger oscillation is especially common when slowly re-positioning a
+    // fourth finger. Preserve eventual vertical admission instead of stalling.
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double phase:{0.,1.,2.}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<60;++i) {
+            const auto delta=engine.sample({31+i*.008,.5+.002*(std::sin(i*.5+phase)-std::sin(phase)),.5+sign*i*.0008,fingers,2});
+            if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);
+            total+=delta;
+        }
+        assert(total*sign>0);
+    }
     // Slow left/right reversals stay linear through small lateral noise.
     for(int sign:{-1,1}) {
         engine.configure(settings);int first=0,back=0,firstBack=-1;

@@ -143,14 +143,18 @@ public:
         if(gestureMode==Mode::Combined && selected==Mode::Automatic) {
             // Admit small deliberate strokes without waiting for the long six-way
             // classifier. A vertical stroke wins only with clear dominance.
-            const bool vertical=verticalEnabled && std::abs(travelY)>2.0*std::abs(travelX) &&
-                path>=0.024 && std::abs(curve)<0.065 && efficiency>=0.97;
+            const bool verticalCorridor=verticalEnabled && std::abs(travelY)>3.0*std::abs(travelX) &&
+                maxTravelX<=std::max(0.003,0.20*maxTravelY) && efficiency>=0.70;
+            const bool coherentArc=available>=2 && std::abs(curve)>=0.065 &&
+                std::abs(curve)>=0.80*absoluteCurve;
+            const bool vertical=verticalCorridor && std::abs(travelY)>=0.017 && !coherentArc;
             // A slow, coherently bending arc can start nearly vertical. Its
             // direction is established spatially before a one-shot vertical
             // command, even if its chord still looks almost straight.
             const bool initialArc=available>=3 && path>=0.018 && std::abs(curve)>=0.16 &&
                 std::abs(curve)>=0.9*absoluteCurve && std::min(maxTravelX,maxTravelY)>=0.0015;
-            if(curved || initialArc){
+            const bool rotaryExcursion=!verticalCorridor || (maxTravelX>=0.003 && maxTravelX>=0.10*maxTravelY);
+            if(!vertical && rotaryExcursion && (curved || initialArc)){
                 selected=Mode::Circular;
                 const double admittedTurn=turn*curve>0?turn:std::copysign(std::min(std::abs(curve),0.06),curve);
                 motion=admittedTurn*settings.circularSensitivity;admittedMotion=true;
