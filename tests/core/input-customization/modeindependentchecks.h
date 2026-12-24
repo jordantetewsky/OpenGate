@@ -77,12 +77,8 @@ void inputModeIndependentChecks(PanelControls &controls,QMenu *ui,
     host->setGeometry(frame);settle(350);
     if(session->attachRequested)session->attachRequested(timeline,Qt::RightEdge);
     settle(500);
-    check(session->grouped() && Unbound::PageWorkspaceState::mode(savedInputWorkspace())=="managed",
-          "explicit customization dock enters managed mode");
-    native->trigger();settle(450);
-    check(session->active() && !session->grouped() && session->window()==host &&
-              session->floatingGeometry()==frame && session->interfaceScale()==1.4,
-          "Native return extracts grouped customization and restores its floating frame");
+    check(!session->grouped() && Unbound::PageWorkspaceState::mode(savedInputWorkspace())=="native",
+          "the independent window cannot dock into Original Edit");
     Unbound::WorkspaceRestoration *restore=nullptr;
     for(auto child:controls.children())if(auto candidate=dynamic_cast<Unbound::WorkspaceRestoration *>(child))restore=candidate;
     auto entry=Unbound::resolveLayoutEntry("edit");auto value=entry["workspace"].toObject();

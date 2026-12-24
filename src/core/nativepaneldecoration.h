@@ -51,9 +51,12 @@ class NativePanelDecoration : public QObject {
 public:
     explicit NativePanelDecoration(QObject *owner) : QObject(owner) {}
     ~NativePanelDecoration() override { release(); }
-    void release() {
-        for (const auto &button : buttons) delete button.data();
-        buttons.clear();
+    void release(const QString &retain={}) {
+        for (auto i=buttons.begin();i!=buttons.end();) {
+            if (i.key()==retain) { ++i; continue; }
+            delete i.value().data();
+            i=buttons.erase(i);
+        }
         qDeleteAll(nativeCallers);
         nativeCallers.clear();
     }

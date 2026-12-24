@@ -599,7 +599,9 @@ public:
         clear();
         oldHost->hide();
         oldHost->deleteLater();
-        QTimer::singleShot(0, this, [restored, destination,nativeDestination,nativeDestinationLayout,retainedNativeSlot] {
+        const auto dockGeneration=generation;
+        QTimer::singleShot(0, this, [this,dockGeneration,restored,destination,nativeDestination,nativeDestinationLayout,retainedNativeSlot] {
+            if (generation!=dockGeneration) return;
             const bool nativeRootRestored=retainedNativeSlot && nativeDestination && nativeDestinationLayout &&
                 nativeDestination->layout()==nativeDestinationLayout && restored && restored->parentWidget()==nativeDestination;
             logEvent(QStringLiteral("panel.dock.verify"), {{"widget", widgetState(restored)},

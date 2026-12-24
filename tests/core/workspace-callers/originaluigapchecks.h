@@ -47,9 +47,10 @@ void checkOriginalUiGap(QWidget *page,QWidget *toolbar,QAction &nativeReturn,
     };
     button.click();
     settle(200);
-    check(inspector->isHidden() && holder->isHidden() && split.sizes().value(0)==0 &&
-          split.sizes().value(1)>openSizes.value(1) && inspector->parentWidget()==holder,
-          "the native Inspector control closes the remaining gap without moving the panel");
+    // This fixture's native handler changes only Inspector visibility.
+    // Resolve owns whether the container collapses, including for late panels.
+    check(inspector->isHidden() && holder->isVisible() && restoredSizes() && inspector->parentWidget()==holder,
+          "the native Inspector control leaves its container and splitter under native control");
 
     button.click();
     settle(200);
@@ -63,10 +64,10 @@ void checkOriginalUiGap(QWidget *page,QWidget *toolbar,QAction &nativeReturn,
     latePanel->show();
     settle(200);
     check(restoredSizes() && latePanel->isVisible() && inspector->isHidden(),
-          "a lazily created native panel can reopen the previously collapsed container");
+          "a lazily created native panel retains the original container");
     latePanel->hide();
     settle(200);
-    check(holder->isHidden(),"the last lazily created panel closes the gap again");
+    check(holder->isVisible() && restoredSizes(),"an empty native container stays under native ownership");
     QMenu menu(page);
     panels.populateFlat(&menu);
     QAction *recall=nullptr;

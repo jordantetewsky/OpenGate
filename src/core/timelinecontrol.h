@@ -9,6 +9,10 @@ class TimelineControl : public QObject {
 public:
     explicit TimelineControl(QObject *owner) : QObject(owner) {}
     ~TimelineControl() override { release(); }
+    void wireProfiles(QWidget *timeline,std::function<QWidget *(QWidget *)> accessory) {
+        if (!accessory) { release(); return; }
+        wire(timeline,{}, {},std::move(accessory));
+    }
     void wire(QWidget *timeline,std::function<void()> toggle,std::function<void(QPoint)> drag,std::function<QWidget *(QWidget *)> accessory={}) {
         if (!timeline) return;
         const bool floating=timeline->window()->objectName().startsWith("unboundFloating_");
@@ -41,12 +45,13 @@ public:
         bool grouped=false;
         for (auto parent=timeline;parent;parent=parent->parentWidget())
             grouped |= parent->objectName()=="unboundGroupCell_frameConformTimelines";
-        if(title)title->setVisible(!floating);
-        button->setVisible(!floating);
+        if(title)title->setVisible(!floating && bool(invoke));
+        button->setVisible(!floating && bool(invoke));
         row->setVisible(!grouped && (!floating || bool(accessory)));
     }
     void release() {
         delete row.data(); row=nullptr;
+        invoke={};
         if (originalLayout && originalLayout->direction()!=originalDirection) originalLayout->setDirection(originalDirection);
         originalLayout=nullptr;
     }

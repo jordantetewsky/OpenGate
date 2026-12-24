@@ -100,6 +100,15 @@ int main(int argc,char **argv) {
  auto saveNew=ui->findChild<QAction *>("unboundSaveWorkspaceAs");check(saveNew&&ui->actions().contains(saveNew),"Save Arrangement As is directly available on clean start");
  auto oldStore=Unbound::ArrangementStore();check(oldStore.list().size()==2&&oldStore.hasHidden(),"hidden arrangement records remain stored");
  auto backgroundSwitch=controls.findChild<QCheckBox *>("hideResolveBackground");check(backgroundSwitch&&backgroundSwitch->isHidden()&&!backgroundSwitch->isChecked(),"manual background control is retained but hidden and off");
+ auto restore=component<Unbound::WorkspaceRestoration>(&controls);
+ check(restore && !main.findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer") &&
+       !main.findChild<QWidget *>("unboundTimelineUndock"),"Original Edit keeps native viewer controls");
+ if(!restore)return 1;
+ auto openMovable=[&]{
+  restore->workingView({{"page","edit"},{"layout_mode","managed"},{"header",QJsonObject{{"visible",true}}}});
+  settle(600);
+ };
+ openMovable();
  auto sourceDoor=dynamic_cast<Unbound::NativeUndockButton *>(main.findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer"));
  check(sourceDoor&&bool(sourceDoor->drag),"Native header offers Source drag before any preset");
  QMenu flat;headers->populate(&flat,&main);bool sawHeader=false,sawFooter=false;
@@ -168,6 +177,8 @@ int main(int argc,char **argv) {
  check(savedRestore,"named arrangement remains directly selectable after Native return");if(savedRestore)savedRestore->trigger();settle(650);
  check(page->findChild<QWidget *>("unboundNativePanelPosition_frameConformTimelines")&&source->window()==&main,"saved arrangement restores original scoped group through menu");
  if(nativeReturn)nativeReturn->trigger();settle(550);
+ openMovable();
+ sourceDoor=dynamic_cast<Unbound::NativeUndockButton *>(main.findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer"));
  auto programDoor=dynamic_cast<Unbound::NativeUndockButton *>(main.findChild<QToolButton *>("openGateToolbarDoor_widgetEditTimelinePlayer"));
  auto timelineDoor=dynamic_cast<Unbound::NativeUndockButton *>(main.findChild<QToolButton *>("unboundTimelineUndock"));
  check(programDoor&&programDoor->drag&&timelineDoor&&timelineDoor->drag,"remaining native controls expose direct drag callbacks");
@@ -199,6 +210,7 @@ int main(int argc,char **argv) {
  if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_COLOR_MANAGER")==1)OpenGateTest::colorManagerEntryChecks(controls,ui,registry,&main,page,timeline,source,program,check,settle);
  auto reveal=ui->findChild<QAction *>("openGateShowHiddenArrangements");check(reveal&&reveal->isEnabled(),"Advanced can recover hidden arrangements");
  if(reveal)reveal->trigger();settle(350);check(initialPresets->count()==5&&source->parentWidget()==page,"revealing saved arrangements preserves current native layout and new preset");
+ openMovable();
  trigger("Source Monitor");trigger("Workspace Toolbar");trigger("Page Navigation");settle(500);
  }
  QProcess child;child.setProgram(app.applicationFilePath());child.setArguments({"--restart-check"});child.start();check(child.waitForFinished(30000),"fresh-process restart fixture completes");std::fprintf(stderr,"%s",child.readAllStandardError().constData());check(child.exitStatus()==QProcess::NormalExit&&child.exitCode()==0,"unsaved native changes survive actual process restart");

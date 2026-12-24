@@ -30,6 +30,7 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
+        if (!p.isActive()) return;
         p.setRenderHint(QPainter::Antialiasing);
         const bool lit=isChecked() || underMouse();
         if (lit) p.fillRect(rect(), QColor(0,0,0,isChecked()?255:65));
@@ -103,6 +104,15 @@ public:
         QFile file(preference);
         if (file.open(QIODevice::ReadOnly))
             visible=QJsonDocument::fromJson(file.readAll()).object()["show_opengate"].toBool(true);
+    }
+    void abandonForQuit() {
+        if (edit) disconnect(edit,nullptr,this,nullptr);
+        if (key) disconnect(key,nullptr,this,nullptr);
+        if (visibility) disconnect(visibility,nullptr,this,nullptr);
+        edit=nullptr;
+        key=nullptr;
+        visibility=nullptr;
+        pending=false;
     }
     void detach() {
         if (edit) {

@@ -132,6 +132,22 @@ int main(int argc,char **argv){
   showEdit->trigger();settle();
   check(edit->isHidden() && key->isVisible() && key->isChecked(),"OpenGate can be the only Edit button");
   showEdit->trigger();settle();
+  QPointer<QWidget> sharedMonitor;
+  QRect managedFrame,nativeFrame;
+  const auto monitorDoor=[&]{return main.findChild<QToolButton *>("openGateToolbarDoor_openGateGestureMonitor");};
+  const bool monitorEnabled=qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")==1;
+  if (monitorEnabled && monitorDoor()) {
+   monitorDoor()->click();
+   settle(450);
+   for (auto *widget:QApplication::allWidgets())
+    if (widget->objectName()=="openGateGestureMonitor") sharedMonitor=widget;
+   check(sharedMonitor && sharedMonitor->isVisible(),"OpenGate monitor opens through the existing toolbar");
+   if (sharedMonitor) {
+    sharedMonitor->window()->move(220,220);
+    settle(400);
+    managedFrame=sharedMonitor->window()->geometry();
+   }
+  }
   auto pool=controls.findChild<QPushButton *>("undock_frameEditPageMediaPool");
   if (pool) pool->click();
   settle(500);
@@ -140,23 +156,85 @@ int main(int argc,char **argv){
   auto source=nativePanels["widgetEditSourcePlayer"],program=nativePanels["widgetEditTimelinePlayer"];
   check(!binding->active() && !key->isChecked() && edit->isChecked() &&
         source->parentWidget()==page && program->parentWidget()==page &&
-        !main.findChild<QWidget *>("unboundTimelineHeader"),"native Edit returns both original viewers and removes managed chrome");
+        (!main.findChild<QWidget *>("unboundTimelineUndock") ||
+         main.findChild<QWidget *>("unboundTimelineUndock")->isHidden()),"native Edit returns both original viewers and removes managed chrome");
   auto door=main.findChild<QWidget *>("openGateToolbarDoors");
   check(!door || !door->findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer"),
         "native toolbar has no managed viewer controls");
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
   if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")) {
-   auto monitorDoor=main.findChild<QToolButton *>("openGateToolbarDoor_openGateGestureMonitor");
-   check(monitorDoor && monitorDoor->isVisible(),"Original UI retains the top Gesture Monitor button");
-   if(monitorDoor) monitorDoor->click();
+   auto monitorButton=monitorDoor();
+   check(monitorButton && monitorButton->isVisible(),"Original UI retains the top Gesture Monitor button");
+   const auto beforeMonitor=pageStack->geometry();
+   if(monitorButton) monitorButton->click();
    settle(350);
-   auto monitor=main.findChild<QWidget *>("openGateGestureMonitor");
-   check(monitor && monitor->isVisible() && monitor->window()==&main,"monitor is embedded in the native window");
-   if(monitorDoor) monitorDoor->click();
+   QWidget *monitor=nullptr;
+   for (auto *widget:QApplication::allWidgets())
+    if (widget->objectName()=="openGateGestureMonitor") {
+     check(!monitor,"only one monitor exists across the destinations");
+     monitor=widget;
+    }
+   check(monitor && monitor->isVisible() && monitor->window()!=&main && pageStack->geometry()==beforeMonitor,
+         "native monitor floats over the untouched layout");
+   auto pin=monitor ? monitor->window()->findChild<QToolButton *>("unboundPinWindow") : nullptr;
+   check(pin,"native monitor keeps the pin control");
+   if(pin)pin->click();
    settle(350);
-   check(monitor && !monitor->isVisible(),"monitor closes without changing the native layout");
+   if(monitorButton) monitorButton->click();
+   settle(350);
+   check(monitor && !monitor->isVisible() && pageStack->geometry()==beforeMonitor,
+         "monitor closes and returns its full area to the native page");
+   if(monitorButton) monitorButton->click();
+   settle(400);
+   check(monitor && monitor->isVisible() && monitor->window()->property("unboundPinned").toBool(),
+         "native monitor reopens with its pin");
+   if (monitor) {
+    check(monitor==sharedMonitor,"both pages reuse one content widget");
+    monitor->window()->move(480,350);
+    settle(450);
+    nativeFrame=monitor->window()->geometry();
+    check(nativeFrame!=managedFrame,"each page has a distinct monitor placement");
+   }
+   auto profile=nativePanels["frameConformTimelines"]->findChild<QWidget *>("openGateTimelineProfiles");
+   check(profile && profile->isVisible(),"native timeline retains profile dropdowns");
+   if (profile) {
+    profile->setFixedWidth(620);
+    settle();
+    for(int i=0;i<3;++i) {
+     auto button=profile->findChild<QToolButton *>("openGateTimelineProfile"+QString::number(i));
+     check(button && button->isVisible() && button->menu(),"each profile opens a dedicated menu");
+    }
+    profile->setFixedWidth(200);
+    settle();
+    int visible=0;
+    for(auto button:profile->findChildren<QToolButton *>()) if(button->isVisible())++visible;
+    check(visible==1,"narrow timeline uses the existing Profiles overflow");
+    profile->setMinimumWidth(0);
+    profile->setMaximumWidth(QWIDGETSIZE_MAX);
+   }
   }
 #endif
+  const auto checkButtons=[&](QWidget *row) {
+   QList<QRect> bounds;
+   for(auto *button:row->findChildren<QAbstractButton *>()) {
+    if (!button->isVisibleTo(row)) continue;
+    const QRect rect(button->mapTo(row,QPoint()),button->size());
+    check(!rect.isEmpty() && row->rect().contains(rect),"native buttons fit inside their row");
+    for (const auto &other:bounds) check(!other.intersects(rect),"native button hit boxes are disjoint");
+    bounds.append(rect);
+   }
+  };
+  for (int width:{1400,1120,900}) {
+   main.resize(width,900);
+   settle(180);
+   checkButtons(tools);
+   checkButtons(footer);
+#if defined(Q_OS_MAC) && defined(UNBOUND_NATIVE_TESTS)
+   check(Unbound::nativeHeaderMenuFrameForTest(&main).isEmpty(),"Original UI releases the Panels title-bar button");
+#endif
+  }
+  main.resize(1400,900);
+  settle();
   auto detach=controls.findChild<QPushButton *>("undock_widgetEditSourcePlayer");
   if(detach)detach->click();
   settle();
@@ -165,8 +243,25 @@ int main(int argc,char **argv){
   check(binding->active() && key->isChecked() && !edit->isChecked() &&
         binding->contains("widgetEditSourcePlayer") && binding->contains("widgetEditTimelinePlayer") &&
         !binding->contains("frameEditPageMediaPool"),"key resumes unsaved workspace and managed viewers");
+  if (monitorEnabled && sharedMonitor) {
+   check(sharedMonitor->isVisible() && sharedMonitor->window()->geometry()==managedFrame &&
+         !sharedMonitor->window()->property("unboundPinned").toBool(),
+         "OpenGate restores its own monitor position and pin");
+  }
   edit->click();settle(800);
+  if(monitorEnabled) {
+   auto *door=main.findChild<QToolButton *>("openGateToolbarDoor_openGateGestureMonitor");
+   check(door && door->isChecked(),"return to Original Edit restores its own monitor visibility");
+   int visible=0;
+   for (auto *widget:QApplication::allWidgets()) if (widget->objectName()=="openGateGestureMonitor" && widget->isVisible()) {
+    ++visible;
+    check(widget==sharedMonitor && widget->window()->geometry()==nativeFrame &&
+          widget->window()->property("unboundPinned").toBool(),"native position and pin survive the OpenGate round trip");
+   }
+   check(visible==1,"return to native has exactly one monitor");
+  }
   pageStack->setCurrentWidget(fusion);settle(300);
+  check(!sharedMonitor || !sharedMonitor->isVisible(),"monitor does not leak onto a different Resolve page");
   key->click();settle(1800);
   check(page->isVisible() && binding->active() && key->isChecked(),"key enters Edit from another page");
   toggle->trigger();settle();

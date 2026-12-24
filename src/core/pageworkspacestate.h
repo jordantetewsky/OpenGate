@@ -50,11 +50,16 @@ public:
         entry["version"]=1;entry["mode"]=currentMode;entry["last_view"]=value;
         entry["selected_arrangement"]=value["selected_arrangement"].toString();
         if(currentMode=="managed")entry["last_managed_view"]=value;
+        else if (page=="edit")
+            entry["native_gesture_monitor"]=value["panels"].toObject()["openGateGestureMonitor"].toObject();
         pages[page]=entry;
         // Keep the legacy Edit projection readable by the established Edit
         // owner. Other pages never replace those top-level Edit fields.
         if(page=="edit")root=value;
         root["page_workspaces"]=pages;return {};
+    }
+    static QJsonObject nativeGestureMonitor(const QJsonObject &root) {
+        return root["page_workspaces"].toObject()["edit"].toObject()["native_gesture_monitor"].toObject();
     }
     static QJsonObject managedView(const QJsonObject &root,const QString &page) {
         const auto entry=root["page_workspaces"].toObject()[page].toObject();

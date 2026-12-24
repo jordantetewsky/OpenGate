@@ -56,15 +56,23 @@ void inputFloatingPresentationChecks(PanelControls &controls,Unbound::ManagedPan
     QToolButton *toggle=nullptr;
     for(auto widget:QApplication::allWidgets())if(widget->objectName()=="openGateToolbarDoor_"+Unbound::InputCustomizationPanel::id())
         toggle=qobject_cast<QToolButton *>(widget);
-    check(toggle && !toggle->isChecked(),"toolbar contains a customization toggle synchronized with expanded Close");
-    if(toggle)toggle->click();settle(350);
+    const bool native=Unbound::PageWorkspaceState::mode(savedInputWorkspace())=="native";
+    check(native ? !toggle : toggle && !toggle->isChecked(),
+          "only the OpenGate layout includes the customization toolbar button");
+    const auto recall=[&]{
+        if (toggle) toggle->click();
+        else invoke("panel.toggle."+Unbound::InputCustomizationPanel::id());
+        settle(350);
+    };
+    recall();
     check(!session->hiddenByUser() && session->window()==host && host->geometry()==available &&
-          content->currentIndex()==1 && toggle && toggle->isChecked(),"toolbar recalls expanded host, tab and matching checked state");
-    if(toggle)toggle->click();settle(350);
-    check(session->hiddenByUser(),"toolbar toggles the same expanded host off");
+          content->currentIndex()==1 && (native || (toggle && toggle->isChecked())),
+          "customization recall restores the expanded host and selected tab");
+    recall();
+    check(session->hiddenByUser(),"the same caller hides the expanded host");
     invoke("panel.toggle."+Unbound::InputCustomizationPanel::id());settle(350);
-    check(!session->hiddenByUser() && host->geometry()==available && toggle && toggle->isChecked(),
-          "existing panel command recalls the same expansion and synchronizes toolbar check");
+    check(!session->hiddenByUser() && host->geometry()==available && (native || (toggle && toggle->isChecked())),
+          "the panel command recalls the same expansion");
     if(expand)expand->click();settle(400);
     check(!host->property("unboundExpanded").toBool() && host->geometry()==original,
           "second expansion command restores exact floating geometry");

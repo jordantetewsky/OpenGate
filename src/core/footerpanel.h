@@ -50,6 +50,7 @@ public:
         if(nativeFooter){QScopedValueRollback<bool> guard(applyingPlacement,true);nativeFooter->setVisible(nativeVisibility?nativeVisibility->isChecked():shown);}
     }
     void abandonForQuit() {
+        editEntry.abandonForQuit();
         stopped=true; timer.stop(); qApp->removeEventFilter(this); nativeLease.abandonForQuit();
         changed={}; geometryChanged={}; placementChanged={};
         for(auto view:views)if(view)view->activate={};

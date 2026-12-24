@@ -35,6 +35,9 @@ void checkNativeViewerGap(PanelControls &controls,QWidget *page,QWidget *program
     index.show();keyframes.show();viewer.show();program->show();inspectorHolder.show();inspector->show();divider.show();row.show();
     nativeReturn.trigger();
     settle(500);
+    auto *restore=component<Unbound::WorkspaceRestoration>(&controls);
+    if(restore)restore->workingView({{"page","edit"},{"layout_mode","managed"}});
+    settle(500);
     auto drag=[&] {
         auto door=dynamic_cast<Unbound::NativeUndockButton *>(
             page->window()->findChild<QToolButton *>("openGateToolbarDoor_widgetEditTimelinePlayer"));
@@ -47,7 +50,7 @@ void checkNativeViewerGap(PanelControls &controls,QWidget *page,QWidget *program
         return viewer.isHidden() && keyframes.geometry()==keyframeBounds.united(viewerBounds) &&
             divider.isHidden() && index.geometry()==QRect(0,0,199,220);
     };
-    check(drag() && fillsGap(),"floating Program Monitor from Original UI expands Keyframes into the vacant native viewer rectangle");
+    check(drag() && fillsGap(),"floating Program Monitor from OpenGate expands Keyframes into the vacant native viewer rectangle");
     auto floated=dynamic_cast<Unbound::WorkspaceFloatingHost *>(program->window());
     if (floated && floated->attachRequested) floated->attachRequested(inspector,Qt::LeftEdge);
     settle(500);

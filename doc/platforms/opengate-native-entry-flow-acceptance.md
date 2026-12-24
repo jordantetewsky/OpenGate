@@ -26,7 +26,7 @@ commands extend Original UI. See opengate-paired-edit-entry.md.
    UI restore native owners. Both footer buttons default to visible. The Show
    Page choices are independent of workspace selection and survive updates.
 6. OpenGate retains the current Panels header, controls, spacing and overflow.
-   Original UI uses Resolve's own header with a Gesture Monitor control.
+   Original UI uses Resolve's own header with a Gesture Monitor control. The monitor is a pinnable utility window with separate placement per destination.
    The Source and Program viewers retain native controls and owners in Original
    UI and their existing managed behavior in OpenGate. Native buttons,
    OpenGate buttons, project title and panel content must not overlap.

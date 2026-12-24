@@ -500,8 +500,8 @@ public:
         workspaceMenu->showPanelShortcuts=[this] { commands->showEditor(); };
         auto panelCallers=new Unbound::PanelCallerMenu(this);
         panelCallers->currentPage=[] { return Unbound::currentWorkspacePage(Unbound::resolveMainWindow()); };
-        for (int i=0;i<panels.size();++i) if(panels[i].name!="frameEditToolbarTop")panelCallers->add({panels[i].name,panels[i].label,panels[i].name=="openGateGestureMonitor"?"global":"edit",
-            [this,i] { return !quitting && page() && (page()->isVisible() || panels[i].name=="openGateGestureMonitor"); },
+        for (int i=0;i<panels.size();++i) if(panels[i].name!="frameEditToolbarTop")panelCallers->add({panels[i].name,panels[i].label,"edit",
+            [this] { return !quitting && page() && page()->isVisible(); },
             [this,i] {
                 if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar")return workspaceHeader->shown();
                 return panelShown(i);
@@ -532,12 +532,17 @@ public:
             if (activePage == "edit") {
                 Unbound::logEvent("workspace.native-return.request",{{"page",activePage}});
                 ++bulkVersion;restoreExpanded();save();
+                const auto nativeMonitor=Unbound::PageWorkspaceState::nativeGestureMonitor(settings.data);
                 const auto previousMode=layoutMode;layoutMode="native";
-                const auto error=dockAll(true,false);
+                const auto error=dockAll(true,true);
                 if(!error.isEmpty()) {
                     layoutMode=previousMode;status->setText(error);
                     Unbound::logEvent("workspace.native-return.failed",{{"page",activePage},{"error",error}});
                     return;
+                }
+                for (auto &panel:panels) if (panel.name=="openGateGestureMonitor") {
+                    panel.saved=nativeMonitor;
+                    panel.desired=nativeMonitor["floating"].toBool();
                 }
                 syncNativeToggles(true);
                 restore();
@@ -563,7 +568,7 @@ public:
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);}});
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
         if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name=="openGateGestureMonitor")
-            toolbarDoors->add({panels[i].name,"Gesture Monitor",[this,i]{return layoutMode=="native" ? gestureMonitor.embedded() : panelShown(i);},
+            toolbarDoors->add({panels[i].name,"Gesture Monitor",[this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);},
                 [this,i](QPoint point){beginPanelDrag(i,point,true);}});
 #endif
@@ -730,14 +735,6 @@ private:
     {
         if(!visible && panels[i].name==Unbound::InputCustomizationPanel::id() && !inputCustomizationPanel.resolvePendingProfiles())return;
         if(visible&&panels[i].name==Unbound::InputCustomizationPanel::id())inputCustomizationPanel.recalled();
-#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        if (layoutMode=="native" && panels[i].name==Unbound::TrackpadGestureMonitorPanel::id()) {
-            if (!gestureMonitor.showInToolbar(page(),Unbound::panelSurface(page(),"unboundWorkspaceToolbar"),visible))
-                status->setText("The native toolbar has no space for the Gesture Monitor.");
-            wireWorkspaceToolbar();
-            return;
-        }
-#endif
         if(visible&&(panels[i].name==Unbound::ColorManagerPanel::id()||panels[i].name==Unbound::InputCustomizationPanel::id()||panels[i].name=="openGateGestureMonitor")&&!panels[i].session->active()){requestUndock(i);return;}
         if(!visible && expansionController->retainsExpansionOnHide(i)){expansionController->close(i);return;}
         if(visible && panels[i].layoutIndependent && panels[i].saved["expanded"].toBool() &&
@@ -855,7 +852,7 @@ private:
     void beginPanelDrag(int i,QPoint press,bool monitorDoor=false) {
         const auto root=page();
         if(quitting || QApplication::activeModalWidget() || !root || !root->isVisible())return;
-        if(!movable())return;
+        if(!movable() && !panels[i].layoutIndependent)return;
         restoreExpanded();
         auto surface=panels[i].session->active()?panels[i].session->window():Unbound::panelSurface(root,panels[i].name);
         QRect frame=surface?QRect(surface->mapToGlobal(QPoint()),surface->size()):QRect();
@@ -882,12 +879,6 @@ private:
     }
     void togglePanelDoor(int i)
     {
-#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        if (layoutMode=="native" && panels[i].name==Unbound::TrackpadGestureMonitorPanel::id()) {
-            showPanel(i,!gestureMonitor.embedded());
-            return;
-        }
-#endif
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar"){workspaceHeader->setShown(!workspaceHeader->shown());return;}
         auto session = panels[i].session;
         if(!page() || !page()->isVisible())return;
@@ -931,9 +922,6 @@ private:
     }
     QString applyWorkspace(QJsonObject value)
     {
-#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        if (layoutMode=="native") gestureMonitor.releaseToolbar();
-#endif
         value=Unbound::migrateWorkspaceHeader(Unbound::fitStarterWorkspace(value));
         QJsonObject retained;
         for(const auto &panel:panels)if(panel.layoutIndependent)retained[panel.name]=panel.saved;
@@ -1038,7 +1026,7 @@ private:
     }
     void requestUndock(int i, bool restoring = false)
     {
-        if (!restoring && !movable()) return;
+        if (!restoring && !movable() && !panels[i].layoutIndependent && panels[i].name!="openGateGestureMonitor") return;
         if(panels[i].name=="frameEditToolbarTop"){panels[i].desired=false;return;}
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar" && !(restoring && nativeWorkspace->requiredPanels().contains(panels[i].name))){if(!restoring)workspaceHeader->setShown(true);workspaceHeader->schedule();return;}
         if (quitting) return;
@@ -1067,7 +1055,7 @@ private:
             Unbound::setNativePanelVisibility(Unbound::resolveMainWindow(),p.toggle,true);
             finishUndock(i);return;
         }
-        if (!p.layoutIndependent && nativeSizing && expansionController->index()<0 && root && root->isVisible()) nativeSizing->prepare(root->window(),root);
+        if (!p.layoutIndependent && p.name!="openGateGestureMonitor" && nativeSizing && expansionController->index()<0 && root && root->isVisible()) nativeSizing->prepare(root->window(),root);
         if (p.name == QLatin1String("widgetEditSourcePlayer") && root && root->isVisible() &&
             Unbound::prepareSourceViewer(root, target)) {
             p.pending = true; updateRow(i);
@@ -1130,7 +1118,7 @@ private:
         const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,staged) :
             p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id()||p.name=="openGateGestureMonitor",staged,managedOwner);
         if (error.isEmpty()) {
-            groupReserve->request(p.session->nativeOwnerWindow());
+            if (layoutMode=="managed") groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
             p.desired = true;
             const bool gesture=nativeDrag && nativeDrag->waitingFor(p.name);
@@ -1279,7 +1267,7 @@ private:
     void attachDrop(int source, QWidget *target, Qt::Edge edge)
     {
         Unbound::UiWorkTiming timing("group.drop",target ? target->window() : nullptr);
-        if (quitting || QApplication::activeModalWidget() || expansionController->index() >= 0 || !panels[source].session->active()) return;
+        if (!movable() || quitting || QApplication::activeModalWidget() || expansionController->index() >= 0 || !panels[source].session->active()) return;
         if (nativeWorkspace->ownsTarget(target)) { dockNative(source,target,edge); return; }
         const auto section=Unbound::dockSectionKey(target);
         for (int j = 0; j < panels.size(); ++j) if (j != source && panels[j].session->active() &&
@@ -1358,11 +1346,15 @@ private:
         if (nativeMenus) nativeMenus->wire();
         if (layoutMode=="native") {
             for (auto &panel:panels) panel.undock->setEnabled(false);
-            if (nativeDecoration) nativeDecoration->release();
+            if (nativeDecoration) nativeDecoration->release(Unbound::InputCustomizationPanel::id());
             if (titleDrags) titleDrags->release();
-            if (timelineControl) timelineControl->release();
+            if (timelineControl && page()) {
+                auto *timeline=Unbound::panelSurface(page(),"frameConformTimelines");
+                timelineControl->wireProfiles(timeline,panels[1].session->headerAccessory);
+            }
         }
-        if (layoutMode=="managed" && nativeDecoration && page()) for (int i=0; i<panels.size(); ++i) {
+        if (nativeDecoration && page()) for (int i=0; i<panels.size(); ++i) {
+            if(layoutMode=="native" && !panels[i].layoutIndependent) continue;
             if(panels[i].name=="unboundWorkspaceToolbar" || panels[i].name=="frameEditToolbarTop")continue;
             auto surface = panels[i].session->active() ? panels[i].session->window() : Unbound::panelSurface(page(),panels[i].name);
             if(titleDrags)titleDrags->wire(surface,panels[i].name,panels[i].label,[this,i](QPoint,QPoint press){beginPanelDrag(i,press);});
@@ -1390,6 +1382,13 @@ private:
         }
         updateNativeSizing();
         if (!root || !root->isVisible()) return;
+        if (layoutMode=="native") {
+            for (int i=0;i<panels.size();++i)
+                if ((panels[i].layoutIndependent || panels[i].name=="openGateGestureMonitor") &&
+                    panels[i].desired && !panels[i].session->active())
+                    requestUndock(i,true);
+            return;
+        }
         for(const auto &panel:panels)if(!panel.session->active() && !panel.desired && panel.saved.contains("native_hidden"))
             nativeSurfaceDoors.set(panel.name,Unbound::panelSurface(root,panel.name),!panel.saved["native_hidden"].toBool());
         QList<Unbound::WorkspaceRestoration::Panel> restoring;

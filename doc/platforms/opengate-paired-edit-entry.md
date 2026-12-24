@@ -35,7 +35,7 @@ Native Edit should feel like Resolve with three OpenGate additions.
 
 Release managed layout ownership when entering native Edit. Keep native panel placement, navigation and controls under Resolve’s control. OpenGate title dragging, detaching, grouping and docking belong in OpenGate only. A drag in native Edit must never silently enter the movable workspace.
 
-Original UI uses the native header and viewer controls. Gesture Monitor has a top toolbar control and opens inline. Keep command handling including chords and double taps independent of layout ownership.
+Original UI uses the native header and viewer controls. Gesture Monitor has a top toolbar control and opens as a pinnable utility window. Each destination retains its own placement while sharing the same monitor. Keep command handling including chords and double taps independent of layout ownership.
 
 ## Acceptance for a future branch
 
