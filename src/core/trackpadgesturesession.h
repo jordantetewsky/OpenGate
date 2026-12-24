@@ -48,9 +48,9 @@ public:
         if(type!="command")return {Route::None,{},"Unassigned"};
         custom=true;
         const bool repeat=binding["repeat"].toBool();
-        if((!repeat && invoked.contains(direction)) || (lastCommandTime && now-lastCommandTime<0.1))return {Route::None,{},binding["label"].toString()};
+        if((!repeat && invoked.contains(direction)) || (lastCommandTime && now-lastCommandTime<0.1))return {Route::None,{},TrackpadGestureBindings::commandDisplayLabel(binding)};
         invoked.insert(direction);lastCommandTime=now;
-        return {Route::Command,binding["id"].toString(),binding["label"].toString()};
+        return {Route::Command,binding["id"].toString(),TrackpadGestureBindings::commandDisplayLabel(binding)};
     }
 private:
     QHash<QString,QJsonObject> resolved;

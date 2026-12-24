@@ -141,7 +141,7 @@ private:
         if(type=="roll")return tr("Roll");
         if(type=="trim-in")return tr("Trim In");
         if(type=="trim-out")return tr("Trim Out");
-        return binding["label"].toString();
+        return TrackpadGestureBindings::commandDisplayLabel(binding);
     }
     bool ownsBinding(int index,const QString &direction) const {
         if(!draft)return false;

@@ -9,6 +9,14 @@ namespace Unbound {
 // Command IDs are copied from Resolve's native catalog; labels are display only.
 class TrackpadGestureBindings {
 public:
+    static QString commandDisplayLabel(const QJsonObject &binding) {
+        const auto id=binding["id"].toString();
+        if(id=="controlClipPrev")return QStringLiteral("Previous Clip (Edit Point)");
+        if(id=="controlClipNext")return QStringLiteral("Next Clip (Edit Point)");
+        if(id=="trimExtendEditSelectionToPreviousEdit")return QStringLiteral("Extend Edit Selection to Previous Edit");
+        if(id=="trimExtendEditSelectionToNextEdit")return QStringLiteral("Extend Edit Selection to Next Edit");
+        return binding["label"].toString();
+    }
     static QStringList gestures(){return {"left","right","up","down","clockwise","counterclockwise"};}
     static QStringList scopes(){return {"default","audio","video","selected","shift","option","control","command"};}
     static QStringList pages(){return {"edit","cut","color","fairlight","media","fusion","deliver","photo"};}

@@ -192,6 +192,17 @@ int main(int argc,char **argv) {
     assert(session.resolve("counterclockwise",9.1).kind==Session::Route::AudioLevel);
     session.begin(value.bindings,3,"audio");assert(session.resolve("clockwise",10).kind==Session::Route::Jog);
     session.begin(value.bindings,3,"shift");assert(session.resolve("clockwise",11).kind==Session::Route::Jog);
+    // Resolve's native previous/next-clip commands (Up/Down Arrow) are
+    // distinct from the similarly named Extend Edit Selection operations.
+    QJsonObject navigation;
+    Bindings::assignPair(navigation,3,"shift","left",{{"type","command"},{"id","controlClipPrev"},{"label","Previous Clip"}});
+    Bindings::assignPair(navigation,3,"shift","right",{{"type","command"},{"id","controlClipNext"},{"label","Next Clip"}});
+    session.begin(navigation,3,"shift",{},Session::Route::None,true);
+    const auto previous=session.resolve("counterclockwise",12.);
+    const auto next=session.resolve("clockwise",12.2);
+    assert(previous.id=="controlClipPrev" && previous.label=="Previous Clip (Edit Point)");
+    assert(next.id=="controlClipNext" && next.label=="Next Clip (Edit Point)");
+    assert(Bindings::commandDisplayLabel({{"id","trimExtendEditSelectionToNextEdit"},{"label","Next Edit"}})=="Extend Edit Selection to Next Edit");
     const auto original=settings->activeId();
     const auto originalBindings=settings->value().bindings;
     assert(settings->create("Editing",false).isEmpty());
