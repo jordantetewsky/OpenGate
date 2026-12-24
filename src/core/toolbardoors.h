@@ -58,18 +58,32 @@ public:
         doors.clear();strips.clear();
     }
     void add(Door door){doors.append(std::move(door));}
+    void setManaged(bool enabled) {
+        if (managed==enabled) return;
+        managed=enabled;
+        for (auto strip:strips) if (strip) delete strip.data();
+        strips.clear();
+    }
     void wire(QWidget *surface){
         if(stopped || !surface)return;
+        QList<Door> availableDoors;
+        for (auto door:doors) {
+            if (!managed && door.id!="openGateGestureMonitor") continue;
+            if (!managed) door.drag={};
+            availableDoors.append(door);
+        }
+        if (availableDoors.isEmpty()) return;
         for(auto row:surface->findChildren<QWidget *>())if(row->objectName().startsWith("frameEditTopBarLeft")&&row->layout()){
             QWidget *strip=nullptr;
             for(auto existing:strips)if(existing && existing->property("openGateNativeToolbarRow").value<QObject *>()==row){strip=existing;break;}
             if(!strip){
                 strip=new ToolbarDoorStrip(row);strip->setProperty("openGateNativeToolbarRow",QVariant::fromValue<QObject *>(row));strip->setObjectName("openGateToolbarDoors");strip->setMinimumWidth(0);strip->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+                if (!managed) strip->setMinimumWidth(28);
                 auto slot=new QHBoxLayout(strip);slot->setSizeConstraint(QLayout::SetNoConstraint);slot->setContentsMargins(0,0,0,0);slot->setSpacing(0);
                 auto controls=new QWidget(strip);controls->setObjectName("openGateDoorControls");controls->setMinimumWidth(0);controls->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
                 auto layout=new QHBoxLayout(controls);layout->setContentsMargins(0,0,0,0);layout->setSpacing(2);slot->addWidget(controls);slot->addStretch();
                 bool first=true;
-                for(const auto &door:doors){
+                for(const auto &door:availableDoors){
                     if(!first){auto *divider=new QFrame(controls);divider->setObjectName("openGateDoorDivider");divider->setFrameShape(QFrame::VLine);divider->setStyleSheet("color: #45474b;");divider->setFixedWidth(1);layout->addWidget(divider);}first=false;
                     auto button=new NativeUndockButton(controls);button->drag=door.drag;button->setObjectName("openGateToolbarDoor_"+door.id);button->setText(QString(door.title).replace("&","&&"));
                     button->setIcon(QIcon(new DoorGlyph(door.id)));button->setIconSize(QSize(18,18));button->setAutoRaise(true);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);
@@ -79,7 +93,7 @@ public:
                 }
                 auto more=new QToolButton(controls);more->setObjectName("openGateToolbarOverflow");more->setText(QString::fromUtf8("⋯"));more->setToolTip("More OpenGate panels");more->setAccessibleName(more->toolTip());more->setAutoRaise(true);more->setPopupMode(QToolButton::InstantPopup);
                 auto menu=new QMenu(more);menu->setProperty("unboundOwnMenu",true);more->setMenu(menu);
-                for(const auto &door:doors){auto action=menu->addAction(QString(door.title).replace("&","&&"));action->setCheckable(true);connect(action,&QAction::triggered,this,[this,door]{QTimer::singleShot(0,this,[this,door]{if(!stopped && door.toggle)door.toggle();});});}
+                for(const auto &door:availableDoors){auto action=menu->addAction(QString(door.title).replace("&","&&"));action->setCheckable(true);connect(action,&QAction::triggered,this,[this,door]{QTimer::singleShot(0,this,[this,door]{if(!stopped && door.toggle)door.toggle();});});}
                 layout->addWidget(more);
                 // Resolve bounds its native left button row to the native buttons.
                 // Reuse the adjacent slot in that same toolbar's box layout;
@@ -90,7 +104,7 @@ public:
                 else row->layout()->addWidget(strip);
                 strips.append(strip);
             }
-            for(int i=0;i<doors.size();++i){const auto &door=doors[i];auto button=strip->findChild<QToolButton *>("openGateToolbarDoor_"+door.id);QSignalBlocker block(button);button->setChecked(door.shown&&door.shown());
+            for(int i=0;i<availableDoors.size();++i){const auto &door=availableDoors[i];auto button=strip->findChild<QToolButton *>("openGateToolbarDoor_"+door.id);QSignalBlocker block(button);button->setChecked(door.shown&&door.shown());
                 auto more=strip->findChild<QToolButton *>("openGateToolbarOverflow");if(i<more->menu()->actions().size())more->menu()->actions()[i]->setChecked(button->isChecked());}
         }
         schedule();
@@ -103,6 +117,7 @@ protected:
         }return false;
     }
 private:
+    bool managed=true;
     void schedule(){if(!stopped && !timer.isActive())timer.start();}
     void fit(){if(stopped)return;for(auto strip:strips)if(strip){
         auto row=strip->parentWidget();int start=0;
@@ -119,10 +134,12 @@ private:
         }
         const auto buttons=strip->findChildren<QToolButton *>();
         int labeled=0;for(auto button:buttons)if(button->objectName()!="openGateToolbarOverflow")labeled+=button->fontMetrics().size(Qt::TextShowMnemonic,button->text()).width()+48;
-        const int icons=doors.size()*28+qMax(0,doors.size()-1)*5;
-        labeled+=qMax(0,doors.size()-1)*5;
+        const int count=buttons.size()-1;
+        const int icons=count*28+qMax(0,count-1)*5;
+        labeled+=qMax(0,count-1)*5;
         const QString old=strip->property("openGateDoorMode").toString();
-        const QString mode=available>=labeled+(old=="labels"?0:24)?"labels":available>=icons+(old=="icons"?0:12)?"icons":"overflow";
+        const QString mode=available>=labeled+(old=="labels"?0:24)?"labels":
+            available>=icons+(old=="icons" || !managed ? 0 : 12)?"icons":"overflow";
         const int width=mode=="labels"?labeled:mode=="icons"?icons:28;
         auto controls=strip->findChild<QWidget *>("openGateDoorControls");
         const int controlWidth=qMin(qMin(available,strip->width()),width);

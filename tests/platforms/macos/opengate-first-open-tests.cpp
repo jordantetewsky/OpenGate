@@ -57,6 +57,15 @@ int main(int argc,char **argv){
  int nativeMixerClicks=0;QObject::connect(nativeFader,&QPushButton::clicked,mixerContent,[&]{++nativeMixerClicks;});
  nativePanels["frameConformTimelines"]->layout()->addWidget(mixer);
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
+ auto showPage=workspace->addMenu("Show Page");
+ auto showEdit=showPage->addAction("Edit");
+ showEdit->setCheckable(true);
+ showEdit->setChecked(true);
+ showPage->addAction("Fusion");
+ auto edit=footer->findChild<QPushButton *>("buttonConformPanel");
+ edit->setCheckable(true);
+ QObject::connect(showEdit,&QAction::toggled,edit,&QWidget::setVisible);
+ QObject::connect(edit,&QPushButton::clicked,pageStack,[&]{pageStack->setCurrentWidget(page);});
  auto navigation=workspace->addAction("Show Page Navigation");navigation->setCheckable(true);navigation->setChecked(true);QObject::connect(navigation,&QAction::toggled,footer,&QWidget::setVisible);
  // Native Index can be visible only during its selector activation, then
  // hidden by Resolve's next queued visibility update while its slot is leased.
@@ -89,6 +98,13 @@ int main(int argc,char **argv){
   std::printf("retained close failures=%d\n",failures);return failures?1:0;
  }
  recordPersistenceSnapshot(restart?"restart":"first-open");
+ if(restart && qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT")) {
+  auto key=footer->findChild<QAbstractButton *>("openGatePage_edit");
+  auto toggle=showPage->findChild<QAction *>("openGateShowEditPage");
+  check(key && key->isHidden() && toggle && !toggle->isChecked() && binding->active(),
+        "fresh process remembers hidden OpenGate separately from the working layout");
+  return failures?1:0;
+ }
  if(restart){
   check(binding&&binding->active()&&!binding->contains("frameEditPageMediaPool"),"restart retains the unsaved detached panel instead of reloading Resolve Layout");
   auto header=component<Unbound::PinnedWorkspaceHeader>(&controls);check(header&&!header->shown(),"restart retains the unsaved hidden header");
@@ -103,6 +119,66 @@ int main(int argc,char **argv){
  if(!binding||!binding->active()){files.setAutoRemove(false);std::fprintf(stderr,"Startup logs retained: %s\n",qPrintable(files.path()));return 1;}
 
  check(!controls.isVisible(),"first open requires no Panel Manager");
+ if(qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT")) {
+  auto key=footer->findChild<QAbstractButton *>("openGatePage_edit");
+  auto toggle=showPage->findChild<QAction *>("openGateShowEditPage");
+  check(key && key->isChecked() && footrow->indexOf(key)==footrow->indexOf(edit)+1 &&
+        toggle && toggle->isChecked() && showPage->actions().value(1)==toggle,
+        "first launch selects the key next to Edit and exposes Show Page");
+  if(!key || !toggle)return 1;
+  toggle->trigger();settle();
+  check(key->isHidden() && binding->active(),"hiding the key preserves the working layout");
+  toggle->trigger();settle();
+  showEdit->trigger();settle();
+  check(edit->isHidden() && key->isVisible() && key->isChecked(),"OpenGate can be the only Edit button");
+  showEdit->trigger();settle();
+  auto pool=controls.findChild<QPushButton *>("undock_frameEditPageMediaPool");
+  if (pool) pool->click();
+  settle(500);
+  check(pool && !binding->contains("frameEditPageMediaPool"),"unsaved pool change before switching");
+  edit->click();settle(800);
+  auto source=nativePanels["widgetEditSourcePlayer"],program=nativePanels["widgetEditTimelinePlayer"];
+  check(!binding->active() && !key->isChecked() && edit->isChecked() &&
+        source->parentWidget()==page && program->parentWidget()==page &&
+        !main.findChild<QWidget *>("unboundTimelineHeader"),"native Edit returns both original viewers and removes managed chrome");
+  auto door=main.findChild<QWidget *>("openGateToolbarDoors");
+  check(!door || !door->findChild<QToolButton *>("openGateToolbarDoor_widgetEditSourcePlayer"),
+        "native toolbar has no managed viewer controls");
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+  if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")) {
+   auto monitorDoor=main.findChild<QToolButton *>("openGateToolbarDoor_openGateGestureMonitor");
+   check(monitorDoor && monitorDoor->isVisible(),"Original UI retains the top Gesture Monitor button");
+   if(monitorDoor) monitorDoor->click();
+   settle(350);
+   auto monitor=main.findChild<QWidget *>("openGateGestureMonitor");
+   check(monitor && monitor->isVisible() && monitor->window()==&main,"monitor is embedded in the native window");
+   if(monitorDoor) monitorDoor->click();
+   settle(350);
+   check(monitor && !monitor->isVisible(),"monitor closes without changing the native layout");
+  }
+#endif
+  auto detach=controls.findChild<QPushButton *>("undock_widgetEditSourcePlayer");
+  if(detach)detach->click();
+  settle();
+  check(detach && !detach->isEnabled() && source->parentWidget()==page,"native Edit rejects managed placement");
+  key->click();settle(1600);
+  check(binding->active() && key->isChecked() && !edit->isChecked() &&
+        binding->contains("widgetEditSourcePlayer") && binding->contains("widgetEditTimelinePlayer") &&
+        !binding->contains("frameEditPageMediaPool"),"key resumes unsaved workspace and managed viewers");
+  edit->click();settle(800);
+  pageStack->setCurrentWidget(fusion);settle(300);
+  key->click();settle(1800);
+  check(page->isVisible() && binding->active() && key->isChecked(),"key enters Edit from another page");
+  toggle->trigger();settle();
+  QProcess child;
+  child.setProgram(app.applicationFilePath());
+  child.setArguments({"--restart-check"});
+  child.start();
+  check(child.waitForFinished(30000),"fresh process checks page navigation choice");
+  std::fprintf(stderr,"%s",child.readAllStandardError().constData());
+  check(child.exitStatus()==QProcess::NormalExit && child.exitCode()==0,"page visibility survives restart");
+  return failures?1:0;
+ }
  #ifdef OPENGATE_TEST_PRODUCTION_BOOTSTRAP
  for(int requestIndex=0;requestIndex<2;++requestIndex) {
   QSaveFile request(Unbound::diagnosticDirectory()+"/show-controls.request");
@@ -243,16 +319,10 @@ int main(int argc,char **argv){
  Unbound::WorkspaceSettings duringNativeMaximize;check(duringNativeMaximize.data["layout_mode"]=="native","temporary maximize does not enter OpenGate mode");
  if(expandSource)expandSource->click();settle();check(nativePanels["widgetEditSourcePlayer"]->parentWidget()==page,"Native maximize restores the exact native panel parent");
  sendTitle(QEvent::MouseButtonPress,{5,5},Qt::LeftButton,Qt::LeftButton);sendTitle(QEvent::MouseMove,{90,5},Qt::NoButton,Qt::LeftButton);sendTitle(QEvent::MouseButtonRelease,{90,5},Qt::LeftButton,Qt::NoButton);settle();
- // Wait for the debounced workspace write after the synchronous drag.
- QElapsedTimer gestureSave;gestureSave.start();
- bool managedGesture=false;
- do {
-  const Unbound::WorkspaceSettings state;
-  managedGesture=state.data["layout_mode"]=="managed";
-  if(!managedGesture)settle(20);
- } while(!managedGesture && gestureSave.elapsed()<2000);
- check(managedGesture&&page->layout()==native,"Native title drag enters OpenGate without loading the default or moving unrelated native slots");
- check(nativePanels["frameEditPageMediaPool"]->isHidden(),"Native-origin drag also leaves no visible empty slot");
+ const Unbound::WorkspaceSettings state;
+ check(state.data["layout_mode"]=="native" && page->layout()==native &&
+       nativePanels["frameEditPageMediaPool"]->parentWidget()==page,
+       "Native title drag leaves the original layout and panel ownership intact");
  if(choices&&!choices->actions().isEmpty())choices->actions().first()->trigger();settle(1800);
  check(binding&&binding->active(),"choosing Resolve Layout re-enters OpenGate through existing restoration");
  QPointer<QWidget> retainedToolbar=toolbar;

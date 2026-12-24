@@ -50,8 +50,12 @@ private:
 class NativePanelDecoration : public QObject {
 public:
     explicit NativePanelDecoration(QObject *owner) : QObject(owner) {}
-    ~NativePanelDecoration() override {
+    ~NativePanelDecoration() override { release(); }
+    void release() {
         for (const auto &button : buttons) delete button.data();
+        buttons.clear();
+        qDeleteAll(nativeCallers);
+        nativeCallers.clear();
     }
     void wire(QWidget *panel,const QString &id,const QString &title,bool floating,std::function<void()> toggle,std::function<void(QPoint)> drag = {}) {
         if (!panel) return;

@@ -4,14 +4,10 @@ This supersedes the earlier native-slot-first interpretation. Implementation and
 fixture results are not live Resolve acceptance. Detailed evidence and gaps live
 in opengate-workspace-flow-v2.md and opengate-task-audit-20261020.md.
 
-November 29 direction: one native Resolve workspace enhanced by OpenGate,
-including the OpenGate header, floating windows and automatic space reclamation.
-The native header requirement below supersedes the earlier instruction to hide
-Panels in Native. Internal ownership/recovery may remain; the visible two-mode
-workflow is not the target. The first implementation slice and remaining gaps are
-recorded in `opengate-native-unification-20261129.md`; it is not full unification
-or live acceptance. Clauses describing the existing mode transitions remain
-regression requirements until their replacement is implemented and verified.
+December 24 paired Edit direction. OpenGate retains its current movable panels
+and header. Original Edit uses Resolve's original layout and viewer behavior.
+Only the OpenGate key, Gesture Monitor, temporary maximize, colors and input
+commands extend Original UI. See opengate-paired-edit-entry.md.
 
 1. First launch enters OpenGate in Resolve Layout, reusing the existing emulator
    panel tree and real native controls. No emulator selection, background switch
@@ -24,28 +20,25 @@ regression requirements until their replacement is implemented and verified.
    last complete OpenGate checkpoint. Selecting an OpenGate workspace re-enters it.
 4. Hotkeys and temporary backtick maximize/restore remain usable in Native mode;
    temporary expansion does not switch modes or load a default arrangement.
-5. A persistent title drag, detach or grouping action in Native enters OpenGate
-   and completes the gesture without loading Resolve Layout or resetting unrelated
-   panel positions. Native-origin changes form an unnamed working arrangement.
-6. The permanent main-window top strip holds window controls, project title and
-   Panels in native-origin as well as saved/default arrangements, even when
-   Workspace Toolbar is hidden. Reserve the real native title/project-header
-   region so Panels and native controls cannot overlap. Jordan's November 29
-   unification direction supersedes the October 23 mode-dependent hide policy;
-   the original no-overlap requirement remains.
-   Jordan clarified that the existing OpenGate header is the approved header:
-   reuse that same header, controls, spacing and overflow in the native workspace.
-   Do not design or maintain a separate native-mode header. Native buttons,
+5. Native title dragging, detaching and grouping must leave the workspace
+   native. The gold key restores the last complete working OpenGate view,
+   including unsaved changes. The original Edit button and Use Original Resolve
+   UI restore native owners. Both footer buttons default to visible. The Show
+   Page choices are independent of workspace selection and survive updates.
+6. OpenGate retains the current Panels header, controls, spacing and overflow.
+   Original UI uses Resolve's own header with a Gesture Monitor control.
+   The Source and Program viewers retain native controls and owners in Original
+   UI and their existing managed behavior in OpenGate. Native buttons,
    OpenGate buttons, project title and panel content must not overlap.
    Floating panel titles stay panel
    titles; neither Panels nor the project label migrates to Inspector. One primary
    workspace owns the existing native-style Workspace Toolbar above its panel
    area and complete native Page Navigation below it, including Home and Settings.
    Floating groups never take ownership based on size, focus or Timeline location.
-7. Each band is independently pinned or hidden. Hiding releases its height;
+7. In OpenGate each band is independently pinned or hidden. Hiding releases its height;
    showing reserves it. Docked content and maximize use the actual content viewport
    with both bands, either one or neither. Ordinary floating windows may overlap.
-8. Drag visible panel titles as well as detach buttons. Ordinary native clicks
+8. In OpenGate drag visible panel titles as well as detach buttons. Ordinary native clicks
    retain their behavior. Remaining docked content reclaims vacated space; native
    visibility updates cannot reopen empty leased slots. Detach does not shrink
    the user's primary window. Native return restores exact owners and constraints.
@@ -55,7 +48,7 @@ regression requirements until their replacement is implemented and verified.
    dragging or an explicit placement control changes docking. This is Jordan's
    agreed 2026-10-23 clarification and supersedes earlier close-to-dock policy for
    OpenGate mode. Original Resolve UI retains its existing close behavior.
-9. Panels is a flat current-page inventory including Workspace Toolbar and Page
+9. In OpenGate Panels is a flat current-page inventory including Workspace Toolbar and Page
    Navigation. Optional parked panels must be reachable. No All Panels, Edit,
    Workspace or Floating Windows inventory subtrees. Header controls cannot overlap
    title/Inspector or become unreachable. Main title-bar Panels remains available
@@ -82,7 +75,8 @@ regression requirements until their replacement is implemented and verified.
     sharing these contracts; Windows parity needs its own integration and tests.
 12. Exercise the assembled first-open -> title drag -> vacancy reclaim -> band
     combinations -> maximize/restore -> Save/Update protection -> restart -> Native
-    -> temporary maximize -> persistent Native gesture -> OpenGate selection flow.
-    Then live-test actual pointer gestures, native GPU rendering, page switching,
+    -> temporary maximize -> native drag stays native -> key restores unsaved view.
+    Exercise both visibility choices and restart with the key hidden.
+   Then live-test actual pointer gestures, native GPU rendering, page switching,
     remapped keys and Relay/Deliver before release acceptance. Keep build, fixture,
     installation and live acceptance evidence separate. No overstatement.

@@ -32,7 +32,13 @@ public:
         logEvent("button.click",{{"action","arrangement-restore"},{"panel",""}});
         if (entry.isEmpty()) { report("Select a saved arrangement first."); return; }
         if (!pageReady) { report("Open the Edit page to restore an arrangement."); return; }
-        const auto value=entry["workspace"].toObject();
+        restore(entry["workspace"].toObject(),entry["id"].toString());
+    }
+    void workingView(const QJsonObject &value) {
+        if (!value.isEmpty()) restore(value,QStringLiteral("edit-working-view"));
+    }
+private:
+    void restore(const QJsonObject &value,const QString &id) {
         const auto validation=validate(value);
         if (!validation.isEmpty()) {
             report(validation); logEvent("workspace.native-plan.failed",{{"error",validation},{"stage","preset-preflight"}}); return;
@@ -42,7 +48,7 @@ public:
         cancel();
         elapsed=started;
         previous=fallback;
-        restoringId=entry["id"].toString();
+        restoringId=id;
         const bool retained=canRetain && canRetain(previous,value);
         logEvent("workspace.preset.strategy",{{"id",restoringId},{"retained",retained}});
         const auto blocked=retained?QString():dock();
@@ -56,6 +62,7 @@ public:
         resume();
         finishPreset();
     }
+public:
     ResumeResult native(QWidget *root,NativeWorkspaceBinding *binding,const QList<Panel> &panels,
                         const std::function<void(int)> &request)
     {

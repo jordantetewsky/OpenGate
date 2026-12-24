@@ -29,6 +29,7 @@ public:
     explicit PanelMenus(QObject *owner) : QObject(owner) { qApp->installEventFilter(this); }
     ~PanelMenus() override { qApp->removeEventFilter(this); }
     void add(Panel panel) { panels.append(std::move(panel)); }
+    std::function<bool()> managed;
     void wire()
     {
         UiWorkTiming timing("panel.menus.wire",nullptr);
@@ -58,6 +59,11 @@ private:
             wiredMenus.insert(menu);
             connect(menu, &QObject::destroyed, this, [this, menu] { wiredMenus.remove(menu); });
             connect(menu, &QMenu::aboutToShow, this, [this, menu] { prepareMenu(menu); });
+        }
+        if (managed && !managed()) {
+            for (auto action:menu->actions())
+                if (action->objectName().startsWith("unbound")) action->setVisible(false);
+            return;
         }
         const int index = ownerOf(menu,owners ? *owners : attachedOwners());
         if (index < 0) {

@@ -45,12 +45,12 @@ public:
         button->setVisible(!floating);
         row->setVisible(!grouped && (!floating || bool(accessory)));
     }
-private:
     void release() {
         delete row.data(); row=nullptr;
         if (originalLayout && originalLayout->direction()!=originalDirection) originalLayout->setDirection(originalDirection);
         originalLayout=nullptr;
     }
+private:
     QPointer<QBoxLayout> originalLayout;
     QBoxLayout::Direction originalDirection=QBoxLayout::TopToBottom;
     QPointer<QWidget> row;

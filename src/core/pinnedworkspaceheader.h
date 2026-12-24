@@ -16,6 +16,7 @@ public:
     }
     ~PinnedWorkspaceHeader() override {shutdown();}
     std::function<QWidget *()> page,toolbar,primary;
+    std::function<bool()> managed;
     std::function<QString()> prepareNativeToolbar;
     std::function<void()> changed,geometryChanged;
     QRect externalBounds(QWidget *host) const {
@@ -39,6 +40,10 @@ public:
         if(stopped || refreshing || QApplication::activePopupWidget() || QApplication::activeModalWidget())return;
         QScopedValueRollback<bool> guard(refreshing,true);
         auto context=page?page():nullptr;observedPage=context;
+        if (managed && !managed()) {
+            if (!lease.release()) report("Could not restore the original toolbar.");
+            return;
+        }
         if(!context || !context->isVisible()){if(!lease.release())report("Could not restore workspace header before changing pages.");return;}
         QPointer<QWidget> host=primary?primary():nullptr;
         auto source=toolbar?toolbar():nullptr;

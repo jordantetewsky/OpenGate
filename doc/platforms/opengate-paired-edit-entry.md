@@ -1,13 +1,13 @@
 # Paired Edit entry points
 
-December 24, 2026 · Design proposal for a later candidate
+December 24, 2026 · Paired Edit entry for 0.0.3.6
 
 ## First launch
 
 OpenGate opens on the familiar Resolve Edit layout. The footer shows two adjacent Edit destinations, with OpenGate selected. The user can begin editing immediately and discover movable panels by dragging a title.
 
 - **Edit** keeps Resolve’s existing icon and opens the native layout. This is the locked workspace.
-- **OpenGate** sits immediately to the right of Edit. Its original icon pairs an editing timeline with an open shackle. Use the footer’s existing spacing, active underline, hover behavior and accessible labels. Only one destination is selected.
+- **OpenGate** sits immediately to the right of Edit. Its original icon pairs an editing timeline with a gold key in the playhead position. Use the footer’s existing spacing, active underline, hover behavior and accessible labels. Only one destination is selected.
 
 The two buttons go to the same Resolve Edit page and the same project. They select different layouts. Clicking either while already on Edit should switch layouts directly, without a round trip through another page.
 
@@ -17,7 +17,7 @@ Keep every existing route into Edit, including native page shortcuts, Workspace 
 
 Add **OpenGate** directly below **Edit** in Workspace → Show Page, checked by default. This checkbox controls visibility of the OpenGate footer button. It should never switch layouts or erase a workspace. Keep the existing Show Page Navigation behavior and support the same button in mirrored footers. Hiding the button must leave an existing route into OpenGate available.
 
-The behavior of a generic Edit shortcut or return from another page still needs a decision. Preserve the existing route until that choice is settled.
+Generic page shortcuts retain the current workspace. The footer Edit button explicitly selects Original UI. The key selects OpenGate. The two visibility choices are independent. OpenGate defaults to visible on first launch and upgrade from a release without this preference. PageNavigation.json stores the choice outside the working layout and saved arrangements.
 
 ## Remember the working layout
 
@@ -35,7 +35,7 @@ Native Edit should feel like Resolve with three OpenGate additions.
 
 Release managed layout ownership when entering native Edit. Keep native panel placement, navigation and controls under Resolve’s control. OpenGate title dragging, detaching, grouping and docking belong in OpenGate only. A drag in native Edit must never silently enter the movable workspace.
 
-This changes the existing native-entry contract, especially clauses 5 and 12 in opengate-native-entry-flow-acceptance.md. Before implementation, settle the treatment of the extra OpenGate header and Panels controls in native Edit, then revise the acceptance flow explicitly.
+Original UI uses the native header and viewer controls. Gesture Monitor has a top toolbar control and opens inline. Keep command handling including chords and double taps independent of layout ownership.
 
 ## Acceptance for a future branch
 

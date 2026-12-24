@@ -44,6 +44,7 @@ public:
     }
     void add(Panel panel) { panels.append(std::move(panel)); }
     std::function<QWidget *()> primary,projectSurface,primaryHeader,contentSurface;
+    std::function<bool()> managed;
     std::function<void(QMenu *)> panelEntries;
     std::function<void(QMenu *,QWidget *)> surfaceControls;
     std::function<QList<Window>()> windows;
@@ -92,7 +93,8 @@ private:
     }
     void refresh() {
         if(stopped)return;
-        contentPage=contentSurface?contentSurface():nullptr;
+        const bool enabled=!managed || managed();
+        contentPage=enabled && contentSurface?contentSurface():nullptr;
         // Resolve constructs hidden pages before its native workspace is ready.
         // Do not enter platform geometry code until there is a visible layout.
         const bool measure=contentPage && contentPage->isVisible() && contentPage->layout();
@@ -119,7 +121,7 @@ private:
             // Native title-bar layout reserves space; never overlay panel input.
             QPointer<WorkspaceHeaders> alive(this);QPointer<QWidget> window(host);
             const auto page = currentWorkspacePage(host);
-            const bool panelsAvailable = page.isEmpty() || page == QStringLiteral("edit");
+            const bool panelsAvailable = enabled && (page.isEmpty() || page == QStringLiteral("edit"));
             setNativeHeaderMenu(host,panelsAvailable,[alive,window] {
                 if (!alive || alive->stopped || !window || QApplication::activeModalWidget()) return;
                 auto menu=window->findChild<QMenu *>("openGateWindowPanels",Qt::FindDirectChildrenOnly);

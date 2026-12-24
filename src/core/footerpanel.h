@@ -15,6 +15,7 @@
 #include "pagecontext.h"
 #include "surfacepagenavigation.h"
 #include "nativefootermirror.h"
+#include "pairededitentry.h"
 #include "panelaccessorylease.h"
 namespace Unbound {
 // Global visibility is Resolve's command. Surface placement is OpenGate state.
@@ -25,10 +26,13 @@ public:
     FooterPanel(QObject *owner,std::function<QWidget *()> mainWindow,QJsonObject saved)
         :QObject(owner),nativeLease(this),root(std::move(mainWindow)),state(std::move(saved)) {
         timer.setSingleShot(true);timer.setInterval(40);connect(&timer,&QTimer::timeout,this,[this]{refresh();});
+        editEntry.loadPreference();
         pendingVisibility=state.contains("hidden");qApp->installEventFilter(this);schedule();
     }
     ~FooterPanel() override {shutdown();}
     std::function<void()> changed,geometryChanged;
+    PairedEditEntry editEntry;
+    void refreshEditEntry() { editEntry.refresh(root?root():nullptr,nativeFooter); }
     QRect externalBounds(QWidget *host) const {
         if(!shown || !nativeFooter || !nativeFooter->isVisible() || nativeFooter->window()==host)return {};
         const auto own=views.value(host);if(own && own->isVisible())return {};
@@ -40,6 +44,7 @@ public:
     std::function<QList<QWidget *>()> surfaceHosts;
     void shutdown() {
         if(stopped)return;
+        editEntry.detach();
         stopped=true;timer.stop();qApp->removeEventFilter(this);nativeLease.release();
         for(auto view:views)if(view)delete view;views.clear();
         if(nativeFooter){QScopedValueRollback<bool> guard(applyingPlacement,true);nativeFooter->setVisible(nativeVisibility?nativeVisibility->isChecked():shown);}
@@ -63,7 +68,7 @@ public:
     QString hidePanel(){return requestVisibility(false);}
     QString toggleVisibility(){refresh();return requestVisibility(!shown);}
     QJsonObject snapshot() const {
-        auto value=state;value.remove("surfaces");value["model"]="reserved-native-bands-v2";value["floating"]=false;value["attachment"]="surfaces";value["hidden"]=!shown;return value;
+        auto value=state;value.remove("show_opengate");value.remove("surfaces");value["model"]="reserved-native-bands-v2";value["floating"]=false;value["attachment"]="surfaces";value["hidden"]=!shown;return value;
     }
     void setState(const QJsonObject &value) {
         state=value;pendingVisibility=value.contains("hidden");refresh();
@@ -149,6 +154,7 @@ private:
         else if(nativeVisibility)shown=nativeVisibility->isChecked();
         else if(nativeFooter && !initialized)shown=!nativeFooter->isHidden();
         initialized=true;
+        refreshEditEntry();
         QPointer<QWidget> destination=primarySurface?primarySurface():nullptr;
         const auto nativeMain=root?root():nullptr;
         if(nativeFooter) {

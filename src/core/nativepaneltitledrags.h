@@ -11,6 +11,11 @@ class NativePanelTitleDrags : public QObject {
 public:
     struct Title {QString id,text;std::function<void(QPoint,QPoint)> move;};
     explicit NativePanelTitleDrags(QObject *owner):QObject(owner){}
+    void release() {
+        for (auto *gesture:children()) delete gesture;
+        for (auto *widget:wired) disconnect(widget,nullptr,this,nullptr);
+        wired.clear();
+    }
     void wire(QWidget *surface,const QString &id,const QString &title,std::function<void(QPoint,QPoint)> move) {
         wire(surface,{{id,title,std::move(move)}});
     }
