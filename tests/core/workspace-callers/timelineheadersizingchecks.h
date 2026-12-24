@@ -16,6 +16,17 @@ template<class Check> void timelineHeaderSizingChecks(Check check) {
     if(!viewport)return;auto layer=viewport->presentation();
     auto bar=layer->findChild<QScrollBar *>("openGateTimelineHeaderScroll");
     auto button=layer->findChild<QToolButton *>("openGateTimelineHeaderScale");
+    struct OrderingProbe : QObject {
+        int changes=0;
+        bool eventFilter(QObject *,QEvent *event) override {
+            if(event->type()==QEvent::ZOrderChange)++changes;
+            return false;
+        }
+    } ordering;
+    for(auto control:layer->findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly))control->installEventFilter(&ordering);
+    layer->installEventFilter(&ordering);
+    for(int step=0;step<20;++step)viewport->configure(scale.value(),160.,0.,true,1.);
+    check(ordering.changes==0,"unchanged timeline layout does not churn the stacking order of presentation and header controls");
     const auto trackScene=fixture.view->tracksScene;const auto transform=fixture.view->transform();
     auto geometry=[&] {
         auto value=Unbound::TimelineTrackHeaderLayout::discover(fixture.view);

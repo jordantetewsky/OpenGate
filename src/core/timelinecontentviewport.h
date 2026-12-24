@@ -200,7 +200,10 @@ private:
         timing.mapped();
         updates->geometryObserved();
         input->geometryChanged();
-        layer->raise();
+        // The presentation layer is already above the native viewport in the
+        // steady state. Reassert the order only if a sibling changed it.
+        const auto siblings=findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly);
+        if(!siblings.isEmpty() && siblings.last()!=layer)layer->raise();
         layer->update();
     }
     void configureGeometry() {

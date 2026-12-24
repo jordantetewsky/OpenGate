@@ -14,7 +14,7 @@ void expansionMotionChecks(Check check) {
         QElapsedTimer elapsed;elapsed.start();
         while(elapsed.elapsed()<ms){QApplication::processEvents();QThread::msleep(1);}
     };
-    for(const auto &panelName:{QString("widgetEditSourcePlayer"),QString("frameEditPageMediaPool"),QString("frameConformTimelines")})
+    for(const auto &panelName:{QString("widgetEditSourcePlayer"),QString("widgetEditTimelinePlayer"),QString("frameEditPageMediaPool"),QString("frameConformTimelines")})
     for(bool grouped:{false,true}) {
         QWidget main;main.setAttribute(Qt::WA_DontShowOnScreen);main.resize(1000,700);
         auto layout=new QVBoxLayout(&main);
@@ -65,14 +65,14 @@ void expansionMotionChecks(Check check) {
         auto expected=destination.adjusted(margins.left(),margins.top(),-margins.right(),-margins.bottom());
         if(!host->isWindow())expected.moveTopLeft(host->parentWidget()->mapFromGlobal(expected.topLeft()));
         check(!grouped || (!host->isWindow() && source->window()==&group),"grouped expansion remains a child of the same OS window");
-        const bool direct=grouped && panelName=="frameConformTimelines";
+        const bool direct=grouped;
         check(prepared && notifications==0 && (direct?start==expected:start!=expected),"visible expansion prepares its geometry without broadcasting a visibility change");
         pump(40);
-        if(direct)check(host->geometry()==expected,"grouped Timeline is committed to final geometry at first presentation");
-        else check(host->geometry()!=start && host->geometry()!=expected,"other panels retain intermediate frames after slow preparation");
+        if(direct)check(host->geometry()==expected,"grouped panel is committed to final geometry at first presentation");
+        else check(host->geometry()!=start && host->geometry()!=expected,"independent windows retain intermediate frames after slow preparation");
         pump(160);check(host->geometry()==expected,"expansion reaches settled viewport bounds");
         check(source->isVisible() && host->isAncestorOf(source),"nested Media Pool and Source content remain visible inside the expanded surface");
-        if(direct) {expansion.toggleReturn();check(expansion.index()==-1,"grouped Timeline returns in one transaction");}
+        if(direct) {expansion.toggleReturn();check(expansion.index()==-1,"grouped panel returns in one transaction");}
         else expansion.restore();
         pump(20);
         check(notifications==0 && (!grouped || source->window()==&group),"restore retains visibility and returns grouped content without redundant door notifications");

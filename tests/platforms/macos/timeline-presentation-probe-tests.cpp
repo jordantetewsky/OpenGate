@@ -9,7 +9,10 @@ int main(int argc,char **argv) {
  QWidget timeline;timeline.setObjectName("frameConformTimelines");auto layout=new QVBoxLayout(&timeline);
  auto toolbar=new QWidget;toolbar->setObjectName("frameEditToolbarTop");layout->addWidget(toolbar);
  toolbar->setFixedHeight(50);const auto geometry=toolbar->geometry();const auto parent=toolbar->parentWidget();
- Unbound::TimelinePresentationProbe probe(nullptr);int failures=0;
+ Unbound::TimelinePresentationProbe disabled(nullptr,false);
+ disabled.observe(toolbar,QEvent::Hide);app.processEvents();Unbound::flushDiagnostics();
+ int failures=QFileInfo::exists(dir.path()+"/events.jsonl")?1:0;
+ Unbound::TimelinePresentationProbe probe(nullptr,true);
  probe.observe(toolbar,QEvent::Hide);app.processEvents();
  if(toolbar->parentWidget()!=parent || toolbar->geometry()!=geometry || toolbar->maximumHeight()!=50 || timeline.isVisible())++failures;
  QWidget unrelated;probe.observe(&unrelated,QEvent::Hide);probe.observe(toolbar,QEvent::MouseMove);

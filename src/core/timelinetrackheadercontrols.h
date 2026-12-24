@@ -104,17 +104,27 @@ public:
         divider->setGeometry(width - 3, 0, 6, top);
         const int pinWidth = 18;
         pin->setGeometry(0, top, pinWidth, thickness);
-        auto font=pin->font();font.setPixelSize(qBound(6,thickness-2,12));pin->setFont(font);
+        const int pixels=qBound(6,thickness-2,12);
+        if(pin->font().pixelSize()!=pixels){auto font=pin->font();font.setPixelSize(pixels);pin->setFont(font);}
         scaleButton->setGeometry(pinWidth,top,footerControlsWidth-pinWidth,thickness);
-        if(value)scaleButton->setText(QString::number(qRound(value()*100))+"%");
+        if(value){
+            const auto text=QString::number(qRound(value()*100))+"%";
+            if(scaleButton->text()!=text)scaleButton->setText(text);
+        }
         bar->setGeometry(footerControlsWidth, top, qMax(0, width-footerControlsWidth), thickness);
         const QSignalBlocker barBlock(bar), pinBlock(pin);
         bar->setRange(0, qCeil(maximum * scale));
         bar->setPageStep(qMax(1,width));
         bar->setValue(maximum>0. && offset>=maximum-0.000001?bar->maximum():qRound(offset * scale));
         pin->setChecked(pinned);
-        divider->setVisible(width>0);pin->show();scaleButton->show();bar->setVisible(width>footerControlsWidth);
-        divider->raise();pin->raise();scaleButton->raise();bar->raise();
+        const auto show=[](QWidget *widget,bool visible){if(widget->isHidden()==visible)widget->setVisible(visible);};
+        show(divider,width>0);show(pin,true);show(scaleButton,true);show(bar,width>footerControlsWidth);
+        // Raising each control on every layout rotates the same sibling stack
+        // four times. Keep the final order until another child actually changes it.
+        const auto siblings=divider->parentWidget()->findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly);
+        const QList<QWidget *> topControls{divider,pin,scaleButton,bar};
+        if(siblings.mid(qMax(0,siblings.size()-topControls.size()))!=topControls)
+            for(auto widget:topControls)widget->raise();
     }
     TimelineHeaderDivider *divider;
     QScrollBar *bar;

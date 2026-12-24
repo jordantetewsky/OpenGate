@@ -109,11 +109,12 @@ public:
         wasFloating=target.session->active(); wasGrouped=target.session->grouped();
         originalGroup=target.group;
         originalGroupState=originalGroup ? originalGroup->snapshot() : QJsonObject();
-        // The Timeline has a live native graphics scene and a projected raster.
-        // Lay it out at the destination before exposing the borrowed surface.
-        // Other panels retain the existing short geometry animation.
+        // A grouped panel is already inside the workspace window. Prepare
+        // its final size before exposing the borrowed surface so native
+        // viewers and toolbars never lay out at intermediate animation sizes.
+        // Independent floating windows retain their geometry transition.
         QRect initialBounds;
-        if(wasGrouped && target.name=="frameConformTimelines" && target.workspace && contentBounds) {
+        if(wasGrouped && target.workspace && contentBounds) {
             initialBounds=contentBounds(target.workspace);
             if(initialBounds.isValid())initialBounds.moveTopLeft(target.session->window()->window()->mapFromGlobal(initialBounds.topLeft()));
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QLabel>
+#include <QPainter>
 #include <QTabWidget>
 #include <QStackedWidget>
 #include "nativepaneldecoration.h"
@@ -8,12 +9,22 @@
 #include "panelscalecontrols.h"
 #include "nativepanelheaderlease.h"
 namespace Unbound {
+class GroupPanelHeaderBar : public QWidget {
+public:
+    using QWidget::QWidget;
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        QWidget::paintEvent(event);
+        QPainter painter(this);
+        painter.fillRect(0,height()-1,width(),1,QColor("#4b4e54"));
+    }
+};
 // One name row when untabbed; move only controls into the selected tab strip.
 class GroupPanelHeader : public QObject {
 public:
     GroupPanelHeader(QWidget *wrapper,const QString &title,std::function<double()> scale,std::function<void(double)> setScale,
         std::function<void()> detach,std::function<void()> hide,std::function<void(QMenu *)> extras,std::function<QWidget *(QWidget *)> accessory={}):QObject(wrapper),detachAction(std::move(detach)),hideAction(std::move(hide)),extrasAction(std::move(extras)) {
-        bar=new QWidget(wrapper);bar->setObjectName("openGateGroupHeaderBar");bar->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);auto row=new QHBoxLayout(bar);row->setContentsMargins(6,1,4,1);
+        bar=new GroupPanelHeaderBar(wrapper);bar->setObjectName("openGateGroupHeaderBar");bar->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);auto row=new QHBoxLayout(bar);row->setContentsMargins(6,1,4,1);
         registerDockTitle(wrapper,bar);
         label=new QLabel(title,bar);label->setObjectName("unboundGroupHeader");label->setMinimumWidth(0);label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
         label->setToolTip(title+"; drag to move or detach");

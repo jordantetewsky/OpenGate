@@ -41,10 +41,13 @@ void groupedExpansionChecks(QWidget *page,QBoxLayout *original,Turn turn,Check c
     setNativeGroupSurfaceClipping(cell);
     check(session.attachToGroup(cell).isEmpty(),"transport fixture uses nested retained cell");
     destination.show();session.finishGroupTransfer();turn();source->hideOnTransfer=true;
+    QPointer<QWidget> retainedExpansion;
     for(bool initiallyVisible:{true,false}) {
         transport->setVisible(initiallyVisible);turn();
         check(session.beginGroupedExpansion(),"nested source starts grouped expansion");turn();
         auto expanded=session.expandedWindow();
+        if(retainedExpansion)check(expanded==retainedExpansion,"repeat expansion reuses the native child surface");
+        retainedExpansion=expanded;
         check(expanded && expanded->testAttribute(Qt::WA_NativeWindow) && expanded->window()==&destination,
               "expanded surface has native sibling ordering while retaining the same OS window");
 #ifdef Q_OS_MACOS
@@ -54,6 +57,8 @@ void groupedExpansionChecks(QWidget *page,QBoxLayout *original,Turn turn,Check c
         check(source->currentWidget()==selected && transport->currentWidget()==scrub && alternative->isHidden(),
               "expansion preserves selected footage and transport mode");
         session.endGroupedExpansion();turn();
+        check(!session.expandedWindow() && retainedExpansion && retainedExpansion->isHidden(),
+              "restored expansion surface stays parked and hidden");
         check(source->parentWidget()==cell && transport->isVisible()==initiallyVisible,
               "restoration preserves transport visibility and exact source parent");
     }

@@ -11,8 +11,11 @@ namespace Unbound {
 // Temporary read-only transition evidence. Does not own presentation or input.
 class TimelinePresentationProbe : public QObject {
 public:
-    explicit TimelinePresentationProbe(QObject *owner):QObject(owner) {}
+    explicit TimelinePresentationProbe(QObject *owner,
+        bool enabled=qEnvironmentVariableIntValue("OPENGATE_TIMELINE_PRESENTATION_PROBE")==1)
+        :QObject(owner),enabled(enabled) {}
     void observe(QWidget *widget,QEvent::Type type) {
+        if(!enabled)return;
         if(type!=QEvent::Show && type!=QEvent::Hide && type!=QEvent::ParentChange &&
            type!=QEvent::Resize && type!=QEvent::LayoutRequest)return;
         if(!widget || !relevant(widget->objectName()))return;
@@ -37,6 +40,7 @@ public:
         });
     }
 private:
+    const bool enabled;
     int captures=0,geometryCaptures=0,contentCaptures=0;
     QElapsedTimer geometryClock;
     static bool relevant(const QString &name) {
