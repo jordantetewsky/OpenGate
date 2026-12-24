@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpresetpaint.h"
+#include "colordisplaysettings.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QVariantAnimation>
@@ -15,6 +16,8 @@ public:
     struct Swatch {ColorPreset paint;QString category;};
     explicit ClipColorSelectorView(QWidget *parent):QWidget(parent) {
         setObjectName("openGateClipColorSelector");setFocusPolicy(Qt::NoFocus);
+        if (auto display = ColorDisplaySettings::shared())
+            display->subscribe(this, [this](bool) { update(); });
         animation.setDuration(85);animation.setEasingCurve(QEasingCurve::OutCubic);
         connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){offset=v.toDouble();update();});
     }
@@ -42,7 +45,7 @@ protected:
             const QRectF box(center+position*spacing-(57.*size)/2.,38.+std::sin(position*.34)*19.,57.*size,38.*size);
             const bool active=relative==0;
             p.save();p.setOpacity(swatch.paint.opaque()?1.:.35);
-            paint.fill(p,box,swatch.paint);
+            paint.fill(p,box,swatch.paint, {}, ColorDisplaySettings::showTextures());
             p.setPen(QPen(active?QColor("#e9edf4"):QColor("#111317"),active?2.:1.));p.setBrush(Qt::NoBrush);
             p.drawRect(box.adjusted(.5,.5,-.5,-.5));p.restore();
             hits.append({box,item});

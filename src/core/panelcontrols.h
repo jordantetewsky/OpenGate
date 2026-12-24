@@ -464,7 +464,7 @@ public:
             workspaceMenu->showColorManager=[this]{revealOwnedPanel(Unbound::ColorManagerPanel::id());};
             commands->add({"color-manager.open","Clips & Tracks Color Manager",[this]{return page()&&page()->isVisible();},[this]{revealOwnedPanel(Unbound::ColorManagerPanel::id());},"*"});
             auto display=Unbound::ColorDisplaySettings::shared();
-            commands->add({"color-display.toggle-textures","Toggle Clip Textures",[this]{return page()&&page()->isVisible();},[this,display]{status->setText(display->setTexturesEnabled(!display->texturesEnabled()));},"*"});
+            commands->add({"color-display.toggle-textures","Toggle Paint Textures",[this]{return page()&&page()->isVisible();},[this,display]{status->setText(display->setTexturesEnabled(!display->texturesEnabled()));},"*"});
             colorTextures=new Unbound::ColorTextureToolbar(this,*display,[this]{commands->invoke("color-display.toggle-textures","opengate-command-toolbar");});
         }
         if(inputCustomizationEnabled) {

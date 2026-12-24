@@ -20,6 +20,10 @@ class ColorDisplaySettings : public QObject {
                                            settingsProfilePath("ColorDisplay.json")));
         return instance;
     }
+    static bool showTextures() {
+        const auto display = shared();
+        return !display || display->texturesEnabled();
+    }
     ColorDisplaySettings(QObject *owner, QString location)
         : QObject(owner), path(std::move(location)) {
         QFile file(path);

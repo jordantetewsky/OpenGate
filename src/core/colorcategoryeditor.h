@@ -3,6 +3,8 @@
 #include "colorpalette.h"
 #include "colorcategorytree.h"
 #include "colorpresetpaint.h"
+#include "colordisplaysettings.h"
+#include <QTreeWidgetItemIterator>
 #include <QDropEvent>
 #include <QInputDialog>
 #include <QMenu>
@@ -31,6 +33,19 @@ class ColorCategoryEditor : public QWidget {
         tree->setDefaultDropAction(Qt::MoveAction);
         tree->setObjectName("openGatePaletteCategories");
         box->addWidget(tree);
+        if (auto display = ColorDisplaySettings::shared())
+            display->subscribe(this, [this](bool) {
+                for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+                    auto *row = *it;
+                    if (!row->parent()) continue;
+                    const auto id = row->data(0, Qt::UserRole).toString();
+                    for (const auto &preset : model.presets)
+                        if (preset.id == id) {
+                            row->setIcon(0, gripIcon(&preset));
+                            break;
+                        }
+                }
+            });
         auto buttons = new QHBoxLayout;
         auto add = new QPushButton("New Category"), remove = new QPushButton("Remove Category");
         rename = new QPushButton("Rename");
@@ -229,7 +244,7 @@ class ColorCategoryEditor : public QWidget {
             for (int y : {3, 7, 11})
                 painter.drawEllipse(QPointF(x, y), .8, .8);
         if (preset)
-            paint.fill(painter, QRectF(13, 1, 20, 12), *preset);
+            paint.fill(painter, QRectF(13, 1, 20, 12), *preset, {}, ColorDisplaySettings::showTextures());
         return QIcon(icon);
     }
     ColorPalette::Data model;

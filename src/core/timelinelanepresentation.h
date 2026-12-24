@@ -35,16 +35,22 @@ class TimelineLanePresentation : public QObject {
         }
         scene = expected;
         underlays = std::move(next);
-        if (damage.isEmpty()) return true;
+        notify(damage);
+        return true;
+    }
+
+  private:
+    void notify(const QList<QRectF> &damage) {
+        if (damage.isEmpty()) return;
         ++paintRevision;
         for (int i = listeners.size() - 1; i >= 0; --i)
             if (!listeners.at(i).owner) listeners.removeAt(i);
         const auto current = listeners;
         for (const auto &listener : current)
             if (listener.owner) listener.changed(damage);
-        return true;
     }
 
+  public:
     LaneBackgroundReplay::Underlays current() const {
         return scene && view && view->scene() == scene ? underlays : LaneBackgroundReplay::Underlays{};
     }
@@ -111,6 +117,16 @@ class TimelineLanePresentation : public QObject {
     };
     explicit TimelineLanePresentation(QGraphicsView *view) : QObject(view), view(view) {
         setObjectName("openGateLanePresentation");
+        if (auto display = ColorDisplaySettings::shared())
+            display->subscribe(this, [this](bool) {
+                QList<QRectF> damage;
+                for (const auto &row : current()) {
+                    const auto style = row.lane.appearance();
+                    if (style.texture != "flat" && style.strength > 0)
+                        appendBounds(damage, row);
+                }
+                notify(damage);
+            });
     }
 
     QPointer<QGraphicsView> view;

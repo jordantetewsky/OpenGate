@@ -114,7 +114,7 @@ class ColorTextureToolbar : public QObject {
         button->setText("Textures");
         button->setIcon(QIcon(new TextureToolbarGlyph));
         button->setIconSize(QSize(20, 20));
-        button->setAccessibleName("Clip textures");
+        button->setAccessibleName("Paint textures");
         const int side = anchor ? qMax(24, anchor->height()) : 30;
         button->setFixedSize(side, side);
         const int position = anchor ? layout->indexOf(anchor) : -1;
@@ -143,8 +143,8 @@ class ColorTextureToolbar : public QObject {
             if (auto button = control.button.data()) {
                 const QSignalBlocker blocked(button);
                 button->setChecked(settings.texturesEnabled());
-                button->setToolTip(settings.texturesEnabled() ? "Clip textures: On"
-                                                              : "Clip textures: Off");
+                button->setToolTip(settings.texturesEnabled() ? "Paint textures: On"
+                                                              : "Paint textures: Off");
                 button->setAccessibleDescription(button->toolTip());
             }
     }

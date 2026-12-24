@@ -2,6 +2,7 @@
 #pragma once
 #include "../../core/clipcolorassignment.h"
 #include "../../core/colorpresetpaint.h"
+#include "../../core/colordisplaysettings.h"
 #include "fairlightgraphics.h"
 #include "nativefairlightclipidentity.h"
 #include <QPainterPath>
@@ -143,7 +144,8 @@ class WindowsFairlightClipsPaint {
                 mask.addRoundedRect(local.adjusted(1, 1, -1, -1), qMax(0, radius - 1), qMax(0, radius - 1));
                 painter.setRenderHint(QPainter::Antialiasing);
                 painter.setClipPath(mask);
-                raster.fill(painter, QRectF(QPointF(), QSizeF(size)), cache->assignment->paint, local);
+                raster.fill(painter, QRectF(QPointF(), QSizeF(size)), cache->assignment->paint, local,
+                            ColorDisplaySettings::showTextures());
             }
             cache->size = size;
             cache->local = local;

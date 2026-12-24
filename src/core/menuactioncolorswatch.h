@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpresetpaint.h"
+#include "colordisplaysettings.h"
 #include <QEvent>
 #include <QMenu>
 #include <QPainter>
@@ -52,6 +53,8 @@ class MenuActionColorSwatch : public QObject {
             setAttribute(Qt::WA_TransparentForMouseEvents);
             setAttribute(Qt::WA_NoSystemBackground);
             setFocusPolicy(Qt::NoFocus);
+            if (auto display = ColorDisplaySettings::shared())
+                display->subscribe(this, [this](bool) { update(); });
             hide();
         }
 
@@ -70,7 +73,7 @@ class MenuActionColorSwatch : public QObject {
                 shape.addEllipse(bounds);
             p.save();
             p.setClipPath(shape);
-            paint.fill(p, bounds, preset);
+            paint.fill(p, bounds, preset, {}, ColorDisplaySettings::showTextures());
             p.restore();
             p.setPen(QPen(Qt::black, 1));
             p.setBrush(Qt::NoBrush);

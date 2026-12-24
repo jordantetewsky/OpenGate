@@ -13,6 +13,7 @@ class MacNativeFairlightLaneTiles {
   public:
     struct Tile {
         QJsonObject appearance;
+        bool textures;
         QRect bounds, visible;
         MacNativeFairlightPixmap::Pixmap pixmap;
     };
@@ -36,6 +37,7 @@ class MacNativeFairlightLaneTiles {
         QHash<QString, Tile> next;
         QVector<MacNativeFairlightHeaderTint::Row> nextHeaders;
         bool changed = false;
+        const bool textures = ColorDisplaySettings::showTextures();
         for (const auto &row : *rows) {
             if (row.bounds.isEmpty() || (!row.busChannel && row.audioIndex < 0)) continue;
             const auto key = row.busChannel ? MacNativeFairlightBusIdentity::key(*row.busChannel) :
@@ -51,11 +53,11 @@ class MacNativeFairlightLaneTiles {
             if (visible.isEmpty() || qint64(visible.width()) * visible.height() > 2 * 1024 * 1024) continue;
             const auto appearance = paint->json();
             const auto previous = tiles.constFind(key);
-            if (previous != tiles.cend() && previous->appearance == appearance &&
+            if (previous != tiles.cend() && previous->appearance == appearance && previous->textures == textures &&
                 previous->bounds.size() == bounds.size() && previous->visible.size() == visible.size() &&
                 previous->visible.topLeft() - previous->bounds.topLeft() == visible.topLeft() - bounds.topLeft()) {
                 changed |= previous->visible != visible;
-                next.insert(key, {appearance, bounds, visible, previous->pixmap});
+                next.insert(key, {appearance, textures, bounds, visible, previous->pixmap});
                 continue;
             }
             QImage image(visible.size(), QImage::Format_ARGB32_Premultiplied);
@@ -68,7 +70,7 @@ class MacNativeFairlightLaneTiles {
             }
             auto pixmap = api.create(image, 0);
             if (pixmap.resource) {
-                next.insert(key, {appearance, bounds, visible, std::move(pixmap)});
+                next.insert(key, {appearance, textures, bounds, visible, std::move(pixmap)});
                 changed = true;
             }
         }

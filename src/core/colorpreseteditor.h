@@ -83,8 +83,6 @@ class ColorPresetEditor : public QWidget {
         for (int i = 0; i < ids.size(); ++i)
             texture->addItem(names[i], ids[i]);
         form->addRow("Texture for this preset", texture);
-        opacity = number(0, 100);
-        form->addRow("Paint opacity %", opacity);
         strength = sliderField("Texture opacity %", "openGateTextureOpacity", 0, 100);
         scale = sliderField("Texture scale %", "openGateTextureScale",
                             ColorPreset::minimumTextureScale, ColorPreset::maximumTextureScale);
@@ -224,13 +222,6 @@ class ColorPresetEditor : public QWidget {
                 changed();
             }
         });
-        connect(opacity, qOverload<double>(&QDoubleSpinBox::valueChanged), this,
-                [this](double value) {
-                    if (!rendering) {
-                        draft.opacity = value / 100;
-                        changed();
-                    }
-                });
         connect(revert, &QPushButton::clicked, this, [this] {
             pick->dismissPicker();
             draft = saved;
@@ -273,7 +264,7 @@ class ColorPresetEditor : public QWidget {
     QLineEdit *name, *hex;
     QCheckBox *gradient;
     QComboBox *stop, *angle, *texture;
-    QDoubleSpinBox *position, *stopAlpha, *strength, *opacity, *scale;
+    QDoubleSpinBox *position, *stopAlpha, *strength, *scale;
     QSlider *hue, *saturation, *lightness;
     QPushButton *add, *remove, *revert, *updateButton;
     ColorPickerButton *pick;
@@ -408,7 +399,6 @@ class ColorPresetEditor : public QWidget {
         scale->setValue(draft.textureScale);
         strength->parentWidget()->setEnabled(draft.texture != "flat");
         scale->parentWidget()->setEnabled(draft.texture != "flat");
-        opacity->setValue(draft.opacity * 100);
         rendering = false;
         refreshStatus();
     }

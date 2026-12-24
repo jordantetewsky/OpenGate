@@ -27,6 +27,8 @@ class MacNativeFairlightLanePaint : public QObject {
   public:
     MacNativeFairlightLanePaint(QObject *parent, std::function<bool()> enabled)
         : QObject(parent), enabled(std::move(enabled)) {
+        if (auto display = ColorDisplaySettings::shared())
+            display->subscribe(this, [this](bool) { refresh(true); });
         qApp->installEventFilter(this);
         refresh();
     }

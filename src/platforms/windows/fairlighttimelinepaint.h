@@ -14,6 +14,11 @@ namespace Unbound {
 class WindowsFairlightTimelinePaint final : public QObject {
   public:
     explicit WindowsFairlightTimelinePaint(QObject *parent) : QObject(parent) {
+        if (auto display = ColorDisplaySettings::shared())
+            display->subscribe(this, [this](bool) {
+                clipPaint.historyChanged();
+                refreshSoon();
+            });
         qApp->installEventFilter(this);
         if (auto activity = NativeCommandActivity::shared())
             activity->subscribe(this, [this](const QString &reason) {
@@ -51,6 +56,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
     using Color = WindowsFairlightGraphics::Color;
     struct Tile {
         QJsonObject appearance;
+        bool textures;
         QRect bounds, visible;
         std::shared_ptr<WindowsFairlightGraphics::Pixmap> pixmap;
     };
@@ -164,6 +170,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
 
         QHash<QString, Tile> next;
         QHash<int, QPair<QRect, LaneColor>> headers;
+        const bool textures = ColorDisplaySettings::showTextures();
         bool changed = geometryChanged && !tiles.isEmpty();
         if (!provided->isEmpty()) {
             const auto rows = WindowsNativeFairlightRows::snapshot(controls);
@@ -183,7 +190,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
                 if (visible.isEmpty() || qint64(visible.width()) * visible.height() > 2 * 1024 * 1024) continue;
                 const auto appearance = lane->json();
                 const auto cached = tiles.constFind(key);
-                if (!geometryChanged && cached != tiles.cend() && cached->appearance == appearance && cached->bounds == bounds && cached->visible == visible) {
+                if (!geometryChanged && cached != tiles.cend() && cached->appearance == appearance && cached->textures == textures && cached->bounds == bounds && cached->visible == visible) {
                     next.insert(key, *cached);
                     continue;
                 }
@@ -197,7 +204,7 @@ class WindowsFairlightTimelinePaint final : public QObject {
                 }
                 if (auto pixmap = binding().api.image(tile)) {
                     changed = true;
-                    next.insert(key, {appearance, bounds, visible, std::move(pixmap)});
+                    next.insert(key, {appearance, textures, bounds, visible, std::move(pixmap)});
                 }
             }
         }

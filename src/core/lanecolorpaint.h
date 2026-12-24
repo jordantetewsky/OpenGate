@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpresetpaint.h"
+#include "colordisplaysettings.h"
 #include "lanecolor.h"
 #include <QImage>
 #include <QCache>
@@ -34,7 +35,8 @@ class LaneColorPaint {
         const auto visible = laneBounds.intersected(damage);
         if (visible.isEmpty()) return;
         const auto style = lane.appearance();
-        const bool textured = style.texture != "flat" && style.strength > 0;
+        const bool textured = style.texture != "flat" && style.strength > 0 &&
+                              ColorDisplaySettings::showTextures();
         if (material == Material::Texture && !textured) return;
         if (material == Material::Color || (material == Material::Complete && !textured)) {
             target.save();
