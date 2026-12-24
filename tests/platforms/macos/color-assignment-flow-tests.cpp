@@ -67,6 +67,33 @@ int main(int argc, char **argv) {
         document.history.redo(); document.history.redo(); document.history.redo(); settle();
         check(trim == 8 && display->presetId(clip) == b.id, "Redo traverses ordinary/custom events in original order");
         auto adapter = Unbound::TimelineClipColorPreview::ensure(&view, &palette, &document);
+        {
+            Unbound::ClipColorSelector selector(&main, palette, files.path()+"/selector.json");
+            const int before = document.history.index();
+            const auto saved = document.read(clip).bytes;
+            check(selector.open(adapter), "selector opens on selected native clip");
+            selector.advance(1); settle();
+            const auto preview = display->regions();
+            check(!preview.isEmpty() && preview.front().style && preview.front().style->id != b.id,
+                  "browsed paint replaces the display region immediately");
+            check(document.history.index() == before && document.read(clip).bytes == saved &&
+                  display->presetId(clip) == b.id, "selector browsing does not write document history");
+            selector.cancel(); settle();
+            check(!Unbound::ClipColorSelector::active() && document.read(clip).bytes == saved,
+                  "selector cancel preserves original assignment");
+            check(!display->regions().isEmpty() && display->regions().front().style->id == b.id,
+                  "cancel restores original displayed paint");
+            check(Unbound::ClipColorSelector::invokeHeld(Qt::Key_P,[&]{return selector.open(adapter);}),
+                  "held native command opens selector");
+            selector.advance(1); settle();
+            check(Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) &&
+                  document.history.index() == before+1, "held release commits once");
+            const auto committed = document.read(clip).bytes;
+            check(!Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) &&
+                  document.read(clip).bytes == committed, "duplicate release cannot commit");
+            document.history.undo(); settle();
+            check(display->presetId(clip) == b.id, "selector Undo restores original paint");
+        }
         document.rejectNext = true;
         const auto beforeReject = document.read(clip).bytes;
         check(adapter->applySelected(a) == 0 && document.read(clip).bytes == beforeReject && display->presetId(clip) == b.id,
@@ -83,10 +110,10 @@ int main(int argc, char **argv) {
         QAction *stock = nullptr;
         for (auto action : menu.actions()) if (action->objectName() == "openGateNativeClipColor_Purple") stock = action;
         check(stock, "candidate native swatch row routes to the common assignment operation");
-        const int count = document.history.count();
+        const int count = document.history.index();
         if (stock) stock->trigger(); menu.hide(); settle();
         check(!document.read(clip).present && document.read(clip).nativeColor == "ClipColorPurple" &&
-              originalCalls == 0 && document.history.count() == count+1,
+              originalCalls == 0 && document.history.index() == count+1,
               "stock selection replaces custom metadata/fallback in exactly one host event without replay");
         document.history.undo(); settle();
         check(display->presetId(clip) == b.id, "Undo native replacement restores the full custom paint");

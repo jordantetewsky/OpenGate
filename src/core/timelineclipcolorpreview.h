@@ -46,6 +46,7 @@ class TimelineClipColorPreview : public QObject {
         }
         return found;
     }
+    QGraphicsView *nativeView() const {return view;}
     bool persistent() const { return document && document->isActive(); }
     void requestReload() { if (restore) restore->request(); }
     ~TimelineClipColorPreview() override {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "clipcolorpresetcommands.h"
+#include "clipcolorselector.h"
 #include "clipcolornativecommands.h"
 #include "isolatednativeaction.h"
 #include "mediapoolclipcolorpreview.h"
@@ -46,8 +47,14 @@ class ClipColorPreviewCommands : public QObject {
         if (palette)
             presets = new ClipColorPresetCommands(
                 this, commands, *palette, [this](QWidget *origin) { return timeline(origin); });
-        if (palette)
+        if (palette) {
+            selector = new ClipColorSelector(this, *palette);
+            commands->add({"clip-color.selector", "Clip Color Selector",
+                [alive] { return alive && ClipColorSelector::canOpen(alive->timeline(alive->focus())); },
+                [alive] { if (alive) alive->selector->open(alive->timeline(alive->focus())); },
+                "frameConformTimelines"});
             new NativeTimelineClipPaintDiscovery(this);
+        }
         nativeAssignments = new ClipColorNativeCommands(this,
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(
@@ -77,6 +84,7 @@ class ClipColorPreviewCommands : public QObject {
             TimelineLaneCommands::headerControls(parent, *sharedPalette, context, openLaneManager()) : nullptr;
     }
     ~ClipColorPreviewCommands() override {
+        delete selector;
         for (const auto &entry : menus)
             for (auto action : {entry.separator, entry.red, entry.manager})
                 if (action)
@@ -102,6 +110,7 @@ class ClipColorPreviewCommands : public QObject {
     ColorPalette *sharedPalette = nullptr;
     QPointer<ClipColorAssignmentBackend> document;
     ClipColorPresetCommands *presets = nullptr;
+    ClipColorSelector *selector = nullptr;
     NativeClipColorActions *nativeColors = nullptr;
     NativeClipColorMenus *nativeMenus = nullptr;
     ClipColorNativeCommands *nativeAssignments = nullptr;

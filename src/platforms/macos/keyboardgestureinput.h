@@ -2,6 +2,7 @@
 #pragma once
 #include "keyboardheldeditadapter.h"
 #include "keyboardchordinput.h"
+#include "../../core/clipcolorselector.h"
 #include "../../core/keyboarddoubletap.h"
 #include "../../core/keyboardgesturecontext.h"
 #include "../../core/keyboarddoubletapprofiles.h"
@@ -25,6 +26,7 @@ public:
     using Profile=std::function<QString()>;
     std::function<QJsonObject()> nativeHeldBindings,nativeSpeedEditorActions;
     std::function<bool(QString)> invokeNativeSpeedEditorAction;
+    std::function<bool(int)> invokeClipColorSelector;
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
     using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
@@ -77,8 +79,13 @@ protected:
         if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
-        if(!eligible(qobject_cast<QWidget *>(receiver)) || (profile && profile()!=preset)){cancel();return false;}
         auto *keyEvent=static_cast<QKeyEvent *>(event);
+        if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {
+            ClipColorSelector::releaseHeld(keyEvent->key());
+            return true;
+        }
+        if(ClipColorSelector::inputActive())return false;
+        if(!eligible(qobject_cast<QWidget *>(receiver)) || (profile && profile()!=preset)){cancel();return false;}
         if(!keyEvent->key() || keyEvent->key()==Qt::Key_unknown)return false;
         auto key=std::uint32_t(keyEvent->key()|int(keyEvent->modifiers()));
         const auto physical=keyEvent->key();
@@ -91,12 +98,16 @@ protected:
             if(chordInput.handle(QApplication::focusWidget(),keyEvent,allow)){event->accept();return true;}
         }
 
-        if(type==QEvent::KeyRelease && nativeActionKeys.remove(physical))return true;
         if(!speedEditorAction.isEmpty() && invokeNativeSpeedEditorAction && !held.active()) {
             if(type==QEvent::ShortcutOverride){event->accept();return true;}
             if(type==QEvent::KeyPress){
-                if(!keyEvent->isAutoRepeat() && !nativeActionKeys.contains(physical))invokeNativeSpeedEditorAction(speedEditorAction);
-                nativeActionKeys.insert(physical);return true;
+                if(!keyEvent->isAutoRepeat() && !nativeActionKeys.contains(physical)) {
+                    nativeActionKeys.insert(physical);
+                    if(speedEditorAction=="clip-color-selector") {
+                        if(invokeClipColorSelector)invokeClipColorSelector(physical);
+                    } else invokeNativeSpeedEditorAction(speedEditorAction);
+                }
+                return true;
             }
         }
         const auto holdBinding=KeyboardHeldEditProfiles::decodeBinding(holdBindings.value(name).toObject());

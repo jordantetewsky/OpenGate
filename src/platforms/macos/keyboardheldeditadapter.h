@@ -38,7 +38,8 @@ public:
             operation==Operation::TransitionDuration?Native::Operation::TransitionDuration:operation==Operation::Slide?Native::Operation::Slide:Native::Operation::Invalid;
         const auto result=session.begin(selected);
         if(!result.ok || !result.active){finish();return result.reason.isEmpty()?QString("Native edit could not begin."):result.reason;}
-        KeyboardHeldJogCapture::begin();timer.start();logEvent("keyboard-held-edit.begin",{{"operation",int(operation)}});return {};
+        if(!KeyboardHeldJogCapture::begin()){finish(false);return "Physical jog is already owned by another operation.";}
+        timer.start();logEvent("keyboard-held-edit.begin",{{"operation",int(operation)}});return {};
     }
     bool move(int delta) {
         if(!active())return false;

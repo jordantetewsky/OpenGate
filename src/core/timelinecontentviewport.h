@@ -86,8 +86,8 @@ public:
             }
             if(!visible.isEmpty())updates->schedulePaint(visible);
         };
-        if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(updates,[this]{
-            updates->commandCompleted();
+        if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(updates,[this](const QList<QRectF> &damage){
+            if(updates->damaged)updates->damaged(damage);
         });
         updates->repaint=[this]{if(!arranging)updates->schedulePaint(QRegion(layer->rect()));};
         updates->paintReady=[this](const QRegion &region){layer->update(region);};

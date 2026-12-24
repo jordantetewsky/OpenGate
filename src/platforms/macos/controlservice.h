@@ -64,6 +64,16 @@ public:
         heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
         auto *trackpad=new TrackpadRuntime(trackpadPreferences,this);
         trackpadRuntime=trackpad;
+        ClipColorSelector::setWheelSuppression([runtime=trackpadRuntime]{return runtime && runtime->selectorOwnsWheel();});
+        using JogOwner=KeyboardHeldJogCapture::Owner;
+        ClipColorSelector::setPhysicalJogPort({
+            [runtime=speedEditorRuntime,adapter=heldAdapter]{
+                return runtime && adapter && !adapter->active() &&
+                    runtime->prepareKeyboardJog().isEmpty() && KeyboardHeldJogCapture::begin(JogOwner::ColorSelector);
+            },
+            []{return KeyboardHeldJogCapture::take(JogOwner::ColorSelector);},
+            []{KeyboardHeldJogCapture::end(JogOwner::ColorSelector);}
+        });
         trackpad->heldEditActive=[adapter=heldAdapter]{return adapter && adapter->active();};
         trackpad->heldEditMotion=[adapter=heldAdapter](int delta){return adapter && adapter->move(delta);};
         trackpad->finishHeldEdit=[adapter=heldAdapter]{if(adapter)adapter->finish();};
@@ -87,6 +97,7 @@ public:
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
         keyboardInput->invokeNativeSpeedEditorAction=[this](QString id){return invokeSpeedEditorKeyboardAction(id);};
+        keyboardInput->invokeClipColorSelector=[this](int key){return ClipColorSelector::invokeHeld(key,[this]{return controls && controls->invokeWorkflowCommand("clip-color.selector");});};
         connectKeyboardLayers();
 #endif
         logEvent("controls.ready",{{"visible",controls->isVisible()},{"startup","native-workspace"}});
@@ -115,6 +126,9 @@ public:
     }
     ~ControlService() override {
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
+        if(auto *selector=ClipColorSelector::active())selector->cancel();
+        ClipColorSelector::setPhysicalJogPort({});
+        ClipColorSelector::setWheelSuppression({});
         delete keyboardInput.data();
 #endif
         delete controls.data();

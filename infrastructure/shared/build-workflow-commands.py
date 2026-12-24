@@ -39,7 +39,8 @@ if args.input_customization_preview and args.platform=='macos':
                                   ('shuttle','Shuttle'),('jog','Jog'),('scroll','Scroll')]]
 if args.color_manager:
     commands += [('color-manager.open','Clips & Tracks Color Manager'),
-                 ('color-display.toggle-textures','Toggle Clip Textures')]
+                 ('color-display.toggle-textures','Toggle Clip Textures'),
+                 ('clip-color.selector','Clip Color Selector')]
 manifest=[]
 for command,label in commands:
     filename='OpenGate - '+label+'.py'

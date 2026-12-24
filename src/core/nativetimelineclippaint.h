@@ -31,6 +31,9 @@ class NativeTimelineClipPaint : public QWidget {
             schedule();
         };
         updates->suspended = [this] { schedule(); };
+        if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(this,[this](const QList<QRectF> &){
+            if(usesOriginalViewport(this->view))schedule();
+        });
         if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &) {
             if (usesOriginalViewport(this->view)) schedule();
         });

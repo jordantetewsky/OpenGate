@@ -10,6 +10,7 @@
 #include "trackpadhaptics.h"
 #include "trackpadmousedrag.h"
 #include "../../core/trackpadpreferences.h"
+#include "../../core/clipcolorselector.h"
 #include "../../core/trackpadcontactevidence.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
@@ -38,6 +39,7 @@ public:
     std::function<bool(int)> heldEditMotion;
     std::function<void()> finishHeldEdit;
     std::function<bool(const QKeySequence &)> isExtendEditShortcut;
+    bool selectorOwnsWheel() {return hardware.suppressWheel(false)!=0;}
     bool editingGestureActive() const {return contactCount>0 && (continuousGesture || heldGesture || mouseDrag.active());}
     bool selectKeyboardMode(const QString &id){if(!preferences->value().enabled)return false;cancel();return keyboardMode.select(id); }
     ~TrackpadRuntime() override {preferences->changed={};if(qApp)qApp->removeEventFilter(this);cancel();hardware.stop();}
@@ -62,7 +64,8 @@ private:
     int pending=0,pendingContinuous=0;
     QString pendingCommand;
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false,routeLogged=false;
-    int contactCount=0;
+    int contactCount=0,selectorRemainder=0;
+    bool selectorGesture=false,selectorBrowsing=false;
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
     void cancel(){mouseDrag.finish(false);timer.stop();keyboardMode.finish();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();contactEvidence.reset();}
@@ -91,7 +94,7 @@ private:
             logEvent("trackpad.edit-chord.native-shortcut",{{"fingers",contactCount}});
         if(event->type()==QEvent::Show && receiver->objectName()=="widgetEditTimelinePlayer")QTimer::singleShot(0,this,[this]{if(!playbackGesture)playback.discover();});
         if(event->type()==QEvent::KeyPress)playback.cancelResume();
-        if(event->type()==QEvent::NativeGesture && pinchEnabled && !QApplication::activeModalWidget() &&
+        if(event->type()==QEvent::NativeGesture && !ClipColorSelector::inputActive() && pinchEnabled && !QApplication::activeModalWidget() &&
            !QApplication::activePopupWidget() && commands.page()=="edit") {
             const bool owned=hardware.suppressWheel(false)!=0;
             auto &gesture=*static_cast<QNativeGestureEvent *>(event);
@@ -154,13 +157,14 @@ private:
             if(!evidence.isEmpty())QTimer::singleShot(0,this,[evidence]{logEvent("trackpad.gesture.contacts",evidence);});
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
             if(sample.fingers && !contactCount) {
+                selectorGesture=ClipColorSelector::inputActive();selectorRemainder=0;selectorBrowsing=false;
                 gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;lastRouteJog=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             const auto before=previousContact;previousContact=sample;
             const bool sameContacts=before.fingers==sample.fingers && before.identity==sample.identity && sample.fingers>=3;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
-            if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
+            if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && (selectorGesture || commands.hasPage(contactCount,page))) {
                 gestureRouted=true;routeLogged=false;commands.begin(contactCount,physics.combined());
             }
             if(delta && gestureRouted && !mouseDrag.active())route(delta,sample.time);
@@ -172,7 +176,7 @@ private:
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
                 TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,ordinaryJog?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection});
             }
-            if(!contactCount && (commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
+            if(!contactCount && (selectorGesture || ClipColorSelector::inputActive() || commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
         }
         if(!contactCount && !pending)keyboardMode.finish();
         // An admitted sparse jog step or discrete command should leave on the
@@ -244,6 +248,24 @@ private:
         frame.coasting=coasting;monitorCoasting=coasting;TrackpadMonitorFeed::publish(frame);
     }
     void route(int delta,double now) {
+        if(auto *selector=ClipColorSelector::active()) {
+            pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
+            if(!selectorGesture)return;
+            monitorAction="Clip Color Selector";
+            const bool positive=(delta>0)!=preferences->value().motion.invert;
+            if(physics.axis()==TrackpadPhysics::Axis::Vertical) {
+                if(selectorBrowsing)return;
+                if(positive)selector->cancel();else selector->confirm();
+                blockedUntilLift=true;cancel();
+            } else {
+                selectorBrowsing=true;
+                selectorRemainder+=positive?std::abs(delta):-std::abs(delta);
+                const int steps=selectorRemainder/3;selectorRemainder%=3;
+                selector->advance(steps);
+            }
+            return;
+        }
+        if(selectorGesture){blockedUntilLift=true;cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
