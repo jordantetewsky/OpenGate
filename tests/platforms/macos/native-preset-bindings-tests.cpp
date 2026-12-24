@@ -39,6 +39,11 @@ int main(int argc,char **argv){
  check(Unbound::NativeSpeedEditorKeyboardBindings::bindings(held).value("R").toObject()["operation"].toInt()==int(Unbound::KeyboardHeldEditSession::Operation::Roll),"native Roll shortcut maps to the held edit transaction");
  const auto heldConflict=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{roll,{s}},{stabilize,{s}}}));
  check(Unbound::NativeSpeedEditorKeyboardBindings::bindings(heldConflict).isEmpty(),"native held operation cannot intercept a conflicting native key");
+ const QString selector="OpenGate - Clip Color Selector";
+ const auto selectorPreset=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{selector,{QKeySequence("P")}}}));
+ check(Unbound::NativeSpeedEditorKeyboardBindings::actions(selectorPreset).value("P").toString()=="clip-color-selector","native selector shortcut enters the held command route");
+ const auto selectorConflict=Unbound::NativePresetBindings::decode(config,nativePresetFixture({{selector,{s}},{stabilize,{s}}}));
+ check(Unbound::NativeSpeedEditorKeyboardBindings::actions(selectorConflict).isEmpty(),"selector does not steal a conflicting native shortcut");
  auto save=[&](const QString &name,const QByteArray &data){QSaveFile f((name.endsWith(".py")?scriptDirectory:presetDirectory)+'/'+name);f.open(QIODevice::WriteOnly);f.write(data);f.commit();};
  save("config.user.xml",config);save("keyboard.preset.xml",xml);
  qunsetenv("OPENGATE_NATIVE_PRESET_SHORTCUTS");qputenv("OPENGATE_PRESET_DIRECTORY",presetDirectory.toUtf8());
