@@ -2,6 +2,7 @@
 #pragma once
 #include "trackpadmonitorfeed.h"
 #include "trackpadgestureart.h"
+#include "clipcolorarc.h"
 #include <QPainter>
 #include <QElapsedTimer>
 #include <cmath>
@@ -28,9 +29,21 @@ public:
         });
     }
     QSize sizeHint() const override {return QSize(320,250);}
-    ~TrackpadGestureMonitor() override {if(subscribed)TrackpadMonitorFeed::subscribe({});}
+    ~TrackpadGestureMonitor() override {
+        if(subscribed) { TrackpadMonitorFeed::subscribe({}); ClipColorArc::observe({}); }
+    }
 protected:
     void showEvent(QShowEvent *) override {
+        ClipColorArc::observe([this](const ClipColorArc::Frame &next) {
+            arc = next;
+            if (!arc.active && arc.index < 0 && frame.action == "Clip Color Selector")
+                frame.action.clear();
+            update();
+        });
+        if (auto display = ColorDisplaySettings::shared(); display && !displayObserved) {
+            displayObserved = true;
+            display->subscribe(this,[this](bool){if (isVisible() && arc.index >= 0) update();});
+        }
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
             if(next.fingers>0 && frame.fingers==0){trails={};if(frame.coasting)clickPulse=false;}
             const auto actionName=next.action.toLower();
@@ -53,14 +66,17 @@ protected:
                     frame.points={.5f-spacing,.5f,.5f+spacing,.5f};frame.pointCount=2;
                 }
             }
-            if(!next.action.isEmpty())lastAction=next.action;
+            if(!next.action.isEmpty() && next.action != "Clip Color Selector") {
+                lastAction=next.action;
+                if (!arc.active) arc = {};
+            }
             for(int i=0;frame.fingers && i<frame.pointCount && i<4;++i){auto &trail=trails[i];trail.append(QPointF(frame.points[i*2],1-frame.points[i*2+1]));if(trail.size()>48)trail.removeFirst();}
             if(!redraw.isActive())redraw.start();
         });
         update();
     }
     void hideEvent(QHideEvent *) override {
-        if(subscribed)TrackpadMonitorFeed::subscribe({});subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};
+        if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};
     }
     void resizeEvent(QResizeEvent *event) override {sticky->setGeometry(10,height()-25,width()-20,22);QWidget::resizeEvent(event);}
     void paintEvent(QPaintEvent *) override {
@@ -68,6 +84,14 @@ protected:
         const auto fg=palette().color(QPalette::WindowText);
         const QRectF canvas(10,30,std::max(1,width()-20),std::max(1,height()-85));
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
+        if (arc.active || (arc.index >= 0 && sticky->isChecked())) {
+            ClipColorArc::draw(p, canvas.adjusted(4,4,-4,-4), arc, arcPaint);
+            p.setPen(fg);
+            p.drawText(QRect(10,4,width()-20,23), Qt::AlignVCenter, tr("Clip Color Selector"));
+            p.drawText(QRect(10,height()-47,width()-20,20), Qt::AlignVCenter,
+                arc.active ? tr("Right-click to cancel") : arc.swatches[arc.index].paint.name);
+            return;
+        }
         const bool active=frame.coasting || frame.fingers>=3 || (frame.fingers==2 && frame.magnification!=0);
         const QString action=active && !frame.action.isEmpty()?frame.action:sticky->isChecked()?lastAction:QString();
         const bool assigned=!action.isEmpty() && action!=tr("Unassigned");
@@ -93,6 +117,9 @@ protected:
     }
 private:
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
+    ClipColorArc::Frame arc;
+    ColorPresetPaint arcPaint;
+    bool displayObserved=false;
     bool navigating=false;
     QTimer redraw;QElapsedTimer animation;double animationPhase=0;
     bool subscribed=false,clickPulse=false;

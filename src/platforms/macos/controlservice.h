@@ -64,7 +64,11 @@ public:
         heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
         auto *trackpad=new TrackpadRuntime(trackpadPreferences,this);
         trackpadRuntime=trackpad;
-        ClipColorSelector::setWheelSuppression([runtime=trackpadRuntime]{return runtime && runtime->selectorOwnsWheel();});
+        ClipColorSelector::setInputPort({
+            [runtime=trackpadRuntime]{if(runtime) runtime->beginSelector();},
+            [runtime=trackpadRuntime](bool resume){if(runtime) runtime->endSelector(resume);},
+            [runtime=trackpadRuntime](const QWheelEvent &event){return runtime && runtime->selectorOwnsWheel(event);}
+        });
         using JogOwner=KeyboardHeldJogCapture::Owner;
         ClipColorSelector::setPhysicalJogPort({
             [runtime=speedEditorRuntime,adapter=heldAdapter]{
@@ -128,7 +132,7 @@ public:
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         if(auto *selector=ClipColorSelector::active())selector->cancel();
         ClipColorSelector::setPhysicalJogPort({});
-        ClipColorSelector::setWheelSuppression({});
+        ClipColorSelector::setInputPort({});
         delete keyboardInput.data();
 #endif
         delete controls.data();

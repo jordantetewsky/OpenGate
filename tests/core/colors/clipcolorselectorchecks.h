@@ -2,6 +2,7 @@
 #pragma once
 #include "../../../src/core/clipcolorselector.h"
 #include "assignmentdocumentfixture.h"
+#include "../../../src/core/trackpadgesturemonitor.h"
 #include "../workspace-callers/timelineviewportfixtures.h"
 
 namespace OpenGateTest {
@@ -54,5 +55,55 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
     check(reopened.open(adapter) && paintIds()==chosen,"remembered stable ID survives palette reordering");
     second->setSelected(false);TimelineViewportFixture::settle();
     check(!Unbound::ClipColorSelector::active(),"selection change cancels selector session");
+    second->setSelected(true);
+    Unbound::TrackpadGestureMonitor monitor(nullptr);
+    monitor.setAttribute(Qt::WA_DontShowOnScreen);
+    monitor.resize(440,270);
+    monitor.show();
+    TimelineViewportFixture::settle();
+    const auto idle = monitor.grab().toImage();
+    Unbound::ClipColorSelector stock(&view,palette,directory+"/stock.json");
+    check(Unbound::ClipColorSelector::invokeHeld(Qt::Key_P,[&]{return stock.open(adapter);}),
+          "open stock and custom palette with key held");
+    const auto start = paintIds();
+    const auto firstFrame = monitor.grab().toImage();
+    check(firstFrame != idle && start == QSet<QString>{"resolve-stock-orange"},
+          "monitor shows active picker and stock colors precede presets");
+    auto wheel = [&](int direction) {
+        QWheelEvent event(QPointF(80,80),QPointF(80,80),QPoint(0,20*direction),QPoint(0,120*direction),
+                          Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false,Qt::MouseEventNotSynthesized);
+        QApplication::sendEvent(view.viewport(),&event);
+    };
+    wheel(1);
+    check(paintIds()==QSet<QString>{"resolve-stock-apricot"} && monitor.grab().toImage()!=firstFrame,
+          "one notch moves one swatch despite a smaller pixel delta");
+    wheel(-1);
+    check(paintIds()==start,"one reverse notch returns to the first color");
+    QMouseEvent cancel(QEvent::MouseButtonPress,QPointF(5,5),Qt::RightButton,Qt::RightButton,Qt::NoModifier);
+    QApplication::sendEvent(view.viewport(),&cancel);
+    check(!Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) && monitor.grab().toImage()==idle &&
+          document.history.index()==before && paintIds()==QSet<QString>{red.id,green.id},
+          "right click restores both paints and the prior monitor; release stays canceled");
+    check(stock.open(adapter),"open latched selector");
+    QWidget *overlay = nullptr;
+    for (auto *candidate : view.findChildren<QWidget *>("openGateClipColorSelector"))
+        if (candidate->isVisible()) overlay = candidate;
+    if (overlay && overlay->isVisible()) {
+        overlay->grab();
+        const QPointF point(overlay->width()/2+39,29);
+        QMouseEvent click(QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(overlay,&click);
+        check(Unbound::ClipColorSelector::active() && document.history.index()==before &&
+              paintIds()==QSet<QString>{"resolve-stock-apricot"},"single click jumps without committing");
+        QMouseEvent apply(QEvent::MouseButtonDblClick,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(overlay,&apply);
+        check(!Unbound::ClipColorSelector::active() && document.history.index()==before+1 &&
+              !document.read(first).present && document.read(first).nativeColor=="ClipColorApricot" &&
+              document.read(second).nativeColor=="ClipColorApricot","double click commits native stock color once");
+        document.history.undo();
+        TimelineViewportFixture::settle();
+        check(paintIds()==QSet<QString>{red.id,green.id},"native stock Undo restores individual paints");
+    } else check(false,"selector overlay visible");
+    monitor.hide();
 }
 }

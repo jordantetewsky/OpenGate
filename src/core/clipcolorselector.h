@@ -3,6 +3,7 @@
 #include "atomicjsonfile.h"
 #include "clipcolorselectorview.h"
 #include "colorpresetmenu.h"
+#include "lanecolor.h"
 #include "timelineclipcolorpreview.h"
 #include <QApplication>
 #include <QElapsedTimer>
@@ -30,7 +31,12 @@ public:
     static void setPhysicalJogPort(PhysicalJogPort value){jogPort()=std::move(value);}
     static bool invokeHeld(int key,const std::function<bool()> &invoke){QScopedValueRollback<int> held(requestedKey(),key);return invoke && invoke();}
     static bool releaseHeld(int key){auto selector=active();if(!selector || selector->heldKey!=key)return false;selector->releaseKey();return true;}
-    static void setWheelSuppression(std::function<bool()> predicate){wheelSuppression()=std::move(predicate);}
+    struct InputPort {
+        std::function<void()> begin;
+        std::function<void(bool)> end;
+        std::function<bool(const QWheelEvent &)> suppress;
+    };
+    static void setInputPort(InputPort value) { inputPort() = std::move(value); }
     static bool inputActive(){return active()!=nullptr;}
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
     bool open(TimelineClipColorPreview *adapter) {
@@ -44,6 +50,8 @@ public:
         if(!parent || !parent->isVisible())return false;
         targets=TimelineClipSelection::selected(view);bindings=TimelineClipColorBindings::find(view);
         if(targets.isEmpty() || !bindings){targets.clear();bindings=nullptr;return false;}
+        for (const auto &stock : LaneColor::resolveSwatches())
+            swatches.append({stock, "Resolve"});
         QString category;const auto &state=palette.state();
         ColorPresetMenu::addCategoryRows(state.categories,state.presets,state.presets.size(),
             [&](const QString &name){category=name;},[&](int i){swatches.append({state.presets[i],category});});
@@ -52,14 +60,17 @@ public:
         for(int i=0;i<swatches.size();++i)if(swatches[i].paint.id==preferred){index=i;break;}
         heldKey=requestedKey();browsed=false;wheelRemainder=0;opened.start();
         overlay=new ClipColorSelectorView(parent);overlay->setPalette(swatches,index);
-        overlay->chosen=[this](int selected){choose(selected);confirm();};
+        overlay->chosen=[this](int selected){choose(selected);};
+        overlay->applied=[this]{confirm();};
+        overlay->dismissed=[this]{cancel();};
         position();current()=this;qApp->installEventFilter(this);overlay->show();overlay->raise();
         for(auto *surface:TimelineClipSelection::views(view))if(surface->scene())
             selectionConnections.append(connect(surface->scene(),&QGraphicsScene::selectionChanged,this,[this]{
                 QTimer::singleShot(0,this,[this]{if(active()==this && !committing && !validTargets())cancel();});
             }));
         connect(overlay,&QObject::destroyed,this,[this]{if(active()==this && !overlay)cancel();});
-        if(!preview()){cancel();return false;}
+        if (inputPort().begin) inputPort().begin();
+        if(!preview()){close(false, false);return false;}
         if(jogPort().begin && jogPort().begin()){physicalJog=true;jogTimer.start();}
         return true;
     }
@@ -73,32 +84,45 @@ public:
         if(committing)return false;
         if(!overlay || !validTargets()){cancel();return false;}
         QScopedValueRollback<bool> guard(committing,true);
-        const auto selected=swatches[index].paint;if(!selected.opaque())return false;
-        const int expected=targets.size();const bool committed=target->applySelected(selected)==expected;
+        const auto selected=swatches[index].paint;if(!selected.opaque()){cancel();return false;}
+        const int expected=targets.size();
+        const bool stock = swatches[index].category == "Resolve" && index < LaneColor::resolveSwatches().size();
+        const int applied = stock ? target->assignNative(selected.name) : target->applySelected(selected);
+        const bool committed = applied == expected;
         if(committed){last=selected.id;QDir().mkpath(QFileInfo(path).absolutePath());AtomicJsonFile::write(path,{{"last",last}});}
         logEvent("clip-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"clips",expected}});
-        cancel();return committed;
+        close(committed, true);
+        return committed;
     }
-    void cancel(){
+    void cancel(){ close(false, true); }
+private:
+    void close(bool applied, bool resume){
+        const bool wasActive = current() == this;
         if(current()==this){if(qApp)qApp->removeEventFilter(this);current()=nullptr;}
         for(const auto &connection:selectionConnections)disconnect(connection);selectionConnections.clear();
         jogTimer.stop();if(physicalJog && jogPort().end)jogPort().end();physicalJog=false;
         if(bindings)bindings->clearPreview();bindings=nullptr;target=nullptr;targets.clear();swatches.clear();heldKey=0;
-        if(overlay){overlay->hide();overlay->deleteLater();overlay=nullptr;}
+        if(overlay){overlay->finish(applied);overlay->hide();overlay->deleteLater();overlay=nullptr;}
+        if (wasActive && inputPort().end) inputPort().end(resume);
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(!overlay)return false;
         if(committing)return false;
         const auto type=event->type();
-        if(type==QEvent::ApplicationDeactivate || ((object==overlay->parentWidget() || (target && object==target->nativeView())) && type==QEvent::Hide)){cancel();return false;}
+        if(type==QEvent::ApplicationDeactivate || ((object==overlay->parentWidget() || (target && object==target->nativeView())) && type==QEvent::Hide)){close(false, false);return false;}
         if(object==overlay->parentWidget() && type==QEvent::Resize)position();
         if(type==QEvent::ShortcutOverride || type==QEvent::KeyPress || type==QEvent::KeyRelease){
             auto *key=static_cast<QKeyEvent *>(event);const int code=key->key();
             if(type==QEvent::KeyRelease && code==heldKey)return false;
             if(code==heldKey)return true;
             const bool navigation=code==Qt::Key_Left || code==Qt::Key_Right || code==Qt::Key_Up || code==Qt::Key_Down || code==Qt::Key_Escape || code==Qt::Key_Return || code==Qt::Key_Enter;
-            if(!navigation)return false;
+            if (!navigation) {
+                if (type == QEvent::KeyPress && (code == Qt::Key_Space || code == Qt::Key_K))
+                    close(false, false);
+                event->accept();
+                return true;
+            }
             if(type==QEvent::ShortcutOverride){event->accept();return true;}
             if(type==QEvent::KeyPress){
                 if(code==Qt::Key_Left)advance(-1);else if(code==Qt::Key_Right)advance(1);
@@ -106,12 +130,39 @@ protected:
             }
             return true;
         }
-        if(type==QEvent::Wheel){if(wheelSuppression() && wheelSuppression())return true;auto *wheel=static_cast<QWheelEvent *>(event);const auto pixels=wheel->pixelDelta(),angle=wheel->angleDelta();
-            const int value=!pixels.isNull()?(std::abs(pixels.x())>std::abs(pixels.y())?pixels.x():pixels.y()):(std::abs(angle.x())>std::abs(angle.y())?angle.x():angle.y());
-            const int quantum=pixels.isNull()?120:24;wheelRemainder+=value;
-            const int whole=wheelRemainder/quantum;wheelRemainder%=quantum;advance(whole);event->accept();return true;}
-        if(type==QEvent::MouseButtonPress){auto *widget=qobject_cast<QWidget *>(object);
-            if(widget && widget!=overlay && !overlay->isAncestorOf(widget))cancel();}
+        if (type == QEvent::Wheel) {
+            auto *wheel = static_cast<QWheelEvent *>(event);
+            event->accept();
+            if (wheel->phase() == Qt::ScrollMomentum ||
+                (inputPort().suppress && inputPort().suppress(*wheel))) return true;
+            const auto angle = wheel->angleDelta();
+            const auto pixels = wheel->pixelDelta();
+            const bool notch = wheel->source() == Qt::MouseEventNotSynthesized && !angle.isNull();
+            const auto delta = notch || pixels.isNull() ? angle : pixels;
+            const int value = std::abs(delta.x()) > std::abs(delta.y()) ? delta.x() : delta.y();
+            const int quantum = notch || pixels.isNull() ? 120 : 32;
+            if (quantum != wheelQuantum || value * wheelRemainder < 0) wheelRemainder = 0;
+            wheelQuantum = quantum;
+            wheelRemainder += value;
+            const int whole = wheelRemainder / quantum;
+            wheelRemainder %= quantum;
+            advance(whole);
+            return true;
+        }
+        if (type == QEvent::NativeGesture || type == QEvent::Shortcut ||
+            type == QEvent::ContextMenu || type == QEvent::TabletMove) return true;
+        if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick ||
+            type == QEvent::MouseButtonRelease || type == QEvent::MouseMove) {
+            auto *widget = qobject_cast<QWidget *>(object);
+            auto *mouse = static_cast<QMouseEvent *>(event);
+            if (type == QEvent::MouseButtonPress && mouse->button() == Qt::RightButton) {
+                cancel();
+                return true;
+            }
+            if (widget && (widget == overlay || overlay->isAncestorOf(widget))) return false;
+            if (type == QEvent::MouseButtonPress) cancel();
+            return true;
+        }
         return false;
     }
 private:
@@ -119,10 +170,10 @@ private:
     QPointer<ClipColorSelectorView> overlay;QPointer<TimelineClipColorPreview> target;QPointer<TimelineClipColorBindings> bindings;
     QVector<TimelineClipSelection::Clip> targets;QVector<ClipColorSelectorView::Swatch> swatches;
     QVector<QMetaObject::Connection> selectionConnections;
-    QTimer jogTimer;QElapsedTimer opened;int index=0,heldKey=0,wheelRemainder=0;bool browsed=false,physicalJog=false,committing=false;
+    QTimer jogTimer;QElapsedTimer opened;int index=0,heldKey=0,wheelRemainder=0,wheelQuantum=0;bool browsed=false,physicalJog=false,committing=false;
     static QPointer<ClipColorSelector> &current(){static QPointer<ClipColorSelector> instance;return instance;}
     static PhysicalJogPort &jogPort(){static PhysicalJogPort port;return port;}
-    static std::function<bool()> &wheelSuppression(){static std::function<bool()> predicate;return predicate;}
+    static InputPort &inputPort(){static InputPort port;return port;}
     static int &requestedKey(){static int key=0;return key;}
     bool validTargets()const {
         if(!target || !target->persistent() || !bindings || !target->nativeView() || !target->nativeView()->isVisible())return false;
@@ -134,6 +185,6 @@ private:
     bool preview(){if(!swatches[index].paint.opaque()){bindings->clearPreview();return true;}return bindings->preview(targets,swatches[index].paint);}
     void choose(int selected){if(!overlay || selected==index)return;const int steps=selected-index;index=selected;browsed=true;overlay->select(index,steps);if(!preview())cancel();}
     void releaseKey(){heldKey=0;if(browsed || opened.elapsed()>=180)confirm();}
-    void position(){if(!overlay)return;auto *parent=overlay->parentWidget();const int width=qMin(parent->width()-16,640);const int height=qMin(parent->height()-8,132);overlay->setGeometry(qMax(0,(parent->width()-width)/2),4,qMax(1,width),qMax(1,height));}
+    void position(){if(!overlay)return;auto *parent=overlay->parentWidget();const int width=qMin(parent->width()-16,640);const int height=qMin(parent->height()-8,172);overlay->setGeometry(qMax(0,(parent->width()-width)/2),4,qMax(1,width),qMax(1,height));}
 };
 }

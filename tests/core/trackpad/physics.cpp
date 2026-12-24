@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/trackpadphysics.h"
+#include "../../../src/core/clipcolorgesture.h"
 #include "../../../src/core/timelineclipfollow.h"
 #include "../../../src/core/trackpadwheellifecycle.h"
 #include <cassert>
@@ -8,6 +9,33 @@
 
 using Physics=Unbound::TrackpadPhysics;
 int main() {
+    using Picker = Unbound::ClipColorGesture;
+    auto circle = [](int contacts) {
+        Picker picker;
+        picker.begin({});
+        int steps = 0;
+        for (int i=0;i<=160;++i) {
+            const double phase = i*6.283185307179586/160.;
+            const auto result = picker.sample({1.+i*.01,.5+.15*std::cos(phase),.5+.15*std::sin(phase),contacts,1});
+            assert(result.action == Picker::Action::Browse);
+            steps += result.steps;
+        }
+        assert(picker.sample({3.,0,0,0}).steps == 0);
+        return steps;
+    };
+    const int two = circle(2);
+    assert(two != 0 && two == circle(3));
+    for (const int contacts : {2,3}) {
+        for (const int direction : {-1,1}) {
+            Picker picker;
+            picker.begin({});
+            auto action = Picker::Action::Browse;
+            for (int i=0;i<40 && action==Picker::Action::Browse;++i)
+                action = picker.sample({1.+i*.01,.5,.5+direction*i*.006,contacts,1}).action;
+            assert(action == (contacts==2 ? Picker::Action::Browse :
+                              direction>0 ? Picker::Action::Cancel : Picker::Action::Apply));
+        }
+    }
     using Unbound::timelineClipFollowOffset;
     assert(timelineClipFollowOffset(100,200,500,1)==0);
     assert(timelineClipFollowOffset(440,490,500,1)>0);

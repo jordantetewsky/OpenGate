@@ -28,6 +28,12 @@ public:
     void configureWheel(bool three,bool four) {
         std::lock_guard<std::mutex> lock(mutex());wheel.configure(three,four);
     }
+    void capturePicker(bool enabled) {
+        std::lock_guard<std::mutex> lock(mutex());
+        picker = enabled;
+        wheel.setPicker(enabled);
+        if (enabled && lastObservedCount >= 2) wheel.observe(lastObservedCount, now());
+    }
     int suppressWheel(bool touchpadTail,bool momentum=false) {
         std::lock_guard<std::mutex> lock(mutex());return wheel.suppressedFingers(now(),touchpadTail,momentum);
     }
@@ -85,7 +91,7 @@ private:
     Sample latestMonitorSample;
     std::size_t pendingCount=0;
     int lastObservedCount=0;
-    bool multiContactSession=false;
+    bool multiContactSession=false, picker=false;
     bool posted=false;
     TrackpadWheelLifecycle wheel;
     std::uint64_t generation=0;
@@ -119,7 +125,7 @@ private:
         // until a complete lift so a staggered release cannot become scrolling.
         const bool countChanged=sample.fingers!=owner->lastObservedCount;
         owner->lastObservedCount=sample.fingers;
-        if(sample.fingers>=3)owner->multiContactSession=true;
+        if(sample.fingers>=3 || (owner->picker && sample.fingers>=2))owner->multiContactSession=true;
         if(!sample.fingers)owner->multiContactSession=false;
         if(!countChanged && !owner->multiContactSession)return 0;
         if(owner->pendingCount==owner->pending.size()) {

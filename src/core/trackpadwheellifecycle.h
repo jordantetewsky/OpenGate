@@ -8,9 +8,10 @@ class TrackpadWheelLifecycle {
 public:
     void configure(bool three, bool four) { threeEnabled=three;fourEnabled=four;reset(); }
     void reset() { owned=false;count=0;ownerFingers=0;released=-1; }
+    void setPicker(bool active) { picker = active; }
     void observe(int fingers,double now) {
         if(fingers>0 && count==0){released=-1;ownerFingers=0;}
-        if(fingers>=count && ((fingers==3 && threeEnabled) || (fingers==4 && fourEnabled))){owned=true;ownerFingers=fingers;}
+        if(fingers>=count && ((picker && fingers>=2) || (fingers==3 && threeEnabled) || (fingers==4 && fourEnabled))){owned=true;ownerFingers=fingers;}
         if(!fingers && owned){owned=false;released=now;}
         count=fingers;
     }
@@ -22,6 +23,7 @@ public:
     }
     bool suppress(double now,bool touchpadTail) const{return suppressedFingers(now,touchpadTail)!=0;}
 private:
+    bool picker=false;
     bool threeEnabled=false,fourEnabled=false,owned=false;
     int count=0,ownerFingers=0;
     double released=-1;

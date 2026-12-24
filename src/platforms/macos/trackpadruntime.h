@@ -11,6 +11,7 @@
 #include "trackpadmousedrag.h"
 #include "../../core/trackpadpreferences.h"
 #include "../../core/clipcolorselector.h"
+#include "../../core/clipcolorgesture.h"
 #include "../../core/trackpadcontactevidence.h"
 #include "../../core/diagnostics.h"
 #include <QApplication>
@@ -39,7 +40,26 @@ public:
     std::function<bool(int)> heldEditMotion;
     std::function<void()> finishHeldEdit;
     std::function<bool(const QKeySequence &)> isExtendEditShortcut;
-    bool selectorOwnsWheel() {return hardware.suppressWheel(false)!=0;}
+    void beginSelector() {
+        const bool existingContact = contactCount > 0;
+        const bool paused = playback.pausedForInput();
+        cancel(!paused);
+        blockedUntilLift = existingContact;
+        hardware.capturePicker(true);
+        picker.begin(preferences->value().motion);
+        playback.discover();
+        playback.begin();
+    }
+    void endSelector(bool resume) {
+        hardware.capturePicker(false);
+        blockedUntilLift |= contactCount > 0;
+        contactCount = 0;
+        playback.finish(resume);
+    }
+    bool selectorOwnsWheel(const QWheelEvent &event) {
+        if (event.source() == Qt::MouseEventNotSynthesized) return false;
+        return hardware.suppressWheel(true, event.phase() == Qt::ScrollMomentum) != 0;
+    }
     bool editingGestureActive() const {return contactCount>0 && (continuousGesture || heldGesture || mouseDrag.active());}
     bool selectKeyboardMode(const QString &id){if(!preferences->value().enabled)return false;cancel();return keyboardMode.select(id); }
     ~TrackpadRuntime() override {preferences->changed={};if(qApp)qApp->removeEventFilter(this);cancel();hardware.stop();}
@@ -64,11 +84,11 @@ private:
     int pending=0,pendingContinuous=0;
     QString pendingCommand;
     bool gestureRouted=false,assignmentsActive=false,heldGesture=false,pendingHeld=false,routeLogged=false;
-    int contactCount=0,selectorRemainder=0;
-    bool selectorGesture=false,selectorBrowsing=false;
+    int contactCount=0;
+    ClipColorGesture picker;
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
-    void cancel(){mouseDrag.finish(false);timer.stop();keyboardMode.finish();playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();contactEvidence.reset();}
+    void cancel(bool stopPlayback=true){mouseDrag.finish(false);timer.stop();keyboardMode.finish();if(stopPlayback)playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();contactEvidence.reset();}
     void prepareExtendEdit(){
         // A native Extend Edit must start with the current trim compound
         // committed. Flush the admitted increments before the native shortcut
@@ -93,7 +113,7 @@ private:
         if(event->type()==QEvent::Shortcut && receiver->objectName()=="editNudgeTrimStepExtendEdit")
             logEvent("trackpad.edit-chord.native-shortcut",{{"fingers",contactCount}});
         if(event->type()==QEvent::Show && receiver->objectName()=="widgetEditTimelinePlayer")QTimer::singleShot(0,this,[this]{if(!playbackGesture)playback.discover();});
-        if(event->type()==QEvent::KeyPress)playback.cancelResume();
+        if(event->type()==QEvent::KeyPress && !ClipColorSelector::inputActive())playback.cancelResume();
         if(event->type()==QEvent::NativeGesture && !ClipColorSelector::inputActive() && pinchEnabled && !QApplication::activeModalWidget() &&
            !QApplication::activePopupWidget() && commands.page()=="edit") {
             const bool owned=hardware.suppressWheel(false)!=0;
@@ -113,6 +133,7 @@ private:
         const auto phase=static_cast<QWheelEvent *>(event)->phase();
         const auto fingers=hardware.suppressWheel(phase==Qt::ScrollMomentum || phase==Qt::ScrollUpdate || phase==Qt::ScrollEnd,phase==Qt::ScrollMomentum);
         if(!fingers)return false;
+        if(fingers==2 || blockedUntilLift)return true;
         return commands.hasPage(fingers,commands.page());
     }
     bool pageSupported(const QString &page) const {
@@ -144,7 +165,7 @@ private:
     void receive(const TrackpadPhysics::Sample *frames,std::size_t count) {
         const auto page=commands.page();
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
-           !pageSupported(page) || QApplication::activeModalWidget()){
+           (!pageSupported(page) && !ClipColorSelector::inputActive()) || QApplication::activeModalWidget()){
             if(count && TrackpadMonitorFeed::observed()) {
                 const auto &sample=frames[count-1];TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,0,page,{},sample.monitorPoints,sample.monitorCount});
             }
@@ -156,15 +177,23 @@ private:
             const auto evidence=contactEvidence.observe(sample,TrackpadHardware::now());
             if(!evidence.isEmpty())QTimer::singleShot(0,this,[evidence]{logEvent("trackpad.gesture.contacts",evidence);});
             if(blockedUntilLift) {if(!sample.fingers)blockedUntilLift=false;continue;}
+            if (auto *selector = ClipColorSelector::active()) {
+                contactCount = sample.fingers;
+                gesturePage = page;
+                const auto result = picker.sample(sample);
+                if (result.action == ClipColorGesture::Action::Apply) selector->confirm();
+                else if (result.action == ClipColorGesture::Action::Cancel) selector->cancel();
+                else selector->advance(result.steps);
+                continue;
+            }
             if(sample.fingers && !contactCount) {
-                selectorGesture=ClipColorSelector::inputActive();selectorRemainder=0;selectorBrowsing=false;
                 gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;lastRouteJog=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             const auto before=previousContact;previousContact=sample;
             const bool sameContacts=before.fingers==sample.fingers && before.identity==sample.identity && sample.fingers>=3;
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample);
-            if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && (selectorGesture || commands.hasPage(contactCount,page))) {
+            if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
                 gestureRouted=true;routeLogged=false;commands.begin(contactCount,physics.combined());
             }
             const bool navigationStep = delta && gestureRouted && !mouseDrag.active() &&
@@ -179,8 +208,9 @@ private:
                 frame.navigationStep = navigationStep;
                 TrackpadMonitorFeed::publish(frame);
             }
-            if(!contactCount && (selectorGesture || ClipColorSelector::inputActive() || commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
+            if(!contactCount && (playback.pausedForInput() || commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
         }
+        if (ClipColorSelector::inputActive()) return;
         if(!contactCount && !pending)keyboardMode.finish();
         // An admitted sparse jog step or discrete command should leave on the
         // next GUI turn. Keep the 16 ms cadence for coasting and native
@@ -202,7 +232,7 @@ private:
         if(mouseDrag.active()){mouseDrag.flush();if(!mouseDrag.active())cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
-        const auto coast=physics.tick(now);
+        const auto coast=playback.pausedForInput() ? 0 : physics.tick(now);
         if(coast && gestureRouted && !commands.usedCustom())route(coast,now);
         if(pendingContinuous) {
             const auto delta=pendingContinuous;pendingContinuous=0;
@@ -223,7 +253,11 @@ private:
             const auto delta=pending;pending=0;
             const bool held=heldEditMotion && heldEditMotion(delta);
             const bool ordinary=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
-            if(!held && !pendingHeld && ordinary && !playbackGesture){playbackGesture=true;playback.begin();}
+            if(!held && !pendingHeld && ordinary && !playbackGesture){
+                playbackGesture=true;
+                playback.begin();
+                if (!contactCount && playback.pausedForInput()) physics.stop();
+            }
             const auto error=held?QString():ordinary?MacTrackpadJogDelivery::send(delta):keyboardMode.move(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
@@ -251,24 +285,6 @@ private:
         frame.coasting=coasting;monitorCoasting=coasting;TrackpadMonitorFeed::publish(frame);
     }
     bool route(int delta,double now) {
-        if(auto *selector=ClipColorSelector::active()) {
-            pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
-            if(!selectorGesture)return false;
-            monitorAction="Clip Color Selector";
-            const bool positive=(delta>0)!=preferences->value().motion.invert;
-            if(physics.axis()==TrackpadPhysics::Axis::Vertical) {
-                if(selectorBrowsing)return false;
-                if(positive)selector->cancel();else selector->confirm();
-                blockedUntilLift=true;cancel();
-            } else {
-                selectorBrowsing=true;
-                selectorRemainder+=positive?std::abs(delta):-std::abs(delta);
-                const int steps=selectorRemainder/3;selectorRemainder%=3;
-                selector->advance(steps);
-            }
-            return false;
-        }
-        if(selectorGesture){blockedUntilLift=true;cancel();return false;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;

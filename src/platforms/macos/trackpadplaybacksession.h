@@ -48,6 +48,7 @@ public:
         if(!available(direction))return;
         resume=direction;activate(stop);
     }
+    bool pausedForInput() const { return !resume.isNull(); }
     void cancelResume(){++resumeGeneration;resume=nullptr;}
     void finish(bool restore) {
         if(!restore){cancelResume();return;}
