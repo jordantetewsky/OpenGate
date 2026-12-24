@@ -49,6 +49,7 @@ public:
         resume=direction;activate(stop);
     }
     bool pausedForInput() const { return !resume.isNull(); }
+    bool isStopControl(QObject *receiver) const { return stop && stop == receiver; }
     void cancelResume(){++resumeGeneration;resume=nullptr;}
     void finish(bool restore) {
         if(!restore){cancelResume();return;}

@@ -56,6 +56,7 @@ public:
         contactCount = 0;
         playback.finish(resume);
     }
+    bool isStopControl(QObject *receiver) const { return playback.isStopControl(receiver); }
     bool selectorOwnsWheel(const QWheelEvent &event) {
         if (event.source() == Qt::MouseEventNotSynthesized) return false;
         return hardware.suppressWheel(true, event.phase() == Qt::ScrollMomentum) != 0;
@@ -232,6 +233,14 @@ private:
         if(mouseDrag.active()){mouseDrag.flush();if(!mouseDrag.active())cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
+        // A quick lift can arrive before the first queued jog. Admit the
+        // transport before sampling any inertia, including on that first turn.
+        if (pending && !heldNow && !pendingHeld && !playbackGesture &&
+            keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog) {
+            playbackGesture=true;
+            playback.begin();
+            if (!contactCount && playback.pausedForInput()) physics.stop();
+        }
         const auto coast=playback.pausedForInput() ? 0 : physics.tick(now);
         if(coast && gestureRouted && !commands.usedCustom())route(coast,now);
         if(pendingContinuous) {
@@ -253,11 +262,6 @@ private:
             const auto delta=pending;pending=0;
             const bool held=heldEditMotion && heldEditMotion(delta);
             const bool ordinary=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
-            if(!held && !pendingHeld && ordinary && !playbackGesture){
-                playbackGesture=true;
-                playback.begin();
-                if (!contactCount && playback.pausedForInput()) physics.stop();
-            }
             const auto error=held?QString():ordinary?MacTrackpadJogDelivery::send(delta):keyboardMode.move(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();

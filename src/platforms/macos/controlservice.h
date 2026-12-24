@@ -67,7 +67,8 @@ public:
         ClipColorSelector::setInputPort({
             [runtime=trackpadRuntime]{if(runtime) runtime->beginSelector();},
             [runtime=trackpadRuntime](bool resume){if(runtime) runtime->endSelector(resume);},
-            [runtime=trackpadRuntime](const QWheelEvent &event){return runtime && runtime->selectorOwnsWheel(event);}
+            [runtime=trackpadRuntime](const QWheelEvent &event){return runtime && runtime->selectorOwnsWheel(event);},
+            [runtime=trackpadRuntime](QObject *receiver){return runtime && runtime->isStopControl(receiver);}
         });
         using JogOwner=KeyboardHeldJogCapture::Owner;
         ClipColorSelector::setPhysicalJogPort({

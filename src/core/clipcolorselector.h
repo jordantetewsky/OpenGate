@@ -26,7 +26,7 @@ public:
         jogTimer.setInterval(8);jogTimer.setTimerType(Qt::PreciseTimer);
         connect(&jogTimer,&QTimer::timeout,this,[this]{if(jogPort().take)advance(jogPort().take());});
     }
-    ~ClipColorSelector() override {cancel();}
+    ~ClipColorSelector() override {close(false, false);}
     static ClipColorSelector *active(){return current().data();}
     static void setPhysicalJogPort(PhysicalJogPort value){jogPort()=std::move(value);}
     static bool invokeHeld(int key,const std::function<bool()> &invoke){QScopedValueRollback<int> held(requestedKey(),key);return invoke && invoke();}
@@ -35,13 +35,14 @@ public:
         std::function<void()> begin;
         std::function<void(bool)> end;
         std::function<bool(const QWheelEvent &)> suppress;
+        std::function<bool(QObject *)> stopControl;
     };
     static void setInputPort(InputPort value) { inputPort() = std::move(value); }
     static bool inputActive(){return active()!=nullptr;}
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
     bool open(TimelineClipColorPreview *adapter) {
         if(!canOpen(adapter))return false;
-        if(active())active()->cancel();
+        if(active())active()->close(false, true);
         auto *view=adapter->nativeView();if(!view)return false;
         auto *parent=view->parentWidget();
         if(parent && parent->objectName()=="openGateTimelineContentViewport") {
@@ -70,6 +71,7 @@ public:
             }));
         connect(overlay,&QObject::destroyed,this,[this]{if(active()==this && !overlay)cancel();});
         if (inputPort().begin) inputPort().begin();
+        if (current() != this) return false;
         if(!preview()){close(false, false);return false;}
         if(jogPort().begin && jogPort().begin()){physicalJog=true;jogTimer.start();}
         return true;
@@ -86,7 +88,7 @@ public:
         QScopedValueRollback<bool> guard(committing,true);
         const auto selected=swatches[index].paint;if(!selected.opaque()){cancel();return false;}
         const int expected=targets.size();
-        const bool stock = swatches[index].category == "Resolve" && index < LaneColor::resolveSwatches().size();
+        const bool stock = index < LaneColor::resolveSwatches().size();
         const int applied = stock ? target->assignNative(selected.name) : target->applySelected(selected);
         const bool committed = applied == expected;
         if(committed){last=selected.id;QDir().mkpath(QFileInfo(path).absolutePath());AtomicJsonFile::write(path,{{"last",last}});}
@@ -160,7 +162,10 @@ protected:
                 return true;
             }
             if (widget && (widget == overlay || overlay->isAncestorOf(widget))) return false;
-            if (type == QEvent::MouseButtonPress) cancel();
+            if (type == QEvent::MouseButtonPress) {
+                const bool stop = inputPort().stopControl && inputPort().stopControl(object);
+                close(false, !stop);
+            }
             return true;
         }
         return false;
