@@ -19,6 +19,7 @@ public:
         QString gesture={};
         double magnification=0;
         bool coasting=false;
+        bool navigationStep=false;
     };
     using Observer=std::function<void(const Frame &)>;
     static bool observed(){return enabled().load(std::memory_order_relaxed);}

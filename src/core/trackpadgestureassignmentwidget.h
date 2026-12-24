@@ -234,7 +234,8 @@ private:
                 tr("This command belongs to %1. Gesture assignments currently support Application commands. Choose its Application equivalent if available.").arg(descriptor.context.label));
             arm();return;
         }
-        save({{"type","command"},{"id",id},{"label",browser->commandLabel(id)},{"repeat",false}});
+        save({{"type","command"},{"id",id},{"label",browser->commandLabel(id)},
+              {"repeat",TrackpadGestureBindings::navigationCommand(id)}});
     }
     void save(const QJsonObject &binding){
         if(!draft || selected<0)return;

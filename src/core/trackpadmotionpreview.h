@@ -26,7 +26,14 @@ private:
     bool assigned() const{return !gesture.isEmpty() && !action.isEmpty() && action!=tr("Unassigned");}
     void restart() {
         reset();if(!isVisible() || !assigned())return;
-        auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.four=simulation.three;simulation.threeVertical=true;simulation.fourVertical=true;if(!isJog())simulation.flickHalfLife=0;physics.configure(simulation);timer.start();
+        startCycle();
+        timer.start();
+    }
+    void startCycle() {
+        time=0;
+        released=false;
+        rest=0;
+        auto simulation=motion;simulation.three=gesture.contains("clockwise")?TrackpadPhysics::Mode::Circular:TrackpadPhysics::Mode::Linear;simulation.four=simulation.three;simulation.threeVertical=true;simulation.fourVertical=true;if(!isJog())simulation.flickHalfLife=0;physics.configure(simulation);
     }
 protected:
     void showEvent(QShowEvent *) override {restart();}
@@ -61,7 +68,7 @@ private:
     TrackpadPhysics::Settings motion;
     TrackpadPhysics physics;
     QTimer timer;
-    double angle=0,time=0,speed=0.75;
+    double angle=0,time=0,speed=0.75,rest=0;
     int total=0,fingers=3;
     bool released=false,clickPulse=false;
     QString gesture="clockwise",action="Timeline Jog";
@@ -71,6 +78,11 @@ private:
     int vertical() const{return gesture=="up"?-1:gesture=="down"?1:0;}
     void reset(){timer.stop();physics.configure(motion);angle=0;time=0;total=0;released=false;clickPulse=false;update();}
     void advance() {
+        if (rest > 0) {
+            rest -= 0.016;
+            if (rest > 0) return;
+            startCycle();
+        }
         time+=0.016;int delta=0;
         if(released)delta=physics.tick(time);
         else {
@@ -82,7 +94,7 @@ private:
         }
         total+=delta;clickPulse=isJog() && delta!=0;
         if(isJog())angle=total*6.283185307179586/32.;
-        if(released && !physics.moving())timer.stop();
+        if(released && !physics.moving())rest=0.16;
         update();
     }
 };

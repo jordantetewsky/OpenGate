@@ -20,8 +20,9 @@ public:
         setMinimumSize(240,160);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);sticky=new QCheckBox(tr("Keep last mapped tool visible"),this);sticky->setChecked(true);connect(sticky,&QCheckBox::toggled,this,[this]{update();});redraw.setSingleShot(true);redraw.setInterval(33);
         connect(&redraw,&QTimer::timeout,this,[this]{
             if(animation.isValid()){
-                animationPhase=std::min(1.,animation.elapsed()/420.)*6.283185307179586;
-                if(animation.elapsed()<420)redraw.start();else animation.invalidate();
+                const auto duration = navigating ? 100. : 420.;
+                animationPhase=std::min(1.,animation.elapsed()/duration)*6.283185307179586;
+                if(animation.elapsed()<duration)redraw.start();else animation.invalidate();
             }
             update();
         });
@@ -33,11 +34,12 @@ protected:
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
             if(next.fingers>0 && frame.fingers==0){trails={};if(frame.coasting)clickPulse=false;}
             const auto actionName=next.action.toLower();
-            const bool oneShot=actionName.contains("split") || actionName.contains("blade") || actionName.contains("previous clip") || actionName.contains("next clip") || actionName.contains("previous edit") || actionName.contains("next edit") || actionName.contains("undo") || actionName.contains("redo");
-            if(!next.action.isEmpty() && next.action!=frame.action){
+            const bool oneShot= actionName.contains("split") || actionName.contains("blade") || actionName.contains("undo") || actionName.contains("redo");
+            if(!next.action.isEmpty() && (next.action!=frame.action || next.navigationStep)){
                 if(next.action!=lastAction)angle=0;
                 animation.invalidate();animationPhase=0;
-                if(oneShot)animation.start();
+                navigating=next.navigationStep;
+                if(oneShot || navigating)animation.start();
             }
             const bool pinch=next.fingers==2 && next.magnification!=0;
             if(pinch && !frame.magnification){trails={};angle=0;}
@@ -91,6 +93,7 @@ protected:
     }
 private:
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
+    bool navigating=false;
     QTimer redraw;QElapsedTimer animation;double animationPhase=0;
     bool subscribed=false,clickPulse=false;
     double angle=0;

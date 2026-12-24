@@ -167,14 +167,17 @@ private:
             if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && (selectorGesture || commands.hasPage(contactCount,page))) {
                 gestureRouted=true;routeLogged=false;commands.begin(contactCount,physics.combined());
             }
-            if(delta && gestureRouted && !mouseDrag.active())route(delta,sample.time);
+            const bool navigationStep = delta && gestureRouted && !mouseDrag.active() &&
+                route(delta, sample.time);
             if(mouseDrag.active() && (sample.fingers!=dragContact.fingers || sample.identity!=dragContact.identity))dragReleased=true;
             if(mouseDrag.active() && !dragReleased && sameContacts)mouseDrag.sample(sample.x-before.x,sample.y-before.y,delta,physics.axis()==TrackpadPhysics::Axis::Circular,linearSensitivity);
             if(mouseDrag.active() && !sample.fingers){mouseDrag.finish();physics.stop();}
             if(TrackpadMonitorFeed::observed()){
                 if(sample.fingers)monitorCoasting=false;
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
-                TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,ordinaryJog?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection});
+                TrackpadMonitorFeed::Frame frame{sample.x,sample.y,sample.fingers,ordinaryJog?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection};
+                frame.navigationStep = navigationStep;
+                TrackpadMonitorFeed::publish(frame);
             }
             if(!contactCount && (selectorGesture || ClipColorSelector::inputActive() || commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
         }
@@ -247,14 +250,14 @@ private:
         TrackpadMonitorFeed::Frame frame{sample.x,sample.y,contactCount,delivered,gesturePage,"Timeline Jog",sample.monitorPoints,sample.fingers==contactCount?sample.monitorCount:0,monitorDirection};
         frame.coasting=coasting;monitorCoasting=coasting;TrackpadMonitorFeed::publish(frame);
     }
-    void route(int delta,double now) {
+    bool route(int delta,double now) {
         if(auto *selector=ClipColorSelector::active()) {
             pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
-            if(!selectorGesture)return;
+            if(!selectorGesture)return false;
             monitorAction="Clip Color Selector";
             const bool positive=(delta>0)!=preferences->value().motion.invert;
             if(physics.axis()==TrackpadPhysics::Axis::Vertical) {
-                if(selectorBrowsing)return;
+                if(selectorBrowsing)return false;
                 if(positive)selector->cancel();else selector->confirm();
                 blockedUntilLift=true;cancel();
             } else {
@@ -263,9 +266,9 @@ private:
                 const int steps=selectorRemainder/3;selectorRemainder%=3;
                 selector->advance(steps);
             }
-            return;
+            return false;
         }
-        if(selectorGesture){blockedUntilLift=true;cancel();return;}
+        if(selectorGesture){blockedUntilLift=true;cancel();return false;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         const bool positive=(delta>0)!=preferences->value().motion.invert;
@@ -277,9 +280,9 @@ private:
         }
         contactEvidence.routedAxis(physics.axis(),now);
         if(TrackpadMonitorFeed::observed())monitorDirection=gesture=="left"||gesture=="right"||gesture=="up"||gesture=="down"?gesture+" swipe":gesture+" rotation";
-        if(heldNow && physics.axis()!=TrackpadPhysics::Axis::Vertical){lastRouteJog=false;if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();accumulate(pending,delta);return;}
-        if(heldNow)return;
-        if(!assignmentsActive && !commands.hasNativeEdit()){lastRouteJog=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();accumulate(pending,delta);return;}
+        if(heldNow && physics.axis()!=TrackpadPhysics::Axis::Vertical){lastRouteJog=false;if(TrackpadMonitorFeed::observed())monitorAction="Held edit";heldGesture=true;pendingCommand.clear();accumulate(pending,delta);return false;}
+        if(heldNow)return false;
+        if(!assignmentsActive && !commands.hasNativeEdit()){lastRouteJog=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();accumulate(pending,delta);return false;}
         const auto action=commands.resolve(gesture,now);
         lastRouteJog=action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit" && keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
         if(!routeLogged) {
@@ -290,21 +293,23 @@ private:
         }
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         if(action.kind==TrackpadCommandRouter::Route::MouseDrag && gesturePage=="edit") {
-            const auto error=mouseDrag.begin();if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return;}
+            const auto error=mouseDrag.begin();if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
             dragContact=previousContact;dragReleased=false;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();
-            if(continuousGesture)return;
+            if(continuousGesture)return false;
             if(pendingCommand.isEmpty())accumulate(pending,delta);
         } else if(gesturePage=="edit" && operationFor(action.kind)!=Operation::Invalid) {
             const auto operation=operationFor(action.kind);
-            if(continuousGesture && operation!=activeOperation)return;
+            if(continuousGesture && operation!=activeOperation)return false;
             activeOperation=operation;pending=0;pendingCommand.clear();continuousGesture=true;
             accumulate(pendingContinuous,positive?std::abs(delta):-std::abs(delta));
         } else if(action.kind==TrackpadCommandRouter::Route::Command) {
-            if(continuousGesture)return;
+            if(continuousGesture)return false;
             pending=0;pendingCommand=action.id;
+            return TrackpadGestureBindings::navigationCommand(action.id);
         }
+        return false;
     }
     static void accumulate(int &queued,int delta){
         if((queued<0 && delta>0) || (queued>0 && delta<0))queued=0;

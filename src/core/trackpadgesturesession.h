@@ -16,7 +16,7 @@ public:
             if(!resolved.contains(direction))resolved.insert(direction,TrackpadGestureBindings::resolve(bindings,fingers,this->scope,direction,combined));
         }
     }
-    void end(){resolved.clear();fingers=0;scope="default";invoked.clear();lastCommandTime=0;custom=false;editPoint=Route::None;}
+    void end(){resolved.clear();fingers=0;scope="default";invoked.clear();lastCommandTime=0;lastNavigation.clear();custom=false;editPoint=Route::None;}
     bool usedCustom() const {return custom;}
     Route resolve(const QString &gesture,double now) {
         if(!fingers)return {};
@@ -47,15 +47,24 @@ public:
         }
         if(type!="command")return {Route::None,{},"Unassigned"};
         custom=true;
-        const bool repeat=binding["repeat"].toBool();
-        if((!repeat && invoked.contains(direction)) || (lastCommandTime && now-lastCommandTime<0.1))return {Route::None,{},TrackpadGestureBindings::commandDisplayLabel(binding)};
-        invoked.insert(direction);lastCommandTime=now;
-        return {Route::Command,binding["id"].toString(),TrackpadGestureBindings::commandDisplayLabel(binding)};
+        const auto id = binding["id"].toString();
+        const bool navigation = TrackpadGestureBindings::navigationCommand(id);
+        const bool repeat = navigation || binding["repeat"].toBool();
+        // Motion drives each step. No timer can advance a stationary or lifted hand.
+        const bool reversed = navigation && !lastNavigation.isEmpty() && lastNavigation != id;
+        const auto label = TrackpadGestureBindings::commandDisplayLabel(binding);
+        if ((!repeat && invoked.contains(direction)) ||
+            (!reversed && lastCommandTime && now - lastCommandTime < 0.1))
+            return {Route::None, {}, label};
+        invoked.insert(direction);
+        lastNavigation = navigation ? id : QString();
+        lastCommandTime = now;
+        return {Route::Command, id, label};
     }
 private:
     QHash<QString,QJsonObject> resolved;
     int fingers=0;
-    QString scope="default",selection="default";
+    QString scope="default",selection="default",lastNavigation;
     QSet<QString> invoked;
     double lastCommandTime=0;
     bool custom=false,combined=false;

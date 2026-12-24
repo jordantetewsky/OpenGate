@@ -9,8 +9,14 @@ namespace Unbound {
 // Command IDs are copied from Resolve's native catalog; labels are display only.
 class TrackpadGestureBindings {
 public:
+    static bool navigationCommand(const QString &id) {
+        return id == "controlClipPrev" || id == "controlClipNext" ||
+               id == "controlMarkersPrev" || id == "controlMarkersNext";
+    }
     static QString commandDisplayLabel(const QJsonObject &binding) {
         const auto id=binding["id"].toString();
+        if(id=="controlMarkersPrev")return QStringLiteral("Previous Marker");
+        if(id=="controlMarkersNext")return QStringLiteral("Next Marker");
         if(id=="controlClipPrev")return QStringLiteral("Previous Clip (Edit Point)");
         if(id=="controlClipNext")return QStringLiteral("Next Clip (Edit Point)");
         if(id=="trimExtendEditSelectionToPreviousEdit")return QStringLiteral("Extend Edit Selection to Previous Edit");

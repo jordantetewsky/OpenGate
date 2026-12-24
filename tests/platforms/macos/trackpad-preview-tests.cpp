@@ -203,6 +203,36 @@ int main(int argc,char **argv) {
     assert(previous.id=="controlClipPrev" && previous.label=="Previous Clip (Edit Point)");
     assert(next.id=="controlClipNext" && next.label=="Next Clip (Edit Point)");
     assert(Bindings::commandDisplayLabel({{"id","trimExtendEditSelectionToNextEdit"},{"label","Next Edit"}})=="Extend Edit Selection to Next Edit");
+    for (const auto &pair : {qMakePair(QString("controlClipPrev"),QString("controlClipNext")),
+                             qMakePair(QString("controlMarkersPrev"),QString("controlMarkersNext"))}) {
+        QJsonObject mapped;
+        Bindings::assignPair(mapped,3,"shift","left",{{"type","command"},{"id",pair.first},{"label","Previous"},{"repeat",false}});
+        Bindings::assignPair(mapped,3,"shift","right",{{"type","command"},{"id",pair.second},{"label","Next"},{"repeat",false}});
+        session.begin(mapped,3,"shift",{},Session::Route::None,true);
+        assert(session.resolve("clockwise",13.).id==pair.second);
+        assert(session.resolve("clockwise",13.05).kind==Session::Route::None);
+        assert(session.resolve("clockwise",13.12).id==pair.second);
+        assert(session.resolve("counterclockwise",13.13).id==pair.first);
+        assert(session.resolve("left",13.25).id==pair.first);
+        session.end();
+        assert(session.resolve("left",14.).kind==Session::Route::None);
+    }
+    {
+        Unbound::TrackpadMotionPreview loop(nullptr);
+        loop.setAttribute(Qt::WA_DontShowOnScreen);
+        loop.resize(230,132);
+        loop.setPreviewSpeed(2.);
+        loop.selectGesture("left","Previous Marker");
+        loop.show();
+        QEventLoop wait;
+        QTimer::singleShot(800,&wait,&QEventLoop::quit);
+        wait.exec();
+        const auto frame=loop.grab().toImage();
+        QTimer::singleShot(130,&wait,&QEventLoop::quit);
+        wait.exec();
+        assert(loop.grab().toImage()!=frame);
+        loop.hide();
+    }
     const auto original=settings->activeId();
     const auto originalBindings=settings->value().bindings;
     assert(settings->create("Editing",false).isEmpty());

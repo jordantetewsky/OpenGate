@@ -73,16 +73,33 @@ public:
             p.setPen(QPen(QColor(224,224,224),std::max(3.,size*.045),Qt::SolidLine,Qt::RoundCap));p.setBrush(Qt::NoBrush);
             const QPointF pivot(size*.04,size*.02);for(int sign:{-1,1}){p.drawLine(QPointF(-size*.34,sign*spread),pivot);p.drawLine(pivot,QPointF(size*.46,sign*blade));p.drawEllipse(QPointF(-size*.43,sign*spread*1.18),size*.12,size*.12);}
             p.setPen(Qt::NoPen);p.setBrush(QColor(245,168,51));p.drawEllipse(pivot,4,4);p.restore();
-        } else if(name.contains("previous clip") || name.contains("next clip") || name.contains("previous edit") || name.contains("next edit")) {
+        } else if(name.contains("previous clip") || name.contains("next clip") || name.contains("previous edit") || name.contains("next edit") ||
+                  name.contains("previous marker") || name.contains("next marker")) {
             // ShuttleGlide monitor-visuals drawClipNavigation: planted playhead,
             // scrolling video strip and miniature audio waveforms.
             const double trackWidth=w*.92,trackHeight=std::min(22.,h*.11),clipWidth=trackWidth*.30,gap=trackWidth*.018;
-            const double direction=name.contains("previous")?1:-1,offset=std::abs(std::sin(phase))*(clipWidth+gap)*direction;
+            const bool markers = name.contains("marker");
+            const double direction = name.contains("previous") ? 1 : -1;
+            const double offset = std::min(1., std::abs(phase) / 6.283185307179586) *
+                                  (clipWidth + gap) * direction;
             const double videoY=center.y()-trackHeight*1.58,audioY=center.y()+trackHeight*.35;
             const QColor colors[]{QColor(56,138,173),QColor(64,158,125),QColor(110,122,173)};
             p.save();p.setClipRect(QRectF(center.x()-trackWidth/2,area.top()+h*.20,trackWidth,h*.60));
             for(int index=-4;index<=4;++index){
                 const double x=center.x()+index*(clipWidth+gap)+offset-clipWidth/2;
+                if (markers) {
+                    const double mid = x + clipWidth / 2;
+                    const double top = videoY - trackHeight * .4;
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(accent);
+                    QPolygonF flag;
+                    flag << QPointF(mid-5,top) << QPointF(mid+5,top)
+                         << QPointF(mid+5,top+7) << QPointF(mid,top+12) << QPointF(mid-5,top+7);
+                    p.drawPolygon(flag);
+                    p.setPen(QPen(accent,1));
+                    p.drawLine(QPointF(mid,top+12), QPointF(mid,audioY+trackHeight*.7));
+                    continue;
+                }
                 p.setPen(Qt::NoPen);p.setBrush(colors[(index+6)%3]);p.drawRoundedRect(QRectF(x,videoY,clipWidth,trackHeight),3,3);
                 p.setPen(QPen(QColor(255,255,255,143),1.4));for(double cut:{.36,.72})p.drawLine(QPointF(x+clipWidth*cut,videoY+2),QPointF(x+clipWidth*cut,videoY+trackHeight-2));
                 p.setPen(Qt::NoPen);p.setBrush(QColor(31,133,99,217));p.drawRoundedRect(QRectF(x,audioY,clipWidth,trackHeight*.70),2,2);
@@ -90,7 +107,8 @@ public:
             }
             p.restore();const QColor red(245,71,61);p.setPen(QPen(red,2.5));p.drawLine(QPointF(center.x(),center.y()-trackHeight*1.95),QPointF(center.x(),center.y()+trackHeight*1.35));
             p.setPen(Qt::NoPen);p.setBrush(red);QPolygonF triangle;triangle<<QPointF(center.x()-5,center.y()-trackHeight*1.95)<<QPointF(center.x()+5,center.y()-trackHeight*1.95)<<QPointF(center.x(),center.y()-trackHeight*1.55);p.drawPolygon(triangle);
-            p.setPen(QColor(225,228,231));p.drawText(area.adjusted(0,h*.68,0,0),Qt::AlignCenter,direction>0?QString("‹ Previous clip"):QString("Next clip ›"));
+            p.setPen(QColor(225,228,231));p.drawText(area.adjusted(0,h*.68,0,0),Qt::AlignCenter,markers ? (direction>0 ? QString("‹ Previous marker") : QString("Next marker ›")) :
+                (direction>0 ? QString("‹ Previous clip") : QString("Next clip ›")));
         } else if(name.contains("undo") || name.contains("redo")) {
             const bool redo=name.contains("redo");
             const double radius=std::min(w,h)*.32, direction=redo?-1.:1.;
