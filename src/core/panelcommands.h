@@ -26,7 +26,7 @@ namespace Unbound {
 // Unbound-owned bindings. This is not registration in Resolve's command database.
 class PanelCommands : public QObject {
 public:
-    struct Command { QString id,label; std::function<bool()> available; std::function<void()> invoke; QString scope={}; };
+    struct Command { QString id,label; std::function<bool()> available; std::function<void()> invoke; QString scope={}; std::function<bool(int)> press={}; };
     explicit PanelCommands(QObject *owner) : QObject(owner),path(qEnvironmentVariable("UNBOUND_SHORTCUTS_FILE",
         settingsProfilePath("Shortcuts.json"))) {
         QFile f(path); if (f.open(QIODevice::ReadOnly)) bindings=QJsonDocument::fromJson(f.readAll()).object();
@@ -96,6 +96,7 @@ public:
         for (const auto &command:commands) {
             if (command.id.startsWith("panel.toggle.")) ids.append(command.id.mid(13));
             if (!command.scope.isEmpty() && command.scope!="*") ids.append(command.scope);
+            if (command.id=="clip-color.selector") ids.append("FL Timeline");
         }
         return PanelCommandContext::capture(ids);
     }
@@ -160,7 +161,10 @@ protected:
                 // matching KeyPress once. No time-window deduplication.
                 event->accept();
                 if(event->type()==QEvent::KeyPress && !key->isAutoRepeat()) {
-                    const auto id=match.command; const auto target=focusedTarget();
+                    const auto id=match.command;
+                    for (const auto &command:commands)
+                        if (command.id==id && command.press) return command.press(key->key());
+                    const auto target=focusedTarget();
                     QTimer::singleShot(0,this,[this,id,pressed,target] {
                         // Preset or focus can change between observation and dispatch.
                         const auto current=nativeMatch ? nativeMatch(pressed):NativeMatch{};

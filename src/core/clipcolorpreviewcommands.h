@@ -50,9 +50,13 @@ class ClipColorPreviewCommands : public QObject {
         if (palette) {
             selector = new ClipColorSelector(this, *palette);
             commands->add({"clip-color.selector", "Clip Color Selector",
-                [alive] { return alive && ClipColorSelector::canOpen(alive->timeline(alive->focus())); },
-                [alive] { if (alive) alive->selector->open(alive->timeline(alive->focus())); },
-                "frameConformTimelines"});
+                [alive] { return alive && alive->selectorAvailable(); },
+                [alive] { if (alive) alive->openSelector(); },
+                "*", [alive](int key) {
+                    return alive && ClipColorSelector::invokeHeld(key,[alive] {
+                        return alive && alive->commands->invoke("clip-color.selector","resolve-preset-input");
+                    });
+                }});
             new NativeTimelineClipPaintDiscovery(this);
         }
         nativeAssignments = new ClipColorNativeCommands(this,
@@ -135,6 +139,21 @@ class ClipColorPreviewCommands : public QObject {
     }
     QWidget *focus() const {
         return explicitFocus ? explicitFocus.data() : QApplication::focusWidget();
+    }
+    std::optional<ClipColorAssignmentBackend::Selection> fairlightSelection(QWidget *origin) const {
+        if (!PanelCommandContext::capture(origin,{"FL Timeline"}).surface) return {};
+        auto *backend=document ? document.data() : platformClipColorAssignmentBackend();
+        if (!backend || !backend->isActive()) return {};
+        auto selection=backend->documentSelection(origin);
+        if (!selection || !selection->surface || !selection->preview || !selection->valid) return {};
+        return selection;
+    }
+    bool selectorAvailable() {
+        return ClipColorSelector::canOpen(timeline(focus())) || fairlightSelection(focus()).has_value();
+    }
+    void openSelector() {
+        if (auto *adapter=timeline(focus())) selector->open(adapter);
+        else if (auto selection=fairlightSelection(focus())) selector->openDocument(std::move(*selection));
     }
     TimelineClipColorPreview *timeline(QWidget *widget) {
         const auto panel = target(widget);

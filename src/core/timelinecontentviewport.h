@@ -127,6 +127,16 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
+    QRect visibleTracks() const {
+        const int left = qRound(geometry.width * factor);
+        const int bottom = qRound(geometry.footer.top() * factor);
+        const int top = geometry.sectionTops.isEmpty() ? 0 : qRound(geometry.firstTrackTop * factor);
+        return layer->rect().intersected(QRect(left, top, layer->width()-left, bottom-top));
+    }
+    QRegion projectBounds(const QRectF &sceneBounds) const {
+        return geometry.presentationDamage(view->viewportTransform().mapRect(sceneBounds),
+                                           factor, presentationSlices);
+    }
     QRect laneTrackBounds(QGraphicsObject *header) const {
         return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);
     }

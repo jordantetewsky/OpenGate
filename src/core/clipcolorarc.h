@@ -62,23 +62,24 @@ public:
         if (frame.index < 0 || frame.index >= count || area.height() < 55 || area.width() < 70) return;
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
-        const auto center = area.center().x();
-        const double radius = std::min({(area.width()-16)/2., area.height()-46., hits ? 126. : 185.});
-        const int span = qBound(2, qRound(radius/27.), 8);
-        const double step = 1.5707963267948966 / span;
-        const double width = std::min(45., radius * step - 4.);
-        const double height = std::min(32., width * .75);
+        const auto center = area.center();
+        const double diameter = std::min(area.width(), area.height());
+        const double radius = diameter * .425;
+        const int span = qBound(2, qRound(radius / 18.), 12);
+        const double step = 2.6179938779914944 / span;
+        const double width = std::min(42., radius * step - 5.);
+        const double height = std::min(30., diameter * .115);
         const bool textures = ColorDisplaySettings::showTextures();
         const auto &chosen = frame.swatches[frame.index];
         for (int relative = -span-1; relative <= span+1; ++relative) {
             if (relative < -((count-1)/2) || relative > count/2) continue;
             const double angle = (relative + frame.offset) * step;
-            if (std::abs(angle) > 1.5707963267948966 + .001) continue;
+            if (std::abs(angle) > 2.6179938779914944 + .001) continue;
             const int item = (frame.index + relative + count) % count;
             const auto &swatch = frame.swatches[item];
-            const double y = area.top() + height/2 + 4 + radius * (1 - std::cos(angle));
+            const double y = center.y() - radius * std::cos(angle);
             QTransform transform;
-            transform.translate(center + radius * std::sin(angle), y);
+            transform.translate(center.x() + radius * std::sin(angle), y);
             transform.rotate(angle * 57.29577951308232);
             const QRectF box(-width/2, -height/2, width, height);
             p.save();
@@ -100,7 +101,7 @@ public:
             }
         }
         const auto label = [&](const QString &text, double top, QColor ink) {
-            const auto bounds = QRectF(center-radius*.99, top, radius*1.98, 20);
+            const auto bounds = QRectF(center.x()-radius*.80, top, radius*1.60, 20);
             const auto visible = p.fontMetrics().elidedText(text, Qt::ElideRight, int(bounds.width()));
             p.setPen(QColor(0,0,0,230));
             for (const auto &shift : {QPointF(-1,0), QPointF(1,0), QPointF(0,1), QPointF(0,-1)})
@@ -108,11 +109,16 @@ public:
             p.setPen(ink);
             p.drawText(bounds, Qt::AlignCenter, visible);
         };
-        const double top = area.top() + height + 10;
-        label(chosen.paint.name, top, Qt::white);
-        if (radius > 65)
-            label(chosen.paint.opaque() ? chosen.category : QStringLiteral("Preview only"),
-                  top + 21, QColor("#d1d5db"));
+        QFont categoryFont = p.font();
+        categoryFont.setPixelSize(diameter < 135 ? 10 : 12);
+        p.setFont(categoryFont);
+        label(chosen.paint.opaque() ? chosen.category : QStringLiteral("Preview only"),
+              center.y()-21, QColor("#bbc2cc"));
+        QFont colorFont = categoryFont;
+        colorFont.setPixelSize(diameter < 135 ? 12 : 16);
+        colorFont.setWeight(QFont::DemiBold);
+        p.setFont(colorFont);
+        label(chosen.paint.name, center.y()+1, Qt::white);
         p.restore();
     }
     const Frame &state() const { return frame; }

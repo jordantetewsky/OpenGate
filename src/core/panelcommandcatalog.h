@@ -94,10 +94,12 @@ private:
         return "OpenGate - "+label;
     }
     NativeMatch matchPreset(const QKeySequence &pressed) const {
-        if(!preset || currentWorkspacePage(resolveMainWindow())!="edit" || !preset->snapshot().error.isEmpty())return {};
+        const auto page=currentWorkspacePage(resolveMainWindow());
+        if(!preset || (page!="edit" && page!="fairlight") || !preset->snapshot().error.isEmpty())return {};
         const auto &snapshot=preset->snapshot();
         QString id,label;
         for(const auto &command:entries()) {
+            if (page=="fairlight" && command.id!="clip-color.selector") continue;
             const auto nativeLabel=presetLabel(command);
             if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
             if(!id.isEmpty() && id!=command.id)return {{},"ambiguous-opengate-assignment"};
@@ -111,7 +113,7 @@ private:
             for(const auto &command:entries()) if(presetLabel(command)==other)
                 disjoint=!PanelCommandContext::overlaps(commandScope(id),command.scope);
             if(disjoint)continue;
-            if(!NativeShortcutContext::active(other,"edit",focusedTarget().panel))continue;
+            if(!NativeShortcutContext::active(other,page,focusedTarget().panel))continue;
             return {{},"native-preset-conflict: "+other};
         }
         return {id,{}};

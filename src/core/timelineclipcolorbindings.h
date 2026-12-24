@@ -94,6 +94,7 @@ class TimelineClipColorBindings : public QObject {
         auto damage=previewBounds(previews);damage+=previewBounds(next);
         previews=std::move(next);changed(damage);return true;
     }
+    QList<QRectF> temporaryBounds() const { return previewBounds(previews); }
     void clearPreview(){if(!previews.isEmpty()){const auto damage=previewBounds(previews);previews.clear();changed(damage);}}
     QString presetId(QGraphicsObject *clip) const {
         const auto entry = entries.constFind(clip);

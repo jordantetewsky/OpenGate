@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QByteArray>
+#include <QPointer>
+#include <QWidget>
 #include <QGraphicsObject>
 #include <QObject>
 #include <QString>
@@ -33,6 +35,9 @@ class ClipColorAssignmentBackend : public QObject {
         using Apply = std::function<bool(const QByteArray &, const QString &, const QString &)>;
         QVector<Read> records;
         Apply apply;
+        QPointer<QWidget> surface;
+        std::function<bool()> valid;
+        std::function<bool(const struct ColorPreset *)> preview;
     };
     virtual std::optional<Selection> documentSelection(QWidget *) { return {}; }
     virtual bool isActive() const { return true; }

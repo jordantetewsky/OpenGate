@@ -142,7 +142,7 @@ public:
         QSet<QString> ids;
         for(int fingers:{3,4})for(const auto &scope:bindings[group(fingers)].toObject().keys())for(const auto &gesture:gestures()) {
             const auto binding=explicitBinding(bindings,fingers,scope,gesture);
-            if(binding["type"]=="command" && !mouseDrag(binding))ids.insert(binding["id"].toString());
+            if(binding["type"]=="command" && !mouseDrag(binding) && binding["id"]!="clip-color.selector")ids.insert(binding["id"].toString());
         }
         return ids;
     }

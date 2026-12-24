@@ -52,6 +52,15 @@ void firstAssignmentChecks(Check check, const QString &directory, const Unbound:
           document.read(multicam).needsNativeRecord && document.read(compound).needsNativeRecord &&
           display->regions().isEmpty(),
           "Undo restores the existing record and both absent-record states");
+    check(preview->assignNative("Purple")==3 && document.history.index()==1 &&
+          document.read(multicam).nativeColor=="ClipColorPurple" &&
+          document.read(compound).nativeColor=="ClipColorPurple" && !document.read(ordinary).present,
+          "stock swatches fill missing native records in one transaction");
+    document.history.undo();
+    check(document.read(multicam).needsNativeRecord && document.read(compound).needsNativeRecord,
+          "stock Undo removes the newly created native records");
+    check(preview->applySelected(paint)==3,"restore mixed custom assignment");
+    document.history.undo();
     document.history.redo();
     TimelineViewportFixture::settle();
     check(document.read(multicam).bytes == second.bytes && document.read(compound).bytes == third.bytes &&

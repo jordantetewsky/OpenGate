@@ -15,6 +15,22 @@ struct ClipFillRegion {
     QVector<QRectF> labels{};
     quintptr graphicsIdentity = 0; // Ephemeral QGraphicsObject address, never a project ID.
 };
+// A shared edge belongs to the clip on its right. Keep genuine overlaps
+// ambiguous, including when a narrow native tile straddles that edge.
+inline int clipPrimitiveOwner(const QVector<ClipFillRegion> &regions, const QRectF &tile,
+                              bool styledOnly=false) {
+    int owner=-1;
+    const auto center=tile.center();
+    for (int i=0;i<regions.size();++i) {
+        const auto &r=regions[i];
+        if (styledOnly && !r.style) continue;
+        if (!r.rect.contains(center) || center.x()>=r.rect.right() || center.y()>=r.rect.bottom()) continue;
+        if (!r.rect.adjusted(-3,-3,3,3).contains(tile)) continue;
+        if (owner>=0) return -1;
+        owner=i;
+    }
+    return owner;
+}
 inline bool clipBodyPrimitive(const QRectF &rect, QColor source) {
     return !rect.isEmpty() && source.alpha() > 0 && source.hsvSaturationF() > .25 &&
            source.valueF() > .2;

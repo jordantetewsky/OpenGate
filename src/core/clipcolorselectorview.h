@@ -2,6 +2,8 @@
 #pragma once
 #include "clipcolorarc.h"
 #include <QMouseEvent>
+#include <QApplication>
+#include <optional>
 #include <QWidget>
 
 namespace Unbound {
@@ -22,6 +24,23 @@ public:
     void setPalette(const QVector<Swatch> &value,int selected) { arc.start(value, selected); }
     void select(int value,int steps) { arc.select(value, steps); }
     void finish(bool committed) { arc.finish(committed); }
+    bool clickAt(QPointF point, bool doubleClick) {
+        if (doubleClick && lastClick && (point-*lastClick).manhattanLength()<=QApplication::startDragDistance()) {
+            if (applied) applied();
+            return true;
+        }
+        for (const auto &hit : hits) {
+            if (!hit.first.contains(point)) continue;
+            if (doubleClick) {
+                if (applied) applied();
+            } else {
+                lastClick=point;
+                if (chosen) chosen(hit.second);
+            }
+            return true;
+        }
+        return false;
+    }
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
@@ -30,18 +49,14 @@ protected:
     void mousePressEvent(QMouseEvent *event) override {
         event->accept();
         if (event->button() != Qt::LeftButton) return;
-        for (const auto &hit : hits) {
-            if (!hit.first.contains(event->localPos())) continue;
-            if (chosen) chosen(hit.second);
-            return;
-        }
-        if (dismissed) dismissed();
+        if (!clickAt(event->localPos(), false) && dismissed) dismissed();
     }
     void mouseDoubleClickEvent(QMouseEvent *event) override {
         event->accept();
-        if (event->button()==Qt::LeftButton && applied) applied();
+        if (event->button()==Qt::LeftButton) clickAt(event->localPos(), true);
     }
 private:
+    std::optional<QPointF> lastClick;
     ClipColorArc arc;
     ClipColorArc::Hits hits;
     ColorPresetPaint paint;

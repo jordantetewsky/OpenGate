@@ -55,6 +55,20 @@ int main(int argc, char **argv) {
               "registered selector command opens from the native Timeline context");
         if(auto *selector=Unbound::ClipColorSelector::active())selector->cancel();
         check(document.history.index()==1,"opening and canceling the registered command preserves history");
+        commands.nativeMatch=[](const QKeySequence &key) {
+            return Unbound::PanelCommands::NativeMatch{key==QKeySequence("P") ? "clip-color.selector" : "",{}};
+        };
+        QKeyEvent press(QEvent::KeyPress,Qt::Key_P,Qt::NoModifier);
+        QApplication::sendEvent(&view,&press);
+        auto *selector=Unbound::ClipColorSelector::active();
+        check(selector,"native preset press opens the picker synchronously");
+        if (selector) selector->advance(1);
+        QKeyEvent release(QEvent::KeyRelease,Qt::Key_P,Qt::NoModifier);
+        QApplication::sendEvent(&view,&release);
+        check(!Unbound::ClipColorSelector::active() && document.history.index()==2,
+              "native preset release applies the browsed color once");
+        if (document.history.index()==2) document.history.undo();
+        commands.nativeMatch={};
         int trim = 0;
         class Trim : public QUndoCommand {
           public: explicit Trim(int &value) : value(value) {} void undo() override { value = 0; } void redo() override { value = 8; }

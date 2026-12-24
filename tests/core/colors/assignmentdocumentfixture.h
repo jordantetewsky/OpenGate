@@ -42,7 +42,7 @@ class AssignmentDocumentFixture : public Unbound::ClipColorAssignmentBackend {
         auto before = records, after = records;
         for (const auto &edit : edits) {
             const auto actual = read(edit.clip);
-            if ((!actual.available && !(edit.present && actual.needsNativeRecord)) ||
+            if ((!actual.available && !(actual.needsNativeRecord && !edit.nativeColor.isEmpty())) ||
                 actual.available != edit.before.available ||
                 actual.needsNativeRecord != edit.before.needsNativeRecord ||
                 actual.present != edit.before.present || actual.bytes != edit.before.bytes ||

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeclipcolorhistory.h"
-#include "nativefairlightclipidentity.h"
+#include "nativefairlightclippreview.h"
 #include "../../core/clipcolorassignmentbackend.h"
 #include "../../core/clipcolorstock.h"
 #include "../../core/diagnostics.h"
@@ -37,9 +37,9 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
     }
     std::optional<Selection> documentSelection(QWidget *origin) override {
         QPointer<QWidget> page;
-        bool timeline = false;
+        QPointer<QWidget> timeline;
         for (auto widget = origin; widget; widget = widget->parentWidget()) {
-            timeline |= widget->objectName() == "FL Timeline" && widget->inherits("UiFLTimelineView");
+            if (widget->objectName()=="FL Timeline" && widget->inherits("UiFLTimelineView")) timeline=widget;
             if (widget->objectName() == "WStackPage_Audio") {
                 page = widget;
                 break;
@@ -50,21 +50,28 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
         if (!targets || targets->isEmpty()) return {};
         Selection selection;
         for (const auto &target : *targets) selection.records.append(readTarget(target));
-        selection.apply = [alive = QPointer<MacClipColorAssignmentBackend>(this), page,
-                           targets = *targets, before = selection.records](
-                              const QByteArray &bytes, const QString &native, const QString &label) {
-            if (!alive || !page) return false;
-            const auto current = MacNativeFairlightClipIdentity::selectedClips(page);
-            if (!current || current->size() != targets.size()) return false;
-            const bool same = std::is_permutation(targets.cbegin(), targets.cend(), current->cbegin(),
-                [](const auto &left, const auto &right) {
-                    return left.model == right.model && left.id == right.id && left.weak == right.weak;
+        selection.surface=timeline;
+        selection.valid=[alive=QPointer<MacClipColorAssignmentBackend>(this),page,targets=*targets] {
+            if (!alive || !page || !page->isVisible()) return false;
+            const auto current=MacNativeFairlightClipIdentity::selectedClips(page);
+            if (!current || current->size()!=targets.size()) return false;
+            return std::is_permutation(targets.cbegin(),targets.cend(),current->cbegin(),
+                [](const auto &left,const auto &right) {
+                    return left.model==right.model && left.id==right.id && left.weak==right.weak;
                 });
-            if (!same) return false;
+        };
+        selection.preview=[page,targets=*targets,valid=selection.valid](const ColorPreset *paint) {
+            if (paint && !valid()) return false;
+            MacNativeFairlightClipPreview::show(page,targets,paint);
+            return true;
+        };
+        selection.apply = [page,valid=selection.valid,targets=*targets,before=selection.records](
+                              const QByteArray &bytes, const QString &native, const QString &label) {
+            if (!valid()) return false;
             QVector<DocumentEdit> edits;
             for (int i = 0; i < targets.size(); ++i)
                 edits.append({targets.at(i), {nullptr, before.at(i), !bytes.isEmpty(), bytes, native}});
-            const bool committed = alive->commitTargets(edits, label, [page] {
+            const bool committed = commitTargets(edits, label, [page] {
                 if (page) page->setProperty("openGateFairlightClipPaintRevision",
                     page->property("openGateFairlightClipPaintRevision").toULongLong() + 1);
             });
@@ -106,7 +113,7 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                     if (!(before == MacClipColor::Value{true, edit.before.present, edit.before.bytes}) ||
                         record.nativeColor() != edit.before.nativeColor) return false;
                 } else {
-                    if (!edit.before.needsNativeRecord || !edit.present || *value < 0 ||
+                    if (!edit.before.needsNativeRecord || edit.nativeColor.isEmpty() || *value < 0 ||
                         !record.backingMissing()) return false;
                     missingRecords.insert(state->changes.size());
                 }
