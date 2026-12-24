@@ -8,19 +8,20 @@ namespace Unbound {
 // old viewport rectangle. Retain geometry only, never native item pointers.
 class TimelineMovingDamage {
 public:
+    static bool isCursorCandidate(const QGraphicsView &view,const QGraphicsItem &item) {
+        if (!item.isVisible() || item.isWidget() ||
+            item.flags().testFlag(QGraphicsItem::ItemHasNoContents)) return false;
+        const auto pixels=view.viewportTransform().mapRect(item.sceneBoundingRect());
+        return pixels.width()>0 && pixels.width()<=32 &&
+               pixels.height()>=std::max(80.,view.viewport()->height()*.5);
+    }
     void reset() { previous.clear(); }
     void observe(const QGraphicsView &view, const QList<QGraphicsItem *> &items,
                  QList<QRectF> &damage) {
-        const auto height = view.viewport()->height();
-        const auto transform = view.viewportTransform();
         QHash<quintptr, QRectF> next;
         for (auto *item : items) {
-            if (!item->isVisible() || item->isWidget() ||
-                item->flags().testFlag(QGraphicsItem::ItemHasNoContents)) continue;
+            if (!isCursorCandidate(view,*item)) continue;
             const auto rect = item->sceneBoundingRect();
-            const auto pixels = transform.mapRect(rect);
-            if (pixels.width() <= 0 || pixels.width() > 32 ||
-                pixels.height() < std::max(80., height * .5)) continue;
             const auto key = quintptr(item);
             next.insert(key, rect);
             const auto old = previous.value(key);

@@ -229,6 +229,11 @@ private:
         }
         if(id=="speed-editor.native.jog" && edit){save({{"type","jog"}});return;}
         const auto descriptor=browser->commandDescriptor(id);
+        if (descriptor.nativeId.startsWith("workspaceWIPlugins_") &&
+            browser->commandLabel(id)=="Clip Color Selector") {
+            save({{"type","command"},{"id","clip-color.selector"},{"label","Clip Color Selector"},{"repeat",false}});
+            return;
+        }
         if(!NativeCommandDispatch::supports(descriptor)){
             status->setText(descriptor.context.id.isEmpty()?tr("This command requires a compatible input or direction. Select another command."):
                 tr("This command belongs to %1. Gesture assignments currently support Application commands. Choose its Application equivalent if available.").arg(descriptor.context.label));

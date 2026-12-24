@@ -29,6 +29,15 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
         QSet<QString> ids;for(const auto &region:bindings->regions())if(region.style)ids.insert(region.style->id);
         return ids;
     };
+    const QRect area(120,40,420,320);
+    for (const auto &edge:{area.topLeft(),area.topRight(),area.bottomLeft(),area.bottomRight()})
+        check(area.contains(Unbound::ClipColorPlacement::place(area,edge,{})),"picker stays inside all viewport edges");
+    const QRegion selected(QRect(150,42,50,300));
+    check(!selected.intersects(Unbound::ClipColorPlacement::place(area,area.topLeft(),selected)),
+          "picker clears the selection when there is space");
+    const QVector<Unbound::ClipFillRegion> edges{{QRectF(0,0,2,80),Qt::red},{QRectF(2,0,90,80),Qt::green}};
+    check(Unbound::clipPrimitiveOwner(edges,QRectF(1,1,2,50))==1 &&
+          Unbound::clipPrimitiveOwner(edges,QRectF(0,1,2,50))==0,"thin adjacent clip edges have one owner");
     check(selector.open(adapter),"selector opens on mixed selected native clips");
     selector.advance(1);TimelineViewportFixture::settle();
     check(paintIds().size()==1 && document.history.index()==before &&
@@ -41,7 +50,11 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
     check(!Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) && document.history.index()==before,
         "canceled key release cannot commit");
     check(Unbound::ClipColorSelector::invokeHeld(Qt::Key_P,[&]{return selector.open(adapter);}),"held selector reopens");
-    selector.advance(2);const auto chosen=paintIds();
+    selector.gestureMotion(2,false);
+    selector.gestureMotion(0,true);
+    check(Unbound::ClipColorSelector::active() && document.history.index()==before,
+          "lifting fingers while holding the key keeps the picker open");
+    const auto chosen=paintIds();
     check(Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) && document.history.index()==before+1 &&
         chosen.size()==1 && bindings->presetId(first)==bindings->presetId(second),
         "held release commits both selected clips in a single host event");
@@ -84,19 +97,30 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
     check(!Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) && monitor.grab().toImage()==idle &&
           document.history.index()==before && paintIds()==QSet<QString>{red.id,green.id},
           "right click restores both paints and the prior monitor; release stays canceled");
-    check(stock.open(adapter),"open latched selector");
+    check(Unbound::ClipColorSelector::invokeGesture([&]{return stock.open(adapter);}),"open via gesture");
+    stock.gestureMotion(0,true);
+    check(Unbound::ClipColorSelector::active() && document.history.index()==before,"opening lift does not apply");
+    stock.gestureMotion(1,false);
+    stock.gestureMotion(0,true);
+    check(!Unbound::ClipColorSelector::active() && document.history.index()==before+1,
+          "browsing lift commits the gesture selection once");
+    document.history.undo();
+    QFile::remove(directory+"/stock.json");
+    Unbound::ClipColorSelector latched(&view,palette,directory+"/latched.json");
+    check(latched.open(adapter),"open latched selector");
     QWidget *overlay = nullptr;
     for (auto *candidate : view.findChildren<QWidget *>("openGateClipColorSelector"))
         if (candidate->isVisible()) overlay = candidate;
     if (overlay && overlay->isVisible()) {
         overlay->grab();
-        const QPointF point(overlay->width()/2+39,29);
-        QMouseEvent click(QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
-        QApplication::sendEvent(overlay,&click);
+        const QPointF point(overlay->width()/2+45,30);
+        const QPoint global=overlay->mapToGlobal(point.toPoint());
+        QMouseEvent click(QEvent::MouseButtonPress,view.viewport()->mapFromGlobal(global),global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(view.viewport(),&click);
         check(Unbound::ClipColorSelector::active() && document.history.index()==before &&
               paintIds()==QSet<QString>{"resolve-stock-apricot"},"single click jumps without committing");
-        QMouseEvent apply(QEvent::MouseButtonDblClick,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
-        QApplication::sendEvent(overlay,&apply);
+        QMouseEvent apply(QEvent::MouseButtonDblClick,view.viewport()->mapFromGlobal(global),global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(view.viewport(),&apply);
         check(!Unbound::ClipColorSelector::active() && document.history.index()==before+1 &&
               !document.read(first).present && document.read(first).nativeColor=="ClipColorApricot" &&
               document.read(second).nativeColor=="ClipColorApricot","double click commits native stock color once");
@@ -105,5 +129,20 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
         check(paintIds()==QSet<QString>{red.id,green.id},"native stock Undo restores individual paints");
     } else check(false,"selector overlay visible");
     monitor.hide();
+    Unbound::ClipColorAssignmentBackend::Selection audio;
+    audio.surface=view.viewport();
+    audio.records.append(document.read(first));
+    bool valid=true;
+    int changes=0, commits=0;
+    audio.valid=[&]{return valid;};
+    audio.preview=[&](const Unbound::ColorPreset *paint){changes+=paint ? 1 : -1;return true;};
+    audio.apply=[&](const QByteArray &,const QString &,const QString &){++commits;return true;};
+    check(latched.openDocument(audio) && changes==1,"native audio selection shows a temporary paint");
+    valid=false;
+    check(!latched.confirm() && commits==0 && changes==0,"a changed audio selection cancels preview");
+    valid=true;
+    check(latched.openDocument(audio),"audio selector reopens");
+    latched.advance(1);
+    check(latched.confirm() && commits==1,"audio selector commits once through the native adapter");
 }
 }

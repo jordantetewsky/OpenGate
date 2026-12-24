@@ -64,6 +64,7 @@ public:
         heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
         auto *trackpad=new TrackpadRuntime(trackpadPreferences,this);
         trackpadRuntime=trackpad;
+        trackpad->openClipColorSelector=[this]{return controls && controls->invokeWorkflowCommand("clip-color.selector");};
         ClipColorSelector::setInputPort({
             [runtime=trackpadRuntime]{if(runtime) runtime->beginSelector();},
             [runtime=trackpadRuntime](bool resume){if(runtime) runtime->endSelector(resume);},

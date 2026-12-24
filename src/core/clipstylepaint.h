@@ -123,15 +123,8 @@ class ClipStylePaint {
     bool texturesEnabled = true;
     QCache<qint64, QColor> inks{128};
     const ClipFillRegion *find(QRectF rect) const {
-        const ClipFillRegion *found = nullptr;
-        for (const auto &r : regions)
-            if (r.style && r.rect.contains(rect.center()) &&
-                r.rect.adjusted(-3, -3, 3, 3).contains(rect)) {
-                if (found)
-                    return nullptr;
-                found = &r;
-            }
-        return found;
+        const int owner=clipPrimitiveOwner(regions,rect,true);
+        return owner<0 ? nullptr : &regions[owner];
     }
     void labels(QPainter *out, const ClipFillRegion &region, const QTransform &toLocal) {
         const auto style = colorBackingForInk(Qt::white);

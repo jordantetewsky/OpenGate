@@ -40,6 +40,7 @@ public:
     std::function<bool(int)> heldEditMotion;
     std::function<void()> finishHeldEdit;
     std::function<bool(const QKeySequence &)> isExtendEditShortcut;
+    std::function<bool()> openClipColorSelector;
     void beginSelector() {
         const bool existingContact = contactCount > 0;
         const bool paused = playback.pausedForInput();
@@ -184,7 +185,7 @@ private:
                 const auto result = picker.sample(sample);
                 if (result.action == ClipColorGesture::Action::Apply) selector->confirm();
                 else if (result.action == ClipColorGesture::Action::Cancel) selector->cancel();
-                else selector->advance(result.steps);
+                else selector->gestureMotion(result.steps,!sample.fingers);
                 continue;
             }
             if(sample.fingers && !contactCount) {
@@ -253,6 +254,10 @@ private:
         if(continuousGesture && !contactCount){continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;}
         if(!pendingCommand.isEmpty()) {
             const auto id=pendingCommand;pendingCommand.clear();
+            if (id=="clip-color.selector" && openClipColorSelector) {
+                if (!ClipColorSelector::invokeGesture(openClipColorSelector)) report("Select clips to choose a color.");
+                return;
+            }
             const auto error=commands.execute(id);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             recordDelivery(TrackpadHardware::now(),id,1);

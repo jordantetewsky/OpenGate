@@ -3,7 +3,7 @@
 #include "../../core/clipcolorassignment.h"
 #include "../../core/colorpresetpaint.h"
 #include "../../core/colordisplaysettings.h"
-#include "nativefairlightclipidentity.h"
+#include "nativefairlightclippreview.h"
 #include "nativefairlightpixmap.h"
 #include <QPainterPath>
 
@@ -24,6 +24,8 @@ class MacNativeFairlightClipFill {
             if (clips.size() >= 64) clips.clear();
             Cached next;
             const auto readPaint = [&next](const MacClipColor::Target &target) {
+                next.assignment=MacNativeFairlightClipPreview::forClip(target);
+                if (next.assignment) return true;
                 MacClipColor::Record record(target);
                 next.failure = "document-record";
                 if (!record.open()) return false;
