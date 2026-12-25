@@ -282,7 +282,10 @@ public:
         {
             QScopedValueRollback<bool> guard(busy,true);
             result=region->detach(id);
-            if (result) if (auto session=registry.value(id)) if (session->floating()) session->setHiddenByUser(false);
+            if (result) if (auto session=registry.value(id)) {
+                if (session->floating() && (session->hiddenByUser() || !session->window()->isVisible()))
+                    session->setHiddenByUser(false);
+            }
         }
         if (result && changed) changed();
         return result;

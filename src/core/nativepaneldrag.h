@@ -38,24 +38,38 @@ public:
     }
     void ready(const QString &id,WorkspaceFloatingHost *host) {
         if (id!=pending || !host) return;
-        const auto token=generation; QPointer<WorkspaceFloatingHost> alive(host);
-        // Finish the ownership transfer before acquiring mouse capture.
+        // An active host already owns its window. Start tracking before the
+        // next event-loop turn drains the layout and backing-store paints.
+        if (host->isVisible() && QApplication::activeWindow()==host) {
+            capture(id,host);
+            return;
+        }
+        const auto token=generation;
+        QPointer<WorkspaceFloatingHost> alive(host);
         QTimer::singleShot(0,this,[this,id,alive,token] {
-            if (token!=generation || pending!=id || !alive) return;
-            prepare(id,alive);
-            deadline.stop(); pending.clear(); delete releaseWatch.data(); qApp->removeEventFilter(this);
-            if (QGuiApplication::applicationState()!=Qt::ApplicationActive) {
-                logEvent("panel.header.drag.cancelled",{{"panel",id},{"reason","application-inactive"}}); return;
-            }
-            const auto pointer=released ? releasePoint : QCursor::pos();
-            if (released || !QApplication::mouseButtons().testFlag(Qt::LeftButton)) {
-                logEvent("panel.header.drag.completed",{{"panel",id},{"result","floated-after-release"},
-                    {"x",pointer.x()},{"y",pointer.y()}}); return;
-            }
-            alive->raise(); alive->activateWindow();
-            alive->beginPointerDrag(pointer,true);
-            logEvent("panel.header.drag.started",{{"panel",id},{"x",pointer.x()},{"y",pointer.y()}});
+            if (token==generation && pending==id && alive) capture(id,alive);
         });
+    }
+private:
+    void capture(const QString &id,QPointer<WorkspaceFloatingHost> alive) {
+        prepare(id,alive);
+        if (!alive || pending!=id) return;
+        deadline.stop(); pending.clear(); delete releaseWatch.data(); qApp->removeEventFilter(this);
+        if (QGuiApplication::applicationState()!=Qt::ApplicationActive) {
+            logEvent("panel.header.drag.cancelled",{{"panel",id},{"reason","application-inactive"}}); return;
+        }
+        const auto pointer=released ? releasePoint : QCursor::pos();
+        if (released || !QApplication::mouseButtons().testFlag(Qt::LeftButton)) {
+            logEvent("panel.header.drag.completed",{{"panel",id},{"result","floated-after-release"},
+                {"x",pointer.x()},{"y",pointer.y()}}); return;
+        }
+        if (QApplication::activeWindow()!=alive) {
+            alive->raise();
+            if (alive) alive->activateWindow();
+        }
+        if (!alive || !alive->isVisible()) return;
+        alive->beginPointerDrag(pointer,true);
+        logEvent("panel.header.drag.started",{{"panel",id},{"x",pointer.x()},{"y",pointer.y()}});
     }
 protected:
     bool eventFilter(QObject *,QEvent *event) override {
