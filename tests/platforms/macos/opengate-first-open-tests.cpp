@@ -13,7 +13,13 @@
 #ifdef OPENGATE_TEST_PRODUCTION_BOOTSTRAP
 #include "../windows/windowing/managedbootstrap.h"
 #endif
-static void settle(int ms=600){QElapsedTimer t;t.start();while(t.elapsed()<ms){QApplication::processEvents();QThread::msleep(1);}}
+static void settle(int ms=600){
+ QElapsedTimer t;
+ t.start();
+ while(t.elapsed()<ms){QApplication::processEvents();QThread::msleep(1);}
+ // A manually pumped event loop does not drain Qt's deferred deletion queue.
+ QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+}
 template<class T>T *component(QObject *owner){for(auto child:owner->children())if(auto v=dynamic_cast<T *>(child))return v;return nullptr;}
 #include "../../core/workspace-callers/retainedclosechecks.h"
 #include "../../core/workspace-callers/persistencesnapshots.h"
