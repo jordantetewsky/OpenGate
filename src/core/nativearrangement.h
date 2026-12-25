@@ -337,7 +337,7 @@ private:
         auto layout=qobject_cast<QBoxLayout *>(cell->layout());if(!layout)return;
         QPointer<ManagedPanelSession> alive=session;
         auto header=new GroupPanelHeader(cell,session->panelTitle(),[alive]{return alive?alive->interfaceScale():1.;},
-            [alive,this](double factor){if(alive)alive->setInterfaceScale(factor);if(restored)restored();},
+            [alive](double factor){if(alive)alive->setInterfaceScale(factor);},
             [this,id]{if(detachRequested)detachRequested(id);},
             [this,id]{if(setPanelVisible(id,false)&&restored)restored();},{},session->headerAccessory);
         header->label->setProperty("groupPanel",id);header->label->setProperty("openGatePanelTitleGesture",true);

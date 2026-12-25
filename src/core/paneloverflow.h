@@ -53,6 +53,9 @@ public:
     QWidget *wrap(QWidget *content,QWidget *owner,bool horizontalOnly=false) {
         if (!content || !owner || area) return nullptr;
         area=new QScrollArea(owner); area->setObjectName("unboundPanelOverflow_"+content->objectName());
+        // Capture the native column before QScrollArea stretches the widget.
+        if (content->objectName()=="widgetEditInspector")
+            area->setProperty("openGateInspectorWidth",qMax(content->width(),content->minimumSizeHint().width()));
         area->setFrameShape(QFrame::NoFrame); area->setWidgetResizable(true);
         if (horizontalOnly) area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         area->setMinimumSize(0,0); area->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);

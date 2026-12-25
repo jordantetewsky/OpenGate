@@ -28,8 +28,20 @@ public:
     double factor() const { return amount; }
     bool attach(QWidget *surface,double scale) {
         if (!surface || !qIsFinite(scale) || scale<0.7 || scale>3.0) return false;
-        if (root!=surface) { restore(); root=surface; }
-        amount=scale; scan(surface);
+        const bool newRoot=root!=surface;
+        if (newRoot) {
+            restore();
+            root=surface;
+            if (surface->objectName()=="widgetEditInspector" && surface->parentWidget()) {
+                if (auto overflow=surface->parentWidget()->parentWidget())
+                    inspectorWidth=overflow->property("openGateInspectorWidth").toInt();
+            }
+        }
+        amount=scale;
+        if (newRoot || discover.isActive()) {
+            discover.stop();
+            scan(surface);
+        } else apply();
         logEvent("panel.scale.applied",{{"panel",surface->objectName()},{"factor",amount},
             {"widgets",widgets.size()},{"layouts",layouts.size()},
             {"method","native-font-control-layout-metrics"},{"custom_paint_coverage","live-verification-required"}});
@@ -51,6 +63,7 @@ public:
         }
         if (root) logEvent("panel.scale.restored",{{"panel",root->objectName()},{"widgets",widgets.size()}});
         widgets.clear(); layouts.clear(); known.clear(); knownLayouts.clear(); root=nullptr; amount=1.0;
+        inspectorWidth=0;
     }
 protected:
     bool eventFilter(QObject *,QEvent *event) override {
@@ -63,6 +76,7 @@ private:
     struct Layout { QPointer<QLayout> layout; QMargins margins; int spacing; };
     QPointer<QWidget> root; QList<Widget> widgets; QList<Layout> layouts;
     QSet<QObject *> known,knownLayouts; QTimer discover; double amount=1.0;
+    int inspectorWidth=0;
     int scaled(int value) const { return value<=0 || value>=QWIDGETSIZE_MAX ? value : qMax(1,qRound(value*amount)); }
     QSize size(QSize value) const { return {scaled(value.width()),scaled(value.height())}; }
     void scanLayout(QLayout *layout) {
@@ -111,7 +125,12 @@ private:
             else if (font.pointSizeF()>0) font.setPointSizeF(entry.font.pointSizeF()*amount);
             bool changed=false;
             if(w->font()!=font){w->setFont(font);changed=true;}
-            const auto minimum=size(entry.minimum), maximum=size(entry.maximum);
+            auto minimum=size(entry.minimum), maximum=size(entry.maximum);
+            if (w==root && inspectorWidth>0) {
+                const int width=qBound(minimum.width(),scaled(inspectorWidth),maximum.width());
+                minimum.setWidth(width);
+                maximum.setWidth(width);
+            }
             if(w->minimumSize()!=minimum || w->maximumSize()!=maximum) {
                 w->setMinimumSize(QSize(0,0)); w->setMaximumSize(maximum); w->setMinimumSize(minimum);
                 changed=true;

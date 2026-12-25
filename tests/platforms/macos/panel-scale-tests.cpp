@@ -27,6 +27,36 @@ int main(int argc,char **argv) {
     OpenGateTest::mediaPoolContentScaleChecks(check);
     OpenGateTest::scaledContextMenuChecks(check);
     OpenGateTest::panelScaleControlChecks(check);
+    {
+        QWidget host;
+        QWidget inspector;
+        inspector.setObjectName("widgetEditInspector");
+        inspector.resize(448,360);
+        auto layout=new QHBoxLayout(&inspector);
+        auto value=new QPushButton("Right value",&inspector);
+        value->setFixedSize(100,40);
+        layout->addStretch();
+        layout->addWidget(value);
+        Unbound::PanelOverflow overflow;
+        auto area=qobject_cast<QScrollArea *>(overflow.wrap(&inspector,&host));
+        area->resize(550,360);
+        host.show();
+        area->show();
+        Unbound::PanelMetricScale scale;
+        scale.attach(&inspector,.75);
+        QApplication::processEvents();
+        check(inspector.width()==336 && value->width()==75,"Inspector content keeps its scaled column width in a wider dock");
+        area->resize(290,360);
+        scale.attach(&inspector,1.5);
+        QApplication::processEvents();
+        check(inspector.width()==672 && area->horizontalScrollBar()->maximum()>0,
+              "narrow Inspector scrolls to the full-width controls without growing its host");
+        scale.attach(&inspector,.75);
+        check(inspector.width()==336,"returning to a smaller scale uses the original width");
+        scale.restore();
+        check(inspector.minimumWidth()==0 && inspector.maximumWidth()==QWIDGETSIZE_MAX,
+              "native Inspector constraints return on reset");
+    }
     QWidget native,first,second; auto layout=new QVBoxLayout(&first); layout->setContentsMargins(10,12,14,16); layout->setSpacing(8);
     auto button=new QPushButton("Real native action",&first); button->setFixedSize(100,40); button->setIconSize({20,20});
     auto font=button->font(); font.setPointSizeF(12); button->setFont(font); layout->addWidget(button);
