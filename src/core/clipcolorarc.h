@@ -11,7 +11,7 @@ namespace Unbound {
 // The monitor only retains a still frame after a successful assignment.
 class ClipColorArc {
 public:
-    struct Swatch { ColorPreset paint; QString category; };
+    struct Swatch { ColorPreset paint; QString category; QString markerColor{}; };
     struct Frame {
         QVector<Swatch> swatches;
         int index = -1;
@@ -82,21 +82,36 @@ public:
             transform.translate(center.x() + radius * std::sin(angle), y);
             transform.rotate(angle * 57.29577951308232);
             const QRectF box(-width/2, -height/2, width, height);
+            QPainterPath path;
+            if (swatch.markerColor.isEmpty()) path.addRect(box);
+            else {
+                const double half=qMin(width,height)*.46;
+                path.moveTo(-half,-half);
+                path.lineTo(half,-half);
+                path.lineTo(half,half*.28);
+                path.lineTo(0,half);
+                path.lineTo(-half,half*.28);
+                path.closeSubpath();
+            }
             p.save();
             p.setTransform(transform, true);
             p.setOpacity(swatch.paint.opaque() ? 1. : .35);
-            paint.fill(p, box, swatch.paint, {}, textures);
+            if (!swatch.markerColor.isEmpty()) {
+                p.save();
+                p.setClipPath(path,Qt::IntersectClip);
+                paint.fill(p,box,swatch.paint,{},textures);
+                p.restore();
+            } else paint.fill(p, box, swatch.paint, {}, textures);
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(QColor("#101114"), 2));
-            p.drawRect(box);
+            p.drawPath(path);
             if (relative == 0) {
                 p.setPen(QPen(Qt::white, 2));
-                p.drawRect(box.adjusted(1,1,-1,-1));
+                if (swatch.markerColor.isEmpty()) p.drawRect(box.adjusted(1,1,-1,-1));
+                else p.drawPath(path);
             }
             p.restore();
             if (hits) {
-                QPainterPath path;
-                path.addRect(box);
                 hits->append({transform.map(path), item});
             }
         }
@@ -112,7 +127,8 @@ public:
         QFont categoryFont = p.font();
         categoryFont.setPixelSize(diameter < 135 ? 10 : 12);
         p.setFont(categoryFont);
-        label(chosen.paint.opaque() ? chosen.category : QStringLiteral("Preview only"),
+        const auto category=chosen.markerColor.isEmpty() ? chosen.category : QStringLiteral("Marker · ")+chosen.markerColor;
+        label(chosen.paint.opaque() ? category : QStringLiteral("Preview only"),
               center.y()-21, QColor("#bbc2cc"));
         QFont colorFont = categoryFont;
         colorFont.setPixelSize(diameter < 135 ? 12 : 16);

@@ -88,6 +88,10 @@ class PanelControls : public QWidget
     };
 public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
+    QString markerShortcut(const QKeySequence &key,const QString &page) const {
+        return commands?commands->markerShortcut(key,page):QString();
+    }
+    Unbound::ClipColorSelector *colorSelector() const {return colorCommands?colorCommands->colorSelector():nullptr;}
     QJsonObject nativeHeldKeyboardBindings() const {return commands?commands->nativeHeldKeyboardBindings():QJsonObject{};}
     QKeySequence nativeEditClipToggleShortcut() const {return commands?commands->nativeEditClipToggleShortcut():QKeySequence{};}
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {return commands?commands->nativeShortcutOwners(sequence):QStringList{};}
@@ -472,7 +476,7 @@ public:
         editCommands->addTo(commands);
         const bool redPreviewEnabled=qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_RED_PREVIEW")==1;
         if(redPreviewEnabled||colorManagerEnabled)
-            new Unbound::ClipColorPreviewCommands(this,commands,colorManagerEnabled?std::function<void()>([this]{commands->invoke("color-manager.open","opengate-command-menu");}):std::function<void()>{},redPreviewEnabled,
+            colorCommands=new Unbound::ClipColorPreviewCommands(this,commands,colorManagerEnabled?std::function<void()>([this]{commands->invoke("color-manager.open","opengate-command-menu");}):std::function<void()>{},redPreviewEnabled,
                 colorManagerEnabled&&qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_COLOR_PAINT")==1?&colorManagerPanel.palette():nullptr);
         workspaceMenu = new Unbound::WorkspaceArrangements(this);
         if(colorManagerEnabled){
@@ -1534,6 +1538,7 @@ private:
     Unbound::PanelMenus *nativeMenus = nullptr;
     QList<Panel> panels;
     Unbound::ColorManagerPanel colorManagerPanel;
+    QPointer<Unbound::ClipColorPreviewCommands> colorCommands;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
     Unbound::NativeKeyboardPresetControl *keyboardPresetControl=nullptr;
     QList<QPointer<Unbound::TimelineProfileStrip>> timelineProfiles;

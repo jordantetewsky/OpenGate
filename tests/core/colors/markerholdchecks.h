@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "markermenuaction.h"
+#include "../../../src/core/nativepresetbindings.h"
+#include "../../../src/platforms/macos/trackpadplaybacksession.h"
+#include "../workspace-callers/nativepresetfixture.h"
+#include <QEventLoop>
+#include <QPushButton>
+#include <cassert>
+
+inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main, QWidget &edit,
+                             QWidget &canvas, const QString &directory) {
+    using namespace Unbound;
+    const auto preset=NativePresetBindings::decode("<Config><CustomKeyboardPreset>Active</CustomKeyboardPreset></Config>",
+        nativePresetFixture({{"markAddMarkerBlue",{QKeySequence("M")}},
+                             {"Viewer.Context_markerColorMint",{QKeySequence("M")}},
+                             {"markAddMarkerRed",{QKeySequence("F6")}}}));
+    assert(preset.present);
+    QMenu menu(&main);
+    QStringList delivered;
+    for(const QString &name:{"Blue","Cyan","Red"}) {
+        auto *action=new UiMenuItemAction(name,&menu);
+        action->setObjectName(MarkerColorCommands::id(name));
+        menu.addAction(action);
+        QObject::connect(action,&QAction::triggered,[&,name]{delivered.append(name);});
+    }
+    ColorPalette palette(directory+"/Colors.json");
+    ClipColorSelector selector(&main,palette,directory+"/Selector.json");
+    input.markers.picker=[&]{return &selector;};
+    input.markers.playing=TrackpadPlaybackSession::playing;
+    input.markers.shortcut=[&](const QKeySequence &key, const QString &page){
+        return MarkerColorCommands::shortcut(preset.owners.value(key.toString(QKeySequence::PortableText)),page);
+    };
+    ClipColorArc::Frame frame;
+    ClipColorArc::observe([&](const auto &value){frame=value;});
+    int jog=0;
+    ClipColorSelector::setPhysicalJogPort({[]{return true;},[&]{return std::exchange(jog,0);},[]{}});
+    const auto send=[](QWidget &target,QEvent::Type type,int key,bool repeat=false){
+        QKeyEvent event(type,key,Qt::NoModifier,{},repeat);
+        event.ignore();
+        QApplication::sendEvent(&target,&event);
+        return event.isAccepted();
+    };
+    const auto press=[&](QWidget &target,int key){
+        assert(send(target,QEvent::ShortcutOverride,key));
+        send(target,QEvent::KeyPress,key);
+    };
+    const auto hold=[&](QWidget &target,int key){
+        press(target,key);
+        send(target,QEvent::KeyPress,key,true);
+        QEventLoop wait;
+        QTimer::singleShot(260,&wait,&QEventLoop::quit);
+        wait.exec();
+        assert(selector.pickingMarker() && frame.active);
+        assert(frame.swatches.size()>3 && frame.swatches[0].markerColor=="Blue");
+    };
+    canvas.setFocus();
+    QApplication::processEvents();
+    QPushButton play(&edit);
+    play.setObjectName("btnTransportPlay");
+    play.setCheckable(true);
+    play.setChecked(true);
+    play.show();
+    assert(!send(canvas,QEvent::ShortcutOverride,Qt::Key_M));
+    play.setChecked(false);
+    press(canvas,Qt::Key_M);
+    assert(delivered.isEmpty() && !frame.active);
+    send(canvas,QEvent::KeyRelease,Qt::Key_M);
+    assert(delivered==QStringList{"Blue"});
+    hold(canvas,Qt::Key_M);
+    QWheelEvent wheel({20,20},{20,20},{},{0,120},Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+    QApplication::sendEvent(&canvas,&wheel);
+    assert(frame.index==1 && delivered.size()==1);
+    send(canvas,QEvent::KeyRelease,Qt::Key_M,true);
+    assert(frame.active);
+    send(canvas,QEvent::KeyRelease,Qt::Key_M);
+    assert(!frame.active && delivered.size()==2 && delivered.last()=="Cyan");
+    hold(canvas,Qt::Key_F6);
+    assert(frame.swatches[frame.index].markerColor=="Red");
+    send(canvas,QEvent::KeyPress,Qt::Key_Escape);
+    send(canvas,QEvent::KeyRelease,Qt::Key_F6);
+    assert(!frame.active && delivered.size()==2);
+    edit.hide();
+    QWidget audio(&main);
+    audio.setObjectName("WStackPage_Audio");
+    audio.setGeometry(main.rect());
+    QWidget timeline(&audio);
+    timeline.setObjectName("FL Timeline");
+    timeline.setGeometry(audio.rect());
+    timeline.setFocusPolicy(Qt::StrongFocus);
+    audio.show();
+    timeline.setFocus();
+    QApplication::processEvents();
+    hold(timeline,Qt::Key_M);
+    jog=2;
+    send(timeline,QEvent::KeyRelease,Qt::Key_M);
+    assert(delivered.size()==3 && delivered.last()=="Red");
+    hold(timeline,Qt::Key_M);
+    selector.advance(3);
+    const auto match=frame.swatches[frame.index].markerColor;
+    assert(!match.isEmpty());
+    send(timeline,QEvent::KeyRelease,Qt::Key_M);
+    assert(delivered.size()==4 && delivered.last()==match);
+    assert(!send(timeline,QEvent::ShortcutOverride,Qt::Key_X));
+    audio.hide();
+    edit.show();
+    QWidget viewer(&edit);
+    viewer.setObjectName("widgetEditTimelinePlayer");
+    viewer.setFocusPolicy(Qt::StrongFocus);
+    viewer.show();
+    viewer.setFocus();
+    QApplication::processEvents();
+    assert(!send(viewer,QEvent::ShortcutOverride,Qt::Key_M));
+    assert(MarkerColorCommands::shortcut({"markAddMarkerBlue","EditTimeline.other"},"edit").isEmpty());
+    ClipColorSelector::setPhysicalJogPort({});
+    ClipColorArc::observe({});
+    input.markers.picker={};
+    input.markers.shortcut={};
+    input.markers.playing={};
+    std::puts("PASS: native marker shortcut, held arc, wheel, jog, cancellation, Edit and Fairlight");
+}

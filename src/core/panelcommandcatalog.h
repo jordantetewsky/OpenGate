@@ -5,6 +5,7 @@
 #include "nativekeyboardnavigation.h"
 #include "nativepresetbindings.h"
 #include "nativespeededitorkeyboardbindings.h"
+#include "markercolorcommands.h"
 #include "nativeshortcutcontext.h"
 #include "pagecontext.h"
 #include "timelineshortcutcoordinates.h"
@@ -71,6 +72,10 @@ public:
     }
     std::function<void()> customizationPanelRequested,keyboardPresetChanged,keyboardProfileChanged;
     QJsonObject nativeSpeedEditorKeyboardActions() const {return preset?NativeSpeedEditorKeyboardBindings::actions(preset->snapshot()):QJsonObject{};}
+    QString markerShortcut(const QKeySequence &sequence,const QString &page) const {
+        if(!preset || !preset->snapshot().error.isEmpty())return {};
+        return MarkerColorCommands::shortcut(preset->snapshot().owners.value(sequence.toString(QKeySequence::PortableText)),page);
+    }
     QJsonObject nativeHeldKeyboardBindings() const {return preset?NativeSpeedEditorKeyboardBindings::bindings(preset->snapshot()):QJsonObject{};}
     QStringList keyboardPresets() const{return preset && preset->committedSnapshot().error.isEmpty()?preset->committedSnapshot().presets:QStringList{};}
     void refreshKeyboardPreset(){if(preset)preset->reload();}

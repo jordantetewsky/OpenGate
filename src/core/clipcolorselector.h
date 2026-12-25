@@ -3,6 +3,7 @@
 #include "atomicjsonfile.h"
 #include "clipcolorselectorview.h"
 #include "clipcolorplacement.h"
+#include "markercolorselection.h"
 #include "timelinecontentviewport.h"
 #include "timelinemovingdamage.h"
 #include <QCursor>
@@ -25,8 +26,12 @@ public:
     struct PhysicalJogPort {std::function<bool()> begin;std::function<int()> take;std::function<void()> end;};
     explicit ClipColorSelector(QObject *owner,ColorPalette &palette,QString settings={})
         :QObject(owner),palette(palette),path(settings.isEmpty()?settingsProfilePath("ClipColorSelector.json"):std::move(settings)) {
-        QFile file(path);if(file.open(QIODevice::ReadOnly) && file.size()<8192)
-            last=QJsonDocument::fromJson(file.readAll()).object()["last"].toString();
+        QFile file(path);
+        if(file.open(QIODevice::ReadOnly) && file.size()<8192) {
+            const auto saved=QJsonDocument::fromJson(file.readAll()).object();
+            last=saved["last"].toString();
+            lastMarker=saved["lastMarker"].toString();
+        }
         jogTimer.setInterval(8);jogTimer.setTimerType(Qt::PreciseTimer);
         connect(&jogTimer,&QTimer::timeout,this,[this]{if(jogPort().take)advance(jogPort().take());});
     }
@@ -51,7 +56,17 @@ public:
     };
     static void setInputPort(InputPort value) { inputPort() = std::move(value); }
     static bool inputActive(){return active()!=nullptr;}
+    bool pickingMarker() const {return marker.has_value();}
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
+    bool openMarker(MarkerColorSelection selection) {
+        if(active() || !selection.valid())return false;
+        swatches=selection.swatches(palette);
+        if(swatches.isEmpty())return false;
+        const auto name=selection.command.mid(QStringLiteral("markAddMarker").size());
+        const auto initial=name.isEmpty() || name=="CurrentSelected" ? lastMarker : "resolve-marker-"+name.toLower();
+        marker=std::move(selection);
+        return begin(marker->surface,nullptr,initial);
+    }
     bool openDocument(ClipColorAssignmentBackend::Selection selection) {
         if (!selection.surface || !selection.surface->isVisible() || !selection.valid ||
             (!selection.preview && !selection.sourceDefault) || !selection.apply ||
@@ -76,18 +91,21 @@ public:
     }
 private:
     bool begin(QWidget *parent,QGraphicsView *view,QString initial) {
-        for (const auto &stock : LaneColor::resolveSwatches())
-            swatches.append({stock, "Resolve"});
-        QString category;const auto &state=palette.state();
-        ColorPresetMenu::addCategoryRows(state.categories,state.presets,state.presets.size(),
-            [&](const QString &name){category=name;},[&](int i){swatches.append({state.presets[i],category});});
+        if(!marker) {
+            for (const auto &stock : LaneColor::resolveSwatches())
+                swatches.append({stock, "Resolve"});
+            QString category;const auto &state=palette.state();
+            ColorPresetMenu::addCategoryRows(state.categories,state.presets,state.presets.size(),
+                [&](const QString &name){category=name;},[&](int i){swatches.append({state.presets[i],category});});
+        }
         if(swatches.isEmpty()){targets.clear();bindings=nullptr;return false;}
-        index=0;const auto preferred=last.isEmpty()?initial:last;
+        index=0;const auto preferred=marker || last.isEmpty()?initial:last;
         for(int i=0;i<swatches.size();++i)if(swatches[i].paint.id==preferred){index=i;break;}
         heldKey=requestedKey();gestureOpened=requestedGesture();gestureBrowsed=false;
         anchor=parent->mapFromGlobal(QCursor::pos());
         browsed=false;wheelRemainder=0;opened.start();
         overlay=new ClipColorSelectorView(parent);overlay->setPalette(swatches,index);
+        if(marker)overlay->setObjectName("openGateMarkerColorSelector");
         overlay->chosen=[this](int selected){choose(selected);};
         overlay->applied=[this]{confirm();};
         overlay->dismissed=[this]{cancel();};
@@ -109,7 +127,7 @@ private:
 public:
     void advance(int steps){
         if(!overlay || swatches.isEmpty() || !steps)return;
-        if(!document.surface && (!target || !bindings)){cancel();return;}
+        if(!marker && !document.surface && (!target || !bindings)){cancel();return;}
         steps=qBound(-12,steps,12);index=(index+steps%swatches.size()+swatches.size())%swatches.size();
         browsed=true;overlay->select(index,steps);if(!preview())cancel();
     }
@@ -121,7 +139,11 @@ public:
         const int expected=document.surface ? document.records.size() : targets.size();
         const bool stock = index < LaneColor::resolveSwatches().size();
         bool committed=false;
-        if (document.surface) {
+        if (marker) {
+            const auto name=swatches[index].markerColor;
+            committed=marker->commands.apply(MarkerColorCommands::id(name));
+            logEvent("marker-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"native",name}});
+        } else if (document.surface) {
             const ClipColorAssignment assignment{selected,stock ? selected.name : ClipColorFallback::nearest(selected)};
             // Source defaults need a record even for a stock swatch. An empty
             // record means "clear" to the Media Pool adapter.
@@ -131,8 +153,13 @@ public:
             const int applied=stock ? target->assignNative(selected.name) : target->applySelected(selected);
             committed=applied==expected;
         }
-        if(committed){last=selected.id;QDir().mkpath(QFileInfo(path).absolutePath());AtomicJsonFile::write(path,{{"last",last}});}
-        logEvent("clip-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"clips",expected}});
+        if(committed){
+            if(marker)lastMarker=selected.id;
+            else last=selected.id;
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            AtomicJsonFile::write(path,{{"last",last},{"lastMarker",lastMarker}});
+        }
+        if(!marker)logEvent("clip-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"clips",expected}});
         close(committed, true);
         return committed;
     }
@@ -144,7 +171,7 @@ private:
         for(const auto &connection:selectionConnections)disconnect(connection);selectionConnections.clear();
         jogTimer.stop();if(physicalJog && jogPort().end)jogPort().end();physicalJog=false;
         if(document.preview) document.preview(nullptr);
-        document={};
+        document={};marker.reset();
         if(bindings)bindings->clearPreview();bindings=nullptr;target=nullptr;targets.clear();swatches.clear();heldKey=0;
         if(overlay){overlay->finish(applied);overlay->hide();overlay->deleteLater();overlay=nullptr;}
         if (wasActive && inputPort().end) inputPort().end(resume);
@@ -222,7 +249,8 @@ protected:
     }
 private:
     ClipColorAssignmentBackend::Selection document;
-    ColorPalette &palette;QString path,last;
+    std::optional<MarkerColorSelection> marker;
+    ColorPalette &palette;QString path,last,lastMarker;
     QPointer<ClipColorSelectorView> overlay;QPointer<TimelineClipColorPreview> target;QPointer<TimelineClipColorBindings> bindings;
     QVector<TimelineClipSelection::Clip> targets;QVector<ClipColorSelectorView::Swatch> swatches;
     QVector<QMetaObject::Connection> selectionConnections;
@@ -235,6 +263,7 @@ private:
     static bool &requestedGesture(){static bool value=false;return value;}
     static int &requestedKey(){static int key=0;return key;}
     bool validTargets()const {
+        if(marker)return marker->valid();
         if(document.surface) return document.surface->isVisible() && document.valid();
         if(!target || !target->persistent() || !bindings || !target->nativeView() || !target->nativeView()->isVisible())return false;
         const auto selected=TimelineClipSelection::selected(target->nativeView());if(selected.size()!=targets.size())return false;
@@ -243,6 +272,7 @@ private:
         return true;
     }
     bool preview() {
+        if(marker)return marker->valid();
         const auto &paint=swatches[index].paint;
         if (document.surface) return !document.preview || document.preview(paint.opaque()?&paint:nullptr);
         if (!bindings) return false;
@@ -250,9 +280,18 @@ private:
         return bindings->preview(targets,paint);
     }
     void choose(int selected){if(!overlay || selected==index)return;const int steps=selected-index;index=selected;browsed=true;overlay->select(index,steps);if(!preview())cancel();}
-    void releaseKey(){heldKey=0;if(browsed || opened.elapsed()>=180)confirm();}
+    void releaseKey(){
+        heldKey=0;
+        if(marker && physicalJog && jogPort().take)advance(jogPort().take());
+        if(marker || browsed || opened.elapsed()>=180)confirm();
+    }
     void position() {
         if (!overlay) return;
+        if(marker) {
+            const auto area=marker->area();
+            overlay->setGeometry(ClipColorPlacement::place(area,area.center(),{}));
+            return;
+        }
         if (document.surface) {
             const auto area=document.surface->rect();
             const auto point=heldKey || gestureOpened || !area.contains(anchor) ? area.center() : anchor;

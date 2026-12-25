@@ -60,6 +60,20 @@ public:
         return !command.id.isEmpty() && !command.nativeId.isEmpty() && command.context.id.isEmpty();
     }
     Result inspect(const Command &command) const { return resolve(command).result; }
+    QPointer<QAction> availableAction(const Command &command) const {
+        const auto selected=resolve(command);
+        return selected.result.status==Status::Supported ? selected.action : QPointer<QAction>{};
+    }
+    QHash<QString,QPointer<QAction>> availableActions(const QSet<QString> &ids) const {
+        QHash<QString,QPointer<QAction>> actions;
+        if(!qApp || qApp->thread()!=QThread::currentThread() || ids.isEmpty())return actions;
+        const auto candidates=provide ? provide() : menuCandidates(ids);
+        for(const auto &id:ids) {
+            const auto selected=resolve({id,id,{}},&candidates);
+            if(selected.result.status==Status::Supported)actions.insert(id,selected.action);
+        }
+        return actions;
+    }
     Result execute(const Command &command) const {
         return invoke(command, resolve(command));
     }
@@ -130,17 +144,17 @@ private:
         }
         return object!=nullptr; // Unexpected ancestry depth is not trusted.
     }
-    static QList<Candidate> menuCandidates(const QString &nativeId) {
+    static QList<Candidate> menuCandidates(const QSet<QString> &ids) {
         QList<Candidate> result;
         for(auto widget:QApplication::allWidgets())if(auto menu=qobject_cast<QMenu *>(widget)) {
             for(auto action:menu->actions()) {
-                if(action->objectName()==nativeId)result.append({action,menu});
+                if(ids.contains(action->objectName()))result.append({action,menu});
                 if(result.size()>10000)return result;
             }
         }
         return result;
     }
-    Selection resolve(const Command &command) const {
+    Selection resolve(const Command &command, const QList<Candidate> *snapshot=nullptr) const {
         Selection selected;auto &result=selected.result;
         if(!supports(command)) {
             result.status=Status::Unsupported;
@@ -152,7 +166,7 @@ private:
         }
         if(*invoking){result.reason="native-command-reentrant";return selected;}
         if(!menuOnly && (!imageVerified || !imageVerified())){result.reason="native-command-image-unverified";return selected;}
-        const auto candidates=provide ? provide():menuCandidates(command.nativeId);
+        const auto candidates=snapshot ? *snapshot : provide ? provide() : menuCandidates({command.nativeId});
         if(candidates.size()>10000){result.reason="native-command-candidate-limit";return selected;}
         QSet<QAction *> accepted;
         for(const auto &candidate:candidates) {

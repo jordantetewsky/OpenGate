@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "clipcolorselector.h"
+
+namespace Unbound {
+// Claim only a native marker shortcut on an eligible timeline. A tap or a
+// completed picker owns the one commit.
+class MarkerKeyHold {
+public:
+    std::function<ClipColorSelector *()> picker;
+    std::function<QString(const QKeySequence &, const QString &)> shortcut;
+    std::function<bool()> playing;
+    MarkerKeyHold() {
+        timer.setSingleShot(true);
+        timer.setTimerType(Qt::PreciseTimer);
+        timer.setInterval(220);
+        QObject::connect(&timer,&QTimer::timeout,&timer,[this]{open();});
+    }
+    void cancel() {
+        timer.stop();
+        pending.reset();
+        if(opened && ClipColorSelector::active()==opened && opened->pickingMarker())opened->cancel();
+        opened=nullptr;
+    }
+    bool handle(QKeyEvent &event, const QKeySequence &sequence) {
+        if(event.type()==QEvent::KeyRelease) {
+            if(!key || event.key()!=key)return false;
+            if(event.isAutoRepeat())return true;
+            key=0;
+            opened=nullptr;
+            timer.stop();
+            auto tap=std::move(pending);
+            pending.reset();
+            if(tap && tap->valid() && (!playing || !playing()))tap->commands.apply(tap->command);
+            return true;
+        }
+        if(key && event.key()==key) {
+            event.accept();
+            return true;
+        }
+        if(key && event.type()==QEvent::KeyPress)cancel();
+        if(!picker || !shortcut || event.isAutoRepeat() || ClipColorSelector::inputActive())return false;
+        const auto page=currentWorkspacePage(resolveMainWindow());
+        if(page!="edit" && page!="fairlight")return false;
+        const auto command=shortcut(sequence,page);
+        if(command.isEmpty())return false;
+        // Leave playback shortcuts on Resolve's original key-down edge.
+        if(playing && playing())return false;
+        auto *focus=QApplication::focusWidget();
+        auto *surface=MarkerColorSelection::timeline(focus,page);
+        if(!surface || !picker() || !commands.available(command))return false;
+        MarkerColorSelection selection{surface,focus,page,command,commands};
+        if(!selection.valid())return false;
+        event.accept();
+        if(event.type()==QEvent::KeyPress) {
+            key=event.key();
+            pending=std::move(selection);
+            timer.start();
+        }
+        return true;
+    }
+private:
+    MarkerColorCommands commands;
+    QTimer timer;
+    int key=0;
+    std::optional<MarkerColorSelection> pending;
+    QPointer<ClipColorSelector> opened;
+    void open() {
+        if(!pending || !pending->valid() || (playing && playing())){cancel();return;}
+        auto *selector=picker();
+        if(!selector)return;
+        if(ClipColorSelector::invokeHeld(key,[&]{return selector->openMarker(*pending);})) {
+            opened=selector;
+            pending.reset();
+        }
+    }
+};
+}

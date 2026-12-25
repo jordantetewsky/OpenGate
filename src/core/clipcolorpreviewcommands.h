@@ -88,6 +88,7 @@ class ClipColorPreviewCommands : public QObject {
         return sharedPalette ?
             TimelineLaneCommands::headerControls(parent, *sharedPalette, context, openLaneManager()) : nullptr;
     }
+    ClipColorSelector *colorSelector() const {return selector;}
     ~ClipColorPreviewCommands() override {
         delete selector;
         for (const auto &entry : menus)

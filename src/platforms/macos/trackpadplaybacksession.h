@@ -13,6 +13,18 @@ namespace Unbound {
 class TrackpadPlaybackSession : public QObject {
 public:
     explicit TrackpadPlaybackSession(QObject *parent):QObject(parent){}
+    static bool playing() {
+        for(auto *widget:QApplication::allWidgets()) {
+            if(!widget->isVisible())continue;
+            const auto name=widget->objectName();
+            if(name!="btnTransportPlay" && name!="btnPlayerPlay" &&
+               name!="btnTransportReversePlay" && name!="btnTransportFastForward" &&
+               name!="btnTransportRewind" && name!="btnTransportRecord")continue;
+            const auto button=qobject_cast<QAbstractButton *>(widget);
+            if(button && button->isCheckable() && button->isChecked())return true;
+        }
+        return false;
+    }
     void bind(QWidget *player) {
         if(player==owner && forward && stop)return;
         finish(false);owner=player;forward=nullptr;reverse=nullptr;stop=nullptr;

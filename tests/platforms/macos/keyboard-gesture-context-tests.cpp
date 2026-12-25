@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/keyboardgestureinput.h"
+#include "../../core/colors/markerholdchecks.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <QEventLoop>
@@ -79,5 +80,6 @@ int main(int argc,char **argv) {
     QGraphicsView view(&scene,&pool);view.setGeometry(pool.rect());view.show();view.setFocus();text->setFocus();app.processEvents();
     assert(Unbound::textEditor(QApplication::focusWidget()));
     tap(&view,Qt::Key_R,"r");tap(&view,Qt::Key_R,"r");assert(text->toPlainText()=="rr");
+    markerHoldChecks(input,main,edit,timelineCanvas,directory.path());
     std::puts("PASS: Timeline Double Tap is scoped before capture; custom clip canvas and graphics rename retain typing");
 }

@@ -108,6 +108,11 @@ public:
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
+        keyboardInput->markers.picker=[this]{return controls?controls->colorSelector():nullptr;};
+        keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
+        keyboardInput->markers.shortcut=[this](const QKeySequence &key,const QString &page){
+            return controls?controls->markerShortcut(key,page):QString();
+        };
         keyboardInput->invokeNativeSpeedEditorAction=[this](QString id){return invokeSpeedEditorKeyboardAction(id);};
         keyboardInput->invokeClipColorSelector=[this](int key){return ClipColorSelector::invokeHeld(key,[this]{return controls && controls->invokeWorkflowCommand("clip-color.selector");});};
         connectKeyboardLayers();

@@ -3,6 +3,7 @@
 #include "keyboardheldeditadapter.h"
 #include "keyboardchordinput.h"
 #include "../../core/clipcolorselector.h"
+#include "../../core/markerkeyhold.h"
 #include "../../core/keyboarddoubletap.h"
 #include "../../core/keyboardgesturecontext.h"
 #include "../../core/keyboarddoubletapprofiles.h"
@@ -27,6 +28,7 @@ public:
     std::function<QJsonObject()> nativeHeldBindings,nativeSpeedEditorActions;
     std::function<bool(QString)> invokeNativeSpeedEditorAction;
     std::function<bool(int)> invokeClipColorSelector;
+    MarkerKeyHold markers;
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
     using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
@@ -76,10 +78,11 @@ public:
     }
 protected:
     bool eventFilter(QObject *receiver,QEvent *event) override {
-        if(replaying || (doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
+        if(replaying || (!markers.shortcut && doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
         auto *keyEvent=static_cast<QKeyEvent *>(event);
+        if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
         if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {
             ClipColorSelector::releaseHeld(keyEvent->key());
             return true;
@@ -98,6 +101,9 @@ protected:
             if(chordInput.handle(QApplication::focusWidget(),keyEvent,allow)){event->accept();return true;}
         }
 
+        if(!held.active() && !tap.owns(key) && !doubleBindings.contains(name) && !holdBindings.contains(name) &&
+           speedEditorAction.isEmpty() && !(trackpadEditing && trackpadEditing()) &&
+           markers.handle(*keyEvent,sequence))return true;
         if(!speedEditorAction.isEmpty() && invokeNativeSpeedEditorAction && !held.active()) {
             if(type==QEvent::ShortcutOverride){event->accept();return true;}
             if(type==QEvent::KeyPress){
@@ -187,7 +193,7 @@ private:
         return NativeCommandDispatch::supports(command) && KeyboardGestureContext::allowsDoubleTap(command.nativeId,QApplication::focusWidget());
     }
     void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
-    void cancel(){chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
+    void cancel(){markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;
