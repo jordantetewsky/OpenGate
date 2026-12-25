@@ -25,7 +25,7 @@ class TimelineClipColorPreview : public QObject {
           document(document ? document : platformClipColorAssignmentBackend()) {
         setObjectName("openGateTimelineClipColors");
         if (this->document)
-            restore = new TimelineClipColorRestore(view, this, [this] { reload(); });
+            observeDocument();
         setPalette(palette);
     }
     static TimelineClipColorPreview *ensure(QGraphicsView *view, ColorPalette *palette = nullptr,
@@ -39,7 +39,7 @@ class TimelineClipColorPreview : public QObject {
             if (document && !found->document) {
                 delete found->restore;
                 found->document = document;
-                found->restore = new TimelineClipColorRestore(view, found, [found] { found->reload(); });
+                found->observeDocument();
                 if (found->palette && !found->paletteLife.expired()) ClipColorDefinitionUpdates::attach(*found->palette, *document, view);
             }
             found->setPalette(palette);
@@ -109,9 +109,8 @@ class TimelineClipColorPreview : public QObject {
             QString next;
             if (persistent()) {
                 const auto value = document->read(clip.object);
-                const auto record = value.available && value.present
-                    ? ClipColorAssignment::decode(value.bytes) : std::optional<ClipColorAssignment>{};
-                if (record && record->matchesNative(value.nativeColor)) next = record->paint.id;
+                const auto record = ClipColorAssignment::effective(value);
+                if (record) next = record->paint.id;
             } else if (!documentBindingsActive) next = bindings ? bindings->presetId(clip.object) : QString();
             if (next.isEmpty() || (found && id != next))
                 return {};
@@ -142,16 +141,26 @@ class TimelineClipColorPreview : public QObject {
         documentBindingsActive = true;
         TimelineClipColorBindings::RepaintBatch repaint(bindings);
         bindings->clear();
-        for (const auto &clip : allClips()) {
-            const auto value = document->read(clip.object);
-            if (!value.available || !value.present) continue;
-            const auto record = ClipColorAssignment::decode(value.bytes);
-            if (record && record->paint.opaque() && record->matchesNative(value.nativeColor))
-                bindings->apply(clip.surface, clip.object, record->paint);
-        }
+        restoreClips(allClips());
     }
 
   private:
+    void observeDocument() {
+        restore = new TimelineClipColorRestore(view, this, [this] { reload(); },
+            [this](const QVector<TimelineClipSelection::Clip> &clips) {
+                if (persistent() && bindings) restoreClips(clips);
+            });
+    }
+    void restoreClips(const QVector<TimelineClipSelection::Clip> &clips) {
+        for (const auto &clip : clips) {
+            if (!clip.object || !clip.surface) continue;
+            const auto value = document->read(clip.object);
+            if (!value.available && !value.needsNativeRecord) continue;
+            const auto record = ClipColorAssignment::effective(value);
+            const bool valid = record && record->paint.opaque();
+            bindings->restore(clip.surface, clip.object, valid ? &record->paint : nullptr);
+        }
+    }
     QPointer<QGraphicsView> view;
     QPointer<TimelineClipColorBindings> bindings;
     QPointer<ClipColorAssignmentBackend> document;

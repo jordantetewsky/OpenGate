@@ -2,6 +2,7 @@
 #pragma once
 #include "nativeclipcolorrecord.h"
 #include "nativeimageverification.h"
+#include "nativefairlightlanebinding.h"
 #include <QApplication>
 #include <QPointer>
 #include <QScopeGuard>
@@ -21,9 +22,11 @@ inline bool withDocumentClip(const void *clip, const std::function<bool()> &curr
         return false;
     };
     if (!clip || !qApp || QThread::currentThread() != qApp->thread() || !current ||
-        !current() || !MacNativeImageVerification::supportedFairlightImage().valid) return fail("inactive-draw-context");
-    const auto &resolve = MacNativeImageVerification::supportedImage();
-    if (!resolve.valid) return fail("unsupported-resolve-image");
+        !current()) return fail("inactive-draw-context");
+    const auto &binding = MacClipColor::profile();
+    const auto renderer = MacNativeFairlightLaneBinding::resolve();
+    if (!binding || !renderer || !renderer->clipPaint) return fail("unsupported-clip-image-pair");
+    const auto slide = binding->history.slide;
     using MacNativeImageVerification::copyMemory;
     struct WeakHandle {
         std::uintptr_t value;
@@ -31,15 +34,16 @@ inline bool withDocumentClip(const void *clip, const std::function<bool()> &curr
     };
     using Lookup = WeakHandle (*)(const void *);
     using Release = void (*)(void *);
-    const auto lookup = reinterpret_cast<Lookup>(resolve.slide + 0x100c08dc0ULL);
-    const auto release = reinterpret_cast<Release>(resolve.slide + 0x1049483c4ULL);
+    const auto lookup = reinterpret_cast<Lookup>(slide + binding->lookup);
+    const auto release = reinterpret_cast<Release>(slide + binding->release);
     auto weak = lookup(clip);
     const auto retained = qScopeGuard([&] { release(&weak); });
     if (!weak.value) return fail("unregistered-fairlight-clip");
-    const auto snapshot = NativeClipIdentity::inspectHandle(copyMemory, weak.value, resolve.slide, current, false);
+    const auto snapshot = NativeClipIdentity::inspectHandle(copyMemory, weak.value, slide, current, false,
+                                                            binding->identity);
     if (!snapshot.valid) return fail(snapshot.status);
     const MacClipColor::Target target{reinterpret_cast<QObject *>(snapshot.model),
-        QString::fromStdString(snapshot.id), weak.value, resolve.slide};
+        QString::fromStdString(snapshot.id), weak.value, slide};
     if (!target.current()) return fail("document-target-expired");
     return read(target);
 }
@@ -60,16 +64,16 @@ inline const void *renderDocumentKey(const void *clip) {
 // Resolve's EditList draw follows this reference for its wrapped clips. The
 // other two references are channel views and can have independent paint.
 inline const void *renderSourceClip(const void *clip) {
-    const auto image = MacNativeImageVerification::supportedFairlightImage();
-    if (!clip || !image.valid) return nullptr;
+    const auto image = MacNativeFairlightLaneBinding::resolve();
+    if (!clip || !image || !image->clipPaint) return nullptr;
     using MacNativeImageVerification::copyMemory;
     std::uintptr_t table = 0, type = 0, source = 0, related = 0;
     if (!copyMemory(std::uintptr_t(clip), &table, sizeof(table)) ||
-        table < image.slide + 0x1b5de70 || table >= image.slide + 0x1c986e8 ||
+        table < image->slide + image->clipPaint->tableStart || table >= image->slide + image->clipPaint->tableEnd ||
         !copyMemory(table + 0x4f0, &type, sizeof(type)) ||
         !copyMemory(table + 0x6b0, &source, sizeof(source))) return nullptr;
     const auto nativeCode = [image](std::uintptr_t function) {
-        return function >= image.slide + 0x83d8 && function < image.slide + 0x105d208;
+        return function >= image->slide + 0x83d8 && function < image->slide + image->clipPaint->textEnd;
     };
     if (!nativeCode(type) || !nativeCode(source) ||
         reinterpret_cast<int (*)(const void *)>(type)(clip) != 4) return nullptr;
@@ -85,22 +89,18 @@ inline std::optional<QVector<MacClipColor::Target>> selectedClips(const QPointer
         return page && page->isVisible() && page->objectName() == "WStackPage_Audio";
     };
     if (!qApp || QThread::currentThread() != qApp->thread() || !current()) return {};
-    const auto &resolve = MacNativeImageVerification::supportedImage();
-    if (!resolve.valid) return {};
-    const auto fairlight = MacNativeImageVerification::supportedFairlightImage();
-    if (!fairlight.valid) return {};
+    const auto &binding = MacClipColor::profile();
+    const auto fairlight = MacNativeFairlightLaneBinding::resolve();
+    if (!binding || !fairlight || !fairlight->clipPaint) return {};
     using MacNativeImageVerification::copyMemory;
-    constexpr std::uintptr_t interfaceAddress = 0x1e4dac0;
-    constexpr std::uintptr_t interfaceVtable = 0x1b87bd8;
+    const auto &clip = *fairlight->clipPaint;
     constexpr std::uintptr_t selectionSlot = 0xa8;
-    constexpr std::uintptr_t selectionAddress = 0x2a94b8;
-    constexpr std::uintptr_t interfaceLink = 0x11df75ab0ULL;
-    const auto interface = fairlight.slide + interfaceAddress;
+    const auto interface = fairlight->slide + clip.interface;
     std::uintptr_t active = 0, vtable = 0, selection = 0;
-    if (!copyMemory(resolve.slide + interfaceLink, &active, sizeof(active)) || active != interface ||
-        !copyMemory(interface, &vtable, sizeof(vtable)) || vtable != fairlight.slide + interfaceVtable ||
+    if (!copyMemory(binding->history.slide + clip.interfaceLink, &active, sizeof(active)) || active != interface ||
+        !copyMemory(interface, &vtable, sizeof(vtable)) || vtable != fairlight->slide + clip.table ||
         !copyMemory(vtable + selectionSlot, &selection, sizeof(selection)) ||
-        selection != fairlight.slide + selectionAddress) return {};
+        selection != fairlight->slide + clip.selection) return {};
 
     using FairlightClips = std::vector<void *>;
     using ReadSelection = FairlightClips (*)(const void *, int, bool);

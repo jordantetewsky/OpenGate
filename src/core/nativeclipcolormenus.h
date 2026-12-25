@@ -62,11 +62,12 @@ class NativeClipColorMenus : public QObject {
                     const auto context = static_cast<QContextMenuEvent *>(event);
                     // Qt can clone a context event as it bubbles. A parent
                     // receiving that same mouse position is not a new track hit.
-                    const bool bubbled = contextEvent && trackOrigin &&
+                    const bool bubbled = contextEvent && origin &&
                         context->reason() == QContextMenuEvent::Mouse &&
-                        context->globalPos() == trackPoint && widget->isAncestorOf(trackOrigin);
+                        context->globalPos() == contextPoint && widget->isAncestorOf(origin);
                     if (!bubbled) {
                         contextEvent = event;
+                        contextPoint = context->globalPos();
                         origin = widget;
                         if (prepareTrackContext) {
                             trackOrigin = context->reason() == QContextMenuEvent::Mouse ? widget : nullptr;
@@ -107,6 +108,7 @@ class NativeClipColorMenus : public QObject {
     QPoint trackPoint;
     QElapsedTimer trackContextAge;
     const QEvent *contextEvent = nullptr;
+    QPoint contextPoint;
     static QString label(QString text) {
         text.remove('&');
         return text.trimmed().toLower();

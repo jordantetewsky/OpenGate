@@ -87,10 +87,11 @@ inline bool invalidate(QWidget *viewport, Damage damage) {
 // channel-specific clip during drawing, which has no document-model mapping.
 class ClipScope {
   public:
-    bool attach(std::uintptr_t slide) {
+    bool attach(const MacNativeFairlightLaneBinding::Binding &binding) {
         if (lease.hasLease()) return true;
-        original = reinterpret_cast<Draw>(slide + 0xb12c30);
-        return lease.acquire(slide + 0x1befef0, std::uintptr_t(original),
+        if (!binding.clipPaint) return false;
+        original = reinterpret_cast<Draw>(binding.slide + binding.clipPaint->entry);
+        return lease.acquire(binding.slide + binding.clipPaint->slot, std::uintptr_t(original),
             std::uintptr_t(draw)).ok();
     }
 

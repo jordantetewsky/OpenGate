@@ -6,7 +6,7 @@
 #include <optional>
 
 namespace Unbound::MacNativeColorDocumentTypes {
-enum class Layout { Baseline, Beta21, Studio20, Studio2121, Studio2122, Studio2100 };
+enum class Layout { Baseline, Beta21, Studio20, Studio2121, Studio2122, Studio2100, Studio2104, Studio2120 };
 
 struct Types {
     Layout layout;
@@ -90,6 +90,20 @@ inline std::optional<Types> resolve() {
                      0x11b558be8ULL, 0x11b53dc08ULL, 0x258, 0x400, 0x1007ae398ULL,
                      0x11bafc6e8ULL, 0x10400af0cULL, 0x11b6f75d8ULL,
                      {0x11b55be08ULL, 0x11b55adc8ULL, 0x11b55cdd0ULL}};
+    static const auto studio2104 = verifyImage(
+        "62aefebdd43903965b085e1c0d391f9641c08fbc9cd68eacbe3df59c693137d6", 480068064);
+    if (studio2104.valid)
+        return Types{Layout::Studio2104, studio2104.slide, 0x11b5745a8, 0x11b572410, 0x11b572758,
+                     0x11b575458, 0x11b76bf20, 0x150, 1, 0x11b570aa0, 0x11b555ac8,
+                     0x258, 0x400, 0x1007b1058, 0x11bb10e68, 0x103ff4724, 0x11b70da38,
+                     {0x11b572c80, 0x11b574c98, 0x11b573cc8}};
+    static const auto studio2120 = verifyImage(
+        "95ad56280c0a5c2498c79e99e7d287713e014a663a90a3e96dd353967d1999c3", 512496544);
+    if (studio2120.valid)
+        return Types{Layout::Studio2120, studio2120.slide, 0x11d3bd170, 0x11d3bafd8, 0x11d3bb320,
+                     0x11d3be020, 0x11d5bd2e8, 0x158, 1, 0x11d3b9668, 0x11d39e5a8,
+                     0x258, 0x400, 0x1007c0f0c, 0x11d999338, 0x104123f78, 0x11d55c118,
+                     {0x11d3bb848, 0x11d3bd860, 0x11d3bc890}, 0x11d7de9e8};
     return std::nullopt;
 }
 } // namespace Unbound::MacNativeColorDocumentTypes

@@ -4,6 +4,7 @@
 #include "../../core/colorpresetpaint.h"
 #include "../../core/colordisplaysettings.h"
 #include "nativefairlightclippreview.h"
+#include "clipcolorassignmentbackend.h"
 #include "nativefairlightpixmap.h"
 #include <QPainterPath>
 
@@ -26,19 +27,15 @@ class MacNativeFairlightClipFill {
             const auto readPaint = [&next](const MacClipColor::Target &target) {
                 next.assignment=MacNativeFairlightClipPreview::forClip(target);
                 if (next.assignment) return true;
-                MacClipColor::Record record(target);
-                next.failure = "document-record";
-                if (!record.open()) return false;
-                const auto value = record.get();
+                const auto backend = document();
+                if (!backend) {
+                    next.failure = "document-backend";
+                    return false;
+                }
+                const auto value = backend->readTarget(target);
+                next.assignment = ClipColorAssignment::effective(value);
                 next.failure = "paint-metadata";
-                if (!value.valid || !value.present) return false;
-                auto assignment = ClipColorAssignment::decode(value.bytes);
-                next.failure = "paint-decode";
-                if (!assignment) return false;
-                next.failure = "native-fallback-mismatch";
-                if (!assignment->matchesNative(record.nativeColor())) return false;
-                next.assignment = std::move(assignment);
-                return true;
+                return next.assignment.has_value();
             };
             bool resolvedDocument = false;
             const auto read = [&](const auto &target) {
@@ -101,6 +98,16 @@ class MacNativeFairlightClipFill {
     }
 
   private:
+    static MacClipColorAssignmentBackend *document() {
+        static QPointer<MacClipColorAssignmentBackend> backend;
+        if (!backend && qApp)
+            for (auto child : qApp->children())
+                if (auto candidate = dynamic_cast<MacClipColorAssignmentBackend *>(child)) {
+                    backend = candidate;
+                    break;
+                }
+        return backend;
+    }
     struct Cached {
         std::optional<ClipColorAssignment> assignment;
         const char *failure = "document-identity";

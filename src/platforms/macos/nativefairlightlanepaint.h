@@ -30,10 +30,14 @@ class MacNativeFairlightLanePaint : public QObject {
         if (auto display = ColorDisplaySettings::shared())
             display->subscribe(this, [this](bool) { refresh(true); });
         qApp->installEventFilter(this);
+        activityToken = NativeCommandActivity::shared()->subscribe(this, [this](const QString &source) {
+            if (page && page->isVisible() && source.contains("clip-color")) refresh(true);
+        });
         refresh();
     }
 
     ~MacNativeFairlightLanePaint() override {
+        if (auto activity = NativeCommandActivity::existing()) activity->unsubscribe(activityToken);
         if (state().owner == this) state().owner = nullptr;
         if (!clipScope.release()) logEvent("clip-color.fairlight.native-draw.release-failed");
         if (lease.hasLease() && !lease.release().ok())
@@ -125,6 +129,8 @@ class MacNativeFairlightLanePaint : public QObject {
     int scrollbarExtent = 0;
     bool pending = false, logged = false, loggedClip = false;
     unsigned clipSamples = 0;
+    quint64 activityToken = 0;
+    bool reportedUnavailable = false;
     bool invalidateOnRefresh = false, redrawPending = false, headerRefreshPending = false;
     bool rowGeometryReady = false, controlsPaintPending = false;
     QElapsedTimer changeToDraw;
@@ -147,7 +153,7 @@ class MacNativeFairlightLanePaint : public QObject {
                 owner->paint(renderer, *rects, fill);
             else if (caller == binding.renderer.slide + binding.renderer.selectionFill && radius == 0)
                 owner->paintSelection(renderer, *rects, fill);
-            else if (binding.renderer.clipPaint && caller == binding.renderer.slide + 0xc8f7b8 &&
+            else if (binding.renderer.clipPaint && caller == binding.renderer.slide + binding.renderer.clipPaint->fill &&
                      MacNativeFairlightDrawing::ClipScope::clip())
                 owner->paintClip(renderer, *rects, radius, std::uintptr_t(__builtin_frame_address(0)));
 
@@ -158,7 +164,15 @@ class MacNativeFairlightLanePaint : public QObject {
         if (lease.hasLease()) return true;
         const auto fairlight = MacNativeFairlightLaneBinding::resolve();
         const auto api = MacNativeFairlightPixmap::api();
-        if (!fairlight || !api.available()) return false;
+        if (!fairlight || !api.available()) {
+            if (!reportedUnavailable) {
+                logEvent("lane-color.fairlight.binding-unavailable",
+                         {{"renderer", bool(fairlight)}, {"graphics", api.available()}});
+                reportedUnavailable = true;
+            }
+            return false;
+        }
+        reportedUnavailable = false;
         Dl_info module{};
         if (!dladdr(reinterpret_cast<const void *>(draw), &module) ||
             !dlopen(module.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE)) return false;
@@ -171,7 +185,9 @@ class MacNativeFairlightLanePaint : public QObject {
             std::uintptr_t(api.fill), std::uintptr_t(draw)).ok()) return false;
         if (fairlight->clipPaint)
             logEvent("clip-color.fairlight.native-draw.binding",
-                     {{"attached", clipScope.attach(fairlight->slide)}});
+                     {{"attached", clipScope.attach(*fairlight)}});
+        else
+            logEvent("clip-color.fairlight.binding-unavailable");
         return true;
     }
 
@@ -188,6 +204,7 @@ class MacNativeFairlightLanePaint : public QObject {
         page = enabled() ? audioPage() : nullptr;
         const auto previousCanvas = canvas;
         canvas = MacNativeFairlightDrawing::timelineView(page);
+        const bool entering = canvas && canvas != previousCanvas;
         const auto nextControls = page ? page->findChild<QWidget *>("FL TrackControls") : nullptr;
         const auto active = MacNativeActiveTimeline::sequence();
         clipFill.invalidate();
@@ -223,14 +240,14 @@ class MacNativeFairlightLanePaint : public QObject {
             tiles.clear();
             rowGeometryReady = false;
             headerTint.present(controls, {});
-            if (invalidate || hadTiles) invalidateTimeline(hadTiles);
+            if (invalidate || hadTiles || entering) invalidateTimeline(hadTiles);
             return;
         }
 
         const auto changed = syncGeometry();
         if (!changed) return;
         headerTint.present(controls, tiles.headers());
-        if (invalidate || *changed) invalidateTimeline(*changed);
+        if (invalidate || *changed || entering) invalidateTimeline(*changed);
     }
 
     void updateCanvasGeometry() {

@@ -25,8 +25,7 @@ inline ClipColorAssignmentBackend *platformClipColorAssignmentBackend() {
 #else
     if (!configured || requested != 1) return nullptr;
 #endif
-    const auto &image = MacTimelineClipIdentity::verifiedImage();
-    if (!image.valid) return nullptr;
+    if (!MacClipColor::profile()) return nullptr;
     static QPointer<ClipColorAssignmentBackend> backend;
     if (!backend && qApp && !QCoreApplication::closingDown())
         backend = new MacClipColorAssignmentBackend(qApp);

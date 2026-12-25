@@ -2,6 +2,7 @@
 #pragma once
 #include "nativeclipcolorhistory.h"
 #include "nativefairlightclippreview.h"
+#include "nativemediapoolcolor.h"
 #include "../../core/clipcolorassignmentbackend.h"
 #include "../../core/clipcolorstock.h"
 #include "../../core/diagnostics.h"
@@ -36,6 +37,7 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
         } catch (...) { return false; }
     }
     std::optional<Selection> documentSelection(QWidget *origin) override {
+        if (auto pool = mediaPool.documentSelection(origin)) return pool;
         QPointer<QWidget> page;
         QPointer<QWidget> timeline;
         for (auto widget = origin; widget; widget = widget->parentWidget()) {
@@ -80,17 +82,23 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
         };
         return selection;
     }
-  private:
-    static Read readTarget(const MacClipColor::Target &target) {
+    // The renderer and the command path resolve the same document record.
+    Read readTarget(const MacClipColor::Target &target) const {
         MacClipColor::Record record(target);
         if (!record.open()) {
             const bool missing = record.backingMissing();
             return {false, false, {}, {}, missing,
-                    missing ? "native-clip-record-missing" : "native-clip-record-unreadable"};
+                    missing ? "native-clip-record-missing" : "native-clip-record-unreadable",
+                    missing ? mediaPool.inheritedPaint(target.model) : QByteArray{}};
         }
         const auto value = record.get();
-        return {value.valid, value.present, value.bytes, record.nativeColor()};
+        const auto native = record.nativeColor();
+        return {value.valid, value.present, value.bytes, native, false, {},
+                value.valid && !value.present && native.isEmpty()
+                    ? mediaPool.inheritedPaint(target.model) : QByteArray{}};
     }
+  private:
+    MacMediaPoolColor::Commands mediaPool{this};
     static bool commitTargets(const QVector<DocumentEdit> &edits, const QString &label,
                               const std::function<void()> &refresh = {}) {
         if (edits.isEmpty() || edits.size() > 256) return false;
@@ -119,9 +127,9 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                 }
                 state->changes.append({target, before, {true, edit.present, edit.bytes}, *value});
             }
-            const auto slide = state->changes.front().target.slide;
+            const auto &history = MacClipColor::profile()->history;
             const QString historyId = "OpenGateClipPaint";
-            MacNativeHistory::HistoryCompound scope(slide);
+            MacNativeHistory::HistoryCompound scope(history);
             if (!scope.begin(historyId, label)) return false;
             // Native creates its record inside this compound. Register metadata
             // afterward so Undo erases paint before native can remove the record,
@@ -146,7 +154,7 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
                 }
                 change.expected = before;
             }
-            MacNativeHistory::HistoryAction action(slide);
+            MacNativeHistory::HistoryAction action(history);
             if (!action.create(historyId, label, [state, refresh](MacNativeHistory::UiActUpdates &updates) noexcept {
                     state->swap(updates);
                     if (!state->failure && refresh) refresh();
@@ -176,7 +184,7 @@ class MacClipColorAssignmentBackend : public ClipColorAssignmentBackend {
         // Reuse the native enum->token map rather than guessing alphabetical or
         // menu ordering. Exact-image static ABI evidence: color-history-enum-to-name.
         using Name = QString (*)(int);
-        const auto name = reinterpret_cast<Name>(target.slide+0x100520014ULL);
+        const auto name = reinterpret_cast<Name>(target.slide + MacClipColor::profile()->colorName);
         std::optional<int> found;
         for (int i = 0; i < 16; ++i) {
             auto token = name(i);

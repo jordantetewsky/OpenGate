@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "colorpreset.h"
+#include "clipcolorassignmentbackend.h"
 #include <QJsonDocument>
 #include <optional>
 
@@ -37,6 +38,15 @@ struct ClipColorAssignment {
         if (record.fallback.isEmpty())
             return {};
         return record;
+    }
+    static std::optional<ClipColorAssignment> effective(const ClipColorAssignmentBackend::Read &value) {
+        if (value.present) {
+            auto assignment = decode(value.bytes);
+            if (assignment && assignment->matchesNative(value.nativeColor)) return assignment;
+            return {};
+        }
+        if (!value.nativeColor.isEmpty() || value.inheritedPaint.isEmpty()) return {};
+        return decode(value.inheritedPaint);
     }
 };
 } // namespace Unbound

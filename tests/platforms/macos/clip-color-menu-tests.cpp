@@ -44,7 +44,7 @@ class DocumentSelectionFixture : public Unbound::ClipColorAssignmentBackend {
             assignment = bytes;
             stockColor = color;
             return true;
-        }};
+        }, timeline, {}, {}};
     }
 };
 

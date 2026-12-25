@@ -4,6 +4,7 @@
 #include "../../core/colors/assignmentdocumentfixture.h"
 #include "../../core/colors/firstassignmentchecks.h"
 #include "../../core/colors/clipcolorselectorchecks.h"
+#include "../../core/colors/clipcolorparitychecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <QTemporaryDir>
 #include <cstdio>
@@ -219,6 +220,7 @@ int main(int argc, char **argv) {
     }
     OpenGateTest::firstAssignmentChecks(check, files.path(), b);
     OpenGateTest::clipColorSelectorChecks(check, files.path());
+    OpenGateTest::clipColorParityChecks(check, files.path(), palette, a);
     if (!failures) std::puts("PASS: palette commands, mixed record assignment, host history, recreated timelines, reopen, and edit/delete");
     return failures ? 1 : 0;
 }

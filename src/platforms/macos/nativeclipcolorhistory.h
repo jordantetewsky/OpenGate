@@ -40,8 +40,8 @@ struct HistoryState {
             for (auto &change : changes) {
                 const auto weak = change.target.weak;
                 using Update = void (*)(UiActUpdates *, const void *, quint32, quint32);
-                reinterpret_cast<Update>(change.target.slide+0x102bedc6cULL)(&updates, &weak, 0x04100000U, 0);
-                reinterpret_cast<void (*)(QObject *)>(change.target.slide+0x10043d4d4ULL)(change.target.model.data());
+                reinterpret_cast<Update>(change.target.slide + profile()->notify)(&updates, &weak, 0x04100000U, 0);
+                reinterpret_cast<void (*)(QObject *)>(change.target.slide + profile()->refresh)(change.target.model.data());
                 std::swap(change.expected, change.next);
             }
             ++swaps;
@@ -55,6 +55,6 @@ inline bool applyStockColor(void *stack, const Target &target, int value) {
     const auto weak = target.weak;
     struct Vector { const void *begin, *end, *capacity; } selected{&weak, &weak+1, &weak+1};
     using Command = bool (*)(void *, const void *, int);
-    return reinterpret_cast<Command>(target.slide+0x104b36754ULL)(stack, &selected, value);
+    return reinterpret_cast<Command>(target.slide + profile()->setColor)(stack, &selected, value);
 }
 } // namespace Unbound::MacClipColor

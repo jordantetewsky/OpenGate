@@ -6,7 +6,8 @@
 #include <memory>
 
 namespace Unbound::MacNativeFairlightPixmap {
-// These ABIs are used only with the verified ARM64 BMDDavUI image.
+// Use the exported graphics API from the loaded Resolve bundle. The Fairlight
+// renderer and its private callbacks still require a verified image.
 struct Rect { float left, top, right, bottom; };
 struct Color { float red, green, blue, alpha; };
 struct Pixmap {
@@ -26,23 +27,29 @@ struct Api {
     bool available() const { return create && draw && fill; }
 };
 
+inline Api exportedApi() {
+    const auto executable = QString::fromUtf8(_dyld_get_image_name(0));
+    const auto library = executable.section("/Contents/MacOS/", 0, 0)
+        + "/Contents/Libraries/libBMDDavUI.dylib";
+    const auto symbol = [&library](const char *name) -> void * {
+        auto address = dlsym(RTLD_DEFAULT, name);
+        Dl_info info{};
+        if (!address || !dladdr(address, &info) || QString::fromUtf8(info.dli_fname) != library)
+            return nullptr;
+        return address;
+    };
+    return {
+        reinterpret_cast<Api::Create>(symbol(
+            "_ZN8BmdDavUI8UiPixmap9fromImageERK6QImage6QFlagsIN2Qt19ImageConversionFlagEE")),
+        reinterpret_cast<Api::Draw>(symbol(
+            "_ZN8BmdDavUI16GraphicsRenderer10DrawPixmapERKNS_15UiGraphicsRectfERKNS_8UiPixmapES3_b")),
+        reinterpret_cast<Api::Fill>(symbol(
+            "_ZN8BmdDavUI16GraphicsRenderer19DrawRoundedRectsImpEPKNS_15UiGraphicsRectfEiRKNS_13UiGraphicsPenERKNS_16UiGraphicsColorfEiNS0_11CornerStyleE"))
+    };
+}
 inline Api api() {
-    static const auto loaded = [] {
-        for (uint32_t index = 0; index < _dyld_image_count(); ++index) {
-            const auto path = QString::fromUtf8(_dyld_get_image_name(index));
-            if (!path.endsWith("/Contents/Libraries/libBMDDavUI.dylib")) continue;
-            const auto image = MacNativeImageVerification::verifyImage(
-                "61db26ac5b0b489e075ca6c0c0b11c4894fb12d8b7bd7bca73c112a99677a5e2", 2517920, index);
-            if (!image.valid) return Api{};
-            return Api{
-                reinterpret_cast<Api::Create>(image.slide + 0x42990),
-                reinterpret_cast<Api::Draw>(image.slide + 0x61f38),
-                reinterpret_cast<Api::Fill>(dlsym(RTLD_DEFAULT,
-                    "_ZN8BmdDavUI16GraphicsRenderer19DrawRoundedRectsImpEPKNS_15UiGraphicsRectfEiRKNS_13UiGraphicsPenERKNS_16UiGraphicsColorfEiNS0_11CornerStyleE"))
-            };
-        }
-        return Api{};
-    }();
+    static Api loaded;
+    if (!loaded.available()) loaded = exportedApi();
     return loaded;
 }
 } // namespace Unbound::MacNativeFairlightPixmap

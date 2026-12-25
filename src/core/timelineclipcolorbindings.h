@@ -102,6 +102,31 @@ class TimelineClipColorBindings : public QObject {
             return entry->style->id;
         return {};
     }
+    void restore(QGraphicsView *surface, QGraphicsObject *clip, const ColorPreset *paint) {
+        const auto existing = entries.constFind(clip);
+        if (existing == entries.cend() && !paint) return;
+        if (existing != entries.cend() && paint && existing->surface == surface &&
+            existing->style && *existing->style == *paint) return;
+        if (!surface || !clip || clip->scene() != surface->scene()) return;
+        if (paint && (!paint->opaque() || !paint->color.isValid() || clip->graphicsEffect() ||
+                      surface->graphicsEffect() || surface->viewport()->graphicsEffect())) return;
+        auto &entry = entries[clip];
+        const auto oldBounds = entry.surface ? inRootScene(entry, clip->sceneBoundingRect()) : QRectF{};
+        if (paint) {
+            observeClip(clip);
+            ensureStyledPaint();
+            entry = {clip, surface, paint->color, QSharedPointer<const ColorPreset>::create(*paint)};
+        }
+        QList<QRectF> damage;
+        if (!oldBounds.isEmpty()) damage.append(oldBounds);
+        if (paint) {
+            const auto bounds = inRootScene(entry, clip->sceneBoundingRect());
+            if (!bounds.isEmpty() && bounds != oldBounds) damage.append(bounds);
+        } else {
+            entries.remove(clip);
+        }
+        if (!damage.isEmpty()) changed(damage);
+    }
     int refreshDefinitions(const QVector<ColorPreset> &presets) {
         QHash<QString, const ColorPreset *> definitions;
         for (const auto &preset : presets)

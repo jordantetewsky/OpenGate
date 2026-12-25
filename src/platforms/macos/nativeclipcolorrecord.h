@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "timelineclipidentityprobe.h"
-#include "nativecolormetadata.h"
+#include "nativeclipcolorprofile.h"
 #include <QGraphicsObject>
 #include <QMetaType>
 #include <QPointer>
@@ -18,7 +18,8 @@ struct Target {
     QString id;
     std::uintptr_t weak = 0, slide = 0;
     bool current() const {
-        if (!qApp || QThread::currentThread() != qApp->thread() || !model) return false;
+        if (!qApp || QThread::currentThread() != qApp->thread() || !model ||
+            !profile() || slide != profile()->history.slide) return false;
         using NativeClipIdentity::read;
         const NativeClipIdentity::Reader reader = MacTimelineClipIdentity::copyMemory;
         std::uintptr_t owner = 0, data = 0;
@@ -38,9 +39,9 @@ struct Target {
     static std::optional<Target> capture(QGraphicsObject *container, QString *reason = nullptr) {
         if (reason) *reason = "unsupported-native-clip-class";
         if (!container || !qApp || QThread::currentThread() != qApp->thread()) return {};
-        const auto &image = MacTimelineClipIdentity::verifiedImage();
-        if (!image.valid) {
-            if (reason) *reason = image.status;
+        const auto &binding = profile();
+        if (!binding) {
+            if (reason) *reason = "unsupported-clip-color-image";
             return {};
         }
         auto pending = container->childItems();
@@ -56,7 +57,7 @@ struct Target {
                     return ++reads <= 64 && n <= 256 && MacTimelineClipIdentity::copyMemory(p, out, n);
                 };
                 const auto snapshot = NativeClipIdentity::inspect(reader, std::uintptr_t(object),
-                    image.slide, [&alive] { return bool(alive); }, false);
+                    binding->history.slide, [&alive] { return bool(alive); }, false, binding->identity);
                 if (!snapshot.valid) {
                     if (reason) *reason = snapshot.status;
                     return {};
@@ -64,7 +65,7 @@ struct Target {
                 Target next;
                 next.model = reinterpret_cast<QObject *>(snapshot.model);
                 next.id = QString::fromStdString(snapshot.id);
-                next.slide = image.slide;
+                next.slide = binding->history.slide;
                 if (!MacTimelineClipIdentity::copyMemory(std::uintptr_t(object)+0xc0, &next.weak, 8) ||
                     !next.current() || (found && found->model != next.model)) {
                     if (reason) *reason = "native-clip-owner-changed-or-ambiguous";
@@ -100,8 +101,8 @@ class Record {
         std::uintptr_t vtable = 0;
         if (!read(reader, std::uintptr_t(target.model.data()), 0x440, weak) ||
             !read(reader, weak, 0x20, flags) || (flags & 1) || !read(reader, weak, 0, blob) ||
-            !read(reader, blob, 0, vtable) || vtable != target.slide+0x11d2cefb0ULL ||
-            !read(reader, blob, 0x258, vtable) || vtable != target.slide+0x11d2ba650ULL) return false;
+            !read(reader, blob, 0, vtable) || vtable != target.slide + profile()->blobTable ||
+            !read(reader, blob, 0x258, vtable) || vtable != target.slide + profile()->metadataTable) return false;
         metadata = blob+0x258;
         return current();
     }
@@ -119,11 +120,11 @@ class Record {
         return current() ? QString::fromUtf16(reinterpret_cast<const ushort *>(characters), length) : QString();
     }
     Value get() const {
-        return MacNativeColorMetadata::get(target.slide, metadata, assignmentKey, 4096, reader,
+        return MacNativeColorMetadata::get(profile()->fields, metadata, assignmentKey, 4096, reader,
                                            [this] { return current(); });
     }
     bool assign(const Value &next, const Value &expected) {
-        return MacNativeColorMetadata::replace(target.slide, metadata, assignmentKey, 4096, reader,
+        return MacNativeColorMetadata::replace(profile()->fields, metadata, assignmentKey, 4096, reader,
                                                [this] { return current(); }, expected, next);
     }
   private:
