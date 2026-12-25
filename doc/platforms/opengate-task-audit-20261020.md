@@ -1,3 +1,18 @@
+## December 25 manual vertical drag installation
+
+Installed the local Mac candidate `113ccb57` from `fix/manual-trackpad-vertical-drag`
+with Resolve closed. Verified 85 payload hashes, the app and both native code
+signatures, and all 56 protected files. Transaction
+`3E84FE79-B7B2-48C8-BCE5-DAE7AC570F9F` contains the complete verified
+`6598b791` payload for recovery.
+
+Trackpad Physics exposes Vertical Drag Down and Vertical Drag Up through the
+existing command browser. The gesture fixtures covered Shift, paired swipes
+and rotations, independent rotation overrides, persistence and reversed motion.
+The paired Edit workspace fixture and bootstrap passed. The customization tab
+outline assertion also failed on the earlier `d947ed14` revision.
+Live dragging, cross-page markers, GPU presentation and Relay remain open.
+
 ## December 25 local candidate installation
 
 Built and pushed `6598b791` on `integration/marker-paint-trackpad` to Jordan's
