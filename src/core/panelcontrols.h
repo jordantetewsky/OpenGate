@@ -82,6 +82,9 @@ class PanelControls : public QWidget
         Unbound::ManagedPanelSession *session = nullptr;
         QPushButton *undock = nullptr, *dock = nullptr, *show = nullptr, *hide = nullptr, *expand = nullptr, *center = nullptr;
         QJsonObject saved = {};
+        bool nativeUtility() const {
+            return name == Unbound::ColorManagerPanel::id() || name == "openGateGestureMonitor";
+        }
     };
 public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
@@ -735,7 +738,11 @@ private:
     {
         if(!visible && panels[i].name==Unbound::InputCustomizationPanel::id() && !inputCustomizationPanel.resolvePendingProfiles())return;
         if(visible&&panels[i].name==Unbound::InputCustomizationPanel::id())inputCustomizationPanel.recalled();
-        if(visible&&(panels[i].name==Unbound::ColorManagerPanel::id()||panels[i].name==Unbound::InputCustomizationPanel::id()||panels[i].name=="openGateGestureMonitor")&&!panels[i].session->active()){requestUndock(i);return;}
+        if (visible && (panels[i].nativeUtility() || panels[i].name == Unbound::InputCustomizationPanel::id()) &&
+            !panels[i].session->active()) {
+            requestUndock(i);
+            return;
+        }
         if(!visible && expansionController->retainsExpansionOnHide(i)){expansionController->close(i);return;}
         if(visible && panels[i].layoutIndependent && panels[i].saved["expanded"].toBool() &&
            panels[i].session->active() && !panels[i].session->grouped() && expansionController->index()!=i)
@@ -1026,7 +1033,7 @@ private:
     }
     void requestUndock(int i, bool restoring = false)
     {
-        if (!restoring && !movable() && !panels[i].layoutIndependent && panels[i].name!="openGateGestureMonitor") return;
+        if (!restoring && !movable() && !panels[i].layoutIndependent && !panels[i].nativeUtility()) return;
         if(panels[i].name=="frameEditToolbarTop"){panels[i].desired=false;return;}
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar" && !(restoring && nativeWorkspace->requiredPanels().contains(panels[i].name))){if(!restoring)workspaceHeader->setShown(true);workspaceHeader->schedule();return;}
         if (quitting) return;
@@ -1055,7 +1062,7 @@ private:
             Unbound::setNativePanelVisibility(Unbound::resolveMainWindow(),p.toggle,true);
             finishUndock(i);return;
         }
-        if (!p.layoutIndependent && p.name!="openGateGestureMonitor" && nativeSizing && expansionController->index()<0 && root && root->isVisible()) nativeSizing->prepare(root->window(),root);
+        if (!p.layoutIndependent && !p.nativeUtility() && nativeSizing && expansionController->index()<0 && root && root->isVisible()) nativeSizing->prepare(root->window(),root);
         if (p.name == QLatin1String("widgetEditSourcePlayer") && root && root->isVisible() &&
             Unbound::prepareSourceViewer(root, target)) {
             p.pending = true; updateRow(i);
@@ -1116,7 +1123,8 @@ private:
             {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
         const bool staged=workspaceRestore->active() && nativeWorkspace->requiredPanels().contains(p.name);
         const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,staged) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer")||p.name==Unbound::ColorManagerPanel::id()||p.name==Unbound::InputCustomizationPanel::id()||p.name=="openGateGestureMonitor",staged,managedOwner);
+            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer") ||
+                p.nativeUtility() || p.name == Unbound::InputCustomizationPanel::id(), staged, managedOwner);
         if (error.isEmpty()) {
             if (layoutMode=="managed") groupReserve->request(p.session->nativeOwnerWindow());
             p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
@@ -1384,7 +1392,7 @@ private:
         if (!root || !root->isVisible()) return;
         if (layoutMode=="native") {
             for (int i=0;i<panels.size();++i)
-                if ((panels[i].layoutIndependent || panels[i].name=="openGateGestureMonitor") &&
+                if ((panels[i].layoutIndependent || panels[i].nativeUtility()) &&
                     panels[i].desired && !panels[i].session->active())
                     requestUndock(i,true);
             return;

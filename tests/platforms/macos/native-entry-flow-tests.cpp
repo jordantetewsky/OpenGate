@@ -207,7 +207,19 @@ int main(int argc,char **argv) {
  check(timeline->parentWidget()==page&&source->parentWidget()==page&&program->parentWidget()==page&&toolbar->parentWidget()==&main&&footer->parentWidget()==&main,"Native Edit restores native panel and band slots after full rearrangement");
  if(nativeReturn)OpenGateTest::checkOriginalUiGap(page,left,*nativeReturn,*registry,check,settle);
  if(nativeReturn)OpenGateTest::checkNativeViewerGap(controls,page,program,*nativeReturn,check,settle);
- if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_COLOR_MANAGER")==1)OpenGateTest::colorManagerEntryChecks(controls,ui,registry,&main,page,timeline,source,program,check,settle);
+ if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_COLOR_MANAGER")==1) {
+  auto action=ui->findChild<QAction *>("openGateShowColorManager");
+  if(action)action->trigger();
+  settle(600);
+  auto manager=main.findChild<QWidget *>("openGateColorManagerPanel");
+  check(manager && manager->isVisible() && manager->window()!=&main &&
+        timeline->parentWidget()==page && source->parentWidget()==page && program->parentWidget()==page,
+        "Native Edit opens the Color Manager without leasing native panels");
+  if(manager && manager->window()!=&main)manager->window()->close();
+  settle(200);
+  openMovable();
+  OpenGateTest::colorManagerEntryChecks(controls,ui,registry,&main,page,timeline,source,program,check,settle);
+ }
  auto reveal=ui->findChild<QAction *>("openGateShowHiddenArrangements");check(reveal&&reveal->isEnabled(),"Advanced can recover hidden arrangements");
  if(reveal)reveal->trigger();settle(350);check(initialPresets->count()==5&&source->parentWidget()==page,"revealing saved arrangements preserves current native layout and new preset");
  openMovable();
