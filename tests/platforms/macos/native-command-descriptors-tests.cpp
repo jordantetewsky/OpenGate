@@ -23,6 +23,15 @@ int main(int argc,char **argv) {
         return result;
     };
     const auto source=[](QWidget *editor){return editor->findChild<QAbstractItemModel *>();};
+    Capture startup({},loader,[]{return QList<QPointer<QDialog>>{};},source);
+    const auto early=startup.capture({"controlClipPrev","editUndo","EditTimeline.savedAlias"});
+    check(early.status==Capture::Status::Ready && early.commands.size()==2 &&
+          early.commands.value("controlClipPrev").nativeId=="controlClipPrev" &&
+          early.missing.contains("EditTimeline.savedAlias") && loaded==0 && created==0,
+          "startup resolves plain menu IDs without creating an editor or guessing qualified commands");
+    Capture runtime;
+    check(runtime.capture({"editM2SplitClip"}).commands.value("editM2SplitClip").nativeId=="editM2SplitClip",
+          "the default runtime lookup is usable before the native editor exists");
     Capture capture(factory,loader,[]{return QList<QPointer<QDialog>>{};},source);
     auto result=capture.capture({"savedAlias","EditTimeline.savedAlias","unknown"});
     check(result.status==Capture::Status::Ready && created==1 && destroyed==1 && !temporary,"temporary initialized editor is released after capture");
