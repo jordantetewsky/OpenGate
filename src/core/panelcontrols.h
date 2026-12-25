@@ -550,6 +550,7 @@ public:
                 syncNativeToggles(true);
                 restore();
                 updateNativeSizing();
+                save();
                 Unbound::logEvent("workspace.native-return.complete",{{"page",activePage}});
             } else footer->refreshSurfaces();
             if (auto main = Unbound::resolveMainWindow()) {
@@ -1220,7 +1221,11 @@ private:
         if(error.isEmpty())error=nativeSurfaceDoors.restore();
         if(!error.isEmpty()){status->setText(error);return error;}
         for(auto &panel:panels)panel.saved.remove("native_hidden");
-        saveTimer.stop();save();return {};
+        saveTimer.stop();
+        // A destination switch must install its own utility placement before
+        // the first checkpoint can replace that destination's saved state.
+        if (!preserveIndependent) save();
+        return {};
     }
     bool applyBackgroundVisibility(bool hidden)
     {

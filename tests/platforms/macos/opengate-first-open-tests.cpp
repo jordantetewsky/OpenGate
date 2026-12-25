@@ -271,9 +271,18 @@ int main(int argc,char **argv){
   if(monitorEnabled) {
    auto *door=main.findChild<QToolButton *>("openGateToolbarDoor_openGateGestureMonitor");
    check(door && door->isChecked(),"return to Original Edit restores its own monitor visibility");
+   Unbound::WorkspaceSettings persisted;
+   const auto saved=Unbound::PageWorkspaceState::nativeGestureMonitor(persisted.data);
+   check(saved["pinned"].toBool() && Unbound::WorkspaceSettings::rectangle(saved)==nativeFrame,
+         "native checkpoint preserves the saved monitor rectangle and pin");
    int visible=0;
    for (auto *widget:QApplication::allWidgets()) if (widget->objectName()=="openGateGestureMonitor" && widget->isVisible()) {
     ++visible;
+    if (widget->window()->geometry()!=nativeFrame || !widget->window()->property("unboundPinned").toBool())
+     std::fprintf(stderr,"Native monitor wanted %d,%d %dx%d pinned, got %d,%d %dx%d pin=%d\n",
+                  nativeFrame.x(),nativeFrame.y(),nativeFrame.width(),nativeFrame.height(),
+                  widget->window()->x(),widget->window()->y(),widget->window()->width(),widget->window()->height(),
+                  widget->window()->property("unboundPinned").toBool());
     check(widget==sharedMonitor && widget->window()->geometry()==nativeFrame &&
           widget->window()->property("unboundPinned").toBool(),"native position and pin survive the OpenGate round trip");
    }
