@@ -57,6 +57,7 @@ public:
     static void setInputPort(InputPort value) { inputPort() = std::move(value); }
     static bool inputActive(){return active()!=nullptr;}
     bool pickingMarker() const {return marker.has_value();}
+    ColorPalette &colorPalette() const {return palette;}
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
     bool openMarker(MarkerColorSelection selection) {
         if(active() || !selection.valid())return false;

@@ -11,9 +11,9 @@ namespace Unbound {
 class MarkerPaint {
 public:
     void render(QPainter &p,const ColorPreset &preset,QRectF head,QRectF tracks,
-                MarkerLine line,const QRegion &occluded,bool textures) {
+                MarkerLine line,const QRegion &occluded,bool textures,bool paintHead=true) {
         if(head.isEmpty() || !preset.opaque())return;
-        const bool show=line.visible && !preset.stops.isEmpty() && !tracks.isEmpty();
+        const bool show=line.visible && !tracks.isEmpty();
         const QRectF basis=show ? head.united(QRectF(head.left(),tracks.top(),head.width(),tracks.height())) : head;
         p.save();
         if(show) {
@@ -33,9 +33,11 @@ public:
                 p.setRenderHint(QPainter::Antialiasing);
                 p.setClipPath(segments,Qt::IntersectClip);
             }
-            paint.fill(p,stem,preset,basis,textures);
+            if(preset.stops.isEmpty())p.fillRect(stem,preset.color);
+            else paint.fill(p,stem,preset,basis,false);
             p.restore();
         }
+        if(!paintHead){p.restore();return;}
         // Leave the native border visible and preserve the pointed marker tip.
         const QRectF body=head.adjusted(1,1,-1,-1);
         QPainterPath shape;

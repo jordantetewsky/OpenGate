@@ -2,6 +2,7 @@
 #pragma once
 #include "colordisplaysettings.h"
 #include "markerpaintstore.h"
+#include "markercolorcommands.h"
 #include <QActionGroup>
 #include <QMenu>
 
@@ -36,14 +37,16 @@ public:
             settings->setMarkerLine(next);
         });
     }
-    static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor) {
-        const auto *record=store.find(anchor);
-        if(!record || record->paint.stops.isEmpty())return;
+    static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,const QString &native={}) {
+        const auto *record=store.find(anchor,native);
+        const auto stock=MarkerColorCommands::reference(native);
+        if((!record && !stock) || !anchor.clip.isEmpty())return;
         auto *menu=create(parent,"Marker Line");
         if(!menu)return;
-        const auto line=record->line;
-        const auto edit=[&store,anchor](auto change){
-            const auto *current=store.find(anchor);
+        const auto line=record?record->line:MarkerLineOverrides{};
+        const auto edit=[&store,anchor,native,stock](auto change){
+            const auto *current=store.find(anchor,native);
+            if(!current && stock && store.assign(anchor,&*stock,native))current=store.find(anchor,native);
             if(!current)return;
             auto next=current->line;
             change(next);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativecommanddispatch.h"
+#include "colorpreset.h"
 #include "nativeshortcutcontext.h"
 #include <QImage>
 
@@ -13,6 +14,19 @@ public:
     explicit MarkerColorCommands(NativeCommandDispatch dispatch=NativeCommandDispatch::menuActions())
         : dispatch(std::move(dispatch)) {}
     static QString id(const QString &color) {return "markAddMarker"+color;}
+    static ColorPreset stockPreset(const QString &name,QColor color) {
+        ColorPreset preset;
+        preset.name=name;
+        preset.id="resolve-marker-"+name.toLower();
+        preset.color=color;
+        preset.category="resolve";
+        return preset;
+    }
+    static std::optional<ColorPreset> reference(const QString &name) {
+        for(const auto &entry:stock())
+            if(entry.first==name)return stockPreset(name,QColor(entry.second));
+        return {};
+    }
     static bool accepts(const QString &name) {
         if(name=="markAddMarkerCurrentSelected" || name=="markAddMarker")return true;
         for(const auto &entry:stock())if(name==id(entry.first))return true;
@@ -47,8 +61,6 @@ public:
         }
         return result;
     }
-private:
-    NativeCommandDispatch dispatch;
     // Approximate display references for actions that expose neither a color
     // nor a colored icon. Native command names, not RGB, determine assignment.
     static const References &stock() {
@@ -59,6 +71,8 @@ private:
             {"Lemon","#E5E77C"},{"Sand","#D2AC78"},{"Cocoa","#8F5B44"},{"Cream","#E5D4B6"}};
         return values;
     }
+private:
+    NativeCommandDispatch dispatch;
     static QColor sample(const QAction &action) {
         const auto data=action.data();
         if(data.type()==QVariant::Color)return data.value<QColor>();

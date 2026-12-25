@@ -112,6 +112,10 @@ public:
         keyboardInput->markers.picker=[this]{return controls?controls->colorSelector():nullptr;};
         keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
         auto *markerPaint=new NativeMarkerPaint(this);
+        markerPaint->palette=[this]() -> ColorPalette * {
+            auto *picker=controls?controls->colorSelector():nullptr;
+            return picker?&picker->colorPalette():nullptr;
+        };
         keyboardInput->markers.commit=[markerPaint](const auto &target,const auto &swatch) {
             return markerPaint->commit(target,swatch);
         };

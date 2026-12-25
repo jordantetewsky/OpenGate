@@ -98,13 +98,20 @@ struct TimelineTrackHeaderLayout {
         return presentationDamage(native, scale, slices());
     }
     QRegion presentationDamage(const QRectF &native,double scale,const QVector<Slice> &parts) const {
+        return project(native,scale,parts,true);
+    }
+    QRegion project(const QRectF &native,double scale,const QVector<Slice> &parts,bool damage) const {
         QRegion result;
         for(const auto &slice:parts) {
             const auto hit=native.intersected(slice.source);if(hit.isEmpty() || slice.source.isEmpty())continue;
-            if(slice.background){result+=QRectF(slice.target.topLeft()*scale,slice.target.size()*scale).toAlignedRect();continue;}
+            if(slice.background){
+                if(damage)result+=QRectF(slice.target.topLeft()*scale,slice.target.size()*scale).toAlignedRect();
+                continue;
+            }
             const double x=slice.target.width()/slice.source.width(),y=slice.target.height()/slice.source.height();
             const auto at=slice.target.topLeft()+QPointF((hit.left()-slice.source.left())*x,(hit.top()-slice.source.top())*y);
-            result+=QRectF(at*scale,QSizeF(hit.width()*x*scale,hit.height()*y*scale)).toAlignedRect().adjusted(-2,-2,2,2);
+            const auto pixels=QRectF(at*scale,QSizeF(hit.width()*x*scale,hit.height()*y*scale)).toAlignedRect();
+            result+=damage?pixels.adjusted(-2,-2,2,2):pixels;
         }
         return result;
     }

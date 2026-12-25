@@ -97,6 +97,10 @@ int main(int argc, char **argv) {
     view->tracksScene->addItem(clip);
     const QPoint visibleClip((presentation->headerWidth()+40)*2,130);
     const auto nativeClip=presentation->nativePoint(visibleClip).toPoint();
+    const auto glyph=view->mapToScene(QRect(nativeClip,QSize(6,8))).boundingRect();
+    const auto exact=presentation->projectGlyph(glyph).boundingRect();
+    check(exact.size()==QSize(12,16) && presentation->projectBounds(glyph).boundingRect().width()>exact.width(),
+          "marker glyph projection scales without repaint padding");
     using DragTarget=Unbound::TrackpadClipDragTarget;
     check(DragTarget::surface(view->viewport(),view->viewport()->mapToGlobal(nativeClip),true)==view->viewport(),
           "native drag targets the nested timeline clip");

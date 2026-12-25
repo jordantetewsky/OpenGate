@@ -47,7 +47,10 @@ public:
                 auto head=bounds.boundingRect();
                 if(head.isEmpty())continue;
                 // A duration marker spans a range. Its leading glyph owns the line.
-                if(head.width()>head.height()*2)head.setWidth(qRound(head.height()*.8));
+                const int glyphHeight=qMin(head.height(),qRound(16*(viewport?viewport->headerScale():1.)));
+                const int glyphWidth=qMin(head.width(),qRound(glyphHeight*.8));
+                const int left=head.width()>head.height()*2 ? head.left() : head.center().x()-glyphWidth/2;
+                head=QRect(left,head.bottom()-glyphHeight+1,glyphWidth,glyphHeight);
                 result.markers.append({{timeline,clipId,native->frame},head,native->color});
             }
         };
@@ -77,7 +80,7 @@ private:
     QGraphicsView *root;
     TimelineContentViewport *viewport;
     QRegion project(const QRectF &bounds) const {
-        return viewport ? viewport->projectBounds(bounds)
+        return viewport ? viewport->projectGlyph(bounds)
                         : QRegion(root->viewportTransform().mapRect(bounds).toAlignedRect());
     }
 };

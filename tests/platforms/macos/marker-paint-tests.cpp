@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/markerpaintlayer.h"
 #include "../../../src/core/markerlinemenu.h"
+#include "../../../src/core/markercolormenu.h"
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <cassert>
@@ -112,8 +113,46 @@ int main(int argc,char **argv) {
     assert(store.assign(ruler,&solid,"Blue"));
     layer.present(frame,true);
     draw();
-    assert(image.pixelColor(50,17).alpha()==0 && image.pixelColor(50,7).alpha()>0);
+    assert(image.pixelColor(50,17).red()==255 && image.pixelColor(50,7).alpha()>0);
+    solid.id="resolve-marker-blue";
+    solid.color=Qt::blue;
+    assert(store.assign(ruler,&solid,"Blue"));
+    layer.present(frame,true);
+    draw();
+    assert(image.pixelColor(50,17).blue()==255 && image.pixelColor(50,7).alpha()==0);
     assert(store.assign(ruler,nullptr,"Blue") && !store.find(ruler));
+    layer.present(frame,true);
+    draw();
+    assert(image.pixelColor(50,17)==MarkerColorCommands::reference("Blue")->color);
+    assert(image.pixelColor(50,7).alpha()==0);
+    const auto clicked=layer.markerAt(layer.mapToGlobal({50,7}));
+    assert(clicked && clicked->anchor.key()==ruler.key());
+    QMenu nativeMenu;
+    MarkerLineMenu::individual(nativeMenu,store,ruler,"Blue");
+    nativeMenu.actions().first()->menu()->actions()[1]->menu()->actions()[4]->trigger();
+    assert(store.find(ruler)->line.thickness==4);
+    ColorPalette palette(temp.filePath("Colors.json"));
+    solid.id="solid";
+    solid.name="Solid";
+    assert(palette.replace({{{"custom","Custom"}},{gradient,solid}}).isEmpty());
+    MarkerColorMenu colors(&nativeMenu);
+    bool current=true;
+    colors.prepare(nativeMenu,palette,store,*clicked,[&]{return current;});
+    auto *menu=nativeMenu.actions().last()->menu();
+    const auto actionFor=[&](const QString &id)->QAction *{
+        for(auto *action:menu->actions())
+            if(action->property("openGateCommandId")=="marker-color.preset."+id)return action;
+        return nullptr;
+    };
+    auto *sunset=actionFor("sunset");
+    auto *blue=actionFor("solid");
+    assert(sunset && blue && sunset->isEnabled() && blue->isEnabled());
+    sunset->trigger();
+    assert(store.find(ruler,"Blue")->paint==gradient && store.find(ruler)->line.thickness==4);
+    current=false;
+    blue->trigger();
+    assert(store.find(ruler)->paint==gradient && store.find(clip)->paint==gradient);
+    QApplication::processEvents();
     std::puts("PASS: marker menus, inheritance, reload, clip isolation, gradient continuity, occlusion and playhead crossing");
     frame.markers.clear();
     for(int i=0;i<24;++i) {

@@ -43,13 +43,13 @@ public:
             if(!next.remove(key))return true;
         } else {
             const auto previous=next.value(key);
-            next[key]={*paint,native,paint->stops.isEmpty()?MarkerLineOverrides{}:previous.line};
+            next[key]={*paint,native,previous.line};
         }
         return save(anchor.timeline,document,next);
     }
     bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value) {
         const auto *record=find(anchor);
-        if(!record || record->paint.stops.isEmpty() || !MarkerLineOverrides::read(value.json()))return false;
+        if(!record || !anchor.clip.isEmpty() || !MarkerLineOverrides::read(value.json()))return false;
         auto &document=load(anchor.timeline);
         auto next=document.rows;
         next[anchor.key()].line=value;

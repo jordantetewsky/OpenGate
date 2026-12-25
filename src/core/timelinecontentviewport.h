@@ -146,7 +146,11 @@ public:
     }
     QRegion projectBounds(const QRectF &sceneBounds) const {
         return geometry.presentationDamage(view->viewportTransform().mapRect(sceneBounds),
-                                           factor, presentationSlices);
+                                           factor,presentationSlices);
+    }
+    QRegion projectGlyph(const QRectF &sceneBounds) const {
+        return geometry.project(view->viewportTransform().mapRect(sceneBounds),
+                                factor,presentationSlices,false);
     }
     QRect laneTrackBounds(QGraphicsObject *header) const {
         return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);

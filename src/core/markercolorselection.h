@@ -45,11 +45,7 @@ struct MarkerColorSelection {
         QVector<ClipColorArc::Swatch> result;
         if(colors.isEmpty())return result;
         for(const auto &entry:colors) {
-            ColorPreset preset;
-            preset.name=entry.first;
-            preset.id="resolve-marker-"+entry.first.toLower();
-            preset.color=QColor(entry.second);
-            result.append({preset,"Resolve",entry.first});
+            result.append({MarkerColorCommands::stockPreset(entry.first,QColor(entry.second)),"Resolve",entry.first});
         }
         const auto &state=palette.state();
         QString category;

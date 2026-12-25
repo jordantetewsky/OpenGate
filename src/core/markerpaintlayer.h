@@ -2,6 +2,7 @@
 #pragma once
 #include "markerpaint.h"
 #include "markerpaintstore.h"
+#include "markercolorcommands.h"
 #include "colordisplaysettings.h"
 #include <QPaintEvent>
 #include <QWidget>
@@ -56,11 +57,11 @@ public:
         damage={};
         presentation=std::move(next);
         for(const auto &marker:presentation.markers) {
-            const auto *record=records.find(marker.anchor,marker.native);
+            const auto record=paintFor(marker);
             if(!record)continue;
-            damage+=marker.head.toAlignedRect();
+            if(!record->paint.id.startsWith("resolve-marker-"))damage+=marker.head.toAlignedRect();
             const auto line=style(*record);
-            if(line.visible && !record->paint.stops.isEmpty() && marker.anchor.clip.isEmpty())
+            if(line.visible && marker.anchor.clip.isEmpty())
                 damage+=QRect(qRound(marker.head.center().x()-line.thickness*.5),presentation.tracks.top(),
                               line.thickness,presentation.tracks.height());
         }
@@ -72,13 +73,10 @@ public:
         if(isHidden()){show();raise();}
         update(old+damage);
     }
-    std::optional<MarkerAnchor> hit(QPoint global) const {
+    std::optional<MarkerProjection> markerAt(QPoint global) const {
         const auto at=mapFromGlobal(global);
-        for(const auto &marker:presentation.markers) {
-            if(!marker.head.contains(at) || !marker.anchor.clip.isEmpty())continue;
-            const auto *record=records.find(marker.anchor,marker.native);
-            if(record && !record->paint.stops.isEmpty())return marker.anchor;
-        }
+        for(const auto &marker:presentation.markers)
+            if(marker.head.contains(at))return marker;
         return {};
     }
 protected:
@@ -87,11 +85,12 @@ protected:
         painter.setClipRegion(event->region().subtracted(presentation.playhead));
         const bool textures=ColorDisplaySettings::showTextures();
         for(const auto &marker:presentation.markers) {
-            const auto *record=records.find(marker.anchor,marker.native);
+            const auto record=paintFor(marker);
             if(!record)continue;
             auto line=style(*record);
             if(!marker.anchor.clip.isEmpty())line.visible=false;
-            renderer.render(painter,record->paint,marker.head,presentation.tracks,line,presentation.clips,textures);
+            renderer.render(painter,record->paint,marker.head,presentation.tracks,line,presentation.clips,textures,
+                            !record->paint.id.startsWith("resolve-marker-"));
         }
     }
 private:
@@ -99,6 +98,13 @@ private:
     MarkerPresentation presentation;
     MarkerPaint renderer;
     QRegion coverage,damage;
+    std::optional<MarkerPaintRecord> paintFor(const MarkerProjection &marker) {
+        if(const auto *record=records.find(marker.anchor,marker.native))return *record;
+        if(presentation.fairlight || !marker.anchor.clip.isEmpty())return {};
+        if(const auto stock=MarkerColorCommands::reference(marker.native))
+            return MarkerPaintRecord{*stock,marker.native,{}};
+        return {};
+    }
     MarkerLine style(const MarkerPaintRecord &record) const {
         if(presentation.fairlight)return {presentation.fairlightLines,1,MarkerLine::Solid};
         const auto display=ColorDisplaySettings::shared();
