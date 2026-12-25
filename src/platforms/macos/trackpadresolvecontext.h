@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../core/pagecontext.h"
+#include "../../core/panelancestry.h"
 #include "../../core/timelineclipselection.h"
 #include "../../core/nativetimelineclippaint.h"
 #include <QCursor>
@@ -86,13 +87,16 @@ private:
     }
 public:
     static QString panelFor(QWidget *widget) {
-        for(;widget;widget=widget->parentWidget()) {
-            const auto name=widget->objectName();
+        for(;widget;widget=panelParent(widget)) {
+            const auto group=widget->property("groupPanel").toString();
+            const auto name=group.isEmpty()?widget->objectName():group;
             if(name=="m_TiTimelineView" || name=="openGateTimelineContentLayer" ||
                name=="frameConformTimelines" || name=="frameEditTimelinesContainer" ||
                name=="frameTimelineTracksContainer")return "timeline";
-            if(name=="frameViewerWidget" || name=="frameViewerDocker")return "viewer";
-            if(name=="frameEditPageMediaPool" || name=="frameAudioPageMediaPool")return "media-pool";
+            if(name=="frameViewerWidget" || name=="frameViewerDocker" ||
+               name=="widgetEditSourcePlayer" || name=="widgetEditTimelinePlayer")return "viewer";
+            if(name=="frameEditPageMediaPool" || name=="frameAudioPageMediaPool" ||
+               name=="frameAudioPanelMediaPoolContainer")return "media-pool";
             if(name=="widgetEditInspector" || name=="frameEditInspectorTabsContainer" || name=="frameInspectorContainer")return "inspector";
             if(name=="frameEditAudioMeter" || name=="frameEditAudioMixer" || name=="frameTimelineMixerContainer")return "mixer";
         }
