@@ -18,11 +18,12 @@
 #include "timelinepainttiming.h"
 #include "timelinedragpaintprobe.h"
 #include "timelinelayouttiming.h"
+#include "panelresizeparticipant.h"
 
 namespace Unbound {
 // Present one live native Timeline view. The original scene/model/input handlers
 // remain in place; only backing resolution and the header's presentation change.
-class TimelineContentViewport : public QWidget {
+class TimelineContentViewport : public QWidget, public PanelResizeParticipant {
 public:
     TimelineContentViewport(QGraphicsView *nativeView, QWidget *owner)
         : QWidget(owner), view(nativeView), layer(new Layer(this)), controls(layer) {
@@ -34,6 +35,9 @@ public:
         // An opaque native child remains above the original GPU viewport.
         layer->setAttribute(Qt::WA_NativeWindow);
         layer->setAttribute(Qt::WA_OpaquePaintEvent);
+        resizeRefresh.setSingleShot(true);
+        resizeRefresh.setTimerType(Qt::PreciseTimer);
+        connect(&resizeRefresh,&QTimer::timeout,this,[this]{arrange();});
         nativeView->setParent(this);
         nativeView->show();
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
@@ -111,6 +115,10 @@ public:
         controls.retire();changed={};layer->retire();
     }
     std::function<void()> changed;
+    void dividerResize(bool active) override {
+        resizing=active;
+        if(!active && resizeRefresh.isActive())arrange();
+    }
     void configure(double value, double width, double offset, bool pin,double header=0.) {
         factor = value;
         requestedWidth = width;
@@ -156,7 +164,18 @@ public:
         return input->dispatchPointerShortcut(receiver,event);
     }
 protected:
-    void resizeEvent(QResizeEvent *event) override { QWidget::resizeEvent(event); arrange(); }
+    void resizeEvent(QResizeEvent *event) override {
+        QWidget::resizeEvent(event);
+        if(!resizing || !renderer.revision() || presentationSlices.isEmpty()) {
+            arrange();
+            return;
+        }
+        // Keep the last complete native image at 1:1. A moving divider can
+        // expose a narrow background strip until the next native refresh.
+        layer->setGeometry(rect());
+        layer->update();
+        if(!resizeRefresh.isActive())resizeRefresh.start(40);
+    }
 private:
     class Layer : public QWidget {
     public:
@@ -173,6 +192,7 @@ private:
         if (arranging || !view || !view->scene() || width() <= 0 || height() <= 0)
             return;
         QScopedValueRollback<bool> guard(arranging, true);
+        resizeRefresh.stop();
         TimelineLayoutTiming::Sample timing(layoutTiming);
         layer->setGeometry(rect());
         // Use the same item list for header discovery and resize anchors.
@@ -295,6 +315,8 @@ private:
     TimelineTrackHeaderLayout geometry;
     QVector<TimelineTrackHeaderLayout::Slice> presentationSlices;
     TimelineTrackHeightDamage trackHeightDamage;
+    QTimer resizeRefresh;
+    bool resizing=false;
     double factor = 1., requestedWidth = 0., requestedOffset = 0.,requestedHeaderScale=0.;
     bool pinned = true, arranging = false, rendering = false;
 };

@@ -7,6 +7,8 @@
 #include <QTimer>
 #include "diagnostics.h"
 #include "latencystats.h"
+#include "panelresizeparticipant.h"
+#include <QPointer>
 
 namespace Unbound {
 // Keep the first movement immediate and collapse only excess input between
@@ -18,6 +20,7 @@ public:
         timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{applyPending();});
     }
+    ~PanelDivider() override {finishResize();}
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
@@ -31,6 +34,12 @@ protected:
     void mousePressEvent(QMouseEvent *event) override {
         QSplitterHandle::mousePressEvent(event);
         if(event->button()!=Qt::LeftButton)return;
+        for(auto *panel:splitter()->findChildren<QWidget *>()) {
+            if(auto *participant=dynamic_cast<PanelResizeParticipant *>(panel)) {
+                participants.append(panel);
+                participant->dividerResize(true);
+            }
+        }
         dragging=true;pending=false;received=0;resizeTimes.clear();waitTimes.clear();lastUpdate.invalidate();clock.start();update();
     }
     void mouseMoveEvent(QMouseEvent *event) override {
@@ -43,7 +52,7 @@ protected:
     }
     void mouseReleaseEvent(QMouseEvent *event) override {
         if(dragging && event->button()==Qt::LeftButton){
-            applyPending();dragging=false;update();
+            applyPending();finishResize();dragging=false;update();
             logEvent("workspace.divider.timing",{{"input_moves",received},{"resize",resizeTimes.summary()},
                 {"input_wait",waitTimes.summary()},{"orientation",int(orientation())},
                 {"scope","CPU splitter resize and input scheduling"}});
@@ -51,10 +60,17 @@ protected:
         QSplitterHandle::mouseReleaseEvent(event);
     }
     bool event(QEvent *event) override {
-        if(event->type()==QEvent::UngrabMouse && dragging){applyPending();dragging=false;update();}
+        if(event->type()==QEvent::UngrabMouse && dragging){applyPending();finishResize();dragging=false;update();}
         return QSplitterHandle::event(event);
     }
 private:
+    QList<QPointer<QWidget>> participants;
+    void finishResize() {
+        for(const auto &panel:participants)
+            if(auto *participant=dynamic_cast<PanelResizeParticipant *>(panel.data()))
+                participant->dividerResize(false);
+        participants.clear();
+    }
     void applyPending(){
         timer.stop();if(!pending)return;pending=false;
         waitTimes.add(clock.nsecsElapsed()-arrival);

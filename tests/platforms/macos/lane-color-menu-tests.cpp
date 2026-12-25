@@ -703,6 +703,8 @@ static bool surfaceTintKeepsFixedOpacity() {
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    QTemporaryDir files;
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",files.filePath("ColorDisplay.json").toUtf8());
     if (!surfaceTintKeepsFixedOpacity()) return 99;
     Unbound::ColorPreset handoffSwatch;
     handoffSwatch.id = "handoff-swatch";
@@ -712,7 +714,6 @@ int main(int argc, char **argv) {
         std::fputs("Lane handoff fixture failed\n", stderr);
         return 97;
     }
-    QTemporaryDir files;
     Unbound::ColorPalette palette(files.path() + "/Colors.json");
     Unbound::ColorPreset flatRed;
     flatRed.id = "red";

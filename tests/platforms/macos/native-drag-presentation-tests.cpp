@@ -6,6 +6,8 @@
 #include <cstdio>
 #include "panelsession.h"
 #include "nativepaneldrag.h"
+#include "latencystats.h"
+#include <QElapsedTimer>
 
 class PresentationObserver : public QObject {
 public:
@@ -24,6 +26,7 @@ int main(int argc,char **argv) {
     qputenv("UNBOUND_TEST_HIDDEN_HOSTS","1");
     PresentationObserver observer;app.installEventFilter(&observer);
     int failures=0;
+    Unbound::LatencyStats handoff;
     auto check=[&](bool ok,const char *why){if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",why);}};
     for(bool outside:{false,true}) for(bool contents:{false,true}) for(auto chrome:{Unbound::WindowChrome::Standard,Unbound::WindowChrome::Hidden}) {
         QWidget main;main.setAttribute(Qt::WA_DontShowOnScreen);main.setGeometry(100,100,700,400);
@@ -37,11 +40,14 @@ int main(int argc,char **argv) {
         const QRect original(pointer-QPoint(173,59),QSize(320,210));
         const QPoint press=pointer-(outside?QPoint(495,237):QPoint(95,37));
         const QRect expected=outside?QRect(pointer,original.size()):original.translated(pointer-press);
+        QElapsedTimer clock;
+        clock.start();
         drag.begin("fixture",original,press);
         bool preparedBeforeShow=false;
         session.prepareFloating=[&](Unbound::WorkspaceFloatingHost *host){preparedBeforeShow=!host->isVisible();drag.prepare("fixture",host);};
         observer.firstFrame={};
         const auto error=contents?session.undockContents(panel,page,"Fixture"):session.undock(panel,page,"Fixture");
+        handoff.add(clock.nsecsElapsed());
         check(error.isEmpty(),"native source transfers to a floating host");
         auto host=static_cast<Unbound::WorkspaceFloatingHost *>(session.window());
         if(!preparedBeforeShow || observer.firstFrame.topLeft()!=expected.topLeft())std::fprintf(stderr,"chrome=%d before=%d first=%d,%d expected=%d,%d final=%d,%d\n",int(chrome),preparedBeforeShow,observer.firstFrame.x(),observer.firstFrame.y(),expected.x(),expected.y(),host->frameGeometry().x(),host->frameGeometry().y());
@@ -55,6 +61,8 @@ int main(int argc,char **argv) {
         check(session.dock().isEmpty() && panel->parentWidget()==page,"presentation hook preserves native owner restoration");
     }
     check(Unbound::nativeFrontmostProcessForTest()==foreground,"hidden presentation checks preserve the foreground application");
+    std::printf("Hidden host transfer, 8 cases, median %.3f ms, max %.3f ms\n",
+                handoff.summary()["p50_ms"].toDouble(),handoff.summary()["max_ms"].toDouble());
     if(!failures)std::puts("PASS: native tear-off first presentation, grab anchor, cancellation and native return");
     return failures?1:0;
 }
