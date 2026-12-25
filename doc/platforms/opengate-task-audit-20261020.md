@@ -1,3 +1,24 @@
+## December 25 local candidate installation
+
+Built and pushed `6598b791` on `integration/marker-paint-trackpad` to Jordan's
+OpenGate fork. Installed the local Mac candidate at Jordan's request with Resolve
+closed. No main merge or public release. The installer verified 85 payload files,
+both signatures and all 55 existing profile files. The recovery transaction
+`56563314-5889-4D67-B217-6C2076892F10` contains the verified `fbcd40bd` loader.
+
+The paired first-open and Native entry fixtures covered the footer handoff,
+unsaved restart, original owners, direct drag, band visibility and maximize.
+The native preset, workflow command menu and panel command menu fixtures passed.
+The marker and trackpad fixtures covered held shortcuts, cursor occlusion,
+native and scaled pinch, jog routing and clip drag targets. The managed divider
+reuses the last complete timeline image between native refreshes. The dense
+fixture measured 9.0 ms median and 30.1 ms p95 during divider movement.
+
+Live acceptance remains open for ordinary-launch hotkeys, the command submenu,
+native pointer gestures, GPU presentation, marker edits, cross-page colors and
+Relay/Deliver. Marker paint is local to a timeline, target and frame. Fairlight
+projects ruler markers only. Premiere responsiveness parity is unverified.
+
 ## November 30 approved UX main integration
 
 Jordan approved merging the installed `5cbc889` fixes and preceding `2285c9c`

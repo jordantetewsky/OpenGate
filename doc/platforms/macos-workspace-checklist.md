@@ -215,6 +215,10 @@ separately. Do not commit project media or private diagnostic captures.
 
 ## Evidence ledger
 
+December 25, 2026. Installed `6598b791` from `integration/marker-paint-trackpad`.
+See the [installation and acceptance record](opengate-task-audit-20261020.md#december-25-local-candidate-installation).
+Live Resolve testing remains pending.
+
 Update this ledger as work proceeds. Check an item only after its required
 regressions and live acceptance checks pass.
 
