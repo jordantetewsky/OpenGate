@@ -258,6 +258,28 @@ int main(int argc,char **argv){
   if(detach)detach->click();
   settle();
   check(detach && !detach->isEnabled() && source->parentWidget()==page,"native Edit rejects managed placement");
+  for (auto *panel : {nativePanels["frameConformTimelines"], nativePanels["widgetEditInspector"], mixer}) {
+   auto *owner=panel->parentWidget();
+   auto *expand=controls.findChild<QPushButton *>("expand_"+panel->objectName());
+   check(expand && owner,"Native Edit supplies an expansion target");
+   if(!expand || !owner)continue;
+   const auto oldFrame=main.geometry();
+   expand->click();settle(180);
+   check(panel->window()==&main && panel->isVisible() && main.geometry()==oldFrame &&
+         panel->size()==Unbound::workspaceViewportBounds(&main,page).size() &&
+         !binding->active(),"Native Edit expands the original panel within the main window");
+   if(panel==mixer)
+    check(mixerContent->maximumWidth()==QWIDGETSIZE_MAX,"native Mixer releases its width cap during expansion");
+   main.resize(1200,800);settle(180);
+   check(panel->size()==Unbound::workspaceViewportBounds(&main,page).size(),
+         "native expansion follows the resized Edit viewport");
+   main.resize(oldFrame.size());settle(180);
+   QApplication::setActiveWindow(&main);
+   check(controls.invokeWorkflowCommand("panel.expand.hovered"),"hovered maximize command restores the native panel");
+   settle(180);
+   check(panel->parentWidget()==owner && panel->window()==&main && panel->isVisible() &&
+         mixerContent->maximumWidth()==864,"original native slot, visibility and Mixer cap restored");
+  }
   key->click();settle(1600);
   check(binding->active() && key->isChecked() && !edit->isChecked() &&
         binding->contains("widgetEditSourcePlayer") && binding->contains("widgetEditTimelinePlayer") &&
@@ -439,7 +461,10 @@ int main(int argc,char **argv){
  check(binding&&!binding->active()&&page->layout()==native,"Native returns original native layout");
  check(mixerTitle->window()==&main&&mixerTitle->parentWidget()==mixerRow&&mixerRow->parentWidget()==mixer,"Native return preserves Mixer title and content owners");
  auto expandSource=controls.findChild<QPushButton *>("expand_widgetEditSourcePlayer");if(expandSource)expandSource->click();settle();
- check(nativePanels["widgetEditSourcePlayer"]->window()!=&main,"temporary maximize remains available in Native");
+ check(nativePanels["widgetEditSourcePlayer"]->window()==&main &&
+       nativePanels["widgetEditSourcePlayer"]->parentWidget()!=page &&
+       nativePanels["widgetEditSourcePlayer"]->size()==Unbound::workspaceViewportBounds(&main,page).size(),
+       "temporary maximize fills Native Edit inside the original window");
  Unbound::WorkspaceSettings duringNativeMaximize;check(duringNativeMaximize.data["layout_mode"]=="native","temporary maximize does not enter OpenGate mode");
  if(expandSource)expandSource->click();settle();check(nativePanels["widgetEditSourcePlayer"]->parentWidget()==page,"Native maximize restores the exact native panel parent");
  sendTitle(QEvent::MouseButtonPress,{5,5},Qt::LeftButton,Qt::LeftButton);sendTitle(QEvent::MouseMove,{90,5},Qt::NoButton,Qt::LeftButton);sendTitle(QEvent::MouseButtonRelease,{90,5},Qt::LeftButton,Qt::NoButton);settle();

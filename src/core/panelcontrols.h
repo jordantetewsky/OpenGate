@@ -1014,6 +1014,12 @@ private:
         target.workspace=panel.session->grouped()?panel.session->window()->window():
             (footer->primarySurface?footer->primarySurface():nullptr);
         if(!target.workspace)target.workspace=page()->window();
+        if (layoutMode == "native" && !panel.session->active() && !panel.layoutIndependent && !panel.nativeUtility()) {
+            auto *surface = Unbound::panelSurface(page(), panel.name);
+            if (panel.name == "widgetEditSourcePlayer") surface = Unbound::sourceViewerSurface(surface);
+            if (!surface || !surface->isVisible()) return;
+            target.nativePanel = surface;
+        }
         target.saved=panel.saved; target.native=nativeWorkspace->contains(panel.name) ? nativeWorkspace->saved() : QJsonObject();
         target.pending=[this,i] { return panels[i].pending; };
         target.undock=[this,i] { requestUndock(i,true); };
@@ -1161,8 +1167,7 @@ private:
         if(error.isEmpty())for(const auto &next:panels)if(next.desired&&!next.session->active()) {
             restoreTimer.start(0);break;
         }
-        // A first maximize from Native UI may need to create the floating
-        // session. It uses the same deferred checkpoint as an existing session.
+        // A managed expansion may still be acquiring its floating session.
         if(expansionController->index()==i || (nativeDrag && nativeDrag->waitingFor(p.name)))saveTimer.start();else save();
     }
     void dockOne(int i)

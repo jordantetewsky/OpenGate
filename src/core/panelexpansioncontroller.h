@@ -2,6 +2,7 @@
 #pragma once
 #include "panelexpansion.h"
 #include "panelexpansionconstraints.h"
+#include "nativepanelexpansion.h"
 #include "panelgeometrytransition.h"
 #include "panelsession.h"
 #include "panelgroup.h"
@@ -20,6 +21,7 @@ public:
         QString name;
         ManagedPanelSession *session=nullptr;
         QPointer<QWidget> workspace;
+        QPointer<QWidget> nativePanel;
         PanelGroup *group=nullptr;
         QJsonObject saved,native;
         bool floatingScreen=false,reveal=true;
@@ -59,6 +61,7 @@ public:
             bounds.moveTopLeft(window->parentWidget()->mapFromGlobal(bounds.topLeft()));
         if(window->geometry()!=bounds) {
             if(!motion.active() || motion.destination()!=bounds)motion.start(window,bounds,{},animated && !directGroupedResize);
+            if (nativeExpansion.surface()) nativeExpansion.fit();
             logEvent("panel.expand.bounds",{{"panel",target.name},{"x",bounds.x()},{"y",bounds.y()},{"width",bounds.width()},{"height",bounds.height()},{"scope",standalone?"floating-screen":contentBounds?"workspace-viewport":"legacy-screen"}});
         }
         return true;
@@ -77,6 +80,9 @@ public:
         } else restore();
     }
     void abandonForQuit() {
+        if (nativePage) nativePage->removeEventFilter(this);
+        nativePage = nullptr;
+        nativeExpansion.abandonForQuit();
         motion.cancel();returning=false;preparing=false;
         ++version; current=-1; target={}; originalGroup=nullptr; originalGroupState={};
         constraints.abandonForQuit(); priority.abandonForQuit();
@@ -109,6 +115,23 @@ public:
         wasFloating=target.session->active(); wasGrouped=target.session->grouped();
         originalGroup=target.group;
         originalGroupState=originalGroup ? originalGroup->snapshot() : QJsonObject();
+        if (target.nativePanel) {
+            const auto bounds = contentBounds && target.workspace ? contentBounds(target.workspace) : QRect{};
+            preparing = false;
+            if (!nativeExpansion.begin(target.nativePanel, page, bounds)) {
+                report(QStringLiteral("This panel cannot expand in Native Edit."));
+                return;
+            }
+            current = target.index;
+            ++version;
+            constraints.acquire(target.name, host());
+            priority.foreground(host());
+            nativePage = page;
+            nativePage->installEventFilter(this);
+            update(current);
+            logEvent("panel.expand", {{"panel",target.name},{"scope","native-edit-child"}});
+            return;
+        }
         // A grouped panel is already inside the workspace window. Prepare
         // its final size before exposing the borrowed surface so native
         // viewers and toolbars never lay out at intermediate animation sizes.
@@ -160,7 +183,7 @@ public:
     void toggleReturn() {
         if(current<0)return;
         if(returning){motion.cancel();returning=false;refreshGeometry(true);return;}
-        if(directGroupedResize){restore();return;}
+        if(directGroupedResize || nativeExpansion.surface()){restore();return;}
         auto window=host();
         if(!window || originalBounds.isEmpty()){restore();return;}
         returning=true;
@@ -171,6 +194,22 @@ public:
         motion.cancel();returning=false;preparing=false;
         if (current<0) return;
         UiWorkTiming timing("panel.expand.restore",host());
+        if (nativeExpansion.surface()) {
+            constraints.restore();
+            priority.restore();
+            if (!nativeExpansion.restore()) {
+                report(QStringLiteral("The original Native Edit slot changed."));
+                return;
+            }
+            if (nativePage) nativePage->removeEventFilter(this);
+            nativePage = nullptr;
+            const int index = current;
+            current = -1;
+            ++version;
+            update(index);
+            logEvent("panel.expand.restore", {{"panel",target.name},{"scope","native-edit-child"},{"success",true}});
+            return;
+        }
         if(retainsExpansionOnHide(current)) {
             target.saved["hidden"]=target.session->hiddenByUser();
             target.saved["expanded"]=retainIndependentExpansion;
@@ -206,8 +245,19 @@ public:
         logEvent("panel.expand.restore",{{"panel",target.name},{"success",error.isEmpty()},{"error",error},{"group_rebuilt",groupRebuilt}});
         if (!error.isEmpty()) report(error);
     }
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override {
+        if (object == nativePage && event->type() == QEvent::Resize)
+            QTimer::singleShot(0, this, [this] { if (nativeExpansion.surface()) refreshGeometry(); });
+        return false;
+    }
 private:
-    QWidget *host() const { return wasGrouped ? target.session->expandedWindow() : target.session->window(); }
+    QWidget *host() const {
+        if (auto *embedded = nativeExpansion.surface()) return embedded;
+        return wasGrouped ? target.session->expandedWindow() : target.session->window();
+    }
+    NativePanelExpansion nativeExpansion;
+    QPointer<QWidget> nativePage;
     Target target;
     int current=-1;
     unsigned version=0;
