@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "markerpaint.h"
+#include "markerpaintstore.h"
+#include "colordisplaysettings.h"
+#include <QPaintEvent>
+#include <QWidget>
+
+namespace Unbound {
+struct MarkerProjection {
+    MarkerAnchor anchor;
+    QRectF head;
+    QString native;
+    bool operator==(const MarkerProjection &other) const {
+        return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
+               head==other.head && native==other.native;
+    }
+};
+struct MarkerPresentation {
+    QRect tracks;
+    QRegion clips,playhead;
+    QVector<MarkerProjection> markers;
+    bool fairlight=false;
+    bool fairlightLines=true;
+};
+
+// A transparent child follows the existing presentation. Only marker pixels
+// are damaged when the view changes. Native input and scene ownership stay put.
+class MarkerPaintLayer : public QWidget {
+public:
+    explicit MarkerPaintLayer(QWidget *parent,MarkerPaintStore &records)
+        :QWidget(parent),records(records) {
+        setObjectName("openGateMarkerPaint");
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+        hide();
+    }
+    void present(MarkerPresentation next,bool changed=false) {
+        if(geometry()!=parentWidget()->rect())setGeometry(parentWidget()->rect());
+        if(!changed && next.tracks==presentation.tracks && next.clips==presentation.clips &&
+           next.fairlightLines==presentation.fairlightLines && next.markers==presentation.markers &&
+           next.fairlight==presentation.fairlight) {
+            if(next.playhead==presentation.playhead)return;
+            const auto exposed=coverage.intersected(presentation.playhead).subtracted(next.playhead);
+            const auto covered=damage.intersected(next.playhead);
+            presentation.playhead=std::move(next.playhead);
+            if(exposed.isEmpty() && covered.isEmpty())return;
+            damage=coverage.subtracted(presentation.playhead);
+            if(damage.isEmpty()){hide();return;}
+            setMask(damage);
+            if(isHidden()){show();raise();}
+            if(!exposed.isEmpty())update(exposed);
+            return;
+        }
+        const auto old=damage;
+        damage={};
+        presentation=std::move(next);
+        for(const auto &marker:presentation.markers) {
+            const auto *record=records.find(marker.anchor,marker.native);
+            if(!record)continue;
+            damage+=marker.head.toAlignedRect();
+            const auto line=style(*record);
+            if(line.visible && !record->paint.stops.isEmpty() && marker.anchor.clip.isEmpty())
+                damage+=QRect(qRound(marker.head.center().x()-line.thickness*.5),presentation.tracks.top(),
+                              line.thickness,presentation.tracks.height());
+        }
+        damage &= rect();
+        coverage=damage;
+        damage-=presentation.playhead;
+        if(damage.isEmpty()){hide();return;}
+        if(mask()!=damage)setMask(damage);
+        if(isHidden()){show();raise();}
+        update(old+damage);
+    }
+    std::optional<MarkerAnchor> hit(QPoint global) const {
+        const auto at=mapFromGlobal(global);
+        for(const auto &marker:presentation.markers) {
+            if(!marker.head.contains(at) || !marker.anchor.clip.isEmpty())continue;
+            const auto *record=records.find(marker.anchor,marker.native);
+            if(record && !record->paint.stops.isEmpty())return marker.anchor;
+        }
+        return {};
+    }
+protected:
+    void paintEvent(QPaintEvent *event) override {
+        QPainter painter(this);
+        painter.setClipRegion(event->region().subtracted(presentation.playhead));
+        const bool textures=ColorDisplaySettings::showTextures();
+        for(const auto &marker:presentation.markers) {
+            const auto *record=records.find(marker.anchor,marker.native);
+            if(!record)continue;
+            auto line=style(*record);
+            if(!marker.anchor.clip.isEmpty())line.visible=false;
+            renderer.render(painter,record->paint,marker.head,presentation.tracks,line,presentation.clips,textures);
+        }
+    }
+private:
+    MarkerPaintStore &records;
+    MarkerPresentation presentation;
+    MarkerPaint renderer;
+    QRegion coverage,damage;
+    MarkerLine style(const MarkerPaintRecord &record) const {
+        if(presentation.fairlight)return {presentation.fairlightLines,1,MarkerLine::Solid};
+        const auto display=ColorDisplaySettings::shared();
+        return record.line.resolve(display?display->markerLine():MarkerLine{});
+    }
+};
+}

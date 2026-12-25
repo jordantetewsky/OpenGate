@@ -19,6 +19,7 @@
 #include "trackpadruntime.h"
 #include "speededitorkeyboarddelivery.h"
 #include "keyboardgestureinput.h"
+#include "nativemarkerpaint.h"
 #include <QToolTip>
 #include "../../core/keyboardlayerattachment.h"
 #endif
@@ -110,6 +111,10 @@ public:
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
         keyboardInput->markers.picker=[this]{return controls?controls->colorSelector():nullptr;};
         keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
+        auto *markerPaint=new NativeMarkerPaint(this);
+        keyboardInput->markers.commit=[markerPaint](const auto &target,const auto &swatch) {
+            return markerPaint->commit(target,swatch);
+        };
         keyboardInput->markers.shortcut=[this](const QKeySequence &key,const QString &page){
             return controls?controls->markerShortcut(key,page):QString();
         };

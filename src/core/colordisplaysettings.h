@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "settingsprofile.h"
+#include "markerline.h"
 #include <QApplication>
 #include <QFileInfo>
 #include <QPointer>
@@ -8,7 +9,7 @@
 #include <QVector>
 #include <functional>
 namespace Unbound {
-// Own one local texture-display preference. No preset, clip assignment, project
+// Own local display preferences. No preset, clip assignment, project
 // metadata or native editing-history writes occur here.
 class ColorDisplaySettings : public QObject {
   public:
@@ -43,9 +44,21 @@ class ColorDisplaySettings : public QObject {
             return;
         }
         textures = root["textures"].toBool();
+        const auto setting=MarkerLineOverrides::read(root["markerLine"].toObject());
+        if(!setting || (root.contains("markerLine") && !root["markerLine"].isObject())) {
+            problem="Invalid marker line preferences; original file retained.";
+            return;
+        }
+        line=setting->resolve({});
     }
     bool texturesEnabled() const {
         return textures;
+    }
+    MarkerLine markerLine() const {return line;}
+    QString setMarkerLine(MarkerLine value) {
+        if(value.thickness<1 || value.thickness>6 || value.style<MarkerLine::Solid || value.style>MarkerLine::Dotted)
+            return "Invalid marker line setting.";
+        return save(textures,value);
     }
     QString error() const {
         return problem;
@@ -56,18 +69,24 @@ class ColorDisplaySettings : public QObject {
     QString setTexturesEnabled(bool value) {
         if (value == textures)
             return {};
+        return save(value,line);
+    }
+  private:
+    QString save(bool value,MarkerLine next) {
         if (!problem.isEmpty())
             return problem;
         if (!QDir().mkpath(QFileInfo(path).absolutePath()))
             return "Cannot create color display preference directory.";
         const auto bytes =
             QJsonDocument(QJsonObject{{"schema", "com.cinewaltz.opengate.color-display.v1"},
-                                      {"textures", value}})
+                                      {"textures", value},
+                                      {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style}.json()}})
                 .toJson();
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             return "Cannot save color display preferences; previous setting retained.";
         textures = value;
+        line=next;
         const auto current = listeners;
         for (const auto &entry : current)
             if (entry.owner && entry.changed)
@@ -78,7 +97,6 @@ class ColorDisplaySettings : public QObject {
         return {};
     }
 
-  private:
     struct Listener {
         QPointer<QObject> owner;
         std::function<void(bool)> changed;
@@ -86,5 +104,6 @@ class ColorDisplaySettings : public QObject {
     QVector<Listener> listeners;
     QString path, problem;
     bool textures = true;
+    MarkerLine line;
 };
 } // namespace Unbound

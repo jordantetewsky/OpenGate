@@ -10,6 +10,7 @@ public:
     std::function<ClipColorSelector *()> picker;
     std::function<QString(const QKeySequence &, const QString &)> shortcut;
     std::function<bool()> playing;
+    std::function<bool(const MarkerColorSelection &,const ClipColorArc::Swatch &)> commit;
     MarkerKeyHold() {
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
@@ -49,7 +50,7 @@ public:
         auto *focus=QApplication::focusWidget();
         auto *surface=MarkerColorSelection::timeline(focus,page);
         if(!surface || !picker() || !commands.available(command))return false;
-        MarkerColorSelection selection{surface,focus,page,command,commands};
+        MarkerColorSelection selection{surface,focus,page,command,commands,commit};
         if(!selection.valid())return false;
         event.accept();
         if(event.type()==QEvent::KeyPress) {

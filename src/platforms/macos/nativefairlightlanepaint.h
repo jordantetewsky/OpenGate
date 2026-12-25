@@ -6,6 +6,7 @@
 #include "nativedocumenttrackidentity.h"
 #include "nativefairlightclipfill.h"
 #include "nativefairlightdrawing.h"
+#include "nativefairlightmarkerprojection.h"
 #include "nativefairlightlanetiles.h"
 #include "nativefairlightpixmap.h"
 #include "nativefairlighttrackselection.h"
@@ -313,6 +314,7 @@ class MacNativeFairlightLanePaint : public QObject {
     }
 
     void paintClip(void *renderer, const Rect &rect, int radius, std::uintptr_t frame) {
+        NativeFairlightMarkerProjection::clip(rect);
         const auto current = [this] { return canvas && canvas->isVisible() && sequence; };
         const auto clip = MacNativeFairlightDrawing::ClipScope::clip();
         if (const auto failure = clipFill.paint(renderer, rect, radius, clip, canvasSize, current)) {

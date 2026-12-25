@@ -141,7 +141,8 @@ public:
         bool committed=false;
         if (marker) {
             const auto name=swatches[index].markerColor;
-            committed=marker->commands.apply(MarkerColorCommands::id(name));
+            committed=marker->commit ? marker->commit(*marker,swatches[index])
+                                     : marker->commands.apply(MarkerColorCommands::id(name));
             logEvent("marker-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"native",name}});
         } else if (document.surface) {
             const ClipColorAssignment assignment{selected,stock ? selected.name : ClipColorFallback::nearest(selected)};

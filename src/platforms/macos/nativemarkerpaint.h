@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "nativeeditmarkerprojection.h"
+#include "nativefairlightmarkerprojection.h"
+#include "../../core/markercolorselection.h"
+#include "../../core/markerlinemenu.h"
+#include "../../core/nativeeditmenutarget.h"
+#include <QContextMenuEvent>
+#include <QElapsedTimer>
+#include <QTimer>
+
+namespace Unbound {
+// One marker paint owner follows Resolve's active sequence. The page adapters
+// supply coordinates and identity. Only the picker can create an assignment.
+class NativeMarkerPaint : public QObject {
+public:
+    explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
+        records.changed=[this]{schedule(true);};
+        if(auto *display=ColorDisplaySettings::shared())
+            display->subscribe(this,[this](bool){schedule(true);});
+        qApp->installEventFilter(this);
+        schedule(true);
+    }
+    ~NativeMarkerPaint() override {
+        if(qApp)qApp->removeEventFilter(this);
+        delete layer.data();
+    }
+    bool commit(const MarkerColorSelection &selection,const ClipColorArc::Swatch &swatch) {
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        const bool stock=swatch.paint.id.startsWith("resolve-marker-");
+        auto *view=editView(selection.surface);
+        const auto existing=view ? NativeEditMarkerProjection(view).target(timeline) : std::nullopt;
+        const auto before=existing ? std::optional<MarkerAnchor>(existing->anchor)
+                          : selection.page=="fairlight" ? NativeFairlightMarkerProjection::target(selection.surface,timeline)
+                          : std::nullopt;
+        const auto action=MarkerColorCommands::id(swatch.markerColor);
+        if(existing && existing->native==swatch.markerColor)
+            return records.assign(existing->anchor,stock?nullptr:&swatch.paint,swatch.markerColor);
+        if(!selection.commands.apply(action))return false;
+        if(timeline.isEmpty())return true;
+        // Resolve can add the graphics item at the end of its command turn.
+        QPointer<QGraphicsView> root=view;
+        const auto page=selection.page;
+        QTimer::singleShot(0,this,[this,timeline,root,page,before,swatch,stock] {
+            if(timeline!=MacNativeMarkerIdentity::timeline() || currentWorkspacePage(resolveMainWindow())!=page)return;
+            auto target=before;
+            if(page=="edit") {
+                const auto marker=root?NativeEditMarkerProjection(root).target(timeline):std::nullopt;
+                target.reset();
+                if(marker && (marker->native.isEmpty() || marker->native==swatch.markerColor))
+                    target=marker->anchor;
+            }
+            if(!target || (before && before->key()!=target->key())) {
+                logEvent("marker-color.target-unavailable",{{"page",page}});
+                return;
+            }
+            const bool saved=records.assign(*target,stock?nullptr:&swatch.paint,swatch.markerColor);
+            logEvent("marker-color.paint",{{"saved",saved},{"page",page},{"clip",!target->clip.isEmpty()}});
+        });
+        return true;
+    }
+protected:
+    bool eventFilter(QObject *object,QEvent *event) override {
+        const auto type=event->type();
+        if(type!=QEvent::Show && type!=QEvent::Hide && type!=QEvent::Paint &&
+           type!=QEvent::Resize && type!=QEvent::ContextMenu && type!=QEvent::MouseButtonPress)return false;
+        auto *widget=qobject_cast<QWidget *>(object);
+        if(!widget || widget==layer)return false;
+        if(layer && layer->isVisible() && (type==QEvent::ContextMenu ||
+           (type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::RightButton))) {
+            const auto at=type==QEvent::ContextMenu ? static_cast<QContextMenuEvent *>(event)->globalPos()
+                                                   : static_cast<QMouseEvent *>(event)->globalPos();
+            context=layer->hit(at);
+            contextAge.start();
+        }
+        if(type==QEvent::Show)if(auto *menu=qobject_cast<QMenu *>(widget)) {
+            prepareMenu(*menu);
+            return false;
+        }
+        if(widget->objectName()=="FL Timeline" && type==QEvent::Paint)
+            NativeFairlightMarkerProjection::begin(widget);
+        if(widget->objectName()=="WStackPage_Conform" || widget->objectName()=="WStackPage_Audio" ||
+           widget->objectName()=="FL Timeline" || widget->objectName()=="openGateTimelineContentLayer" ||
+           widget->objectName()=="m_TiTimelineView" || (layer && widget==layer->parentWidget()) ||
+           (widget->parentWidget() && widget->parentWidget()->objectName()=="m_TiTimelineView"))
+            schedule(type!=QEvent::Paint);
+        return false;
+    }
+private:
+    MarkerPaintStore records;
+    QPointer<MarkerPaintLayer> layer;
+    QPointer<QGraphicsView> activeView;
+    QElapsedTimer contextAge;
+    std::optional<MarkerAnchor> context;
+    bool pending=false,dirty=false;
+    static QGraphicsView *editView(QWidget *surface) {
+        for(auto *parent=surface;parent;parent=parent->parentWidget()) {
+            if(auto *host=dynamic_cast<TimelineContentViewport *>(parent))return host->nativeView();
+            if(parent->objectName()=="m_TiTimelineView")return qobject_cast<QGraphicsView *>(parent);
+        }
+        if(!surface)return nullptr;
+        const auto views=surface->findChildren<QGraphicsView *>("m_TiTimelineView");
+        return views.size()==1?views.first():nullptr;
+    }
+    void prepareMenu(QMenu &menu) {
+        if(menu.property("unboundOwnMenu").toBool() || currentWorkspacePage(resolveMainWindow())!="edit")return;
+        if(nativeTimelineOptionsMenu(&menu)) {
+            if(auto *display=ColorDisplaySettings::shared())MarkerLineMenu::global(menu,*display);
+        } else if(context && contextAge.isValid() && contextAge.elapsed()<500 && layer &&
+                  context->timeline==MacNativeMarkerIdentity::timeline()) {
+            MarkerLineMenu::individual(menu,records,*context);
+            context.reset();
+        }
+    }
+    void schedule(bool force) {
+        dirty|=force;
+        if(pending)return;
+        pending=true;
+        QTimer::singleShot(0,this,[this] {
+            pending=false;
+            refresh(std::exchange(dirty,false));
+        });
+    }
+    void refresh(bool force) {
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        auto *main=records.empty(timeline)?nullptr:resolveMainWindow();
+        const auto page=currentWorkspacePage(main);
+        QWidget *surface=nullptr;
+        MarkerPresentation projection;
+        if(main) {
+            if(page=="edit") {
+                if(!activeView || !activeView->isVisible() || !activeView->scene()) {
+                    activeView=nullptr;
+                    for(auto *view:QApplication::allWidgets()) {
+                        if(view->objectName()!="m_TiTimelineView" || !view->isVisible())continue;
+                        auto *root=qobject_cast<QGraphicsView *>(view);
+                        if(!root || !root->scene())continue;
+                        activeView=root;
+                        break;
+                    }
+                }
+                if(activeView) {
+                    NativeEditMarkerProjection edit(activeView);
+                    surface=edit.surface();
+                    projection=edit.collect(timeline);
+                }
+            } else if(page=="fairlight") {
+                surface=main->findChild<QWidget *>("FL Timeline");
+                if(surface && surface->isVisible())projection=NativeFairlightMarkerProjection::collect(surface,timeline,records);
+            }
+        }
+        if(layer && layer->parentWidget()!=surface)delete layer.data();
+        if(!surface)return;
+        if(!layer)layer=new MarkerPaintLayer(surface,records);
+        layer->present(std::move(projection),force);
+    }
+};
+}

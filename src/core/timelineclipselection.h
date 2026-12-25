@@ -10,6 +10,26 @@ namespace Unbound {
 // No assignment, paint, inspection, project persistence or command ownership.
 class TimelineClipSelection {
 public:
+    // Project a nested track item through each native graphics proxy into the
+    // sequence scene. Clip paint and marker paint share the same scroll offsets.
+    static QRectF rootBounds(QGraphicsView *root,QGraphicsView *surface,QRectF bounds) {
+        if(!root)return {};
+        for(int depth=0;surface && depth<16;++depth) {
+            if(surface->scene()==root->scene())return bounds;
+            bounds=surface->viewportTransform().mapRect(bounds);
+            QWidget *host=surface;
+            while(host && !host->graphicsProxyWidget())host=host->parentWidget();
+            if(!host)return {};
+            auto *proxy=host->graphicsProxyWidget();
+            bounds.translate(surface->viewport()->mapTo(host,QPoint()));
+            bounds=proxy->mapRectToScene(bounds);
+            if(proxy->scene()==root->scene())return bounds;
+            const auto parents=proxy->scene()?proxy->scene()->views():QList<QGraphicsView *>();
+            if(parents.size()!=1)return {};
+            surface=parents.front();
+        }
+        return {};
+    }
     struct Clip { QPointer<QGraphicsView> surface;QPointer<QGraphicsObject> object;QPointer<QGraphicsObject> selectedItem={}; QPointer<QGraphicsView> timeline={}; };
     static QGraphicsObject *container(QGraphicsItem *item) {
         for (auto p=item;p;p=p->parentItem())

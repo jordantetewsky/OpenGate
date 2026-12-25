@@ -288,30 +288,7 @@ class TimelineClipColorBindings : public QObject {
         }
     }
     QRectF inRootScene(const Entry &entry, QRectF bounds) const {
-        if (!root)
-            return {};
-        auto surface = entry.surface.data();
-        for (int depth = 0; surface && depth < 16; ++depth) {
-            if (surface->scene() == root->scene())
-                return bounds;
-            bounds = surface->viewportTransform().mapRect(bounds);
-            QWidget *host = surface;
-            while (host && !host->graphicsProxyWidget())
-                host = host->parentWidget();
-            if (!host)
-                return {};
-            auto proxy = host->graphicsProxyWidget();
-            bounds.translate(surface->viewport()->mapTo(host, QPoint()));
-            bounds = proxy->mapRectToScene(bounds);
-            if (proxy->scene() == root->scene())
-                return bounds;
-            const auto parents =
-                proxy->scene() ? proxy->scene()->views() : QList<QGraphicsView *>();
-            if (parents.size() != 1)
-                return {};
-            surface = parents.front();
-        }
-        return {};
+        return TimelineClipSelection::rootBounds(qobject_cast<QGraphicsView *>(root.data()),entry.surface,bounds);
     }
 };
 } // namespace Unbound

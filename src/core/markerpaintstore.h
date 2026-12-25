@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "atomicjsonfile.h"
+#include "colorpreset.h"
+#include "markerline.h"
+#include "settingsprofile.h"
+#include <QCryptographicHash>
+#include <QHash>
+#include <functional>
+
+namespace Unbound {
+// A clip marker and a ruler marker can share a frame. Neither color nor
+// transient graphics-item addresses identify a document marker.
+struct MarkerAnchor {
+    QString timeline,clip;
+    qint64 frame=0;
+    bool valid() const {return !timeline.isEmpty() && timeline.size()<=128 && clip.size()<=128;}
+    QString key() const {return clip+":"+QString::number(frame);}
+};
+struct MarkerPaintRecord {
+    ColorPreset paint;
+    QString native;
+    MarkerLineOverrides line;
+};
+class MarkerPaintStore {
+public:
+    explicit MarkerPaintStore(QString directory=settingsProfilePath("MarkerPaint"))
+        :directory(std::move(directory)) {}
+    const MarkerPaintRecord *find(const MarkerAnchor &anchor,const QString &native={}) {
+        if(!anchor.valid())return nullptr;
+        const auto &rows=load(anchor.timeline).rows;
+        const auto it=rows.constFind(anchor.key());
+        if(it==rows.cend() || (!native.isEmpty() && it->native!=native))return nullptr;
+        return &it.value();
+    }
+    bool assign(const MarkerAnchor &anchor,const ColorPreset *paint,const QString &native) {
+        if(!anchor.valid() || (paint && (!paint->opaque() || native.isEmpty())))return false;
+        auto &document=load(anchor.timeline);
+        if(!document.valid)return false;
+        auto next=document.rows;
+        const auto key=anchor.key();
+        if(!paint) {
+            if(!next.remove(key))return true;
+        } else {
+            const auto previous=next.value(key);
+            next[key]={*paint,native,paint->stops.isEmpty()?MarkerLineOverrides{}:previous.line};
+        }
+        return save(anchor.timeline,document,next);
+    }
+    bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value) {
+        const auto *record=find(anchor);
+        if(!record || record->paint.stops.isEmpty() || !MarkerLineOverrides::read(value.json()))return false;
+        auto &document=load(anchor.timeline);
+        auto next=document.rows;
+        next[anchor.key()].line=value;
+        return save(anchor.timeline,document,next);
+    }
+    bool empty(const QString &timeline) {return timeline.isEmpty() || load(timeline).rows.isEmpty();}
+    QVector<MarkerAnchor> anchors(const QString &timeline) {
+        QVector<MarkerAnchor> result;
+        const auto &rows=load(timeline).rows;
+        for(auto it=rows.cbegin();it!=rows.cend();++it) {
+            const int split=it.key().lastIndexOf(':');
+            bool valid=false;
+            const auto frame=it.key().mid(split+1).toLongLong(&valid);
+            if(split>=0 && valid)result.append({timeline,it.key().left(split),frame});
+        }
+        return result;
+    }
+    std::function<void()> changed;
+private:
+    using Rows=QHash<QString,MarkerPaintRecord>;
+    struct Document {Rows rows;bool valid=true;};
+    QString directory;
+    QHash<QString,Document> documents;
+    QString path(const QString &timeline) const {
+        return directory+"/"+QCryptographicHash::hash(timeline.toUtf8(),QCryptographicHash::Sha256).toHex()+".json";
+    }
+    Document &load(const QString &timeline) {
+        if(documents.contains(timeline))return documents[timeline];
+        auto &document=documents[timeline];
+        QFile file(path(timeline));
+        if(!file.exists())return document;
+        document.valid=false;
+        if(!file.open(QIODevice::ReadOnly) || file.size()>8*1024*1024)return document;
+        const auto root=QJsonDocument::fromJson(file.readAll()).object();
+        if(root["version"].toInt()!=1 || root["timeline"].toString()!=timeline || !root["markers"].isObject())return document;
+        const auto rows=root["markers"].toObject();
+        Rows decoded;
+        for(auto it=rows.begin();it!=rows.end();++it) {
+            const auto value=it.value().toObject();
+            MarkerPaintRecord row;
+            QString error;
+            const auto line=MarkerLineOverrides::read(value["line"].toObject());
+            row.native=value["native"].toString();
+            if(!line || row.native.isEmpty() || !ColorPreset::parse(value["paint"].toObject(),row.paint,error)
+               || !row.paint.opaque())return document;
+            row.line=*line;
+            decoded.insert(it.key(),row);
+        }
+        document.rows=std::move(decoded);
+        document.valid=true;
+        return document;
+    }
+    bool save(const QString &timeline,Document &document,const Rows &rows) {
+        QJsonObject data;
+        for(auto it=rows.cbegin();it!=rows.cend();++it)
+            data[it.key()]=QJsonObject{{"paint",it->paint.json()},{"native",it->native},{"line",it->line.json()}};
+        if(!QDir().mkpath(directory) || !AtomicJsonFile::write(path(timeline),
+            {{"version",1},{"timeline",timeline},{"markers",data}}))return false;
+        document.rows=rows;
+        if(changed)changed();
+        return true;
+    }
+};
+}
