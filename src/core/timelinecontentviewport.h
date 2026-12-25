@@ -172,10 +172,14 @@ private:
         QScopedValueRollback<bool> guard(arranging, true);
         TimelineLayoutTiming::Sample timing(layoutTiming);
         layer->setGeometry(rect());
-        geometry = TimelineTrackHeaderLayout::discover(view);
+        // Use the same item list for header discovery and resize anchors.
+        // Re-sample after a native resize, which can replace scene items.
+        auto items = view->scene()->items();
+        geometry = TimelineTrackHeaderLayout::discover(view,items);
         if (geometry.nativeWidth <= 0.) {
             view->setGeometry(0, 0, qMax(1, qRound(width() / factor)), qMax(1, qRound(height() / factor)));
-            geometry = TimelineTrackHeaderLayout::discover(view);
+            items = view->scene()->items();
+            geometry = TimelineTrackHeaderLayout::discover(view,items);
         }
         if(geometry.nativeWidth>0.) {
             const double headerMinimum=(pinned?controls.minimumWidth:controls.footerControlsWidth)/factor;
@@ -192,7 +196,7 @@ private:
         QList<QPair<QPointer<QGraphicsView>, QGraphicsView::ViewportAnchor>> anchors;
         if (resizeNative) {
             anchors.append({view, view->resizeAnchor()});
-            for (auto item : view->scene()->items()) {
+            for (auto item : items) {
                 auto proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
                 auto nested = proxy ? qobject_cast<QGraphicsView *>(proxy->widget()) : nullptr;
                 if (nested) anchors.append({nested, nested->resizeAnchor()});
@@ -204,14 +208,15 @@ private:
         timing.nativeResized();
         if (resizeNative) {
             for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(entry.second);
-            geometry = TimelineTrackHeaderLayout::discover(view);
+            items = view->scene()->items();
+            geometry = TimelineTrackHeaderLayout::discover(view,items);
             configureGeometry();
         }
+        updates->geometryObserved(items);
         const int barTop = qMax(0,height()-controls.footerHeight);
         controls.arrange(qRound(geometry.width * factor), height(), barTop, headerScale(), geometry.offset,
                          geometry.maximumOffset(), pinned);
         timing.mapped();
-        updates->geometryObserved();
         input->geometryChanged();
         // The presentation layer is already above the native viewport in the
         // steady state. Reassert the order only if a sibling changed it.

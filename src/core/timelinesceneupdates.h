@@ -86,6 +86,9 @@ public:
         if(damaged)damaged({});requestLayout();
     }
     void geometryObserved() {
+        if (!stopped && scene) geometryObserved(scene->items());
+    }
+    void geometryObserved(const QList<QGraphicsItem *> &items) {
         if(stopped || !scene)return;
         // The adapter has synchronously sampled geometry after native resize.
         // Retire requests already covered by that sample, including resize
@@ -98,7 +101,6 @@ public:
             for(const auto &connection:nestedViews[i].connections)disconnect(connection);
             nestedViews.removeAt(i);
         }
-        const auto items=scene->items();
         knownItems=items.size();
         QList<QRectF> initial;
         moving.observe(*view, items, initial);

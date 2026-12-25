@@ -28,10 +28,14 @@ struct TimelineTrackHeaderLayout {
         auto object=item?item->toGraphicsObject():nullptr;return object && object->inherits(type);
     }
     static TimelineTrackHeaderLayout discover(QGraphicsView *view) {
+        if (!view || !view->scene()) return {};
+        return discover(view, view->scene()->items());
+    }
+    static TimelineTrackHeaderLayout discover(QGraphicsView *view,const QList<QGraphicsItem *> &items) {
         TimelineTrackHeaderLayout result;if(!view || !view->scene())return result;
         result.sourceSize=view->viewport()->size();result.firstTrackTop=view->viewport()->height();
         double trackMinimum=0.,separators=0.;
-        for(auto item:view->scene()->items()) {
+        for(auto item:items) {
             if(!item->isVisible())continue;
             if(isType(item,"UiTiSequenceSceneSplitterHandle"))separators+=item->boundingRect().height();
             if(isType(item,"UiTiScrollBarItem")) {
