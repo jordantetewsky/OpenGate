@@ -2,6 +2,7 @@
 #pragma once
 #include "../../core/lanecolorpaint.h"
 #include "nativeactivetimeline.h"
+#include "nativecolorprofilediagnostics.h"
 #include "nativedocumenttrackidentity.h"
 #include "nativefairlightclipfill.h"
 #include "nativefairlightdrawing.h"
@@ -76,6 +77,13 @@ class MacNativeFairlightLanePaint : public QObject {
             break;
         case QEvent::Show:
         case QEvent::Hide:
+            if (object == controls && !paints.isEmpty()) refreshAfterControlsPaint();
+            if (auto widget=qobject_cast<QWidget *>(object)) {
+                const auto name=widget->objectName();
+                if (name=="WStackPage_Audio" || name=="FL TrackControls" ||
+                    name=="timelineGLFrame" || widget==canvas) refresh(true);
+            }
+            break;
         case QEvent::Paint:
             if (object == controls && !paints.isEmpty()) refreshAfterControlsPaint();
             break;
@@ -122,6 +130,7 @@ class MacNativeFairlightLanePaint : public QObject {
     MacNativeFairlightLaneTiles tiles;
     LaneColorMetadata::Assignments paints;
     NativePointerLease lease;
+    MacNativeColorDiagnostics::Fairlight diagnostics;
     MacNativeFairlightDrawing::ClipScope clipScope;
     MacNativeFairlightClipFill clipFill;
     MacNativeFairlightHeaderTint headerTint;
@@ -201,7 +210,8 @@ class MacNativeFairlightLanePaint : public QObject {
 
     void prepare() {
         const bool invalidate = std::exchange(invalidateOnRefresh, false);
-        page = enabled() ? audioPage() : nullptr;
+        const auto audio = audioPage();
+        page = audio && enabled() ? audio : nullptr;
         const auto previousCanvas = canvas;
         canvas = MacNativeFairlightDrawing::timelineView(page);
         const bool entering = canvas && canvas != previousCanvas;
@@ -216,13 +226,24 @@ class MacNativeFairlightLanePaint : public QObject {
         }
         controls = nextControls;
         sequence = active;
+        if (!audio) diagnostics.reset();
+        if (entering || !audio) {
+            logged=false;
+            loggedClip=false;
+            clipSamples=0;
+        }
+        if (canvas && sequence) {
+            attach();
+            updateCanvasGeometry();
+        }
         if (!canvas || !controls || !sequence) {
             paints.clear();
             headerTint.present(nullptr, {});
+            if (audio) diagnostics.report(bool(page),bool(canvas),bool(controls),bool(sequence),
+                                          lease.hasLease(),clipScope.attached(),"pending",0,false);
+            if (canvas && sequence && (entering || invalidate)) invalidateTimeline(false);
             return;
         }
-        attach();
-        updateCanvasGeometry();
 
         QString status;
         const auto current = [this, active] { return canvas && canvas->isVisible() && sequence == active &&
@@ -236,7 +257,9 @@ class MacNativeFairlightLanePaint : public QObject {
                 }, {}).snapshot() : std::nullopt;
         }
         paints = stored.value_or(LaneColorMetadata::Assignments{});
+        if (status.isEmpty()) status="projection";
         if (paints.isEmpty()) {
+            diagnostics.report(true,true,true,true,lease.hasLease(),clipScope.attached(),status,0,false);
             tiles.clear();
             rowGeometryReady = false;
             headerTint.present(controls, {});
@@ -245,6 +268,8 @@ class MacNativeFairlightLanePaint : public QObject {
         }
 
         const auto changed = syncGeometry();
+        diagnostics.report(true,true,true,true,lease.hasLease(),clipScope.attached(),
+                           status,paints.size(),changed.has_value());
         if (!changed) return;
         headerTint.present(controls, tiles.headers());
         if (invalidate || *changed || entering) invalidateTimeline(*changed);

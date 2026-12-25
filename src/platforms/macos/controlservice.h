@@ -2,8 +2,10 @@
 #pragma once
 #include <QFileSystemWatcher>
 #include <QSaveFile>
-#include <QSettings>
 #include "panelcontrols.h"
+#if defined(__arm64__)
+#include "nativecolorprofilediagnostics.h"
+#endif
 #include "crashsession.h"
 #include "interactiondiagnostics.h"
 #include "activationbridge.h"
@@ -94,16 +96,7 @@ public:
 #endif
         logEvent(QStringLiteral("helper.start"), {{"executable", QCoreApplication::applicationFilePath()}});
 #if defined(__arm64__)
-        const QSettings bundle(QCoreApplication::applicationDirPath() + "/../Info.plist",
-                               QSettings::NativeFormat);
-        const auto colorDocument = MacNativeColorDocumentTypes::resolve();
-        logEvent("color.profile", {
-            {"resolve", bundle.value("CFBundleShortVersionString").toString()},
-            {"build", bundle.value("CFBundleVersion").toString()},
-            {"lane_document", bool(colorDocument)},
-            {"clip_document", bool(MacClipColor::profile())},
-            {"clip_backend", bool(platformClipColorAssignmentBackend())}
-        });
+        logEvent("color.profile", MacNativeColorDiagnostics::profile());
 #endif
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
