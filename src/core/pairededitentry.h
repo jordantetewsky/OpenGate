@@ -58,6 +58,9 @@ public:
     }
     QSize sizeHint() const override { return hint; }
 protected:
+    // The workspace owns selection. A click requests a transition, including
+    // when Resolve has to enter Edit from a different page first.
+    void nextCheckState() override {}
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         if (!p.isActive()) return;
@@ -175,18 +178,21 @@ public:
                 edit->setGraphicsEffect(appearance);
             }
             connect(edit,&QAbstractButton::toggled,this,[this] {
+                if(pending)sync();
                 QTimer::singleShot(0,this,[this]{sync();});
             });
             key=new OpenGateEditButton(edit);
             row->insertWidget(row->indexOf(edit)+1,key);
             connect(key,&QAbstractButton::clicked,this,[this] {
-                if (onEdit()) {
-                    if (!managed()) resume();
-                } else {
-                    pending=true;
-                    edit->click();
-                    QTimer::singleShot(1500,this,[this]{pending=false;});
+                if(pending || (onEdit() && managed()))return;
+                pending=true;
+                sync();
+                if(onEdit()) {
+                    requested=true;
+                    resume();
                 }
+                else edit->click();
+                QTimer::singleShot(1500,this,[this]{pending=false;sync();});
                 sync();
             });
             connect(edit,&QAbstractButton::clicked,this,[this] {
@@ -222,35 +228,37 @@ public:
                 if (visibility) break;
             }
         }
-        if (pending && onEdit()) {
-            pending=false;
-            if (!managed()) resume();
+        if (pending && onEdit() && !managed() && !requested) {
+            requested=true;
+            resume();
         }
         sync();
     }
 private:
     void sync() {
         if (!key || !edit) return;
-        const bool active=onEdit() && managed();
+        if(pending && onEdit() && managed())pending=false;
+        if(!pending)requested=false;
+        const bool active=pending || (onEdit() && managed());
         key->setVisible(visible);
-        key->setChecked(active);
         if (appearance && appearance->isEnabled()!=active) {
             appearance->setEnabled(active);
             edit->update();
         }
-        if (edit->isCheckable() && onEdit() && edit->isChecked()==active) {
+        if (edit->isCheckable() && onEdit() && edit->isChecked()==active && !pending) {
             const QSignalBlocker guard(edit);
             const bool exclusive=edit->autoExclusive();
             edit->setAutoExclusive(false);
             edit->setChecked(!active);
             edit->setAutoExclusive(exclusive);
         }
+        key->setChecked(active);
     }
     QString preference;
     QPointer<InactiveEditAppearance> appearance;
     QPointer<QAbstractButton> edit;
     QPointer<OpenGateEditButton> key;
     QPointer<QAction> visibility;
-    bool visible=true, pending=false, searched=false;
+    bool visible=true, pending=false, requested=false, searched=false;
 };
 }

@@ -333,7 +333,16 @@ int main(int argc,char **argv){
   pageStack->setCurrentWidget(fusion);settle(300);
   check(!sharedMonitor || !sharedMonitor->isVisible(),"monitor does not leak onto a different Resolve page");
   check(!key->isChecked() && !underline(key),"the key is inactive on Fusion");
-  key->click();settle(1800);
+  bool sawHandoff=false, doubleLit=false;
+  const auto handoff=QObject::connect(edit,&QPushButton::clicked,key,[&]{
+   sawHandoff=true;
+   doubleLit=underline(key) && underline(edit);
+  });
+  key->click();
+  check(sawHandoff && !doubleLit && underline(key) && !underline(edit),
+        "only OpenGate is lit during the native Edit click and the pending workspace switch");
+  QObject::disconnect(handoff);
+  settle(1800);
   check(page->isVisible() && binding->active() && key->isChecked(),"key enters Edit from another page");
   toggle->trigger();settle();
   QProcess child;
