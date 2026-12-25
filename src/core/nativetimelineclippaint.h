@@ -46,6 +46,16 @@ class NativeTimelineClipPaint : public QWidget {
         if (!pending.isActive()) pending.start(0);
     }
 
+    // Native jog can move the playhead without emitting scene damage. Keep
+    // its painted regions in sync with the viewport on the next GUI turn.
+    static void motionDelivered(QGraphicsView *view) {
+        if (!usesOriginalViewport(view)) return;
+        auto *overlay = view->viewport()->findChild<QWidget *>(
+            "openGateNativeClipPaint", Qt::FindDirectChildrenOnly);
+        auto *paint = dynamic_cast<NativeTimelineClipPaint *>(overlay);
+        if (paint && paint->isVisible()) paint->schedule();
+    }
+
     static bool usesOriginalViewport(QGraphicsView *view) {
         if (!view || !view->isVisible() || view->objectName() != "m_TiTimelineView" ||
             !view->scene() || !PanelCommandContext::capture(view, {"frameConformTimelines"}).surface)

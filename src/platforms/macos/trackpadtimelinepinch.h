@@ -24,7 +24,9 @@ public:
         if(gesture.gestureType()!=Qt::ZoomNativeGesture || !gesture.device() ||
            gesture.device()->type()!=QTouchDevice::TouchPad)return false;
         auto *surface=timelineSurface(receiver);
-        if(!surface || !surface->isVisible() || TrackpadResolveContext::panelFor(focus)!="timeline") {
+        const bool returningToEdit = focus && focus->objectName()=="buttonConformPanel";
+        if(!surface || !surface->isVisible() ||
+           (!returningToEdit && TrackpadResolveContext::panelFor(focus)!="timeline")) {
             reset();return false;
         }
         if(multiContactOwned){reset();return true;}
@@ -44,6 +46,8 @@ public:
             QWheelEvent wheel(local,global,QPoint(0,pixels),QPoint(0,pixels*2),Qt::NoButton,
                 Qt::AltModifier,Qt::NoScrollPhase,false,Qt::MouseEventSynthesizedBySystem);
             QApplication::sendEvent(surface,&wheel);
+            if (auto *view = qobject_cast<QGraphicsView *>(surface->parentWidget()))
+                NativeTimelineClipPaint::motionDelivered(view);
         }
         gesture.accept();return true;
     }

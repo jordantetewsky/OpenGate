@@ -284,6 +284,7 @@ private:
         }
     }
     void recordDelivery(double time,const QString &action,int delta) {
+        commands.motionDelivered();
         const auto evidence=contactEvidence.firstDelivery(time,action,delta);
         if(!evidence.isEmpty())QTimer::singleShot(0,this,[evidence]{logEvent(evidence.contains("direction_change")?"trackpad.gesture.direction-change":"trackpad.gesture.delivery",evidence);});
     }

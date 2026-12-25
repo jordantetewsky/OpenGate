@@ -2,6 +2,7 @@
 #pragma once
 #include "../../core/pagecontext.h"
 #include "../../core/timelineclipselection.h"
+#include "../../core/nativetimelineclippaint.h"
 #include <QCursor>
 #include <QPointer>
 
@@ -21,6 +22,16 @@ public:
     }
     QString panel() const {
         return panelFor(contextWidget());
+    }
+    QGraphicsView *nativeMotionTarget() const {
+        if (pageId != "edit" || !visiblePage) return nullptr;
+        QGraphicsView *target = nullptr;
+        for (auto *view : visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView")) {
+            if (!NativeTimelineClipPaint::usesOriginalViewport(view)) continue;
+            if (target) return nullptr;
+            target = view;
+        }
+        return target;
     }
     QString selection(QVector<TimelineClipSelection::Clip> *captured=nullptr) const {
         if(captured)captured->clear();
@@ -77,7 +88,9 @@ public:
     static QString panelFor(QWidget *widget) {
         for(;widget;widget=widget->parentWidget()) {
             const auto name=widget->objectName();
-            if(name=="m_TiTimelineView" || name=="frameConformTimelines" || name=="frameEditTimelinesContainer" || name=="frameTimelineTracksContainer")return "timeline";
+            if(name=="m_TiTimelineView" || name=="openGateTimelineContentLayer" ||
+               name=="frameConformTimelines" || name=="frameEditTimelinesContainer" ||
+               name=="frameTimelineTracksContainer")return "timeline";
             if(name=="frameViewerWidget" || name=="frameViewerDocker")return "viewer";
             if(name=="frameEditPageMediaPool" || name=="frameAudioPageMediaPool")return "media-pool";
             if(name=="widgetEditInspector" || name=="frameEditInspectorTabsContainer" || name=="frameInspectorContainer")return "inspector";

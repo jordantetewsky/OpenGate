@@ -24,6 +24,7 @@ public:
     bool hasPage(int fingers,const QString &page) const{return TrackpadGestureBindings::hasPage(bindings,fingers,page);}
     void begin(int fingers,bool combined=false) {
         const auto page=context.page(),panel=context.panel();
+        nativeTimeline = context.nativeMotionTarget();
         const auto flags=CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
         const QPair<CGEventFlags,QString> modifiers[]={{kCGEventFlagMaskShift,"shift"},{kCGEventFlagMaskControl,"control"},
             {kCGEventFlagMaskAlternate,"option"},{kCGEventFlagMaskCommand,"command"}};
@@ -35,7 +36,8 @@ public:
         gestureScope=TrackpadGestureBindings::contextKey(page,panel,scope);
         session.begin(bindings,fingers,gestureScope,selected,editSelection.kind,combined);
     }
-    void end(){session.end();editSelection={};gestureScope.clear();selectedClips.clear();}
+    void end(){session.end();editSelection={};gestureScope.clear();selectedClips.clear();nativeTimeline=nullptr;}
+    void motionDelivered() const { NativeTimelineClipPaint::motionDelivered(nativeTimeline); }
     QString activeScope() const{return gestureScope;}
     const QVector<TimelineClipSelection::Clip> &clips() const{return selectedClips;}
     bool hasNativeEdit() const{return editSelection.kind!=Route::None;}
@@ -59,5 +61,6 @@ private:
     QVector<TimelineClipSelection::Clip> selectedClips;
     TrackpadNativeEditSelection::Observation editSelection;
     TrackpadResolveContext context;
+    QPointer<QGraphicsView> nativeTimeline;
 };
 }

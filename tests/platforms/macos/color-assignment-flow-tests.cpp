@@ -6,6 +6,7 @@
 #include "../../core/colors/clipcolorselectorchecks.h"
 #include "../../core/colors/clipcolorparitychecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../../src/platforms/macos/trackpadcommandrouter.h"
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -171,7 +172,9 @@ int main(int argc, char **argv) {
         Unbound::sessionClipColorAssignmentBackend() = &reopened;
         QWidget native; native.setObjectName("UiMainWindow"); native.setAttribute(Qt::WA_DontShowOnScreen);
         native.resize(600, 400);
-        QWidget timeline(&native); timeline.setObjectName("frameConformTimelines");
+        QWidget edit(&native); edit.setObjectName("WStackPage_Conform");
+        edit.resize(native.size()); edit.show();
+        QWidget timeline(&edit); timeline.setObjectName("frameConformTimelines");
         timeline.resize(native.size()); timeline.show();
         Unbound::NativeTimelineClipPaintDiscovery discovery(&native);
         QGraphicsView view(&timeline); view.setObjectName("m_TiTimelineView"); view.resize(native.size());
@@ -187,6 +190,30 @@ int main(int argc, char **argv) {
             const auto point = (QPointF(view.mapFromScene(QPointF(210, 30))) * visible.devicePixelRatio()).toPoint();
             check(visible.valid(point) && visible.pixelColor(point).red() > visible.pixelColor(point).blue(),
                   "Original UI paints the saved gradient on its own viewport");
+            // A native consumer can change its displayed cursor without
+            // invalidating a QGraphicsItem or emitting scene damage.
+            auto cursor = scene.addRect(200, 0, 4, 95, Qt::NoPen, Qt::white);
+            cursor->setZValue(100);
+            OpenGateTest::TimelineViewportFixture::settle();
+            const auto sample = [&] {
+                const auto image = overlay->grab().toImage();
+                return image.pixelColor((QPointF(view.mapFromScene(QPointF(202, 30))) *
+                                         image.devicePixelRatio()).toPoint());
+            };
+            check(sample()==QColor(Qt::white), "native cursor is drawn above the assigned clip");
+            Unbound::TrackpadCommandRouter router;
+            router.begin(3, true);
+            check(router.resolve("right", 1).kind==Unbound::TrackpadGestureSession::Route::Jog,
+                  "Native Edit admits the same default jog binding");
+            scene.blockSignals(true);
+            cursor->setBrush(Qt::black);
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()==QColor(Qt::white), "the native cursor can go stale without scene damage");
+            router.motionDelivered();
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()==QColor(Qt::black), "native jog delivery updates the painted cursor without a resize");
+            router.end();
+            scene.blockSignals(false);
         }
         auto adapter = Unbound::TimelineClipColorPreview::ensure(&view, &palette);
         check(reopened.read(clip).bytes == savedAssignment && Unbound::TimelineClipColorBindings::find(&view)->presetId(clip) == b.id,
