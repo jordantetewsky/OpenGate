@@ -17,8 +17,16 @@ void checkMixerPanel(PanelControls &controls,QWidget &main,Unbound::NativeWorksp
  auto center=timelineRow?qobject_cast<QSplitter *>(timelineRow->parentWidget()):nullptr;
  if(center&&center->orientation()==Qt::Vertical) {
   const auto sizes=center->sizes();const int total=sizes.value(0)+sizes.value(1);
-  check(total>0&&sizes.value(1)*100/total>=35&&sizes.value(1)*100/total<=45,
-   "default preset presents Timeline and Mixer at their intended 40 percent share of the center height");
+  auto inspector=main.findChild<QWidget *>("unboundGroupCell_widgetEditInspector");
+  auto program=main.findChild<QWidget *>("unboundGroupCell_widgetEditTimelinePlayer");
+  auto source=main.findChild<QWidget *>("unboundGroupCell_widgetEditSourcePlayer");
+  check(inspector&&source&&program&&inspector->parentWidget()==program->parentWidget()&&
+        source->parentWidget()==program->parentWidget()&&center->widget(0)==program->parentWidget()&&
+        inspector->mapToGlobal({}).x()>program->mapToGlobal({}).x()&&
+        cell->mapToGlobal({}).x()>timelineCell->mapToGlobal({}).x(),
+        "Inspector ends at the viewer row and Mixer occupies the right end of the timeline row");
+  check(total>0&&sizes.value(1)*100/total>=49&&sizes.value(1)*100/total<=59,
+   "default preset presents Timeline and Mixer at their intended 54 percent share of the center height");
  } else check(false,"default preset has its viewer row above the Timeline and Mixer row");
  auto header=cell?cell->findChild<QLabel *>("unboundGroupHeader"):nullptr;
  check(title->isHidden(),"managed Mixer header suppresses the redundant native name");
