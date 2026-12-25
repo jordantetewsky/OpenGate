@@ -7,6 +7,7 @@
 #include "../../core/colors/clipcolorparitychecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include "../../../src/platforms/macos/trackpadcommandrouter.h"
+#include "../../../src/platforms/macos/nativeclipidentitysnapshot.h"
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -20,6 +21,18 @@ int main(int argc, char **argv) {
     const auto check = [&](bool good, const char *message) {
         if (!good) { ++failures; std::fprintf(stderr, "FAIL: %s\n", message); }
     };
+    const Unbound::NativeClipIdentity::Reader read = [](std::uintptr_t address, void *out, size_t size) {
+        if (!address) return false;
+        std::memcpy(out, reinterpret_cast<const void *>(address), size);
+        return true;
+    };
+    const std::uintptr_t elements[] = {0x1234, 0x5678};
+    const std::uintptr_t entries[] = {0, std::uintptr_t(&elements[0]), std::uintptr_t(&elements[1])};
+    using Unbound::NativeClipIdentity::mediaPoolSelectionHandle;
+    check(mediaPoolSelectionHandle(read, std::uintptr_t(&entries[1])) == elements[0] &&
+          mediaPoolSelectionHandle(read, std::uintptr_t(&entries[2])) == elements[1] &&
+          !mediaPoolSelectionHandle(read, std::uintptr_t(&entries[0])),
+          "Media Pool list entries resolve each weak handle through its Qt element");
     Unbound::ColorPalette palette(files.path()+"/Colors.json");
     auto a = *palette.find("red");
     a.name = "Sunset"; a.texture = "grain";

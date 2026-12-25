@@ -112,7 +112,6 @@ class Selection : public QObject {
     void capture(QWidget *view, const void *list) {
         auto &sources = views[view];
         sources.clear();
-        // The native QList stores one pointer-sized weak handle per slot.
         using MacNativeImageVerification::copyMemory;
         struct Header { int refs, capacity, begin, end; };
         std::uintptr_t data = 0;
@@ -123,11 +122,8 @@ class Selection : public QObject {
             return;
         QSet<QString> ids;
         for (int i = header.begin; i < header.end; ++i) {
-            std::uintptr_t handle = 0;
-            if (!copyMemory(data + sizeof(header) + i * sizeof(handle), &handle, sizeof(handle))) {
-                sources.clear();
-                return;
-            }
+            const auto slot = data + sizeof(header) + i * sizeof(std::uintptr_t);
+            const auto handle = NativeClipIdentity::mediaPoolSelectionHandle(copyMemory, slot);
             const auto source = Source::capture(handle);
             if (!source || ids.contains(source->id)) {
                 sources.clear();

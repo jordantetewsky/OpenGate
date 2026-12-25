@@ -52,6 +52,14 @@ inline std::uintptr_t mediaPoolHandle(const Reader &reader, std::uintptr_t model
         return 0;
     return handle;
 }
+// Resolve's Qt 5 QList<BtBaseHandle> stores non-trivial elements indirectly.
+// The slot points to a one-word BtBaseHandle, which holds the weak reference.
+inline std::uintptr_t mediaPoolSelectionHandle(const Reader &reader, std::uintptr_t slot) {
+    std::uintptr_t element = 0, handle = 0;
+    if (!slot || !reader(slot, &element, sizeof(element)) || !element ||
+        !reader(element, &handle, sizeof(handle))) return 0;
+    return handle;
+}
 struct Snapshot {
     std::string id;
     const char *status = "unavailable";
