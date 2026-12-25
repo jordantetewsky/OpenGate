@@ -7,6 +7,9 @@ app="${1:-/Applications/DaVinci Resolve/DaVinci Resolve.app}"
 out="$root/build/macos/${UNBOUND_TEST_NAME:-panel-session-tests}"
 source_file="${UNBOUND_TEST_SOURCE:-$root/tests/platforms/macos/panel-session-tests.cpp}"
 compile_flags=(-std=c++17 -g -Wall -Wextra -Werror)
+if [[ "${OPENGATE_TEST_PAIRED_EDIT:-0}" == 1 ]]; then
+    compile_flags+=(-DOPENGATE_INPUT_CUSTOMIZATION_PREVIEW)
+fi
 if [[ "${UNBOUND_TEST_ASAN:-0}" == 1 ]]; then
     compile_flags+=(-fsanitize=address -fno-omit-frame-pointer)
     out="$out-asan"
