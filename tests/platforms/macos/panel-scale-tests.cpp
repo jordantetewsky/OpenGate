@@ -33,6 +33,13 @@ int main(int argc,char **argv) {
         inspector.setObjectName("widgetEditInspector");
         inspector.resize(448,360);
         auto layout=new QHBoxLayout(&inspector);
+        auto tabs=new QWidget(&inspector);
+        tabs->setObjectName("frameEditInspectorTabsContainer");
+        tabs->setFixedHeight(52);
+        auto video=new QPushButton("Video",tabs);
+        video->setFixedSize(84,44);
+        video->setIconSize({20,20});
+        layout->addWidget(tabs);
         auto value=new QPushButton("Right value",&inspector);
         value->setFixedSize(100,40);
         layout->addStretch();
@@ -42,6 +49,8 @@ int main(int argc,char **argv) {
         area->resize(550,360);
         host.show();
         area->show();
+        QApplication::processEvents();
+        const auto tabFont=video->font();
         Unbound::PanelMetricScale scale;
         scale.attach(&inspector,.75);
         QApplication::processEvents();
@@ -53,6 +62,14 @@ int main(int argc,char **argv) {
               "narrow Inspector scrolls to the full-width controls without growing its host");
         scale.attach(&inspector,.75);
         check(inspector.width()==336,"returning to a smaller scale uses the original width");
+        for(double factor:{.70,2.51}) {
+            scale.attach(&inspector,factor);
+            QApplication::processEvents();
+            check(tabs->height()==52 && video->height()==44 && video->font().pointSizeF()==tabFont.pointSizeF() &&
+                  video->font().pixelSize()==tabFont.pixelSize() &&
+                  video->iconSize()==QSize(20,20) && value->height()==qRound(40*factor),
+                  "Inspector tabs preserve their native icon and label metrics while the content scales");
+        }
         scale.restore();
         check(inspector.minimumWidth()==0 && inspector.maximumWidth()==QWIDGETSIZE_MAX,
               "native Inspector constraints return on reset");

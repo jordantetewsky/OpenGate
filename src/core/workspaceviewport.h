@@ -2,14 +2,20 @@
 #pragma once
 #include <QLayout>
 #include <QWidget>
+#include "../platform/nativewindowcontract.h"
 namespace Unbound {
 // The workspace already lays out its visible bands. Use its actual content
 // rectangle rather than reconstructing screen-wide gates or native constraints.
 inline QRect workspaceViewportBounds(QWidget *owner,QWidget *nativeBody=nullptr) {
     if(!owner || !owner->isVisible())return {};
     if(nativeBody && nativeBody->window()==owner && nativeBody->isVisible()) {
-        const auto content=workspaceViewportBounds(nativeBody);
-        return content.isEmpty()?QRect(nativeBody->mapToGlobal(QPoint()),nativeBody->size()):content;
+        auto content=workspaceViewportBounds(nativeBody);
+        if(content.isEmpty())content=QRect(nativeBody->mapToGlobal(QPoint()),nativeBody->size());
+        // Resolve's project strip can be a sibling of the entire page stack.
+        // The page layout alone then includes the title bar in its client area.
+        const int safeTop=nativeBody->mapToGlobal(QPoint(0,nativeWorkspaceTopInset(nativeBody))).y();
+        content.setTop(qMax(content.top(),safeTop));
+        return content;
     }
     auto layout=owner->layout();if(!layout)return {};
     QRect content;

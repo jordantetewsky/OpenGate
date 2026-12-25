@@ -72,7 +72,7 @@ protected:
         return false;
     }
 private:
-    struct Widget { QPointer<QWidget> widget; QFont font; QSize minimum,maximum,icon; bool explicitFont; };
+    struct Widget { QPointer<QWidget> widget; QFont font; QSize minimum,maximum,icon; bool explicitFont; bool inspectorTabs; };
     struct Layout { QPointer<QLayout> layout; QMargins margins; int spacing; };
     QPointer<QWidget> root; QList<Widget> widgets; QList<Layout> layouts;
     QSet<QObject *> known,knownLayouts; QTimer discover; double amount=1.0;
@@ -108,7 +108,11 @@ private:
                     for (const auto &entry:widgets) if (entry.widget==ancestor) { font=entry.font; found=true; break; }
                     if (found || ancestor==surface) break;
                 }
-                known.insert(widget); widgets.append({widget,font,widget->minimumSize(),widget->maximumSize(),icon,widget->testAttribute(Qt::WA_SetFont)});
+                const bool inspectorTabs=surface->objectName()=="widgetEditInspector" &&
+                    (widget->objectName()=="frameEditInspectorTabsContainer" ||
+                     (widget->parentWidget() && widget->parentWidget()->objectName()=="frameEditInspectorTabsContainer" &&
+                      (widget->inherits("UiIconTextButton") || qobject_cast<QAbstractButton *>(widget))));
+                known.insert(widget); widgets.append({widget,font,widget->minimumSize(),widget->maximumSize(),icon,widget->testAttribute(Qt::WA_SetFont),inspectorTabs});
                 widget->installEventFilter(this);
                 connect(widget,&QObject::destroyed,this,[this,widget] { known.remove(widget); });
             }
@@ -121,11 +125,19 @@ private:
         // must not become the next child's baseline during this transaction.
         for (const auto &entry:widgets) if (auto w=entry.widget.data()) {
             auto font=entry.font;
-            if (font.pixelSize()>0) font.setPixelSize(scaled(font.pixelSize()));
-            else if (font.pointSizeF()>0) font.setPointSizeF(entry.font.pointSizeF()*amount);
+            // Resolve's Inspector tab painter positions its icon and label
+            // in native pixels. Keep their row and font together at every zoom.
+            if (font.pixelSize()>0) font.setPixelSize(entry.inspectorTabs?font.pixelSize():scaled(font.pixelSize()));
+            else if (font.pointSizeF()>0) font.setPointSizeF(entry.font.pointSizeF()*(entry.inspectorTabs?1.:amount));
             bool changed=false;
             if(w->font()!=font){w->setFont(font);changed=true;}
             auto minimum=size(entry.minimum), maximum=size(entry.maximum);
+            if(entry.inspectorTabs) {
+                minimum.setHeight(entry.minimum.height());
+                maximum.setHeight(entry.maximum.height());
+                if(w->inherits("UiIconTextButton"))minimum.setWidth(qMax(minimum.width(),w->sizeHint().width()));
+                maximum.setWidth(qMax(maximum.width(),minimum.width()));
+            }
             if (w==root && inspectorWidth>0) {
                 const int width=qBound(minimum.width(),scaled(inspectorWidth),maximum.width());
                 minimum.setWidth(width);
@@ -136,7 +148,7 @@ private:
                 changed=true;
             }
             if (entry.icon.isValid()) {
-                const auto icon=size(entry.icon);
+                const auto icon=entry.inspectorTabs?entry.icon:size(entry.icon);
                 if (auto button=qobject_cast<QAbstractButton *>(w)) {
                     if(button->iconSize()!=icon){button->setIconSize(icon);changed=true;}
                 }

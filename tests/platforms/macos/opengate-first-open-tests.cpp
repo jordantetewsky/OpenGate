@@ -278,7 +278,9 @@ int main(int argc,char **argv){
   if(detach)detach->click();
   settle();
   check(detach && !detach->isEnabled() && source->parentWidget()==page,"native Edit rejects managed placement");
-  for (auto *panel : {nativePanels["frameConformTimelines"], nativePanels["widgetEditInspector"], mixer}) {
+  projectStrip.setGeometry(0,page->mapTo(&main,QPoint()).y(),100,35);
+  for (auto *panel : {nativePanels["frameConformTimelines"], nativePanels["widgetEditInspector"], mixer,
+                      nativePanels["widgetEditTimelinePlayer"]}) {
    auto *owner=panel->parentWidget();
    auto *expand=controls.findChild<QPushButton *>("expand_"+panel->objectName());
    check(expand && owner,"Native Edit supplies an expansion target");
@@ -288,6 +290,9 @@ int main(int argc,char **argv){
    check(panel->window()==&main && panel->isVisible() && main.geometry()==oldFrame &&
          panel->size()==Unbound::workspaceViewportBounds(&main,page).size() &&
          !binding->active(),"Native Edit expands the original panel within the main window");
+   auto *expanded=main.findChild<QWidget *>("openGateExpandedPanel");
+   check(expanded && expanded->mapToGlobal(QPoint()).y()>=projectStrip.mapToGlobal({0,projectStrip.height()}).y(),
+         "Native maximize clears the project title even when the page starts behind it");
    if(panel==mixer)
     check(mixerContent->maximumWidth()==QWIDGETSIZE_MAX,"native Mixer releases its width cap during expansion");
    main.resize(1200,800);settle(180);
