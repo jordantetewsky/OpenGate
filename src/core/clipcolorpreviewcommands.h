@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "clipcolorpresetcommands.h"
+#include "trackcolorpresetmenu.h"
 #include "clipcolorselector.h"
 #include "clipcolornativecommands.h"
 #include "isolatednativeaction.h"
@@ -114,6 +115,7 @@ class ClipColorPreviewCommands : public QObject {
     ColorPalette *sharedPalette = nullptr;
     QPointer<ClipColorAssignmentBackend> document;
     ClipColorPresetCommands *presets = nullptr;
+    TrackColorPresetMenu trackColors{this};
     ClipColorSelector *selector = nullptr;
     NativeClipColorActions *nativeColors = nullptr;
     NativeClipColorMenus *nativeMenus = nullptr;
@@ -340,17 +342,18 @@ class ClipColorPreviewCommands : public QObject {
         if (presets) presets->prepare(menu, nullptr);
         const auto trackSurface = PanelCommandContext::capture(
             origin, {"frameConformTimelines", "frameTimelineTrackControl", "frameTimelineTracksView", "FL Timeline"});
-        const bool supported = openManager && trackSurface.surface &&
+        const bool supported = trackSurface.surface &&
             (trackSurface.panel == "frameConformTimelines" ||
              PanelCommandContext::capture(origin, {"WStackPage_Audio"}).surface);
-        if (!supported && !menus.contains(menu))
+        trackColors.prepare(menu, supported ? origin : nullptr, sharedPalette);
+        if ((!supported || !openManager) && !menus.contains(menu))
             return;
         auto &entry = ensureMenu(menu);
         entry.origin = nullptr;
         for (auto action : {entry.separator, entry.red})
             if (action)
                 action->setVisible(false);
-        prepareManagerAction(menu, entry, supported);
+        prepareManagerAction(menu, entry, supported && openManager);
     }
     void prepareManagerAction(QMenu *menu, Menu &entry, bool managerSupported) {
         if (managerSupported) {

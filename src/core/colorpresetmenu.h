@@ -10,7 +10,9 @@ namespace Unbound {
 // only its added rows; assignment, commands and native check state live outside.
 class ColorPresetMenu : public QObject {
   public:
-    explicit ColorPresetMenu(QObject *owner) : QObject(owner) {}
+    explicit ColorPresetMenu(QObject *owner, QString commandPrefix = "clip-color.timeline.preset.",
+                             QString objectPrefix = "openGatePresetColor_")
+        : QObject(owner), commandPrefix(std::move(commandPrefix)), objectPrefix(std::move(objectPrefix)) {}
     template <typename Heading, typename Swatch>
     static void addCategoryRows(const QVector<ColorPalette::Category> &categories,
                                 const QVector<ColorPreset> &presets, int count,
@@ -63,9 +65,8 @@ class ColorPresetMenu : public QObject {
                                     callback(id);
                             });
                         action->setCheckable(true);
-                        action->setObjectName("openGatePresetColor_" + id);
-                        action->setProperty("openGateCommandId",
-                                            "clip-color.timeline.preset." + id);
+                        action->setObjectName(objectPrefix + id);
+                        action->setProperty("openGateCommandId", commandPrefix + id);
                         action->setToolTip(
                             preset.opaque()
                                 ? "Development rendering trial; project saving and native Undo are "
@@ -105,6 +106,7 @@ class ColorPresetMenu : public QObject {
     }
 
   private:
+    QString commandPrefix, objectPrefix;
     struct Entry {
         quint64 revision = ~quint64(0);
         QVector<QPointer<QAction>> actions;
