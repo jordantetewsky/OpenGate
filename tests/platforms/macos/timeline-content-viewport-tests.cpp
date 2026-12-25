@@ -5,6 +5,7 @@
 #include <QMenu>
 #include <cstdio>
 #include "../../../src/core/panelcontentscale.h"
+#include "../../../src/platforms/macos/trackpadclipdragtarget.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include "../../core/workspace-callers/timelineattachedchecks.h"
 #include "../../core/workspace-callers/timelineoverflowchecks.h"
@@ -91,6 +92,26 @@ int main(int argc, char **argv) {
           "content scaling preserves compact toolbar and never modifies the native world transform");
     TimelineViewportFixture::click(layer, QPointF((presentation->headerWidth() + 40) * 2., 130));
     check(view->clip->clicks == 2, "scaled and narrowed presentation preserves native clip hit positions");
+    auto *clip=new UiTiClipContainer;
+    clip->setZValue(10);
+    view->tracksScene->addItem(clip);
+    const QPoint visibleClip((presentation->headerWidth()+40)*2,130);
+    const auto nativeClip=presentation->nativePoint(visibleClip).toPoint();
+    using DragTarget=Unbound::TrackpadClipDragTarget;
+    check(DragTarget::surface(view->viewport(),view->viewport()->mapToGlobal(nativeClip),true)==view->viewport(),
+          "native drag targets the nested timeline clip");
+    check(DragTarget::surface(layer,layer->mapToGlobal(visibleClip),true)==layer,
+          "OpenGate drag uses the same clip at 200 percent and a narrowed header");
+    check(!DragTarget::surface(layer,layer->mapToGlobal({30,130}),true),
+          "track controls are not a clip drag target");
+    const auto unselected=Unbound::TimelineClipSelection::selected(view);
+    check(!DragTarget::surface(layer,layer->mapToGlobal(visibleClip),true,&unselected),
+          "moving selected clips cannot pick up a different clip");
+    clip->setSelected(true);
+    const auto selected=Unbound::TimelineClipSelection::selected(view);
+    check(DragTarget::surface(layer,layer->mapToGlobal(visibleClip),true,&selected)==layer,
+          "moving selected clips accepts a selected clip on the scaled timeline");
+    delete clip;
     QWheelEvent wheel(QPointF((presentation->headerWidth() + 40) * 2., 130), QPointF(500, 500),
                       QPoint(0, 20), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
     QApplication::sendEvent(layer, &wheel);

@@ -70,7 +70,7 @@ private:
     TrackpadPhysics physics;
     TrackpadHardware hardware;
     TrackpadHaptics haptics;bool hapticEnabled=false;
-    TrackpadMouseDrag mouseDrag;TrackpadPhysics::Sample previousContact,dragContact;bool dragReleased=false;double linearSensitivity=180;
+    TrackpadMouseDrag mouseDrag;TrackpadPhysics::Sample previousContact,dragContact;double linearSensitivity=180;
     TrackpadTimelinePinch pinch;
     bool pinchEnabled=false;
     TrackpadCommandRouter commands;
@@ -106,6 +106,26 @@ private:
         logEvent("trackpad.edit-chord.prepared",{{"command","editNudgeTrimStepExtendEdit"},{"fingers",contactCount}});
     }
     bool eventFilter(QObject *receiver,QEvent *event) override {
+        if(event->type()==QEvent::ShortcutOverride || event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease) {
+            auto &key=*static_cast<QKeyEvent *>(event);
+            if(mouseDrag.active() && key.key()==Qt::Key_Escape && event->type()!=QEvent::KeyRelease) {
+                event->accept();
+                if(event->type()==QEvent::KeyPress) {
+                    blockedUntilLift=true;
+                    cancel();
+                }
+                return true;
+            }
+            const bool vertical=mouseDrag.vertical();
+            if(mouseDrag.handleKey(key)) {
+                if(mouseDrag.active() && vertical!=mouseDrag.vertical()) {
+                    // Start a fresh motion segment with the same fingers and mouse press.
+                    physics.stop();
+                    physics.sample(previousContact,mouseDrag.vertical());
+                }
+                return true;
+            }
+        }
         if((event->type()==QEvent::ShortcutOverride || event->type()==QEvent::KeyPress) &&
            (continuousGesture || (heldEditActive && heldEditActive())) && commands.page()=="edit" &&
            !QApplication::activeModalWidget() && !QApplication::activePopupWidget() && isExtendEditShortcut){
@@ -156,6 +176,7 @@ private:
         motion.fourLockAxis=preferencesValue.bindings.contains("four");physics.configure(motion);
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
            QCoreApplication::closingDown()) {
+            mouseDrag.deactivate();
             hardware.stop();return;
         }
         commands.configure(preferencesValue.bindings);
@@ -168,7 +189,8 @@ private:
     void receive(const TrackpadPhysics::Sample *frames,std::size_t count) {
         const auto page=commands.page();
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
-           (!pageSupported(page) && !ClipColorSelector::inputActive()) || QApplication::activeModalWidget()){
+           (!pageSupported(page) && !ClipColorSelector::inputActive()) || QApplication::activeModalWidget() ||
+           (mouseDrag.active() && QApplication::activePopupWidget())){
             if(count && TrackpadMonitorFeed::observed()) {
                 const auto &sample=frames[count-1];TrackpadMonitorFeed::publish({sample.x,sample.y,sample.fingers,0,page,{},sample.monitorPoints,sample.monitorCount});
             }
@@ -196,15 +218,29 @@ private:
             const auto before=previousContact;previousContact=sample;
             const bool sameContacts=before.fingers==sample.fingers && before.identity==sample.identity && sample.fingers>=3;
             contactCount=sample.fingers;
-            const auto delta=physics.sample(sample);
+            const auto delta=physics.sample(sample,mouseDrag.vertical());
             if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
                 gestureRouted=true;routeLogged=false;commands.begin(contactCount,physics.combined());
             }
             const bool navigationStep = delta && gestureRouted && !mouseDrag.active() &&
                 route(delta, sample.time);
-            if(mouseDrag.active() && (sample.fingers!=dragContact.fingers || sample.identity!=dragContact.identity))dragReleased=true;
-            if(mouseDrag.active() && !dragReleased && sameContacts)mouseDrag.sample(sample.x-before.x,sample.y-before.y,delta,physics.axis()==TrackpadPhysics::Axis::Circular,linearSensitivity);
-            if(mouseDrag.active() && !sample.fingers){mouseDrag.finish();physics.stop();}
+            if(mouseDrag.active() && (sample.fingers!=dragContact.fingers || sample.identity!=dragContact.identity)) {
+                mouseDrag.finish();
+                physics.stop();
+                blockedUntilLift=sample.fingers!=0;
+                if(blockedUntilLift) {
+                    cancel();
+                    continue;
+                }
+            }
+            if(mouseDrag.active() && sameContacts) {
+                const bool circular=physics.axis()==TrackpadPhysics::Axis::Circular;
+                mouseDrag.sample(sample.x-before.x,sample.y-before.y,delta,circular,linearSensitivity);
+                if(TrackpadMonitorFeed::observed()) {
+                    const auto movement=circular ? delta : mouseDrag.vertical() ? sample.y-before.y : sample.x-before.x;
+                    if(movement)monitorDirection=mouseDrag.vertical() ? (movement>0?"up":"down") : (movement>0?"right":"left");
+                }
+            }
             if(TrackpadMonitorFeed::observed()){
                 if(sample.fingers)monitorCoasting=false;
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
@@ -320,9 +356,16 @@ private:
             QTimer::singleShot(0,this,[decision]{logEvent("trackpad.gesture.route",decision);});
         }
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
-        if(action.kind==TrackpadCommandRouter::Route::MouseDrag && gesturePage=="edit") {
-            const auto error=mouseDrag.begin();if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
-            dragContact=previousContact;dragReleased=false;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
+        using Route=TrackpadCommandRouter::Route;
+        const bool portableMove=action.kind==Route::MoveClips && !MacNativeImageVerification::supportedImage().valid;
+        if(gesturePage=="edit" && (action.kind==Route::MouseDrag || action.kind==Route::ClipDrag || portableMove)) {
+            using Mode=TrackpadMouseDrag::Mode;
+            const auto mode=portableMove ? Mode::Horizontal : action.kind==Route::ClipDrag ? Mode::Switchable : Mode::Free;
+            const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips());
+            if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
+            // Give the drag first refusal on its hold key before keyboard chords.
+            if(mode==Mode::Switchable)qApp->installEventFilter(this);
+            dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();
             if(continuousGesture)return false;

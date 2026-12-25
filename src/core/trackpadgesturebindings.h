@@ -57,6 +57,8 @@ public:
     }
     static QJsonObject mouseDragBinding(){return {{"type","command"},{"id","opengate.trackpad.mouse-drag"},{"label","Mouse Drag"},{"repeat",false}};}
     static bool mouseDrag(const QJsonObject &binding){return binding["type"]=="command" && binding["id"]=="opengate.trackpad.mouse-drag";}
+    static QJsonObject clipDragBinding() { return {{"type","clip-drag"}}; }
+    static QStringList clipDragDirections() { return {"left","right","counterclockwise","clockwise"}; }
     static QString horizontalDirection(const QString &gesture) {
         if(gesture=="counterclockwise")return "left";
         if(gesture=="clockwise")return "right";
@@ -128,7 +130,10 @@ public:
                 for(auto gesture=group.begin();gesture!=group.end();++gesture) {
                     if(!gestures().contains(gesture.key()) || !gesture.value().isObject())return false;
                     const auto binding=gesture.value().toObject();const auto type=binding["type"].toString();
-                    if(type=="none" || type=="jog" || type=="audio-level" || type=="move-clips" || type=="roll" || type=="trim-in" || type=="trim-out") {if(binding.size()!=1)return false;}
+                    if(type=="clip-drag") {
+                        if(binding.size()!=1 || !clipDragDirections().contains(gesture.key()) ||
+                           !scope.key().startsWith("edit:timeline:"))return false;
+                    } else if(type=="none" || type=="jog" || type=="audio-level" || type=="move-clips" || type=="roll" || type=="trim-in" || type=="trim-out") {if(binding.size()!=1)return false;}
                     else if(type=="command") {
                         if(binding.size()!=4 || !binding["id"].isString() || binding["id"].toString().isEmpty() ||
                            binding["id"].toString().size()>2048 || !binding["label"].isString() || !binding["repeat"].isBool())return false;

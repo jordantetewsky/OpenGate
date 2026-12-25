@@ -3,6 +3,7 @@
 #include "../../../src/core/inputcustomizationpanel.h"
 #include "../../../src/core/trackpadgesturesession.h"
 #include "../../../src/core/trackpadcontactevidence.h"
+#include "../../../src/core/trackpaddragmotion.h"
 #include "../../../src/platforms/macos/trackpadmoveviewport.h"
 #include <QGraphicsScene>
 #include <QApplication>
@@ -121,8 +122,47 @@ int main(int argc,char **argv) {
     three->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
     four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
+    auto *dragKey=trackpad->findChild<QPushButton *>("trackpadVerticalDragKey");
+    assert(dragKey && dragKey->text()=="Shift");
+    dragKey->click();
+    QKeyEvent capture(QEvent::KeyPress,Qt::Key_V,Qt::NoModifier);
+    QApplication::sendEvent(dragKey,&capture);
+    assert(settings->value().verticalDragKey==Qt::Key_Shift);
+    auto *fingers=trackpad->findChild<QComboBox *>("trackpadAssignmentFingers");
+    auto *table=trackpad->findChild<QTreeWidget *>("trackpadActiveGestureAssignments");
+    auto *assign=trackpad->findChild<QPushButton *>("trackpadAssignClipDrag");
+    assert(fingers && table && assign);
+    fingers->setCurrentIndex(1);
+    table->setCurrentItem(table->topLevelItem(1));
+    assert(assign->isEnabled());
+    assign->click();
+    assert(assign->text()=="Remove Drag Clips");
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
+    assert(restored.value().verticalDragKey==Qt::Key_V);
+    Unbound::TrackpadGestureSession dragSession;
+    dragSession.begin(restored.value().bindings,4,"edit:timeline:video","video",Unbound::TrackpadGestureSession::Route::None,true);
+    for(const auto &direction:Unbound::TrackpadGestureBindings::clipDragDirections())
+        assert(dragSession.resolve(direction,1).kind==Unbound::TrackpadGestureSession::Route::ClipDrag);
+    assert(dragSession.resolve("up",1).kind==Unbound::TrackpadGestureSession::Route::None);
+    assign->click();
+    save->click();
+    assert(settings->value().bindings.isEmpty());
+    Unbound::TrackpadDragMotion drag;
+    QKeyEvent down(QEvent::KeyPress,Qt::Key_V,Qt::NoModifier);
+    QKeyEvent up(QEvent::KeyRelease,Qt::Key_V,Qt::NoModifier);
+    const QSize screen(1000,800);
+    assert(!drag.handleKey(down));
+    drag.begin(Unbound::TrackpadDragMotion::Mode::Switchable,restored.value().verticalDragKey);
+    assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(100,0));
+    assert(drag.handleKey(down));
+    assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(0,-80));
+    assert(drag.displacement({.1,.1},true,-5,100,screen)==QPointF(0,40));
+    assert(drag.handleKey(up));
+    assert(drag.displacement({.1,.1},true,5,100,screen)==QPointF(50,0));
+    assert(drag.handleKey(down));
+    drag.finish();
+    assert(drag.handleKey(up) && !drag.handleKey(down));
     assert(restored.value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
     assert(restored.value().hapticFrames && restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);

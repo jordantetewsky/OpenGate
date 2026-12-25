@@ -6,6 +6,7 @@
 #include "trackpadmotionpreview.h"
 #include <QMessageBox>
 #include "trackpadgestureassignmentwidget.h"
+#include "trackpaddragkey.h"
 #include "diagnostics.h"
 #include "../platform/trackpadnativejog.h"
 #include <QCheckBox>
@@ -75,6 +76,8 @@ public:
         for(auto *mode:{three,four})mode->addItems({tr("Off"),tr("Swipes only"),tr("Rotations only"),tr("Separate swipes and rotations"),tr("Combined swipe & rotation")});
         settingRow(tr("Three fingers"),three,tr("Combined mode shares Left/Counterclockwise and Right/Clockwise. Separate mode keeps six independent assignments."));
         settingRow(tr("Four fingers"),four,tr("Choose independently for four-finger movements."));
+        auto *dragKey=new TrackpadDragKey(physicsSettings);
+        settingRow(tr("Vertical drag key"),dragKey,tr("Hold during Drag Clips to move up or down. Release to move left or right."));
         auto spin=[this](double minimum,double maximum,double step,int decimals) {
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };
@@ -109,6 +112,7 @@ public:
             if(!this->preferences)return;
             const auto value=draft->value;
             const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom),l(haptic),m(clipMoveFollow);
+            dragKey->setKey(value.verticalDragKey);
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
             clipMoveFollow->setCurrentIndex(int(value.clipMoveFollow));
@@ -116,6 +120,11 @@ public:
             precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);haptic->setChecked(value.hapticFrames);flick->setEnabled(value.flickEnabled);configurePreview(value);refreshDirty();
         };
         restore();
+        dragKey->changed=[=](int key) {
+            draft->value.verticalDragKey=key;
+            draft->changed();
+            refreshDirty();
+        };
         const auto edit=[=] {
             if(!this->preferences)return;
             auto &value=draft->value;

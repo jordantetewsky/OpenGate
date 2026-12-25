@@ -37,7 +37,7 @@ public:
         nativeView->setParent(this);
         nativeView->show();
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
-            return geometry.toNative(point / factor, presentationSlices);
+            return nativePoint(point);
         }, [this] { return factor; });
         dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
@@ -126,6 +126,9 @@ public:
     double headerScalePreference() const {return requestedHeaderScale;}
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
+    QPointF nativePoint(QPointF point) const {
+        return geometry.toNative(point / factor, presentationSlices);
+    }
     QWidget *presentation() const { return layer; }
     QRect visibleTracks() const {
         const int left = qRound(geometry.width * factor);

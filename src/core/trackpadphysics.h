@@ -29,9 +29,12 @@ public:
     double frameRate() const{return std::abs(velocity);}
     bool combined() const{return gestureMode==Mode::Combined;}
     Axis axis() const {return selected==Mode::Circular?Axis::Circular:linearAxis;}
-    int sample(const Sample &next) {
+    int sample(const Sample &next, bool verticalDrag=false) {
         if(!std::isfinite(next.time) || !std::isfinite(next.x) || !std::isfinite(next.y)){stop();return 0;}
-        const auto mode=next.fingers==3?settings.three:next.fingers==4?settings.four:Mode::Off;
+        const auto configured=next.fingers==3?settings.three:next.fingers==4?settings.four:Mode::Off;
+        // The hold key starts a new motion segment. Recognize a turn even in
+        // a swipe-only profile, without changing gesture bindings or settings.
+        const auto mode=verticalDrag && configured!=Mode::Off ? Mode::Automatic : configured;
         if(next.fingers==0) {
             if(active) {
                 active=false;
@@ -86,8 +89,8 @@ public:
         if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
         path+=distance;travelX+=dx;travelY+=dy;
         maxTravelX=std::max(maxTravelX,std::abs(travelX));maxTravelY=std::max(maxTravelY,std::abs(travelY));
-        const bool verticalEnabled=next.fingers==3?settings.threeVertical:settings.fourVertical;
-        const bool lockAxis=next.fingers==3?settings.threeLockAxis:settings.fourLockAxis;
+        const bool verticalEnabled=verticalDrag || (next.fingers==3?settings.threeVertical:settings.fourVertical);
+        const bool lockAxis=!verticalDrag && (next.fingers==3?settings.threeLockAxis:settings.fourLockAxis);
         if(!axisChosen && selected==Mode::Linear && verticalEnabled && path>=0.012) {
             linearAxis=std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
         }

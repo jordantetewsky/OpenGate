@@ -84,9 +84,7 @@ public:
         selected.result.status=Status::Supported;
         selected.action=binding.target.action;
         selected.menu=binding.target.menu;
-        auto result=invoke(command,selected);
-        if (result.status!=Status::Invoked || !result.actionRetained) binding={};
-        return result;
+        return invoke(command,selected);
     }
 private:
     struct Selection { Result result; QPointer<QAction> action; QPointer<QMenu> menu; };

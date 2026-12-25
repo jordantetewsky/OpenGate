@@ -9,6 +9,34 @@
 
 using Physics=Unbound::TrackpadPhysics;
 int main() {
+    for(const int sign:{-1,1}) {
+        Physics::Settings settings;
+        settings.four=Physics::Mode::Linear;
+        settings.fourLockAxis=true;
+        Physics drag(settings);
+        Physics::Sample sample{1,.5,.5,4,7};
+        drag.sample(sample);
+        sample.time+=.02;
+        sample.x+=.02;
+        assert(drag.sample(sample)>0 && drag.axis()==Physics::Axis::Horizontal);
+        drag.stop();
+        drag.sample(sample,true);
+        int turns=0;
+        for(int i=1;i<=90;++i) {
+            const double phase=sign*i*.06;
+            sample.time+=.01;
+            sample.x=.52+.09*std::sin(phase);
+            sample.y=.5+.09*(std::cos(phase)-1.);
+            const int delta=drag.sample(sample,true);
+            if(drag.axis()==Physics::Axis::Circular)turns+=delta;
+        }
+        assert(turns*sign>0);
+        drag.stop();
+        drag.sample(sample);
+        sample.time+=.02;
+        sample.x-=.02;
+        assert(drag.sample(sample)<0 && drag.axis()==Physics::Axis::Horizontal);
+    }
     using Picker = Unbound::ClipColorGesture;
     auto circle = [](int contacts) {
         Picker picker;
