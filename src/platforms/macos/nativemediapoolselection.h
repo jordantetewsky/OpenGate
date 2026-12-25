@@ -4,7 +4,6 @@
 #include "../../core/diagnostics.h"
 #include "../../core/panelancestry.h"
 #include <QMetaMethod>
-#include <QMetaProperty>
 #include <QPointer>
 #include <QSet>
 #include <QWidget>
@@ -63,31 +62,13 @@ class Selection : public QObject {
         if (!view || !view->isVisible()) return {};
         return views.value(view);
     }
-    std::optional<Source> sourceFor(QObject *clip) const {
-        if (!clip || !clip->inherits("Sm2TiMedia")) return {};
-        const int index = clip->metaObject()->indexOfProperty("MediaRef");
-        if (index < 0) return {};
-        const auto property = clip->metaObject()->property(index);
-        if (!property.isReadable()) return {};
+    static std::optional<Source> sourceFor(QObject *clip) {
         const auto &profile = MacClipColor::profile();
-        if (!profile) return {};
-        std::uintptr_t table = 0;
-        if (!MacNativeImageVerification::copyMemory(std::uintptr_t(clip), &table, sizeof(table)) ||
-            (table != profile->history.slide + profile->identity.model[0] &&
-             table != profile->history.slide + profile->identity.model[1])) return {};
-        // Sm2TiMedia serializes DbObj::HasOne through a QString output slot.
-        // Its registered property type is not necessarily QString.
-        QString reference;
-        if (qstrcmp(property.typeName(), "DbObj::HasOne") == 0) {
-            void *arguments[] = {&reference, nullptr, nullptr};
-            QMetaObject::metacall(clip, QMetaObject::ReadProperty, index, arguments);
-        } else if (property.userType() == QMetaType::QString) {
-            reference = property.read(clip).toString();
-        }
-        if (reference.isEmpty()) return {};
-        const auto source = knownSources.value(reference.section('|', -1));
-        if (!source.current()) return {};
-        return source;
+        if (!profile || !clip) return {};
+        const auto handle = NativeClipIdentity::mediaPoolHandle(
+            MacNativeImageVerification::copyMemory, std::uintptr_t(clip),
+            profile->history.slide, profile->identity);
+        return Source::capture(handle);
     }
     bool matches(QWidget *view, const QVector<Source> &expected) const {
         const auto actual = selected(view);
@@ -115,7 +96,6 @@ class Selection : public QObject {
 
   private:
     QHash<QWidget *, QVector<Source>> views;
-    QHash<QString, Source> knownSources;
     void observe(QWidget *widget) {
         const auto &profile = MacClipColor::profile();
         if (!widget || !profile || views.contains(widget) || !widget->inherits("UiMp::UiMediaPoolClipView"))
@@ -157,14 +137,6 @@ class Selection : public QObject {
             sources.append(*source);
         }
         logEvent("clip-color.media-pool.selection", {{"clips", sources.size()}});
-        for (const auto &source : sources) {
-            if (knownSources.contains(source.id) && knownSources.value(source.id).model == source.model) continue;
-            knownSources.insert(source.id, source);
-            connect(source.model, &QObject::destroyed, this, [this, id = source.id, model = source.model.data()] {
-                const auto retained = knownSources.value(id).model;
-                if (!retained || retained == model) knownSources.remove(id);
-            });
-        }
     }
 };
 } // namespace Unbound::MacMediaPoolColor

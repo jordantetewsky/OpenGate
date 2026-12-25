@@ -89,7 +89,7 @@ inline std::optional<Types> resolve() {
                      0x11b55a8a0ULL, 0x11b55d588ULL, 0x11b755ba8ULL, 0x150, 1,
                      0x11b558be8ULL, 0x11b53dc08ULL, 0x258, 0x400, 0x1007ae398ULL,
                      0x11bafc6e8ULL, 0x10400af0cULL, 0x11b6f75d8ULL,
-                     {0x11b55be08ULL, 0x11b55adc8ULL, 0x11b55cdd0ULL}};
+                     {0x11b55adc8ULL, 0x11b55cdd0ULL, 0x11b55be08ULL}};
     static const auto studio2104 = verifyImage(
         "62aefebdd43903965b085e1c0d391f9641c08fbc9cd68eacbe3df59c693137d6", 480068064);
     if (studio2104.valid)

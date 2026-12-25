@@ -79,7 +79,7 @@ class Commands : public QObject {
   public:
     explicit Commands(QObject *owner) : QObject(owner), selection(this) {}
     QByteArray inheritedPaint(QObject *clip) const {
-        const auto source = selection.sourceFor(clip);
+        const auto source = Selection::sourceFor(clip);
         if (!source) return {};
         const auto value = Record(*source).read();
         return value.valid && value.present ? value.bytes : QByteArray{};

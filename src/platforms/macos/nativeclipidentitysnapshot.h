@@ -26,6 +26,7 @@ struct Layout {
     std::array<std::uintptr_t, 3> ui{uiLayouts[0].vtable, uiLayouts[1].vtable, uiLayouts[2].vtable};
     std::array<std::uintptr_t, 3> model{0x11d2d78f0ULL, 0x11d2d9908ULL, 0x11d2d8938ULL};
     std::uintptr_t proxy = 0x11d4e6de0ULL;
+    std::size_t mediaLink = 0x4f8;
 };
 inline bool isSupportedUiClassName(const char *name) {
     if (!name) return false;
@@ -38,6 +39,18 @@ inline bool isSupportedUiVtable(std::uintptr_t value, std::uintptr_t slide, cons
         if (slide <= std::numeric_limits<std::uintptr_t>::max() - table &&
             value == slide + table) return true;
     return false;
+}
+// Resolve's source lookup follows the timeline media object's reference cell
+// to a weak Media Pool handle. Plain timeline items do not have this link.
+inline std::uintptr_t mediaPoolHandle(const Reader &reader, std::uintptr_t model,
+                                      std::uintptr_t slide, const Layout &layout) {
+    std::uintptr_t table = 0, reference = 0, handle = 0;
+    if (!model || !reader(model, &table, sizeof(table)) ||
+        (table != slide + layout.model[0] && table != slide + layout.model[1]) ||
+        !reader(model + layout.mediaLink, &reference, sizeof(reference)) || !reference ||
+        !reader(reference, &handle, sizeof(handle)))
+        return 0;
+    return handle;
 }
 struct Snapshot {
     std::string id;

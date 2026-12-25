@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
     };
     constexpr std::uintptr_t ui=0x200000000ULL, weak=0x200001000ULL, owner=0x200002000ULL;
     constexpr std::uintptr_t proxy=0x200003000ULL, data=0x200004000ULL, slide=0x4000;
-    block(ui, 0x200); block(weak, 0x30); block(owner, 0x200); block(proxy, 0x40); block(data, 0x100);
+    block(ui, 0x200); block(weak, 0x30); block(owner, 0x508); block(proxy, 0x40); block(data, 0x100);
     put(ui, slide+0x11d473c90ULL); put(ui+0xc0, weak); put(weak, owner);
     put(weak+0x20, std::uint8_t(0)); put(owner, slide+0x11d2d78f0ULL);
     put(owner+0x100, proxy); put(proxy, slide+0x11d4e6de0ULL); put(proxy+0x30, weak);
@@ -108,6 +108,23 @@ int main(int argc, char **argv) {
     put(owner+0x100, std::uintptr_t(0));
     const auto documentClip = inspectHandle(reader, weak, slide, [] { return true; }, false);
     assert(documentClip.valid && documentClip.id == valid.id && documentClip.model == valid.model);
+    constexpr std::uintptr_t reference = 0x200005000ULL, source = 0x200006000ULL;
+    block(reference, sizeof(source));
+    put(reference, source);
+    for (const std::size_t offset : {0x4f8, 0x500}) {
+        Layout layout;
+        layout.mediaLink = offset;
+        put(owner + offset, reference);
+        for (const auto table : {layout.model[0], layout.model[1]}) {
+            put(owner, slide + table);
+            assert(mediaPoolHandle(reader, owner, slide, layout) == source);
+        }
+        put(owner, slide + layout.model[2]);
+        assert(!mediaPoolHandle(reader, owner, slide, layout));
+        put(owner, slide + layout.model[0]);
+        put(owner + offset, std::uintptr_t(0));
+        assert(!mediaPoolHandle(reader, owner, slide, layout));
+    }
     assert(!inspectHandle(reader, weak, slide, [] { return false; }, false).valid);
     put(owner+0x100, proxy);
     // The two actual derived native classes keep the same zero-offset QObject

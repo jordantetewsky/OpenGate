@@ -27,8 +27,9 @@ inline std::optional<Profile> resolveProfile() {
     Profile profile{};
     profile.history = *history;
     profile.identity.model = types->timelineItemTables;
-    if (types->layout == Layout::Studio2100)
-        profile.identity.model = {0x11b55adc8, 0x11b55cdd0, 0x11b55be08};
+    if (types->layout == Layout::Studio2120 || types->layout == Layout::Studio2121 ||
+        types->layout == Layout::Studio2122)
+        profile.identity.mediaLink = 0x500;
     profile.metadataTable = types->metadataVtable;
     // Each verified layout has adjacent ClipFields and ThirdParty accessors.
     fields->lookup -= 0x45c;
