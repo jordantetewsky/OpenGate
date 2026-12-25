@@ -2,6 +2,7 @@
 #pragma once
 #include <QFileSystemWatcher>
 #include <QSaveFile>
+#include <QSettings>
 #include "panelcontrols.h"
 #include "crashsession.h"
 #include "interactiondiagnostics.h"
@@ -92,6 +93,18 @@ public:
         logEvent("helper.feature-manifest", {{"manifest", QJsonDocument::fromJson(QByteArray(UNBOUND_FEATURE_MANIFEST)).object()}});
 #endif
         logEvent(QStringLiteral("helper.start"), {{"executable", QCoreApplication::applicationFilePath()}});
+#if defined(__arm64__)
+        const QSettings bundle(QCoreApplication::applicationDirPath() + "/../Info.plist",
+                               QSettings::NativeFormat);
+        const auto colorDocument = MacNativeColorDocumentTypes::resolve();
+        logEvent("color.profile", {
+            {"resolve", bundle.value("CFBundleShortVersionString").toString()},
+            {"build", bundle.value("CFBundleVersion").toString()},
+            {"lane_document", bool(colorDocument)},
+            {"clip_document", bool(MacClipColor::profile())},
+            {"clip_backend", bool(platformClipColorAssignmentBackend())}
+        });
+#endif
         // Initialize menus, native decorations and saved workspace restoration
         // without putting a second UI in front of Resolve on every launch.
         controls = new PanelControls(NativeKeyboardEditor::create,deviceProfiles,speedEditorStatus(),trackpadPreferences);

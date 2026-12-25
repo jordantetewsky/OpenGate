@@ -4,6 +4,7 @@
 #include "../../core/clipcolorassignment.h"
 #include "../../core/clipcolorassignmentbackend.h"
 #include "../../core/nativecommandactivity.h"
+#include "../../core/panelcommandcontext.h"
 #include <map>
 
 namespace Unbound::MacMediaPoolColor {
@@ -86,15 +87,26 @@ class Commands : public QObject {
     }
     std::optional<ClipColorAssignmentBackend::Selection> documentSelection(QWidget *origin) {
         QPointer<QWidget> view = selection.viewFor(origin);
-        if (!view) return {};
+        if (!view) {
+            if (PanelCommandContext::capture(origin, {"frameEditPageMediaPool",
+                                                      "frameAudioPanelMediaPoolContainer"}).surface)
+                logEvent("clip-color.media-pool.unavailable", {{"reason", "unrecognized-clip-view"}});
+            return {};
+        }
         const auto sources = selection.selected(view);
-        if (sources.isEmpty()) return {};
+        if (sources.isEmpty()) {
+            logEvent("clip-color.media-pool.unavailable", {{"reason", "selection-unavailable"}});
+            return {};
+        }
         ClipColorAssignmentBackend::Selection result;
         result.surface = view;
         QVector<Record::Value> before;
         for (const auto &source : sources) {
             const auto value = Record(source).read();
-            if (!value.valid) return {};
+            if (!value.valid) {
+                logEvent("clip-color.media-pool.unavailable", {{"reason", "metadata-unavailable"}});
+                return {};
+            }
             before.append(value);
             const auto paint = value.present ? ClipColorAssignment::decode(value.bytes) : std::nullopt;
             result.records.append({true, value.present, value.bytes, paint ? paint->fallback : QString()});
