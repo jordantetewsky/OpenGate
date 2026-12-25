@@ -96,7 +96,7 @@ public:
         for (const auto &command:commands) {
             if (command.id.startsWith("panel.toggle.")) ids.append(command.id.mid(13));
             if (!command.scope.isEmpty() && command.scope!="*") ids.append(command.scope);
-            if (command.id=="clip-color.selector") ids.append("FL Timeline");
+            if (command.id=="clip-color.selector") ids.append(PanelCommandContext::clipColorPanels());
         }
         return PanelCommandContext::capture(ids);
     }

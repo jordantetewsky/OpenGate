@@ -54,7 +54,8 @@ public:
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
     bool openDocument(ClipColorAssignmentBackend::Selection selection) {
         if (!selection.surface || !selection.surface->isVisible() || !selection.valid ||
-            !selection.preview || !selection.apply || selection.records.isEmpty() || !selection.valid()) return false;
+            (!selection.preview && !selection.sourceDefault) || !selection.apply ||
+            selection.records.isEmpty() || !selection.valid()) return false;
         if (active()) active()->close(false,true);
         document=std::move(selection);
         return begin(document.surface,nullptr,{});
@@ -122,7 +123,9 @@ public:
         bool committed=false;
         if (document.surface) {
             const ClipColorAssignment assignment{selected,stock ? selected.name : ClipColorFallback::nearest(selected)};
-            committed=document.apply(stock ? QByteArray{} : assignment.encode(),assignment.fallback,
+            // Source defaults need a record even for a stock swatch. An empty
+            // record means "clear" to the Media Pool adapter.
+            committed=document.apply(stock && !document.sourceDefault ? QByteArray{} : assignment.encode(),assignment.fallback,
                                      "Set Clip Color: "+selected.name);
         } else {
             const int applied=stock ? target->assignNative(selected.name) : target->applySelected(selected);
@@ -241,7 +244,7 @@ private:
     }
     bool preview() {
         const auto &paint=swatches[index].paint;
-        if (document.surface) return document.preview(paint.opaque()?&paint:nullptr);
+        if (document.surface) return !document.preview || document.preview(paint.opaque()?&paint:nullptr);
         if (!bindings) return false;
         if (!paint.opaque()) { bindings->clearPreview(); return true; }
         return bindings->preview(targets,paint);

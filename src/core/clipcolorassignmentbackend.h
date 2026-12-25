@@ -39,6 +39,7 @@ class ClipColorAssignmentBackend : public QObject {
         QPointer<QWidget> surface;
         std::function<bool()> valid;
         std::function<bool(const struct ColorPreset *)> preview;
+        bool sourceDefault = false;
     };
     virtual std::optional<Selection> documentSelection(QWidget *) { return {}; }
     virtual bool isActive() const { return true; }

@@ -100,6 +100,7 @@ class Commands : public QObject {
         }
         ClipColorAssignmentBackend::Selection result;
         result.surface = view;
+        result.sourceDefault = true;
         QVector<Record::Value> before;
         for (const auto &source : sources) {
             const auto value = Record(source).read();

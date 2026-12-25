@@ -11,6 +11,10 @@ namespace Unbound {
 // No panel registry, event filter, visibility writer or remembered hover target.
 class PanelCommandContext {
 public:
+    static QStringList clipColorPanels() {
+        return {"frameConformTimelines", "FL Timeline", "frameEditPageMediaPool",
+                "frameAudioPanelMediaPoolContainer"};
+    }
     struct Target {
         QString panel;
         QPointer<QWidget> surface;

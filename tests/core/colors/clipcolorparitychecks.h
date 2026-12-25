@@ -80,6 +80,34 @@ void clipColorParityChecks(Check check, const QString &directory, Unbound::Color
         menu.hide();
         TimelineViewportFixture::settle();
         check(document.writes == before + 1, "a changed selection cancels the queued source action");
+        QApplication::setActiveWindow(&main);
+        pool.view.setFocus();
+        TimelineViewportFixture::settle();
+        check(QApplication::focusWidget() == &pool.view, "pool view has keyboard focus");
+        check(PanelCommandContext::blocked().isEmpty(), "pool menu has released its keyboard grab");
+        check(pool.view.currentIndex().isValid(), "pool selection is still current");
+        const auto open = [&] {
+            return ClipColorSelector::invokeHeld(Qt::Key_P, [&] {
+                return commands.invoke("clip-color.selector", "fixture");
+            });
+        };
+        check(open() && ClipColorSelector::active(), "held selector opens from the focused Media Pool");
+        if (auto picker = ClipColorSelector::active()) {
+            picker->advance(1);
+            pool.view.setCurrentIndex(pool.model.index(0, 0));
+            ClipColorSelector::releaseHeld(Qt::Key_P);
+            check(document.writes == before + 1, "changed pool selection cannot receive the previous preview");
+        }
+        pool.view.setFocus();
+        check(open() && ClipColorSelector::active(), "Media Pool selector can reopen");
+        if (auto picker = ClipColorSelector::active()) {
+            picker->advance(1);
+            ClipColorSelector::releaseHeld(Qt::Key_P);
+            check(document.writes == before + 2 && ClipColorAssignment::decode(document.source.bytes),
+                  "release saves a source default once even for a stock swatch");
+        }
+        document.source = {true, true, ClipColorAssignment{paint, ClipColorFallback::nearest(paint)}.encode(),
+                           ClipColorFallback::nearest(paint)};
     }
 
     QGraphicsScene scene;
