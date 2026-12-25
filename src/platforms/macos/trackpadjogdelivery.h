@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitornativedispatchcontext.h"
+#include "trackpadframejog.h"
 #include "../../core/pagecontext.h"
 #include <QApplication>
 #include <QPointer>
@@ -16,7 +17,7 @@ inline bool editVisible() {
     }
     return editPage && editPage->isVisible();
 }
-inline QString send(int delta) {
+inline QString send(int delta, TrackpadFrameJog *steps=nullptr) {
 #if defined(__aarch64__)
     if(!delta || delta < -120 || delta > 120)return QStringLiteral("Jog delta is outside the preview range.");
     if(!qApp || QThread::currentThread()!=qApp->thread() || QCoreApplication::closingDown() || QThread::currentThread()->loopLevel()>1 ||
@@ -24,7 +25,10 @@ inline QString send(int delta) {
         return QStringLiteral("Resolve is not available for jogging.");
     if(!editVisible())return QStringLiteral("Open the Edit timeline to test native jog.");
     const auto &image=MacNativeImageVerification::supportedImage();
-    if(!image.valid)return QString::fromLatin1(image.status);
+    if(!image.valid) {
+        if (steps) return steps->move(delta);
+        return TrackpadFrameJog{}.move(delta);
+    }
     const auto &slide=image.slide;
     const auto context=MacSpeedEditorNativeDispatchContext::resolve(slide);
     if(!context.valid)return QString::fromLatin1(context.reason);

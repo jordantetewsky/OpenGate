@@ -18,7 +18,8 @@ public:
     void configure(QJsonObject value) {
         bindings=std::move(value);descriptors.clear();end();
         const auto ids=TrackpadGestureBindings::commandIds(bindings);
-        if(!ids.isEmpty())descriptors=NativeCommandDescriptors{}.capture(ids).commands;
+        if(!ids.isEmpty() && MacNativeImageVerification::supportedImage().valid)
+            descriptors=NativeCommandDescriptors{}.capture(ids).commands;
     }
     QString page(){return context.page();}
     bool hasPage(int fingers,const QString &page) const{return TrackpadGestureBindings::hasPage(bindings,fingers,page);}
@@ -46,9 +47,16 @@ public:
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
     QString execute(const QString &id) {
+        if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget())return "Resolve is not ready for a trackpad command.";
+        if (!MacNativeImageVerification::supportedImage().valid) {
+            // Saved application IDs may resolve directly on a different build.
+            // Qualified contexts and aliases require the native catalog.
+            if (id.contains('.')) return "Trackpad command requires the native command catalog.";
+            const auto result=menuDispatch.execute({id,id,{}});
+            return result.status==NativeCommandDispatch::Status::Invoked?QString():result.reason;
+        }
         const auto descriptor=descriptors.value(id);
         if(!NativeCommandDispatch::supports(descriptor))return "Trackpad command is unavailable in this Resolve session.";
-        if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget())return "Resolve is not ready for a trackpad command.";
         const auto result=dispatch.execute(descriptor);
         return result.status==NativeCommandDispatch::Status::Invoked?QString():result.reason;
     }
@@ -56,6 +64,7 @@ private:
     QJsonObject bindings;
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
+    NativeCommandDispatch menuDispatch=NativeCommandDispatch::menuActions();
     TrackpadGestureSession session;
     QString gestureScope;
     QVector<TimelineClipSelection::Clip> selectedClips;

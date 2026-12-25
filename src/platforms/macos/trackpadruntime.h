@@ -77,6 +77,7 @@ private:
     TrackpadContinuousOperation continuous;
     TrackpadPlaybackSession playback;
     TrackpadKeyboardMode keyboardMode;
+    TrackpadFrameJog frameSteps;
     bool playbackGesture=false,monitorCoasting=false,lastRouteJog=false;
     using Operation=MacSpeedEditorNativeOperation::Operation;
     Operation activeOperation=Operation::Invalid;
@@ -154,7 +155,7 @@ private:
         motion.threeLockAxis=preferencesValue.bindings.contains("three");
         motion.fourLockAxis=preferencesValue.bindings.contains("four");physics.configure(motion);
         if(!preferences->value().enabled || qApp->applicationState()!=Qt::ApplicationActive ||
-           QCoreApplication::closingDown() || !MacNativeImageVerification::supportedImage().valid) {
+           QCoreApplication::closingDown()) {
             hardware.stop();return;
         }
         commands.configure(preferencesValue.bindings);
@@ -189,6 +190,7 @@ private:
                 continue;
             }
             if(sample.fingers && !contactCount) {
+                frameSteps.reset();
                 gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;lastRouteJog=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             const auto before=previousContact;previousContact=sample;
@@ -267,7 +269,7 @@ private:
             const auto delta=pending;pending=0;
             const bool held=heldEditMotion && heldEditMotion(delta);
             const bool ordinary=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
-            const auto error=held?QString():ordinary?MacTrackpadJogDelivery::send(delta):keyboardMode.move(delta);
+            const auto error=held?QString():ordinary?MacTrackpadJogDelivery::send(delta,&frameSteps):keyboardMode.move(delta);
             if(!error.isEmpty()){report(error);blockedUntilLift=contactCount!=0;cancel();return;}
             lastFailure.clear();
             recordDelivery(TrackpadHardware::now(),held?QString("Held edit"):keyboardMode.label(),delta);

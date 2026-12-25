@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <thread>
 #include "../../../src/core/nativecommanddispatch.h"
+#include "../../../src/platforms/macos/trackpadframejog.h"
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
@@ -80,5 +81,21 @@ int main(int argc,char **argv) {
     check(dispatch.execute({"EditTimeline.persistedMarkerAlias","markAddMarker",{"EditTimeline","Edit Timeline"}}).status==Status::Unsupported && markerCalls==2,
         "qualified alias cannot fall through to same underlying global action");
     check(dispatch.execute({}).reason=="unverified-native-command-descriptor","absent catalog descriptor cannot dispatch");
+    auto forward=menu.addAction("Forward");
+    auto reverse=menu.addAction("Reverse");
+    forward->setObjectName("controlStepForward");
+    reverse->setObjectName("controlStepReverse");
+    candidates={{forward,&menu},{reverse,&menu}};
+    int frames=0;
+    QObject::connect(forward,&QAction::triggered,[&]{++frames;});
+    QObject::connect(reverse,&QAction::triggered,[&]{--frames;});
+    Unbound::TrackpadFrameJog jog(dispatch);
+    const int initialQueries=queries;
+    check(jog.move(5).isEmpty() && jog.move(-3).isEmpty() && frames==2 && queries==initialQueries+2,
+          "jog emits one step per frame and resolves each direction once per gesture");
+    forward->setEnabled(false);
+    check(!jog.move(1).isEmpty() && frames==2,"disabled frame action stops a retained jog");
+    menu.removeAction(reverse);
+    check(!jog.move(-1).isEmpty() && frames==2,"removed frame action cannot be replayed");
     std::printf("native command dispatch failures=%d\n",failures);return failures ? 1:0;
 }
