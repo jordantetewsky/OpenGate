@@ -29,16 +29,22 @@ inline bool measureTimelineDivider(Unbound::TimelineContentViewport &viewport,bo
                           type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
         QApplication::sendEvent(handle,&event);
     };
-    Unbound::LatencyStats motion;
+    Unbound::LatencyStats motion,dispatch,delivery,readback;
     int changes=0,prior=viewport.nativeView()->width();
     send(QEvent::MouseButtonPress,0);
     for(int i=1;i<=40;++i) {
         QElapsedTimer timer;
         timer.start();
         send(QEvent::MouseMove,i*2);
+        const auto sent=timer.nsecsElapsed();
         for(int event=0;event<3;++event)QApplication::processEvents();
+        const auto delivered=timer.nsecsElapsed();
         viewport.presentation()->grab();
-        motion.add(timer.nsecsElapsed());
+        const auto captured=timer.nsecsElapsed();
+        dispatch.add(sent);
+        delivery.add(delivered);
+        readback.add(captured-delivered);
+        motion.add(captured);
         if(prior!=viewport.nativeView()->width())++changes;
         prior=viewport.nativeView()->width();
         if(timer.elapsed()<9)QThread::msleep(9-timer.elapsed());
@@ -47,6 +53,7 @@ inline bool measureTimelineDivider(Unbound::TimelineContentViewport &viewport,bo
     finish.start();
     send(QEvent::MouseButtonRelease,80);
     TimelineViewportFixture::settle();
+    const auto settledMs=finish.nsecsElapsed()/1e6;
     const auto final=viewport.presentation()->grab().toImage();
     const auto finishMs=finish.nsecsElapsed()/1e6;
     const bool correct=qAbs(viewport.width()-initial-80)<=1 &&
@@ -55,6 +62,9 @@ inline bool measureTimelineDivider(Unbound::TimelineContentViewport &viewport,bo
     std::printf("%s divider motion median %.3f p95 %.3f ms, %d native changes, release %.3f ms\n",
                 managed?"managed":"native",motion.summary()["p50_ms"].toDouble(),
                 motion.summary()["p95_ms"].toDouble(),changes,finishMs);
+    std::printf("  p95 dispatch %.3f ms, through event delivery %.3f ms, forced grab %.3f ms, release before grab %.3f ms\n",
+                dispatch.summary()["p95_ms"].toDouble(),delivery.summary()["p95_ms"].toDouble(),
+                readback.summary()["p95_ms"].toDouble(),settledMs);
     viewport.setParent(parent);
     return correct && !final.isNull() && (!managed || changes<40);
 }

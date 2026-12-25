@@ -169,6 +169,29 @@ int main(int argc, char **argv) {
     TimelineViewportFixture::click(layer,QPointF(footerX,layer->height()-9.));
     check(qAbs(view->bar->lastClick.x()-view->bar->bounds.center().x())<3.,
           "native timeline scrollbar remains operable beside the independent header scrollbar");
+    const auto beforeResize=presentation->size();
+    const auto beforeNative=view->size();
+    const auto beforeTracks=presentation->visibleTracks();
+    layer->grab();
+    presentation->dividerResize(true);
+    presentation->resize(beforeResize+QSize(40,32));
+    check(layer->size()==presentation->size() && view->size()==beforeNative &&
+          presentation->visibleTracks().bottom()==beforeTracks.bottom()+32,
+          "live resize changes the presentation and footer immediately with the native frame retained");
+    const auto duringResize=layer->grab().toImage();
+    const auto footerPoint=QPoint(layer->width()-40,layer->height()-5);
+    check(duringResize.pixelColor(footerPoint*duringResize.devicePixelRatioF())==QColor(80,80,80),
+          "the native scrollbar follows the moving bottom edge before release");
+    presentation->dividerResize(false);
+    TimelineViewportFixture::settle();
+    check(view->width()>beforeNative.width() && view->height()>beforeNative.height(),
+          "release applies the final native width and height");
+    presentation->dividerResize(true);
+    presentation->resize(beforeResize+QSize(400,0));
+    check(view->width()>beforeNative.width()+100,"wide expansion refreshes the native scene before release");
+    presentation->dividerResize(false);
+    presentation->resize(beforeResize);
+    TimelineViewportFixture::settle();
     auto stacked = new TimelineSourceView(&fixture.timeline); fixture.layout->addWidget(stacked); stacked->show();
     TimelineViewportFixture::settle();
     check(fixture.timeline.findChildren<QWidget *>("openGateTimelineContentViewport").size() == 2,

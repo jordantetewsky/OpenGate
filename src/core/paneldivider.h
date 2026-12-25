@@ -17,7 +17,6 @@ class PanelDivider : public QSplitterHandle {
 public:
     PanelDivider(Qt::Orientation orientation,QSplitter *parent):QSplitterHandle(orientation,parent) {
         timer.setSingleShot(true);
-        timer.setTimerType(Qt::PreciseTimer);
         connect(&timer,&QTimer::timeout,this,[this]{applyPending();});
     }
     ~PanelDivider() override {finishResize();}
@@ -40,14 +39,16 @@ protected:
                 participant->dividerResize(true);
             }
         }
-        dragging=true;pending=false;received=0;resizeTimes.clear();waitTimes.clear();lastUpdate.invalidate();clock.start();update();
+        dragging=true;pending=false;received=0;resizeTimes.clear();waitTimes.clear();clock.start();update();
     }
     void mouseMoveEvent(QMouseEvent *event) override {
         if(!dragging || !opaqueResize() || !event->buttons().testFlag(Qt::LeftButton)){QSplitterHandle::mouseMoveEvent(event);return;}
         ++received;
         globalPoint=event->globalPos();modifiers=event->modifiers();arrival=clock.nsecsElapsed();pending=true;
-        if(!lastUpdate.isValid() || lastUpdate.elapsed()>=8)applyPending();
-        else if(!timer.isActive())timer.start(qMax(1,8-int(lastUpdate.elapsed())));
+        // Apply the first move immediately. Coalesce a burst within one
+        // event turn without imposing a frame interval on a ready UI.
+        if(received==1)applyPending();
+        else if(!timer.isActive())timer.start(0);
         event->accept();
     }
     void mouseReleaseEvent(QMouseEvent *event) override {
@@ -75,12 +76,12 @@ private:
         timer.stop();if(!pending)return;pending=false;
         waitTimes.add(clock.nsecsElapsed()-arrival);
         QMouseEvent move(QEvent::MouseMove,mapFromGlobal(globalPoint),globalPoint,Qt::NoButton,Qt::LeftButton,modifiers);
-        QElapsedTimer work;work.start();lastUpdate.start();
+        QElapsedTimer work;work.start();
         QSplitterHandle::mouseMoveEvent(&move);
         resizeTimes.add(work.nsecsElapsed());
     }
     QTimer timer;
-    QElapsedTimer clock,lastUpdate;
+    QElapsedTimer clock;
     LatencyStats resizeTimes,waitTimes;
     QPoint globalPoint;
     Qt::KeyboardModifiers modifiers=Qt::NoModifier;

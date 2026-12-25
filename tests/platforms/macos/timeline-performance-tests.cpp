@@ -49,6 +49,7 @@ int main(int argc,char **argv) {
     QJsonObject results{{"kind","synthetic Qt Timeline UI workload; no media decoding or native GPU playback"}};
     const int rowCount = qBound(24, qEnvironmentVariableIntValue("OPENGATE_DENSE_TRACKS"), 80);
     for(double factor:{.7,1.,1.47,2.13,3.}) {
+        if(qEnvironmentVariableIsSet("OPENGATE_DIVIDER_ONLY") && factor!=1.)continue;
         OpenGateTest::TimelineViewportFixture fixture;fixture.timeline.resize(1440,900);
         for(int row=0;row<rowCount;++row)for(int clip=0;clip<120;++clip) {
             auto item=new DenseClip;item->setPos(clip*32,row*40);fixture.view->tracksScene->addItem(item);

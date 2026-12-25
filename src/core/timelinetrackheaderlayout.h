@@ -82,6 +82,14 @@ struct TimelineTrackHeaderLayout {
         offset=qBound(0.,requestedOffset,maximumOffset());
     }
     double maximumOffset() const {return qMax(0.,nativeWidth-nominalWidth/ratio);}
+    bool needsNewFrame() const {
+        // Bound the unpainted strip during a long expansion. The retained
+        // image covers the existing area exactly, including during a shrink.
+        const double body=sourceSize.width()-nativeWidth;
+        const double bottom=horizontalBar.isEmpty()?sourceSize.height():horizontalBar.top();
+        constexpr double maximumExpansion=1.0+1.0/8.0;
+        return targetSize.width()-width>body*maximumExpansion || footer.top()>bottom*maximumExpansion;
+    }
     QPointF toNative(QPointF point) const {
         return toNative(point, slices());
     }
@@ -138,8 +146,8 @@ struct TimelineTrackHeaderLayout {
                 row(native);
             }
         }
-        result.append({QRectF(nativeWidth,0,qMax(0.,targetSize.width()-width),bottom),
-                       QRectF(width,0,qMax(0.,targetSize.width()-width),bottom)});
+        const double bodyWidth=qMax(0.,qMin(targetSize.width()-width,sourceSize.width()-nativeWidth));
+        result.append({QRectF(nativeWidth,0,bodyWidth,bottom),QRectF(width,0,bodyWidth,bottom)});
         if(!horizontalBar.isEmpty()) {
             const auto left=qMax(width,footerControlsWidth);
             result.append({horizontalBar,QRectF(left,footer.top(),qMax(0.,targetSize.width()-left),footer.height())});

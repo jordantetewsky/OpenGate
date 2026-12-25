@@ -35,6 +35,9 @@ public:
         // An opaque native child remains above the original GPU viewport.
         layer->setAttribute(Qt::WA_NativeWindow);
         layer->setAttribute(Qt::WA_OpaquePaintEvent);
+        // Qt can preserve the shared top-left pixels during a live resize.
+        // The moving footer and newly exposed area are damaged explicitly.
+        layer->setAttribute(Qt::WA_StaticContents);
         resizeRefresh.setSingleShot(true);
         resizeRefresh.setTimerType(Qt::PreciseTimer);
         connect(&resizeRefresh,&QTimer::timeout,this,[this]{arrange();});
@@ -174,11 +177,25 @@ protected:
             arrange();
             return;
         }
-        // Keep the last complete native image at 1:1. A moving divider can
-        // expose a narrow background strip until the next native refresh.
+        // A periodic native resize repaints every visible clip mid-gesture.
+        // Keep the live scene at its current size until the pointer pauses.
+        const auto oldFooter=geometry.footer;
+        const auto oldWidth=geometry.width;
+        configureGeometry();
         layer->setGeometry(rect());
-        layer->update();
-        if(!resizeRefresh.isActive())resizeRefresh.start(40);
+        if(oldWidth!=geometry.width || geometry.needsNewFrame()) {
+            arrange();
+            return;
+        }
+        const auto footerPixels=[this](const QRectF &footer) {
+            return QRectF(footer.topLeft()*factor,footer.size()*factor).toAlignedRect();
+        };
+        QRegion exposed=QRegion(rect()).subtracted(QRect(QPoint(),event->oldSize()));
+        exposed+=footerPixels(oldFooter);
+        exposed+=footerPixels(geometry.footer);
+        layer->update(exposed);
+        arrangeControls();
+        resizeRefresh.start(50);
     }
 private:
     class Layer : public QWidget {
@@ -240,9 +257,7 @@ private:
             configureGeometry();
         }
         updates->geometryObserved(items);
-        const int barTop = qMax(0,height()-controls.footerHeight);
-        controls.arrange(qRound(geometry.width * factor), height(), barTop, headerScale(), geometry.offset,
-                         geometry.maximumOffset(), pinned);
+        arrangeControls();
         timing.mapped();
         input->geometryChanged();
         // The presentation layer is already above the native viewport in the
@@ -250,6 +265,10 @@ private:
         const auto siblings=findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly);
         if(!siblings.isEmpty() && siblings.last()!=layer)layer->raise();
         layer->update();
+    }
+    void arrangeControls() {
+        controls.arrange(qRound(geometry.width * factor), height(), qMax(0,height()-controls.footerHeight),
+                         headerScale(), geometry.offset, geometry.maximumOffset(), pinned);
     }
     void configureGeometry() {
         geometry.configure(QSizeF(width()/factor,height()/factor),requestedWidth,requestedOffset,pinned,
