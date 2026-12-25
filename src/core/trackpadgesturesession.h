@@ -8,7 +8,11 @@ namespace Unbound {
 // and explicitly enabled repeat cadence. No host command executes here.
 class TrackpadGestureSession {
 public:
-    struct Route {enum Kind {None,Jog,Command,AudioLevel,MoveClips,Roll,TrimIn,TrimOut,MouseDrag,ClipDrag,VerticalDrag} kind=None;QString id;QString label;};
+    struct Route {
+        enum Kind {None,Jog,Command,AudioLevel,MoveClips,Roll,TrimIn,TrimOut,MouseDrag,ClipDrag,VerticalDrag} kind=None;
+        QString id,label;
+        int horizontalToVertical=0;
+    };
     void begin(QJsonObject bindings,int fingers,QString scope,QString selection={},Route::Kind editPoint=Route::None,bool combined=false) {
         end();this->combined=combined;this->editPoint=editPoint;this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
         for(const auto &gesture:TrackpadGestureBindings::gestures()) {
@@ -27,6 +31,13 @@ public:
             custom=true;return {editPoint,{},editPoint==Route::Roll?"Roll":editPoint==Route::TrimIn?"Trim In":"Trim Out"};
         }
         if(TrackpadGestureBindings::mouseDrag(binding)){custom=true;return {Route::MouseDrag,{},"Mouse Drag"};}
+        const auto verticalLabel=TrackpadGestureBindings::verticalDragLabel(type);
+        if(!verticalLabel.isEmpty()) {
+            custom=true;
+            const bool forward=TrackpadGestureBindings::horizontalDirection(direction)=="right";
+            const bool up=type=="vertical-drag-up";
+            return {Route::VerticalDrag,{},verticalLabel,forward==up?1:-1};
+        }
         if(type=="vertical-drag") {
             custom=true;
             return {Route::VerticalDrag,{},"Vertical Clip Drag"};

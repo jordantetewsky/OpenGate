@@ -55,7 +55,9 @@ public:
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
         assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
         layout->addWidget(assignments->gestureSelector());assignments->setMotionPreview(preview);
-        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);layout->addWidget(lower,1);
+        lowerLayout->addWidget(active,2);
+        commandBrowser=new NativeCommandBrowser(lower,std::move(loader),TrackpadGestureBindings::verticalDragCommands());
+        lowerLayout->addWidget(commandBrowser,3);layout->addWidget(lower,1);
         auto *branchStyle=commandBrowser->findChild<QTreeView *>("openGateDeviceCommandCategories");
         const auto disclosure=[=](bool expanded){
             const qreal ratio=settingsToggle->devicePixelRatioF();QPixmap icon(QSize(12,12)*ratio);icon.setDevicePixelRatio(ratio);icon.fill(Qt::transparent);

@@ -22,13 +22,14 @@
 
 namespace Unbound {
 // Borrows the complete native command tree through separate read-only proxies.
-// No invocation, source-model mutation, synthetic command rows or preset writes.
+// Device-only commands are supplied by the caller. The borrowed source remains read-only.
 class NativeCommandBrowser : public QWidget {
 public:
-    explicit NativeCommandBrowser(QWidget *owner=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot):QWidget(owner) {
+    explicit NativeCommandBrowser(QWidget *owner=nullptr,NativeCommandCatalog::Loader loader=NativeCommandIdentity::snapshot,
+                                  DeviceNativeCommandModel::DeviceCommands actions={}):QWidget(owner) {
         setObjectName("openGateDeviceCommandBrowser");setAutoFillBackground(true);
         catalog=new NativeCommandCatalog(this,std::move(loader));
-        combined=new DeviceNativeCommandModel(this);
+        combined=new DeviceNativeCommandModel(this,std::move(actions));
         auto layout=new QVBoxLayout(this);
         auto heading=new QHBoxLayout;
         auto title=new QLabel("Commands",this);heading->addWidget(title);heading->addStretch();
@@ -67,6 +68,7 @@ public:
         });
         const auto accept=[this](const QModelIndex &index){
             if(index.column()!=0 || !choosing || selectedCommand().isEmpty())return;
+            if(!catalog->available() && !combined->deviceCommand(selectedCommand()).isValid())return;
             choosing=false;updatePrompt();if(assignRequested)assignRequested();
         };
         connect(commandView,&QTreeView::clicked,this,accept);
@@ -91,7 +93,7 @@ public:
         connect(&catalogRefresh,&QTimer::timeout,this,[this]{
             commands->catalogChanged();filter->setEnabled(catalog->available());
             if(!catalog->available())filter->setCurrentIndex(0);
-            if(!catalog->available())choosing=false;
+            if(!assignmentAvailable())choosing=false;
             updatePrompt();
             if(catalogChanged)catalogChanged();
         });
@@ -101,6 +103,7 @@ public:
             filter->setEnabled(catalog->available());
             catalogRefresh.start(0);
         };
+        if(combined->hasDeviceCommands())bindModel(nullptr);
     }
     ~NativeCommandBrowser() override {
         assignRequested={};catalogChanged={};choiceCanceled={};catalog->changed={};catalogRefresh.stop();
@@ -110,15 +113,16 @@ public:
     QModelIndex nativeIndex(const QString &id) const{return catalog->index(id);}
     QString selectedCommand() const {return commands->commandIdentity(commandView->currentIndex());}
     void chooseFor(const QString &target,bool focusSearch=true) {
-        choosing=catalog->available();destination=target;updatePrompt();commandView->viewport()->update();
+        choosing=assignmentAvailable();destination=target;updatePrompt();commandView->viewport()->update();
         if(choosing && focusSearch){search->setFocus(Qt::OtherFocusReason);search->selectAll();}
     }
     void cancelChoosing() {choosing=false;updatePrompt();commandView->viewport()->update();}
     void clearCommandSelection(){commandView->selectionModel()->clear();}
     bool choosingCommand() const {return choosing;}
     bool revealCommand(const QString &id) {
-        auto source=combined->preferredSource(catalog->index(id));
-        if(!source.isValid()) {
+        auto source=combined->deviceCommand(id);
+        if(!source.isValid())source=combined->preferredSource(catalog->index(id));
+        if(!source.isValid() && combined->speedEditorRoot().isValid()) {
             const auto root=combined->speedEditorRoot();
             for(int row=0;row<combined->rowCount(root);++row) {
                 const auto candidate=combined->index(row,0,root);if(combined->ownIdentity(candidate)==id){source=candidate;break;}
@@ -140,7 +144,7 @@ public:
     }
     QList<NativeCommandIdentity::Context> contexts() const {return catalog->scopes();}
     NativeCommandIdentity::Context commandContext(const QString &id) const {return catalog->context(id);}
-    bool assignmentAvailable() const {return catalog->available();}
+    bool assignmentAvailable() const {return catalog->available() || combined->hasDeviceCommands();}
     NativeCommandIdentity::Command commandDescriptor(const QString &id) const {return catalog->command(id);}
     QString commandLabel(const QString &id) const {const auto own=combined->ownLabel(id);if(!own.isEmpty())return own;const auto source=combined->preferredSource(catalog->index(id));return source.isValid()?source.data().toString():catalog->label(id);}
     void setProfile(const QJsonObject &profile) {commands->setProfile(profile);}
@@ -162,8 +166,8 @@ public:
         if(combined->sourceModel()==source && categories->sourceModel()==combined && commands->sourceModel()==combined)return;
         const QSignalBlocker categorySelection(categoryView->selectionModel());
         combined->setSourceModel(source);categories->setSourceModel(combined);commands->setSourceModel(combined);catalog->bind(source);
-        search->setEnabled(source);
-        if(!source)return;
+        search->setEnabled(source || combined->hasDeviceCommands());
+        if(!search->isEnabled())return;
         categoryView->expandToDepth(0);commandView->expandToDepth(0);
         for(int c=1;c<categories->columnCount();++c)categoryView->hideColumn(c);
         for(int c=2;c<commands->columnCount();++c)commandView->hideColumn(c);
@@ -177,7 +181,7 @@ private:
     std::function<void(QString,QString)> removeAssignment;
     QString destination;
     void updatePrompt() {
-        unavailable->setText(!catalog->available()?"Command assignment is unavailable for this Resolve session.":
+        unavailable->setText(!assignmentAvailable()?"Command assignment is unavailable for this Resolve session.":
             choosing?"Choose a command for "+destination+". Click a command to fill the assignment; Esc cancels.":
             "Select an assignment to reveal its command. Choose a command to assign or replace it.");
         unavailable->setToolTip(catalog->available()?QString():catalog->status());

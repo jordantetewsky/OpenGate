@@ -8,11 +8,13 @@
 #include <limits>
 
 namespace Unbound {
-// Read-only union of a borrowed native command tree and recovered Speed Editor
-// operations. Native values and identity remain owned by the original model.
+// Read-only union of a borrowed native command tree, optional device commands
+// and recovered Speed Editor operations. The source owns all native identities.
 class DeviceNativeCommandModel : public QAbstractProxyModel {
 public:
-    explicit DeviceNativeCommandModel(QObject *owner=nullptr):QAbstractProxyModel(owner) {}
+    using DeviceCommands=QVector<QPair<QString,QString>>;
+    explicit DeviceNativeCommandModel(QObject *owner=nullptr,DeviceCommands actions={})
+        :QAbstractProxyModel(owner),deviceActions(std::move(actions)) {}
 
     void setSourceModel(QAbstractItemModel *source) override {
         if(source==sourceModel())return;
@@ -43,8 +45,8 @@ public:
     QModelIndex index(int row,int column,const QModelIndex &parent={}) const override {
         if(row<0 || column<0 || column>=columnCount(parent) || row>=rowCount(parent))return {};
         if(!parent.isValid()) {
-            if(row==nativeRootRows() && !openGateRows.isEmpty())return createIndex(row,column,openGateId);
-            if(row==nativeRootRows()+(openGateRows.isEmpty()?0:1))return createIndex(row,column,rootId);
+            if(row==nativeRootRows() && openGateCount())return createIndex(row,column,openGateId);
+            if(row==nativeRootRows()+(openGateCount()?1:0))return createIndex(row,column,rootId);
             const auto mapped=mapFromSource(sourceModel()->index(row,0));
             return createIndex(row,column,mapped.internalId());
         }
@@ -56,15 +58,15 @@ public:
     QModelIndex parent(const QModelIndex &index) const override {
         if(!index.isValid() || index.model()!=this)return {};
         if(index.internalId()==rootId || index.internalId()==openGateId)return {};
-        if(isOwn(index))return createIndex(nativeRootRows()+(openGateRows.isEmpty()?0:1),0,rootId);
+        if(isOwn(index))return createIndex(nativeRootRows()+(openGateCount()?1:0),0,rootId);
         if(isOpenGateAlias(index))return createIndex(nativeRootRows(),0,openGateId);
         return mapFromSource(sourceIndexes.value(index.internalId()).parent());
     }
     int rowCount(const QModelIndex &parent={}) const override {
         if(parent.isValid() && (parent.model()!=this || parent.column()!=0))return 0;
-        if(!parent.isValid())return nativeRootRows()+1+(openGateRows.isEmpty()?0:1);
+        if(!parent.isValid())return nativeRootRows()+(openGateCount()?1:0)+(sourceModel() || deviceActions.isEmpty()?1:0);
         if(parent.internalId()==rootId)return SpeedEditorNativeCommands::entries().size();
-        if(parent.internalId()==openGateId)return openGateRows.size();
+        if(parent.internalId()==openGateId)return openGateCount();
         if(isOpenGateAlias(parent))return 0;
         if(isOwn(parent))return 0;
         const auto source=mapToSource(parent);
@@ -80,6 +82,8 @@ public:
     QVariant data(const QModelIndex &index,int role=Qt::DisplayRole) const override {
         if(!index.isValid() || index.model()!=this)return {};
         if(index.internalId()==openGateId)return index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole)?QVariant("OpenGate UI"):QVariant();
+        if(isDeviceAction(index))
+            return index.column()==0 && (role==Qt::DisplayRole || role==Qt::EditRole)?QVariant(deviceAction(index).second):QVariant();
         if(!isOwn(index)){
             const auto value=mapToSource(index).data(role);
             if(index.column()==0 && role==Qt::DisplayRole){auto label=value.toString();if(label=="OpenGate - Edit - Stabilize")return "Stabilize Clip";if(label=="OpenGate - Edit - Toggle Fixed Playhead")return "Fixed Playhead";if(label.startsWith("OpenGate - Edit - "))return label.mid(QString("OpenGate - Edit - ").size());if(label.startsWith("OpenGate - "))return label.mid(QString("OpenGate - ").size());}
@@ -106,7 +110,7 @@ public:
     QSize span(const QModelIndex &) const override {return QSize(1,1);}
     Qt::ItemFlags flags(const QModelIndex &index) const override {
         if(!index.isValid() || index.model()!=this)return Qt::NoItemFlags;
-        if(isOwn(index) || index.internalId()==openGateId)return Qt::ItemIsEnabled|Qt::ItemIsSelectable;
+        if(isOwn(index) || index.internalId()==openGateId || isDeviceAction(index))return Qt::ItemIsEnabled|Qt::ItemIsSelectable;
         return sourceModel()->flags(mapToSource(index)) &
             ~(Qt::ItemIsEditable|Qt::ItemIsDragEnabled|Qt::ItemIsDropEnabled|Qt::ItemIsUserCheckable);
     }
@@ -123,20 +127,40 @@ public:
     Qt::DropActions supportedDragActions() const override {return Qt::IgnoreAction;}
 
     QString ownIdentity(const QModelIndex &index) const {
+        if(isDeviceAction(index))return deviceAction(index).first;
         if(!index.isValid() || index.model()!=this || !isOwn(index) || index.internalId()==rootId)return {};
         return SpeedEditorNativeCommands::entries().at(index.row()).id;
     }
-    QModelIndex speedEditorRoot()const{return index(rowCount()-1,0);}
+    QModelIndex speedEditorRoot()const{return sourceModel() || deviceActions.isEmpty()?index(rowCount()-1,0):QModelIndex{};}
+    QModelIndex deviceCommand(const QString &id)const {
+        for(int i=0;i<deviceActions.size();++i)
+            if(deviceActions.at(i).first==id)return index(openGateRows.size()+i,0,index(nativeRootRows(),0));
+        return {};
+    }
+    bool hasDeviceCommands()const{return !deviceActions.isEmpty();}
     QModelIndex preferredSource(const QModelIndex &source)const{for(int row=0;row<openGateRows.size();++row)if(openGateRows[row]==source.sibling(source.row(),0))return index(row,source.column(),index(nativeRootRows(),0));return mapFromSource(source);}
     bool originalOpenGate(const QModelIndex &index)const{return !isOpenGateAlias(index) && mapToSource(index).data().toString().startsWith("OpenGate - ");}
-    QString ownLabel(const QString &id) const {if(id=="speed-editor.native.move")return "Drag Selected Clips";if(id=="speed-editor.native.jog")return "Timeline Jog";return SpeedEditorNativeCommands::label(id);}
+    QString ownLabel(const QString &id) const {
+        for(const auto &action:deviceActions)if(action.first==id)return action.second;
+        if(id=="speed-editor.native.move")return "Drag Selected Clips";
+        if(id=="speed-editor.native.jog")return "Timeline Jog";
+        return SpeedEditorNativeCommands::label(id);
+    }
     bool accepts(const QString &id,const QString &gesture) const {return SpeedEditorNativeCommands::accepts(id,gesture);}
 
 private:
     static constexpr quintptr rootId=std::numeric_limits<quintptr>::max();
     static constexpr quintptr openGateId=rootId-1000;
     QList<QPersistentModelIndex> openGateRows;
-    bool isOpenGateAlias(const QModelIndex &index)const{return index.isValid() && index.internalId()<openGateId && index.internalId()>=openGateId-quintptr(openGateRows.size());}
+    const DeviceCommands deviceActions;
+    int openGateCount()const{return openGateRows.size()+deviceActions.size();}
+    bool isOpenGateAlias(const QModelIndex &index)const{return index.isValid() && index.internalId()<openGateId && index.internalId()>=openGateId-quintptr(openGateCount());}
+    bool isDeviceAction(const QModelIndex &index)const {
+        return index.model()==this && isOpenGateAlias(index) && index.row()>=openGateRows.size();
+    }
+    const QPair<QString,QString> &deviceAction(const QModelIndex &index)const {
+        return deviceActions.at(index.row()-openGateRows.size());
+    }
     void collectOpenGate(const QModelIndex &parent={}){if(!sourceModel())return;for(int row=0;row<sourceModel()->rowCount(parent);++row){const auto child=sourceModel()->index(row,0,parent);if(child.data(Qt::UserRole+700).toBool())continue;if(child.data().toString().startsWith("OpenGate - ") && !child.data().toString().startsWith("OpenGate - Speed Editor - ") && !sourceModel()->hasChildren(child))openGateRows.append(child);else if(sourceModel()->hasChildren(child))collectOpenGate(child);}}
     mutable quintptr nextId=1;
     mutable QHash<QPersistentModelIndex,quintptr> proxyIds;

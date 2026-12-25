@@ -218,7 +218,7 @@ private:
             const auto before=previousContact;previousContact=sample;
             const bool sameContacts=before.fingers==sample.fingers && before.identity==sample.identity && sample.fingers>=3;
             contactCount=sample.fingers;
-            const auto delta=physics.sample(sample,mouseDrag.vertical());
+            const auto delta=physics.sample(sample,mouseDrag.usesVerticalInput());
             if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
                 gestureRouted=true;routeLogged=false;commands.begin(contactCount,physics.combined());
             }
@@ -235,9 +235,9 @@ private:
             }
             if(mouseDrag.active() && sameContacts) {
                 const bool circular=physics.axis()==TrackpadPhysics::Axis::Circular;
-                mouseDrag.sample(sample.x-before.x,sample.y-before.y,delta,circular,linearSensitivity);
+                const auto motion=mouseDrag.sample(sample.x-before.x,sample.y-before.y,delta,circular,linearSensitivity);
                 if(TrackpadMonitorFeed::observed()) {
-                    const auto movement=circular ? delta : mouseDrag.vertical() ? sample.y-before.y : sample.x-before.x;
+                    const auto movement=mouseDrag.vertical()?-motion.y():motion.x();
                     if(movement)monitorDirection=mouseDrag.vertical() ? (movement>0?"up":"down") : (movement>0?"right":"left");
                 }
             }
@@ -365,7 +365,8 @@ private:
             if(portableMove)mode=Mode::Horizontal;
             if(action.kind==Route::ClipDrag)mode=Mode::Switchable;
             if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
-            const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips());
+            const int conversion=action.horizontalToVertical*(preferences->value().motion.invert?-1:1);
+            const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips(),conversion);
             if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
             // Give the drag first refusal on its hold key before keyboard chords.
             if(mode==Mode::Switchable)qApp->installEventFilter(this);

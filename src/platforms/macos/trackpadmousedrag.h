@@ -17,9 +17,10 @@ public:
     bool active() const{return down;}
     using Mode=TrackpadDragMotion::Mode;
     bool vertical() const {return motion.isVertical();}
+    bool usesVerticalInput() const {return motion.usesVerticalInput();}
     bool handleKey(QKeyEvent &event) {return motion.handleKey(event);}
     void deactivate() {motion.deactivate();}
-    QString begin(Mode mode, int key, const QVector<TimelineClipSelection::Clip> &selected) {
+    QString begin(Mode mode, int key, const QVector<TimelineClipSelection::Clip> &selected,int horizontalToVertical=0) {
         if(down)return {};
         if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget() || QApplication::activePopupWidget())return "Resolve is not ready to drag.";
         if(!CGPreflightPostEventAccess())return "Mouse Drag needs macOS Accessibility permission for Resolve.";
@@ -32,17 +33,18 @@ public:
         const auto event=CGEventCreate(nullptr);if(!event)return "The mouse location is unavailable.";
         const auto point=CGEventGetLocation(event);CFRelease(event);position=QPointF(point.x,point.y);last=position;
         down=post(kCGEventLeftMouseDown);
-        if(down)motion.begin(mode,key);
+        if(down)motion.begin(mode,key,horizontalToVertical);
         return down?QString():QString("Could not begin Mouse Drag.");
     }
-    void sample(double dx,double dy,int circularDelta,bool circular,double linearSensitivity) {
-        if(!down || !surface)return;
+    QPointF sample(double dx,double dy,int circularDelta,bool circular,double linearSensitivity) {
+        if(!down || !surface)return {};
         const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size());
-        if(bounds.width()<3 || bounds.height()<3)return;
+        if(bounds.width()<3 || bounds.height()<3)return {};
         const auto screen=surface->window()->screen();const auto size=screen?screen->geometry().size():bounds.size();
         const auto offset=motion.displacement({dx,dy},circular,circularDelta,linearSensitivity,size);
         position.setX(std::clamp(position.x()+offset.x(),double(bounds.left()+1),double(bounds.right()-1)));
         position.setY(std::clamp(position.y()+offset.y(),double(bounds.top()+1),double(bounds.bottom()-1)));
+        return offset;
     }
     void flush() {
         if(!down)return;

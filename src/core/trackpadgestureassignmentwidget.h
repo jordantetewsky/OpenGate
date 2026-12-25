@@ -194,6 +194,7 @@ private:
         if(type=="move-clips")return tr("Drag Selected Clips");
         if(type=="clip-drag")return tr("Drag Clips");
         if(type=="vertical-drag")return tr("Vertical Clip Drag");
+        if(!TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return TrackpadGestureBindings::verticalDragLabel(type);
         if(TrackpadGestureBindings::mouseDrag(binding))return tr("Mouse Drag");
         if(type=="none")return tr("Unassigned");
         if(type=="roll")return tr("Roll");
@@ -267,6 +268,7 @@ private:
         if(type=="command")return binding["id"].toString();
         if(type=="move-clips")return "speed-editor.native.move";
         if(type=="clip-drag" || type=="vertical-drag")return {};
+        if(!TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return type;
         if(type=="none" || type.isEmpty())return {};
         return "speed-editor.native."+type;
     }
@@ -285,6 +287,16 @@ private:
     void assignSelected(){
         if(!browser || selected<0)return;
         const auto id=browser->selectedCommand();const auto direction=gesture();const bool edit=page->currentData()=="edit";
+        if(!TrackpadGestureBindings::verticalDragLabel(id).isEmpty()) {
+            if(!edit || !TrackpadGestureBindings::clipDragDirections().contains(direction)) {
+                status->setText(tr("Select Left, Right or a rotation on the Edit timeline."));
+                arm();
+                return;
+            }
+            table->setCurrentItem(table->topLevelItem(timelineIndex()));
+            save({{"type",id}});
+            return;
+        }
         if(id=="speed-editor.native.audio-level" && edit){save({{"type","audio-level"}});return;}
         if(id=="speed-editor.native.move" && edit && direction!="up" && direction!="down"){save({{"type","move-clips"}});return;}
         if(edit && direction!="up" && direction!="down"){

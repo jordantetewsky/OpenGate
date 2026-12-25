@@ -32,7 +32,19 @@ public:
         const auto center=area.center();
         const double w=area.width(),h=area.height(),shift=std::sin(phase),continuousShift=std::clamp(phase/6.283185307179586,-1.,1.);
         if(frame){p.setPen(QPen(muted,1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(area,8,8);}
-        if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle")) {
+        if(name=="vertical drag down" || name=="vertical drag up") {
+            const double lane=h*.26;
+            const double direction=name.endsWith("up")?-1.:1.;
+            const double offset=direction*lane*std::clamp(std::abs(phase)/6.283185307179586,0.,1.);
+            p.setPen(QPen(muted,1));
+            for(int row=-1;row<=1;++row) {
+                const double y=center.y()+row*lane;
+                p.drawLine(QPointF(center.x()-w*.4,y),QPointF(center.x()+w*.4,y));
+            }
+            p.setPen(Qt::NoPen);
+            p.setBrush(accent);
+            p.drawRoundedRect(QRectF(center.x()-w*.19,center.y()+offset-lane*.35,w*.38,lane*.7),3,3);
+        } else if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle")) {
             // ShuttleGlide GestureMonitorCanvasView.drawJogwheel: cyan ring,
             // 32 ticks, gold hub, and signed-motion marker.
             const double diameter=std::min(w,h)*.88;const double stroke=std::max(1.,diameter*.009),markerRadius=std::clamp(diameter*.028,3.,20.);const QColor cyan(66,209,230),blue(87,176,232),gold(235,166,61);

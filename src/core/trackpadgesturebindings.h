@@ -59,6 +59,19 @@ public:
     static bool mouseDrag(const QJsonObject &binding){return binding["type"]=="command" && binding["id"]=="opengate.trackpad.mouse-drag";}
     static QJsonObject clipDragBinding() { return {{"type","clip-drag"}}; }
     static QStringList clipDragDirections() { return {"left","right","counterclockwise","clockwise"}; }
+    // These actions are trackpad-only. A binding stores the requested
+    // destination, independently of the gesture used to reach it.
+    static const QVector<QPair<QString,QString>> &verticalDragCommands() {
+        static const QVector<QPair<QString,QString>> commands{
+            {"vertical-drag-down","Vertical Drag Down"},
+            {"vertical-drag-up","Vertical Drag Up"}};
+        return commands;
+    }
+    static QString verticalDragLabel(const QString &type) {
+        for(const auto &entry:verticalDragCommands())
+            if(entry.first==type)return entry.second;
+        return {};
+    }
     static QString horizontalDirection(const QString &gesture) {
         if(gesture=="counterclockwise")return "left";
         if(gesture=="clockwise")return "right";
@@ -133,7 +146,7 @@ public:
                     if(type=="vertical-drag") {
                         if(binding.size()!=1 || (gesture.key()!="up" && gesture.key()!="down") ||
                            !scope.key().startsWith("edit:timeline:"))return false;
-                    } else if(type=="clip-drag") {
+                    } else if(type=="clip-drag" || !verticalDragLabel(type).isEmpty()) {
                         if(binding.size()!=1 || !clipDragDirections().contains(gesture.key()) ||
                            !scope.key().startsWith("edit:timeline:"))return false;
                     } else if(type=="none" || type=="jog" || type=="audio-level" || type=="move-clips" || type=="roll" || type=="trim-in" || type=="trim-out") {if(binding.size()!=1)return false;}

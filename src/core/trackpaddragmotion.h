@@ -11,17 +11,20 @@ namespace Unbound {
 class TrackpadDragMotion {
 public:
     enum class Mode { Free, Horizontal, Switchable, Vertical };
-    void begin(Mode mode, int key) {
+    void begin(Mode mode, int key, int horizontalToVertical=0) {
         axisMode=mode;
+        conversion=mode==Mode::Vertical?horizontalToVertical:0;
         holdKey=mode==Mode::Switchable ? key : 0;
         vertical=mode==Mode::Vertical || (holdKey && holdKey==claimedKey);
     }
     void finish() {
+        conversion=0;
         holdKey=0;
         vertical=false;
     }
     void deactivate() { claimedKey=0; }
     bool isVertical() const { return vertical; }
+    bool usesVerticalInput() const {return vertical && !conversion;}
     bool handleKey(QKeyEvent &event) {
         const int key=event.key();
         if(!key || (key!=holdKey && key!=claimedKey))return false;
@@ -44,13 +47,13 @@ public:
     QPointF displacement(QPointF motion, bool circular, int steps, double sensitivity, QSize screen) const {
         const double turn=steps/std::max(20.,sensitivity);
         const double x=circular ? turn : motion.x();
-        const double y=circular ? (vertical ? turn : 0.) : motion.y();
+        const double y=conversion?conversion*x:(circular ? (vertical ? turn : 0.) : motion.y());
         return {vertical ? 0. : x*screen.width(),
                 vertical || axisMode==Mode::Free ? -y*screen.height() : 0.};
     }
 private:
     Mode axisMode=Mode::Free;
-    int holdKey=0,claimedKey=0;
+    int holdKey=0,claimedKey=0,conversion=0;
     bool vertical=false;
 };
 }
