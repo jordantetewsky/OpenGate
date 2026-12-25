@@ -130,7 +130,10 @@ public:
                 for(auto gesture=group.begin();gesture!=group.end();++gesture) {
                     if(!gestures().contains(gesture.key()) || !gesture.value().isObject())return false;
                     const auto binding=gesture.value().toObject();const auto type=binding["type"].toString();
-                    if(type=="clip-drag") {
+                    if(type=="vertical-drag") {
+                        if(binding.size()!=1 || (gesture.key()!="up" && gesture.key()!="down") ||
+                           !scope.key().startsWith("edit:timeline:"))return false;
+                    } else if(type=="clip-drag") {
                         if(binding.size()!=1 || !clipDragDirections().contains(gesture.key()) ||
                            !scope.key().startsWith("edit:timeline:"))return false;
                     } else if(type=="none" || type=="jog" || type=="audio-level" || type=="move-clips" || type=="roll" || type=="trim-in" || type=="trim-out") {if(binding.size()!=1)return false;}

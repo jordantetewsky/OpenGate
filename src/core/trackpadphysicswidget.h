@@ -76,8 +76,7 @@ public:
         for(auto *mode:{three,four})mode->addItems({tr("Off"),tr("Swipes only"),tr("Rotations only"),tr("Separate swipes and rotations"),tr("Combined swipe & rotation")});
         settingRow(tr("Three fingers"),three,tr("Combined mode shares Left/Counterclockwise and Right/Clockwise. Separate mode keeps six independent assignments."));
         settingRow(tr("Four fingers"),four,tr("Choose independently for four-finger movements."));
-        auto *dragKey=new TrackpadDragKey(physicsSettings);
-        settingRow(tr("Vertical drag key"),dragKey,tr("Hold during Drag Clips to move up or down. Release to move left or right."));
+        auto *dragKey=assignments->verticalKey();
         auto spin=[this](double minimum,double maximum,double step,int decimals) {
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };

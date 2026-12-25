@@ -358,9 +358,13 @@ private:
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         using Route=TrackpadCommandRouter::Route;
         const bool portableMove=action.kind==Route::MoveClips && !MacNativeImageVerification::supportedImage().valid;
-        if(gesturePage=="edit" && (action.kind==Route::MouseDrag || action.kind==Route::ClipDrag || portableMove)) {
+        if(gesturePage=="edit" && (action.kind==Route::MouseDrag || action.kind==Route::ClipDrag ||
+                                 action.kind==Route::VerticalDrag || portableMove)) {
             using Mode=TrackpadMouseDrag::Mode;
-            const auto mode=portableMove ? Mode::Horizontal : action.kind==Route::ClipDrag ? Mode::Switchable : Mode::Free;
+            auto mode=Mode::Free;
+            if(portableMove)mode=Mode::Horizontal;
+            if(action.kind==Route::ClipDrag)mode=Mode::Switchable;
+            if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
             const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips());
             if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
             // Give the drag first refusal on its hold key before keyboard chords.

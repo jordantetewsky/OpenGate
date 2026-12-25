@@ -10,11 +10,11 @@ namespace Unbound {
 // to the original press, even if another gesture has started.
 class TrackpadDragMotion {
 public:
-    enum class Mode { Free, Horizontal, Switchable };
+    enum class Mode { Free, Horizontal, Switchable, Vertical };
     void begin(Mode mode, int key) {
         axisMode=mode;
         holdKey=mode==Mode::Switchable ? key : 0;
-        vertical=holdKey && holdKey==claimedKey;
+        vertical=mode==Mode::Vertical || (holdKey && holdKey==claimedKey);
     }
     void finish() {
         holdKey=0;

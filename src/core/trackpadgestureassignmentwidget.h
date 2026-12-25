@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadprofiledraft.h"
+#include "trackpaddragkey.h"
 #include "workspacepages.h"
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
@@ -78,6 +79,10 @@ public:
         clipDrag->setObjectName("trackpadAssignClipDrag");
         clipDrag->setToolTip(tr("Drag a clip horizontally. Hold the vertical drag key to change tracks, then release it to move horizontally again."));
         contextRow->addWidget(clipDrag);
+        dragKey=new TrackpadDragKey(selector);
+        dragKey->setToolTip(tr("During Drag Clips, hold this key to move between tracks. Release it to move left or right."));
+        fingerRow->addWidget(new QLabel(tr("Hold for vertical drag"),selector));
+        fingerRow->addWidget(dragKey);
         connect(clipDrag,&QPushButton::clicked,this,[this]{assignClipDrag();});
         layout->addLayout(contextRow);
         heading=new QLabel(this);heading->setStyleSheet("font-weight: 600;");layout->addWidget(heading);
@@ -93,6 +98,7 @@ public:
         selectDirection(0);table->setCurrentItem(table->topLevelItem(0));refresh();
     }
     QWidget *gestureSelector(){return selector;}
+    TrackpadDragKey *verticalKey() const {return dragKey;}
     void setMotionPreview(QWidget *preview){directionGrid->addWidget(preview,1,1,Qt::AlignCenter);refresh();}
     void reloadProfile(){status->clear();refresh();arm();}
     void setNativeEditor(QWidget *value){editor=value;}
@@ -110,6 +116,7 @@ private:
     QWidget *selector;QGridLayout *directionGrid=nullptr;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table=nullptr;
     QList<QPushButton *> directions,modifiers;QPushButton *mouseDrag=nullptr;
     QPushButton *clipDrag=nullptr;
+    TrackpadDragKey *dragKey=nullptr;
     int selected=-1;
     int count()const{return fingers->currentIndex()==0?3:4;}
     QString gesture()const{return selected<0?QString():TrackpadGestureBindings::gestures().at(selected); }
@@ -131,19 +138,32 @@ private:
         for(const auto &direction:TrackpadGestureBindings::gestures())if(!TrackpadGestureBindings::mouseDrag(TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(panel->currentIndex()),direction)))return false;
         return true;
     }
+    int timelineIndex() const {return panel->findData("timeline");}
     bool clipDragAssigned() const {
         if(!draft)return false;
+        if(gesture()=="up" || gesture()=="down")
+            return TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(timelineIndex()),gesture())["type"]=="vertical-drag";
         for(const auto &direction:TrackpadGestureBindings::clipDragDirections())
-            if(TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(panel->currentIndex()),direction)["type"]!="clip-drag")
+            if(TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(timelineIndex()),direction)["type"]!="clip-drag")
                 return false;
         return true;
     }
     void assignClipDrag() {
         if(!draft || !clipDrag->isEnabled())return;
-        const auto target=scope(panel->currentIndex());
+        const auto target=scope(timelineIndex());
         auto &bindings=draft->value.bindings;
         const auto directions=TrackpadGestureBindings::clipDragDirections();
         const bool remove=clipDragAssigned();
+        if(gesture()=="up" || gesture()=="down") {
+            const auto binding=TrackpadGestureBindings::explicitBinding(bindings,count(),target,gesture());
+            if(!remove && !binding.isEmpty() && binding["type"]!="none" &&
+               QMessageBox::question(this,tr("Assign Vertical Drag"),
+                   tr("Replace %1 on %2 in this Timeline layer?").arg(label(binding),assignmentLabel(gesture())))
+                   !=QMessageBox::Yes)return;
+            table->setCurrentItem(table->topLevelItem(timelineIndex()));
+            save(remove?QJsonObject{}:QJsonObject{{"type","vertical-drag"}});
+            return;
+        }
         if(!remove) {
             for(const auto &direction:directions) {
                 const auto type=TrackpadGestureBindings::explicitBinding(bindings,count(),target,direction)["type"].toString();
@@ -154,6 +174,7 @@ private:
         }
         for(const auto &direction:directions)
             TrackpadGestureBindings::assign(bindings,count(),target,direction,remove?QJsonObject{}:TrackpadGestureBindings::clipDragBinding());
+        table->setCurrentItem(table->topLevelItem(timelineIndex()));
         draft->changed();
         refresh();
         arm();
@@ -172,6 +193,7 @@ private:
         if(type=="audio-level")return tr("Audio Level (continuous)");
         if(type=="move-clips")return tr("Drag Selected Clips");
         if(type=="clip-drag")return tr("Drag Clips");
+        if(type=="vertical-drag")return tr("Vertical Clip Drag");
         if(TrackpadGestureBindings::mouseDrag(binding))return tr("Mouse Drag");
         if(type=="none")return tr("Unassigned");
         if(type=="roll")return tr("Roll");
@@ -204,8 +226,10 @@ private:
         if(!table)return;
         if(mouseDrag){mouseDrag->setEnabled(page->currentData()=="edit" && panel->currentData()=="timeline" && (combined() || mode()==TrackpadPhysics::Mode::Linear));mouseDrag->setText(mouseDragAssigned()?tr("Remove Mouse Drag"):tr("Assign Mouse Drag"));}
         if(clipDrag) {
-            clipDrag->setEnabled(draft && page->currentData()=="edit" && panel->currentData()=="timeline" && mode()!=TrackpadPhysics::Mode::Off);
-            clipDrag->setText(clipDragAssigned()?tr("Remove Drag Clips"):tr("Assign Drag Clips"));
+            const bool vertical=gesture()=="up" || gesture()=="down";
+            clipDrag->setEnabled(draft && selected>=0 && page->currentData()=="edit" && mode()!=TrackpadPhysics::Mode::Off);
+            if(vertical)clipDrag->setText(clipDragAssigned()?tr("Remove Vertical Drag"):tr("Assign Vertical Drag"));
+            else clipDrag->setText(clipDragAssigned()?tr("Remove Drag Clips"):tr("Assign Drag Clips"));
         }
         if(selected>=0 && !visibleDirection(selected)) {
             selected=combined()?selected==5?0:1:mode()==TrackpadPhysics::Mode::Circular?4:0;
@@ -242,7 +266,7 @@ private:
         const auto type=binding["type"].toString();
         if(type=="command")return binding["id"].toString();
         if(type=="move-clips")return "speed-editor.native.move";
-        if(type=="clip-drag")return {};
+        if(type=="clip-drag" || type=="vertical-drag")return {};
         if(type=="none" || type.isEmpty())return {};
         return "speed-editor.native."+type;
     }
