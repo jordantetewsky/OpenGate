@@ -36,7 +36,17 @@ struct WorkspaceRetention {
             if(independent.contains(name))continue;
             if(available.contains(name)) {
                 if(!oldPanels.contains(name) || !newPanels.contains(name))return false;
-            } else if(oldPanels[name]!=newPanels[name])return false;
+            } else if(oldPanels[name]!=newPanels[name]) {
+                // A captured workspace includes inactive native panels. A
+                // built-in recipe omits them and implies the default placement.
+                const auto inactive=[](const QJsonValue &value) {
+                    if(value.isUndefined()) return true;
+                    const auto state=value.toObject();
+                    return value.isObject() && !state["floating"].toBool() &&
+                        !state.contains("native_hidden") && !state["expanded"].toBool();
+                };
+                if (!inactive(oldPanels[name]) || !inactive(newPanels[name])) return false;
+            }
         }
         return true;
     }

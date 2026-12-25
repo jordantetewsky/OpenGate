@@ -12,6 +12,16 @@ template<class Check> void workspaceRetentionChecks(Check check) {
     auto next=current;plan.hidden.insert("source");plan.tree["orientation"]="tabs";plan.tree["selected"]=1;
     next["native_arrangement"]=plan.json();
     check(WorkspaceRetention::compatible(current,next),"same native owner accepts different splits, tabs and visibility");
+    auto builtin=next;
+    auto builtinPanels=builtin["panels"].toObject();
+    builtinPanels.remove("inspector");
+    builtin["panels"]=builtinPanels;
+    check(WorkspaceRetention::compatible(current,builtin),"omitted inactive panels keep the existing managed owner");
+    auto hidden=current;
+    auto hiddenPanels=hidden["panels"].toObject();
+    hiddenPanels["inspector"]=QJsonObject{{"floating",false},{"native_hidden",true}};
+    hidden["panels"]=hiddenPanels;
+    check(!WorkspaceRetention::compatible(hidden,builtin),"explicit native visibility still requires restoration");
     auto invalid=next;invalid["groups"]=QJsonArray{QJsonObject{{"panels",QJsonArray{"source","timeline"}}}};
     check(!WorkspaceRetention::compatible(current,invalid),"floating-group changes require ownership recovery");
     invalid=next;auto native=invalid["native_arrangement"].toObject();native["anchor"]="source";invalid["native_arrangement"]=native;

@@ -130,6 +130,20 @@ int main(int argc,char **argv){
  if(!binding||!binding->active()){files.setAutoRemove(false);std::fprintf(stderr,"Startup logs retained: %s\n",qPrintable(files.path()));return 1;}
 
  check(!controls.isVisible(),"first open requires no Panel Manager");
+ {
+  auto workspaces=component<Unbound::WorkspaceArrangements>(&controls);
+  QPointer<QWidget> owner=main.findChild<QWidget *>("unboundNativeArrangement");
+  QPointer<QWidget> timeline=main.findChild<QWidget *>("unboundGroupCell_frameConformTimelines");
+  QElapsedTimer clock;
+  clock.start();
+  if(workspaces&&workspaces->invoke)workspaces->invoke("Restore","opengate.resolve-layout.edit");
+  const auto dispatchMs=clock.nsecsElapsed()/1000000.;
+  settle(250);
+  check(owner&&timeline&&binding->active()&&main.findChild<QWidget *>("unboundNativeArrangement")==owner&&
+        main.findChild<QWidget *>("unboundGroupCell_frameConformTimelines")==timeline,
+        "reloading the built-in layout retains the live workspace and timeline cell");
+  std::printf("Repeated Resolve Layout dispatch %.3f ms\n",dispatchMs);
+ }
  if(qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT")) {
   auto key=footer->findChild<QAbstractButton *>("openGatePage_edit");
   auto toggle=showPage->findChild<QAction *>("openGateShowEditPage");
