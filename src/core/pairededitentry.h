@@ -5,6 +5,8 @@
 #include <QAbstractButton>
 #include <QBoxLayout>
 #include <QMenu>
+#include <QGraphicsEffect>
+#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -12,6 +14,34 @@
 #include <functional>
 
 namespace Unbound {
+// Resolve paints the current page from its own page index. Preserve the native
+// button and input handling while presenting its idle artwork in OpenGate.
+class InactiveEditAppearance final : public QGraphicsEffect {
+protected:
+    void draw(QPainter *painter) override {
+        QPoint offset;
+        const auto source=sourcePixmap(Qt::LogicalCoordinates,&offset,NoPad);
+        if (source.isNull()) return;
+        auto image=source.toImage().convertToFormat(QImage::Format_ARGB32);
+        const int edge=qRound(2*source.devicePixelRatio());
+        const auto background=QColor("#191a1c").rgba();
+        for (int y=0;y<image.height();++y) {
+            auto *row=reinterpret_cast<QRgb *>(image.scanLine(y));
+            for (int x=0;x<image.width();++x) {
+                const auto pixel=row[x];
+                const auto gray=qGray(pixel);
+                if (y>=image.height()-edge || gray<20 || qAlpha(pixel)==0)
+                    row[x]=background;
+                else {
+                    const int ink=qBound(26,gray*2/3,155);
+                    row[x]=qRgb(ink,ink,ink);
+                }
+            }
+        }
+        painter->drawImage(offset,image);
+    }
+};
+
 // Draw an original key in logical pixels, including on high-DPI screens.
 class OpenGateEditButton final : public QAbstractButton {
 public:
@@ -32,8 +62,8 @@ protected:
         QPainter p(this);
         if (!p.isActive()) return;
         p.setRenderHint(QPainter::Antialiasing);
-        const bool lit=isChecked() || underMouse();
-        if (lit) p.fillRect(rect(), QColor(0,0,0,isChecked()?255:65));
+        const bool lit=isChecked();
+        if (lit || underMouse()) p.fillRect(rect(), QColor(0,0,0,lit?255:40));
         p.save();
         p.translate(width()/2., height()/2.-1);
         const double scale = qMin(1., qMin(width()/26., (height()-4)/23.));
@@ -107,6 +137,7 @@ public:
     }
     void abandonForQuit() {
         if (edit) disconnect(edit,nullptr,this,nullptr);
+        appearance=nullptr;
         if (key) disconnect(key,nullptr,this,nullptr);
         if (visibility) disconnect(visibility,nullptr,this,nullptr);
         edit=nullptr;
@@ -117,6 +148,7 @@ public:
     void detach() {
         if (edit) {
             disconnect(edit,nullptr,this,nullptr);
+            if (appearance && edit->graphicsEffect()==appearance) edit->setGraphicsEffect(nullptr);
             if (onEdit && onEdit() && edit->isCheckable()) {
                 const QSignalBlocker guard(edit);
                 edit->setChecked(true);
@@ -137,6 +169,11 @@ public:
             auto *row=qobject_cast<QBoxLayout *>(button->parentWidget()->layout());
             if (!row || row->indexOf(button)<0) return;
             edit=button;
+            if (!edit->graphicsEffect()) {
+                appearance=new InactiveEditAppearance;
+                appearance->setEnabled(false);
+                edit->setGraphicsEffect(appearance);
+            }
             connect(edit,&QAbstractButton::toggled,this,[this] {
                 QTimer::singleShot(0,this,[this]{sync();});
             });
@@ -197,6 +234,10 @@ private:
         const bool active=onEdit() && managed();
         key->setVisible(visible);
         key->setChecked(active);
+        if (appearance && appearance->isEnabled()!=active) {
+            appearance->setEnabled(active);
+            edit->update();
+        }
         if (edit->isCheckable() && onEdit() && edit->isChecked()==active) {
             const QSignalBlocker guard(edit);
             const bool exclusive=edit->autoExclusive();
@@ -206,6 +247,7 @@ private:
         }
     }
     QString preference;
+    QPointer<InactiveEditAppearance> appearance;
     QPointer<QAbstractButton> edit;
     QPointer<OpenGateEditButton> key;
     QPointer<QAction> visibility;

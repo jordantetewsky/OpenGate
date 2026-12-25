@@ -56,7 +56,18 @@ int main(int argc,char **argv){
  auto tracks=new QHBoxLayout(mixerContent);auto nativeFader=new QPushButton("Native fader",mixerContent);nativeFader->setMaximumWidth(70);tracks->addWidget(nativeFader);mixerLayout->addWidget(mixerContent);
  int nativeMixerClicks=0;QObject::connect(nativeFader,&QPushButton::clicked,mixerContent,[&]{++nativeMixerClicks;});
  nativePanels["frameConformTimelines"]->layout()->addWidget(mixer);
- auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
+ class PageButton : public QPushButton {
+ public:
+  using QPushButton::QPushButton;
+  void paintEvent(QPaintEvent *) override {
+   QPainter p(this);
+   if(!p.isActive()) return;
+   p.fillRect(rect(),Qt::black);
+   p.fillRect(width()/2-8,6,16,6,Qt::cyan);
+   p.fillRect(0,height()-2,width(),2,Qt::red);
+  }
+ };
+ auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=QString(id)=="buttonConformPanel" ? new PageButton(id,footer) : new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
  auto showPage=workspace->addMenu("Show Page");
  auto showEdit=showPage->addAction("Edit");
  showEdit->setCheckable(true);
@@ -126,6 +137,13 @@ int main(int argc,char **argv){
         toggle && toggle->isChecked() && showPage->actions().value(1)==toggle,
         "first launch selects the key next to Edit and exposes Show Page");
   if(!key || !toggle)return 1;
+  const auto underline=[&](QWidget *button) {
+   const auto frame=footer->grab().toImage();
+   const auto point=button->mapTo(footer,QPoint(button->width()/2,button->height()-1));
+   const auto pixel=frame.pixelColor(point*frame.devicePixelRatio());
+   return pixel.red()>180 && pixel.green()<100;
+  };
+  check(underline(key) && !underline(edit),"only the key is lit even with native page-index painting");
   toggle->trigger();settle();
   check(key->isHidden() && binding->active(),"hiding the key preserves the working layout");
   toggle->trigger();settle();
@@ -153,6 +171,7 @@ int main(int argc,char **argv){
   settle(500);
   check(pool && !binding->contains("frameEditPageMediaPool"),"unsaved pool change before switching");
   edit->click();settle(800);
+  check(underline(edit) && !underline(key),"only the native Edit underline remains on return");
   auto source=nativePanels["widgetEditSourcePlayer"],program=nativePanels["widgetEditTimelinePlayer"];
   check(!binding->active() && !key->isChecked() && edit->isChecked() &&
         source->parentWidget()==page && program->parentWidget()==page &&
@@ -262,6 +281,7 @@ int main(int argc,char **argv){
   }
   pageStack->setCurrentWidget(fusion);settle(300);
   check(!sharedMonitor || !sharedMonitor->isVisible(),"monitor does not leak onto a different Resolve page");
+  check(!key->isChecked() && !underline(key),"the key is inactive on Fusion");
   key->click();settle(1800);
   check(page->isVisible() && binding->active() && key->isChecked(),"key enters Edit from another page");
   toggle->trigger();settle();
