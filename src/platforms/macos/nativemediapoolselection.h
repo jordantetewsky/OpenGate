@@ -12,9 +12,29 @@ namespace Unbound::MacMediaPoolColor {
 // Each native clip view supplies its own selection. Keep weak identities only,
 // so a popup never writes through a stale selection or a different bin.
 struct Source {
+    struct Metadata {
+        std::uintptr_t accessor = 0;
+        std::uintptr_t empty = 0;
+    };
     QPointer<QObject> model;
     std::uintptr_t handle = 0;
     QString id;
+    Metadata metadata;
+
+    static std::optional<Metadata> binding(std::uintptr_t table) {
+        const auto &profile = MacClipColor::profile();
+        if (!profile) return {};
+        const auto slide = profile->history.slide;
+        const auto &source = profile->source;
+        if (table == slide + source.audio) return Metadata{source.audioAccessor, source.audioEmpty};
+        if (table == slide + source.video) return Metadata{source.videoAccessor, source.videoEmpty};
+        // A timeline in the Media Pool has the same verified owner as the
+        // lane record, with a separate metadata key for its source color.
+        const auto types = MacNativeColorDocumentTypes::resolve();
+        if (types && table == slide + types->timelineItemVtable)
+            return Metadata{types->metadataAccessor, types->emptyMetadata};
+        return {};
+    }
 
     bool current() const {
         const auto &profile = MacClipColor::profile();
@@ -25,8 +45,8 @@ struct Source {
         if (!copyMemory(handle + 0x20, &flags, sizeof(flags)) || flags & 1 ||
             !copyMemory(handle, &object, sizeof(object)) || object != std::uintptr_t(model.data()) ||
             !copyMemory(object, &table, sizeof(table))) return false;
-        const auto slide = profile->history.slide;
-        return (table == slide + profile->source.video || table == slide + profile->source.audio) &&
+        const auto native = binding(table);
+        return native && native->accessor == metadata.accessor && native->empty == metadata.empty &&
             !id.isEmpty() && model->property("UniqueMediaPoolItemId").toString() == id;
     }
 
@@ -39,10 +59,10 @@ struct Source {
         if (!copyMemory(handle + 0x20, &flags, sizeof(flags)) || flags & 1 ||
             !copyMemory(handle, &object, sizeof(object)) || !object ||
             !copyMemory(object, &table, sizeof(table))) return {};
-        const auto slide = profile->history.slide;
-        if (table != slide + profile->source.audio && table != slide + profile->source.video) return {};
+        const auto native = binding(table);
+        if (!native) return {};
         auto model = reinterpret_cast<QObject *>(object);
-        Source result{model, handle, model->property("UniqueMediaPoolItemId").toString()};
+        Source result{model, handle, model->property("UniqueMediaPoolItemId").toString(), *native};
         return result.current() ? std::optional<Source>(result) : std::nullopt;
     }
 };

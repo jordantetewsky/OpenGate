@@ -50,9 +50,7 @@ class Record {
     const std::optional<MacNativeColorMetadata::Functions> functions =
         types ? thirdPartyMetadata(*types) : std::nullopt;
     std::uintptr_t empty() const {
-        const auto &binding = MacClipColor::profile()->source;
-        return types->slide + (source.model && source.model->inherits("Sm2MpAudioClip")
-            ? binding.audioEmpty : binding.videoEmpty);
+        return types->slide + source.metadata.empty;
     }
     bool current(std::uintptr_t metadata) const {
         using MacNativeImageVerification::copyMemory;
@@ -64,11 +62,10 @@ class Record {
         if (!functions || !source.current() || QMetaType::sizeOf(QMetaType::type("BtString")) != 56)
             return {};
         using MacNativeImageVerification::copyMemory;
-        const auto &binding = MacClipColor::profile()->source;
         std::uintptr_t table = 0, accessor = 0;
         if (!copyMemory(std::uintptr_t(source.model.data()), &table, sizeof(table)) ||
             !copyMemory(table + types->metadataAccessorSlot, &accessor, sizeof(accessor)) ||
-            accessor != types->slide + (table == types->slide + binding.audio ? binding.audioAccessor : binding.videoAccessor)) return {};
+            accessor != types->slide + source.metadata.accessor) return {};
         using Accessor = void *(*)(void *);
         const auto metadata = std::uintptr_t(reinterpret_cast<Accessor>(accessor)(source.model.data()));
         if (!metadata || !source.current() || (metadata != empty() && !current(metadata))) return {};
