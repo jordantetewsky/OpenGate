@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativemarkeridentity.h"
+#include "nativeeditmarkertext.h"
 #include "../../core/markerpaintlayer.h"
 #include "../../core/timelinecontentviewport.h"
 #include "../../core/timelinemovingdamage.h"
@@ -17,6 +18,7 @@ public:
         MarkerPresentation result;
         if(!root->scene() || timeline.isEmpty())return result;
         const auto items=root->scene()->items();
+        const NativeEditMarkerText text;
         if(viewport)result.tracks=viewport->visibleTracks();
         else {
             const auto layout=TimelineTrackHeaderLayout::discover(root,items);
@@ -27,8 +29,11 @@ public:
         }
         const auto visit=[&](QGraphicsView *view,const QList<QGraphicsItem *> &items) {
             for(auto *item:items) {
-                if(view==root && TimelineMovingDamage::isCursorCandidate(*root,*item))
-                    result.playhead+=project(item->sceneBoundingRect());
+                if(view==root && TimelineMovingDamage::isCursorCandidate(*root,*item)) {
+                    const auto cursor=project(item->sceneBoundingRect()).boundingRect();
+                    const int width=qMin(cursor.width(),qRound(4*(viewport?viewport->contentScale():1.)));
+                    result.playhead+=QRect(cursor.center().x()-width/2,cursor.top(),width,cursor.height());
+                }
                 auto *object=item->toGraphicsObject();
                 if(!object || !object->isVisible())continue;
                 const bool clip=object->inherits("UiTiClipContainer");
@@ -52,6 +57,7 @@ public:
                 auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
                     native->color,full,visible,viewport?viewport->contentScale():1.);
                 marker.text=MarkerText::fromTooltip(item->toolTip());
+                if(marker.text==MarkerText{} && clipId.isEmpty())marker.text=text.read(*object);
                 result.markers.append(std::move(marker));
             }
         };

@@ -36,6 +36,23 @@ struct EditMarker {
     qint64 frame;
     QString color;
 };
+// The Edit pixmap families have plain, Small, L, R, SmallL and SmallR
+// variants. Resolve uses the L/R variants for duration handles.
+inline QString pixmapColor(QString tag) {
+    tag=tag.section('/',-1).section('.',0,0);
+    for(const auto &prefix:QStringList{"MarkerColor_","Marker_","Marker"}) {
+        if(!tag.startsWith(prefix))continue;
+        tag.remove(0,prefix.size());
+        break;
+    }
+    for(const auto &entry:MarkerColorCommands::stock()) {
+        if(!tag.startsWith(entry.first,Qt::CaseInsensitive))continue;
+        const auto suffix=tag.mid(entry.first.size()).toLower();
+        if(suffix.isEmpty() || suffix=="l" || suffix=="r" || suffix=="small" ||
+           suffix=="smalll" || suffix=="smallr")return entry.first;
+    }
+    return {};
+}
 // Resolve compares the signed frame at the start of the position pair
 // when looking up a marker. The display metric at +0xb0 starts at one
 // and can be shared by every marker on the timeline.
@@ -60,16 +77,7 @@ inline std::optional<EditMarker> editMarker(QGraphicsObject *marker) {
     if(!data || !MacNativeImageVerification::copyMemory(tag+0x2c,&length,sizeof(length)) ||
        !length || length>sizeof(bytes) || !MacNativeImageVerification::copyMemory(data,bytes,length))
         return EditMarker{*frame,{}};
-    auto color=QString::fromLatin1(bytes,int(length)).section('/',-1).section('.',0,0);
-    for(const auto &prefix:QStringList{"MarkerColor_","Marker_","Marker"}) {
-        if(!color.startsWith(prefix))continue;
-        color.remove(0,prefix.size());
-        break;
-    }
-    for(const auto &entry:MarkerColorCommands::stock())
-        if(entry.first.compare(color,Qt::CaseInsensitive)==0)return EditMarker{*frame,entry.first};
-    color.clear();
-    return EditMarker{*frame,color};
+    return EditMarker{*frame,pixmapColor(QString::fromLatin1(bytes,int(length)))};
 }
 inline QString clipId(QGraphicsObject *container) {
     const auto clip=MacClipColor::Target::capture(container);

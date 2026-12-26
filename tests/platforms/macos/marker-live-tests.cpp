@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+#include "../../../src/platforms/macos/nativeeditmarkertext.h"
+#include "../../../src/platforms/macos/nativemarkerdialog.h"
+#include "../../../src/core/markerhover.h"
+#include "../../../src/core/markermove.h"
+#include <QTemporaryDir>
+#include <QLineEdit>
+#include <QPushButton>
+#include <cassert>
+#include <cstdio>
+
+using namespace Unbound;
+
+static void markerFields() {
+    for(const auto &entry:MarkerColorCommands::stock()) {
+        for(const auto &suffix:QStringList{"","L","R","Small","SmallL","SmallR"})
+            assert(MacNativeMarkerIdentity::pixmapColor("Marker"+entry.first+suffix)==entry.first);
+    }
+    assert(MacNativeMarkerIdentity::pixmapColor("MarkerBlueUnknown").isEmpty());
+    const QByteArray name="testing 12",notes(296,'X');
+    quint64 first[10]{},second[10]{},tag[12]{};
+    const auto put=[](quint64 *field,const QByteArray &data) {
+        field[2]=quintptr(data.constData());
+        const quint32 length=data.size();
+        std::memcpy(reinterpret_cast<char *>(field)+0x3c,&length,sizeof(length));
+    };
+    put(first,notes);
+    put(second,name);
+    first[1]=quintptr(second);
+    tag[4]=1;
+    tag[9]=quintptr(first);
+    tag[10]=3;
+    const auto text=NativeEditMarkerText::fields(quintptr(tag));
+    assert(text.combined()=="testing 12 /// "+QString(296,'X'));
+    tag[10]=1000;
+    assert(NativeEditMarkerText::fields(quintptr(tag))==MarkerText{});
+}
+
+int main(int argc,char **argv) {
+    QApplication app(argc,argv);
+    QTemporaryDir temp;
+    qputenv("UNBOUND_DIAGNOSTICS_DIR",temp.path().toUtf8());
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",temp.filePath("display.json").toUtf8());
+    qputenv("OPENGATE_MARKER_DIALOG_FILE",temp.filePath("dialog.json").toUtf8());
+    markerFields();
+    MarkerPaintStore store(temp.path());
+    const MarkerAnchor anchor{"timeline",{},922};
+    ColorPreset gradient;
+    gradient.name="Funhouse";
+    gradient.category="custom";
+    gradient.id="funhouse";
+    gradient.stops={{"a",QColor("#ffa200"),0,1},{"b",QColor("#83a4ff"),.5,1},{"c",QColor("#ff00c8"),1,1}};
+    gradient.angle=90;
+    assert(store.recolor(anchor,gradient,{},"Pink"));
+    MarkerPaintStore reopened(temp.path());
+    assert(reopened.find(anchor,"Purple")->paint==gradient);
+    assert(store.assign(anchor,&gradient,"Purple"));
+    assert(!store.find(anchor,"Blue"));
+    MarkerPresentation frame;
+    frame.tracks=QRect(80,30,720,370);
+    frame.markers={MarkerProjection::fromBounds(anchor,"Purple",{110,4,160,16},{110,4,160,16},1.)};
+    MarkerMove move(store);
+    move.begin(frame,frame.markers.first(),269);
+    move.pointer(320);
+    auto preview=frame;
+    move.project(preview);
+    assert(preview.markers.first().duration.right()==321);
+    assert(preview.markers.first().span().tintBounds(frame.tracks).right()==321);
+    move.release();
+    preview=frame;
+    move.project(preview);
+    assert(preview.markers==frame.markers);
+    move.begin(frame,frame.markers.first(),110);
+    move.pointer(130);
+    move.project(preview);
+    assert(preview.markers.first().duration.left()==130 && preview.markers.first().duration.right()==270);
+    QWidget surface;
+    surface.setAttribute(Qt::WA_DontShowOnScreen);
+    surface.setMouseTracking(true);
+    surface.resize(800,420);
+    surface.show();
+    MarkerPaintLayer layer(&surface,store);
+    MarkerHover hover(layer);
+    layer.present(frame);
+    QMouseEvent mouse(QEvent::MouseMove,{155,10},Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(&surface,&mouse);
+    QToolTip::showText(surface.mapToGlobal({155,10}),"00:00:38:10\ntesting 12\n"+QString(296,'X'));
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
+    app.processEvents();
+    auto *box=surface.findChild<QTextEdit *>("openGateMarkerPreview");
+    assert(box && box->toPlainText()=="00:00:38:10\ntesting 12 /// "+QString(296,'X'));
+    assert(box->width()==320 && box->height()>box->fontMetrics().height()*4);
+    assert(!QToolTip::isVisible() && !layer.current().markers.first().labelBounds().isEmpty());
+    QDialog dialog;
+    dialog.setObjectName("UiTagNote");
+    QLineEdit name(&dialog);
+    name.setObjectName("m_MarkerNameValueEdit");
+    QPushButton blue(&dialog),cyan(&dialog);
+    blue.setObjectName("btnBlue");
+    cyan.setObjectName("btnCyan");
+    blue.setGeometry(142,40,16,16);
+    cyan.setGeometry(160,40,16,16);
+    QWidget footer(&dialog);
+    footer.setObjectName("framePopupBtns");
+    footer.setGeometry(0,70,400,40);
+    QPushButton remove(&footer),done(&footer);
+    remove.setObjectName("m_DeleteButton");
+    remove.setGeometry(20,10,140,24);
+    done.setGeometry(240,10,140,24);
+    dialog.setFixedSize(400,120);
+    dialog.show();
+    ColorPalette palette(temp.filePath("colors.json"));
+    assert(palette.replace({{{"custom","Custom"}},{gradient}}).isEmpty());
+    QString previewId,committed;
+    NativeMarkerDialog::attach(dialog,palette,"funhouse",[&](const ColorPreset &p){committed=p.id;},
+                               [&](const ColorPreset &p){previewId=p.id;});
+    auto *swatch=dialog.findChild<QToolButton *>("openGateMarkerSwatch_funhouse");
+    assert(swatch && swatch->isChecked() && swatch->width()==18);
+    assert(swatch->mapTo(&dialog,swatch->rect().center()).x()==blue.mapTo(&dialog,blue.rect().center()).x());
+    blue.click();
+    assert(!swatch->isChecked() && previewId=="resolve-marker-blue" && committed.isEmpty());
+    swatch->click();
+    assert(previewId=="funhouse" && committed.isEmpty());
+    done.click();
+    assert(committed=="funhouse");
+    std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover and native swatch spacing.");
+}

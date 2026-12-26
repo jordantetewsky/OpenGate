@@ -18,6 +18,8 @@ struct MarkerText {
             value=doc.toPlainText();
         }
         value.replace("\r\n","\n").replace('\r','\n');
+        value.replace(QChar::LineSeparator,'\n').replace(QChar::ParagraphSeparator,'\n');
+        value=value.trimmed();
         const auto first=value.section('\n',0,0).trimmed();
         static const QRegularExpression timecode(QStringLiteral("^\\d{1,3}:\\d{2}:\\d{2}[:;]\\d{2}"));
         if(!timecode.match(first).hasMatch())return {};

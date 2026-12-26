@@ -2,6 +2,8 @@
 #pragma once
 #include "atomicjsonfile.h"
 #include "colorpreset.h"
+#include "clipcolorfallback.h"
+#include "markercolorcommands.h"
 #include "markerline.h"
 #include "settingsprofile.h"
 #include <QCryptographicHash>
@@ -21,6 +23,7 @@ struct MarkerPaintRecord {
     ColorPreset paint;
     QString native;
     MarkerLineOverrides line;
+    bool verifiedNative=true;
     bool usesNativeHead() const {return paint.id=="resolve-marker-"+native.toLower();}
 };
 class MarkerPaintStore {
@@ -31,10 +34,11 @@ public:
         if(!anchor.valid())return nullptr;
         const auto &rows=load(anchor.timeline).rows;
         const auto it=rows.constFind(anchor.key());
-        if(it==rows.cend() || (!native.isEmpty() && it->native!="Unknown" && it->native!=native))return nullptr;
+        if(it==rows.cend() || (it->verifiedNative && !native.isEmpty() && it->native!="Unknown" &&
+                              it->native!=native))return nullptr;
         return &it.value();
     }
-    bool assign(const MarkerAnchor &anchor,const ColorPreset *paint,const QString &native) {
+    bool assign(const MarkerAnchor &anchor,const ColorPreset *paint,const QString &native,bool verified=true) {
         if(!anchor.valid() || (paint && (!paint->opaque() || native.isEmpty())))return false;
         auto &document=load(anchor.timeline);
         if(!document.valid)return false;
@@ -44,14 +48,15 @@ public:
             if(!next.remove(key))return true;
         } else {
             const auto previous=next.value(key);
-            next[key]={*paint,native,previous.line};
+            next[key]={*paint,native,previous.line,verified};
         }
         return save(anchor,document,next);
     }
     bool recolor(const MarkerAnchor &anchor,const ColorPreset &paint,const QString &native,const QString &fallback) {
         const auto *existing=find(anchor,native);
         const auto original=native.isEmpty() && existing?existing->native:native;
-        return assign(anchor,&paint,original.isEmpty()?fallback:original);
+        return assign(anchor,&paint,original.isEmpty()?fallback:original,
+                      !native.isEmpty() || (existing && existing->verifiedNative));
     }
     bool relocate(const MarkerAnchor &from,const MarkerAnchor &to) {
         if(!from.valid() || !to.valid() || from.timeline!=to.timeline || from.clip!=to.clip)return false;
@@ -113,6 +118,10 @@ private:
             if(!line || row.native.isEmpty() || !ColorPreset::parse(value["paint"].toObject(),row.paint,error)
                || !row.paint.opaque())return document;
             row.line=*line;
+            // Older editors stored a nearest-color guess as if it had been
+            // observed. A verified native color still protects reused frames.
+            row.verifiedNative=value.contains("verifiedNative")?value["verifiedNative"].toBool(true):
+                row.usesNativeHead() || row.native!=ClipColorFallback::nearest(row.paint,MarkerColorCommands::stock());
             decoded.insert(it.key(),row);
         }
         document.rows=std::move(decoded);
@@ -123,7 +132,8 @@ private:
         const auto &timeline=anchor.timeline;
         QJsonObject data;
         for(auto it=rows.cbegin();it!=rows.cend();++it)
-            data[it.key()]=QJsonObject{{"paint",it->paint.json()},{"native",it->native},{"line",it->line.json()}};
+            data[it.key()]=QJsonObject{{"paint",it->paint.json()},{"native",it->native},{"line",it->line.json()},
+                                       {"verifiedNative",it->verifiedNative}};
         if(!QDir().mkpath(directory) || !AtomicJsonFile::write(path(timeline),
             {{"version",1},{"timeline",timeline},{"markers",data}}))return false;
         document.rows=rows;

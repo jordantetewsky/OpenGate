@@ -110,6 +110,13 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if(type==QEvent::MouseMove && move.active() && layer && object==layer->parentWidget()) {
+            auto *mouse=static_cast<QMouseEvent *>(event);
+            if(mouse->buttons()&Qt::LeftButton) {
+                move.pointer(mouse->pos().x());
+                schedule(false);
+            }
+        }
         if(type!=QEvent::Show && type!=QEvent::Hide && type!=QEvent::Paint &&
            type!=QEvent::Resize && type!=QEvent::ContextMenu && type!=QEvent::MouseButtonPress &&
            type!=QEvent::MouseButtonDblClick && type!=QEvent::MouseButtonRelease)return false;
@@ -129,7 +136,8 @@ protected:
                 const auto surface=NativeEditMarkerProjection(view).surface();
                 if(layer && layer->parentWidget()==surface) {
                     const auto marker=layer->markerAt(static_cast<QMouseEvent *>(event)->globalPos());
-                    if(marker)move.begin(layer->current(),*marker);
+                    if(marker)move.begin(layer->current(),*marker,layer->mapFromGlobal(
+                        static_cast<QMouseEvent *>(event)->globalPos()).x());
                 }
             }
         }
@@ -139,6 +147,7 @@ protected:
             schedule(true);
             QTimer::singleShot(120,this,[this,token]{move.expire(token);});
         }
+        if(type==QEvent::Hide && widget->objectName()=="UiTagNote" && layer)layer->preview({},nullptr);
         if(type==QEvent::Show && widget->objectName()=="UiTagNote") {
             prepareDialog(*widget);
             return false;
@@ -228,6 +237,8 @@ private:
                     }
                     logEvent("marker-color.dialog-target-unavailable",{});
                 });
+            },[owner=QPointer<NativeMarkerPaint>(this),anchor=target->anchor](const ColorPreset &paint){
+                if(owner && owner->layer)owner->layer->preview(anchor,&paint);
             });
     }
     void prepareMenu(QMenu &menu) {

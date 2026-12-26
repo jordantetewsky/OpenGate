@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../core/markerswatchstrip.h"
+#include "../../core/markercolorcommands.h"
 #include "../../core/atomicjsonfile.h"
 #include "../../core/settingsprofile.h"
 #include <QBoxLayout>
@@ -14,7 +15,7 @@ namespace Unbound {
 class NativeMarkerDialog : public QObject {
 public:
     using Commit=std::function<void(const ColorPreset &)>;
-    static void attach(QWidget &dialog,ColorPalette &palette,QString current,Commit commit) {
+    static void attach(QWidget &dialog,ColorPalette &palette,QString current,Commit commit,Commit preview={}) {
         if(dialog.objectName()!="UiTagNote" || !dialog.findChild<QWidget *>("m_MarkerNameValueEdit"))return;
         auto *footer=dialog.findChild<QWidget *>("framePopupBtns");
         if(!footer || dialog.findChild<QWidget *>("openGateMarkerPalette"))return;
@@ -26,7 +27,8 @@ public:
             if(done)return;
             done=button;
         }
-        if(done)new NativeMarkerDialog(dialog,*footer,*remove,*done,palette,std::move(current),std::move(commit));
+        if(done)new NativeMarkerDialog(dialog,*footer,*remove,*done,palette,std::move(current),
+                                       std::move(commit),std::move(preview));
     }
 private:
     QPointer<QWidget> dialog,footer;
@@ -38,13 +40,30 @@ private:
     QLayout::SizeConstraint constraint=QLayout::SetDefaultConstraint;
     std::optional<ColorPreset> draft;
     Commit commit;
+    int inset=20;
     bool managed=false,arranging=false;
     NativeMarkerDialog(QWidget &window,QWidget &buttons,QAbstractButton &remove,QAbstractButton &done,
-                       ColorPalette &palette,QString current,Commit apply)
+                       ColorPalette &palette,QString current,Commit apply,Commit preview)
         :QObject(&window),dialog(&window),footer(&buttons),grip(new QSizeGrip(&window)),
          original(window.size()),minimum(window.minimumSize()),maximum(window.maximumSize()),
          footerBounds(buttons.geometry()),commit(std::move(apply)) {
-        strip=new MarkerSwatchStrip(&window,palette,current,[this](const ColorPreset &paint){draft=paint;});
+        const auto blue=window.findChild<QAbstractButton *>("btnBlue");
+        const auto cyan=window.findChild<QAbstractButton *>("btnCyan");
+        const int spacing=blue && cyan?cyan->mapTo(&window,{}).x()-blue->mapTo(&window,{}).x():22;
+        if(blue)inset=qMax(0,blue->mapTo(&window,{}).x()+blue->width()/2-spacing/2);
+        strip=new MarkerSwatchStrip(&window,palette,current,[this,preview](const ColorPreset &paint){
+            draft=paint;
+            if(preview)preview(paint);
+        },spacing);
+        for(const auto &entry:MarkerColorCommands::stock()) {
+            auto *button=window.findChild<QAbstractButton *>("btn"+entry.first);
+            if(!button)continue;
+            connect(button,&QAbstractButton::clicked,this,[this,entry,preview]{
+                strip->clearSelection();
+                draft=MarkerColorCommands::stockPreset(entry.first,QColor(entry.second));
+                if(preview)preview(*draft);
+            });
+        }
         auto *layout=qobject_cast<QBoxLayout *>(buttons.parentWidget()->layout());
         if(layout && layout->indexOf(&buttons)>=0 && layout->direction()==QBoxLayout::TopToBottom) {
             layout->insertWidget(layout->indexOf(&buttons),strip);
@@ -61,7 +80,7 @@ private:
         }
         window.setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
         const auto base=original.expandedTo(QSize(320,footerBounds.bottom()+1));
-        window.setMinimumSize(base.width(),base.height()+strip->heightForWidth(base.width()-40));
+        window.setMinimumSize(base.width(),base.height()+strip->heightForWidth(base.width()-inset-20));
         QFile file(path);
         QSize restored;
         if(file.open(QIODevice::ReadOnly) && file.size()<1024) {
@@ -85,12 +104,13 @@ private:
         if(!dialog || !footer || !strip || !grip || arranging)return;
         arranging=true;
         const auto width=dialog->width();
-        const auto height=strip->heightForWidth(width-40);
+        const auto height=strip->heightForWidth(width-inset-20);
         if(managed) {
+            strip->alignWithNative(inset);
             strip->setFixedHeight(height);
         } else {
             const int top=footerBounds.top();
-            strip->setGeometry(20,top,width-40,height);
+            strip->setGeometry(inset,top,width-inset-20,height);
             footer->move(footerBounds.left(),top+height);
         }
         grip->move(width-grip->width(),dialog->height()-grip->height());

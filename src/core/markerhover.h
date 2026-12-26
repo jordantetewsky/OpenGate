@@ -3,8 +3,8 @@
 #include "markerpaintlayer.h"
 #include <QApplication>
 #include <QCursor>
-#include <QElapsedTimer>
 #include <QHelpEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QTextEdit>
@@ -44,9 +44,12 @@ protected:
            type!=QEvent::Hide && type!=QEvent::Resize && type!=QEvent::Wheel && type!=QEvent::Show)return false;
         auto *widget=qobject_cast<QWidget *>(object);
         if(!widget)return false;
-        if(type==QEvent::Show && target && nativeHelp.isValid() && nativeHelp.elapsed()<250 &&
-           widget->windowType()==Qt::ToolTip)
-            return replaceNative(*widget);
+        // Resolve also calls showText directly from a graphics hover signal,
+        // before Qt sends a ToolTip event. A reused label can just resize.
+        if((type==QEvent::Show || type==QEvent::Resize) && widget->windowType()==Qt::ToolTip) {
+            if(!target && surface()->isVisible())track(surface()->mapFromGlobal(QCursor::pos()));
+            if(target)replaceNative(*widget);
+        }
         if(box && (widget==box || box->isAncestorOf(widget))) {
             if(type==QEvent::Leave && widget==box)deferLeave();
             return false;
@@ -68,10 +71,7 @@ protected:
         if(type==QEvent::ToolTip) {
             track(static_cast<QHelpEvent *>(event)->pos());
             if(!target)return false;
-            if(target->text==MarkerText{}) {
-                nativeHelp.start();
-                return false;
-            }
+            if(target->text==MarkerText{})return false;
             showPreview();
             event->accept();
             return true;
@@ -84,17 +84,14 @@ private:
     QTimer timer;
     std::optional<MarkerProjection> target;
     QPoint point;
-    QElapsedTimer nativeHelp;
     QWidget *surface() const {return layer.parentWidget();}
     bool sameMarker(MarkerProjection marker) const {
-        if(fromNativeHelp && marker.text==MarkerText{})marker.text=target->text;
+        if(marker.text.time.isEmpty())marker.text.time=target->text.time;
+        if(marker.text.name.isEmpty() && marker.text.notes.isEmpty())marker.text=target->text;
         return marker==*target;
     }
-    bool fromNativeHelp=false;
     void dismiss() {
         target.reset();
-        fromNativeHelp=false;
-        nativeHelp.invalidate();
         timer.stop();
         if(box)box->hide();
     }
@@ -119,18 +116,24 @@ private:
         target=marker;
         if(!(target->text==MarkerText{}))timer.start();
     }
-    bool replaceNative(QWidget &widget) {
-        const auto text=MarkerText::fromTooltip(QToolTip::text());
-        if(text==MarkerText{})return false;
-        nativeHelp.invalidate();
+    void replaceNative(QWidget &widget) {
+        const auto *label=qobject_cast<QLabel *>(&widget);
+        const auto text=MarkerText::fromTooltip(label?label->text():QToolTip::text());
+        if(text==MarkerText{})return;
+        if(!target->text.name.isEmpty() && target->text.name!=text.name && target->text.notes!=text.notes)return;
         target->text=text;
-        fromNativeHelp=true;
         QPointer<QWidget> native=&widget;
-        QTimer::singleShot(0,this,[this,native]{
+        const auto anchor=target->anchor;
+        const auto at=point;
+        QTimer::singleShot(0,this,[this,native,anchor,text,at]{
             if(native)native->hide();
+            if(!target && surface()->isVisible())track(at);
+            if(!target || target->anchor.timeline!=anchor.timeline || target->anchor.key()!=anchor.key())return;
+            layer.helpText(anchor,text);
+            target->text=text;
+            if(box && box->isVisible())box->hide();
             showPreview();
         });
-        return false;
     }
     void showPreview() {
         if(!target || !surface()->isVisible() || (box && box->isVisible()))return;

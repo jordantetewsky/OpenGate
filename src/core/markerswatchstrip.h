@@ -11,7 +11,8 @@ namespace Unbound {
 class MarkerSwatchStrip : public QScrollArea {
 public:
     MarkerSwatchStrip(QWidget *parent,const ColorPalette &palette,const QString &selected,
-                      std::function<void(const ColorPreset &)> choose):QScrollArea(parent) {
+                      std::function<void(const ColorPreset &)> choose,int spacing=22)
+        :QScrollArea(parent),cell(qBound(16,spacing,32)) {
         setObjectName("openGateMarkerPalette");
         setFrameShape(QFrame::NoFrame);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -23,13 +24,14 @@ public:
         ColorPresetMenu::addCategoryRows(state.categories,state.presets,state.presets.size(),
             [](const QString &){},[&](int i){
                 const auto &paint=state.presets[i];
-                auto *button=new Swatch(widget(),paint);
+                auto *button=new Swatch(widget(),paint,cell);
                 button->setChecked(paint.id==selected);
                 buttons.append(button);
                 group.addButton(button);
                 connect(button,&QToolButton::clicked,this,[paint,choose]{choose(paint);});
             });
     }
+    void alignWithNative(int inset) {setViewportMargins(inset,0,20,0);}
     int heightForWidth(int width) const override {
         const int columns=qMax(1,width/cell);
         return cell*qMin(4,(buttons.size()+columns-1)/columns);
@@ -49,10 +51,10 @@ protected:
         for(int i=0;i<buttons.size();++i)buttons[i]->move(i%columns*cell,i/columns*cell);
     }
 private:
-    static constexpr int cell=22;
+    int cell;
     class Swatch : public QToolButton {
     public:
-        Swatch(QWidget *parent,ColorPreset value):QToolButton(parent),preset(std::move(value)) {
+        Swatch(QWidget *parent,ColorPreset value,int cell):QToolButton(parent),preset(std::move(value)) {
             setObjectName("openGateMarkerSwatch_"+preset.id);
             setAccessibleName(preset.name);
             setToolTip(preset.name);
@@ -65,6 +67,9 @@ private:
         void paintEvent(QPaintEvent *) override {
             QPainter p(this);
             p.setRenderHint(QPainter::Antialiasing);
+            p.translate(width()*.5,height()*.5);
+            p.scale(.6,.6);
+            p.translate(-11,-11);
             QPainterPath shape;
             shape.moveTo(4,3);
             shape.lineTo(18,3);

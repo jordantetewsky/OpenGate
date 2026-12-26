@@ -153,6 +153,16 @@ public:
         return {};
     }
     const MarkerPresentation &current() const {return presentation;}
+    void helpText(const MarkerAnchor &anchor,const MarkerText &text) {
+        for(auto &marker:presentation.markers) {
+            if(marker.anchor.timeline!=anchor.timeline || marker.anchor.key()!=anchor.key())continue;
+            if(marker.text==text)return;
+            marker.text=text;
+            const auto band=marker.labelBounds().toAlignedRect();
+            if(!band.isEmpty())present(presentation,true);
+            return;
+        }
+    }
     QColor accent(const MarkerProjection &marker) {
         const auto record=paintFor(marker);
         if(!record)return QColor(140,144,152);
@@ -200,6 +210,7 @@ protected:
             }
         }
         for(const auto &marker:presentation.markers) {
+            painter.setClipRegion(marker.duration.isEmpty()?event->region():event->region().subtracted(presentation.playhead));
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
             if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds());

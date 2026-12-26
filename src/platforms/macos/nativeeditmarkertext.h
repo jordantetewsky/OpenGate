@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "nativemarkeridentity.h"
+#include "../../core/markertext.h"
+#include <cmath>
+
+namespace Unbound {
+// Resolve builds its ruler tooltip from the sequence's marker map.
+// The graphics item only carries the time and the pixmap name. Follow the
+// same lookup read-only, with the verified sequence and blob types. Other
+// images can still supply the text through their native hover popup.
+class NativeEditMarkerText {
+public:
+    NativeEditMarkerText() {
+        const auto types=MacNativeColorDocumentTypes::resolve();
+        const auto table=types?blobTable(types->layout):0;
+        if(!table)return;
+        const auto sequence=MacNativeActiveTimeline::sequence();
+        if(!sequence)return;
+        const auto blob=MacNativeActiveTimeline::weakTarget(pointer(std::uintptr_t(sequence.data())+0x158));
+        if(!blob || pointer(blob)!=types->slide+table)return;
+        const auto map=pointer(blob+0x250);
+        if(map)root=pointer(map+0x10);
+    }
+    MarkerText read(QGraphicsObject &item) const {
+        if(!root)return {};
+        Position key{};
+        if(!copy(std::uintptr_t(&item)+0x60,key) || !std::isfinite(key.fraction))return {};
+        auto node=root;
+        for(int depth=0;node && depth<48;++depth) {
+            Position at{};
+            if(!copy(node+0x18,at) || !std::isfinite(at.fraction))return {};
+            if(key.frame==at.frame && key.fraction==at.fraction)
+                return fields(pointer(node+0x28));
+            const bool left=key.frame<at.frame || (key.frame==at.frame && key.fraction<at.fraction);
+            node=pointer(node+(left?0x8:0x10));
+        }
+        return {};
+    }
+    static MarkerText fields(std::uintptr_t marker) {
+        if(!marker || !pointer(marker+0x20))return {};
+        const auto list=pointer(marker+0x50);
+        if(!list || list>64)return {};
+        const auto first=pointer(marker+0x48);
+        if(!first)return {};
+        const auto note=string(first+0x10);
+        const auto second=list>=3?pointer(first+8):0;
+        const auto name=second?string(second+0x10):QString{};
+        return {{},name,note};
+    }
+private:
+    // Verified Sm2SequenceLockableBlob tables for the images sharing the
+    // same marker lookup, field access and bounded string layout.
+    static std::uintptr_t blobTable(MacNativeColorDocumentTypes::Layout layout) {
+        using Layout=MacNativeColorDocumentTypes::Layout;
+        switch(layout) {
+        case Layout::Baseline:return 0x11d2cf690;
+        case Layout::Studio2122:return 0x11d3e98c8;
+        case Layout::Studio2121:return 0x11d3b58a8;
+        case Layout::Studio2120:return 0x11d3b35e8;
+        case Layout::Studio2104:return 0x11b56aa20;
+        case Layout::Studio2100:return 0x11b552b68;
+        case Layout::Beta21:return 0x11b3e6340;
+        case Layout::Studio20:return 0;
+        }
+        return 0;
+    }
+    struct Position {qint32 frame;double fraction;};
+    std::uintptr_t root=0;
+    static std::uintptr_t pointer(std::uintptr_t address) {
+        return MacNativeActiveTimeline::pointerAt(address);
+    }
+    template<class T> static bool copy(std::uintptr_t address,T &value) {
+        return MacNativeImageVerification::copyMemory(address,&value,sizeof(value));
+    }
+    static QString string(std::uintptr_t address) {
+        quint32 size=0;
+        if(!copy(address+0x2c,size) || !size || size>65536)return {};
+        const auto data=pointer(address);
+        if(!data)return {};
+        QByteArray bytes(int(size),Qt::Uninitialized);
+        if(!MacNativeImageVerification::copyMemory(data,bytes.data(),size))return {};
+        const auto result=QString::fromUtf8(bytes);
+        return result.contains(QChar::Null) || result.toUtf8()!=bytes?QString{}:result;
+    }
+};
+}
