@@ -2,6 +2,7 @@
 #pragma once
 #include "markerpaint.h"
 #include "markerpaintstore.h"
+#include "markerpaintaudit.h"
 #include "markercolorcommands.h"
 #include "colordisplaysettings.h"
 #include <QPaintEvent>
@@ -14,6 +15,7 @@ struct MarkerProjection {
     QString native;
     QRectF duration{};
     QRectF visibleDuration{};
+    MarkerSpan span() const {return {head,duration,visibleDuration};}
     bool operator==(const MarkerProjection &other) const {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
@@ -48,8 +50,8 @@ struct MarkerPresentation {
 // are damaged when the view changes. Native input and scene ownership stay put.
 class MarkerPaintLayer : public QWidget {
 public:
-    explicit MarkerPaintLayer(QWidget *parent,MarkerPaintStore &records)
-        :QWidget(parent),records(records) {
+    explicit MarkerPaintLayer(QWidget *parent,MarkerPaintStore &records,MarkerPaintAudit *audit=nullptr)
+        :QWidget(parent),records(records),audit(audit) {
         setObjectName("openGateMarkerPaint");
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setFocusPolicy(Qt::NoFocus);
@@ -65,7 +67,7 @@ public:
             const auto covered=damage.intersected(next.playhead);
             presentation.playhead=std::move(next.playhead);
             if(exposed.isEmpty() && covered.isEmpty())return;
-            damage=coverage.subtracted(presentation.playhead)+heads;
+            damage=coverage.subtracted(presentation.playhead)+foreground;
             if(damage.isEmpty()){hide();return;}
             setMask(damage);
             if(isHidden()){show();raise();}
@@ -74,25 +76,44 @@ public:
         }
         const auto old=damage;
         damage={};
-        heads={};
+        foreground={};
         presentation=std::move(next);
         for(const auto &marker:presentation.markers) {
             const auto record=paintFor(marker);
             if(!record)continue;
+            const auto span=marker.span();
             if(!record->usesNativeHead()) {
-                heads+=marker.head.toAlignedRect();
-                heads+=marker.visibleDuration.toAlignedRect();
+                foreground+=marker.head.toAlignedRect();
+                foreground+=marker.visibleDuration.toAlignedRect();
             }
+            if(!marker.anchor.clip.isEmpty())continue;
             const auto line=style(*record);
-            if(line.visible && marker.anchor.clip.isEmpty() && !marker.head.isEmpty())
-                damage+=QRect(qRound(marker.head.center().x()-line.thickness*.5),presentation.tracks.top(),
-                              line.thickness,presentation.tracks.height());
+            if(line.tint && line.opacity>0)
+                damage+=QRegion(span.tintBounds(presentation.tracks).toAlignedRect()).subtracted(presentation.clips);
+            span.strokes(presentation.tracks,line,[&](const QRect &rect,int){
+                if(line.layer==MarkerLine::AbovePlayhead)foreground+=rect;
+                else if(line.layer==MarkerLine::BehindClips)damage+=QRegion(rect).subtracted(presentation.clips);
+                else damage+=rect;
+            });
         }
         damage &= rect();
         coverage=damage;
         damage-=presentation.playhead;
-        heads &= rect();
-        damage+=heads;
+        foreground &= rect();
+        damage+=foreground;
+        if(audit)for(const auto &marker:presentation.markers) {
+            if(!audit->matches(marker.anchor))continue;
+            QRegion expected;
+            const auto saved=records.find(marker.anchor,marker.native);
+            if(saved && !saved->usesNativeHead()) {
+                expected+=marker.head.toAlignedRect();
+                expected+=marker.visibleDuration.toAlignedRect();
+            }
+            if(saved && marker.anchor.clip.isEmpty())
+                marker.span().strokes(presentation.tracks,style(*saved),[&](const QRect &rect,int){expected+=rect;});
+            audit->projected(expected.intersected(damage));
+            break;
+        }
         if(damage.isEmpty()){hide();return;}
         if(mask()!=damage)setMask(damage);
         if(isHidden()){show();raise();}
@@ -103,6 +124,11 @@ public:
         for(const auto &marker:presentation.markers)
             if(marker.head.contains(at) || marker.visibleDuration.contains(at))return marker;
         return {};
+    }
+    std::optional<int> playheadX() const {
+        const auto visible=presentation.playhead.intersected(presentation.tracks);
+        if(visible.isEmpty())return {};
+        return visible.boundingRect().center().x();
     }
     void preview(const MarkerAnchor &anchor,const ColorPreset *paint) {
         if(paint)temporary=Preview{anchor,*paint};
@@ -122,21 +148,38 @@ protected:
         const auto occluded=presentation.clips+presentation.playhead;
         const bool textures=ColorDisplaySettings::showTextures();
         for(const auto &marker:presentation.markers) {
+            if(!marker.anchor.clip.isEmpty() || marker.duration.isEmpty())continue;
             const auto record=paintFor(marker);
             if(!record)continue;
-            auto line=style(*record);
-            if(!marker.anchor.clip.isEmpty())line.visible=false;
-            renderer.render(painter,record->paint,marker.head,presentation.tracks,line,occluded,textures,
-                            !record->usesNativeHead(),marker.duration,marker.visibleDuration);
+            const auto line=style(*record);
+            if(line.tint)renderer.tint(painter,record->paint,marker.span(),presentation.tracks,line.opacity,occluded);
         }
+        for(int depth=MarkerLine::BehindClips;depth<=MarkerLine::AbovePlayhead;++depth) {
+            for(const auto &marker:presentation.markers) {
+                if(!marker.anchor.clip.isEmpty())continue;
+                const auto record=paintFor(marker);
+                if(!record)continue;
+                const auto line=style(*record);
+                if(line.layer!=depth || !line.visible)continue;
+                const QRegion blocked=depth==MarkerLine::BehindClips?occluded:
+                                     depth==MarkerLine::AboveClips?presentation.playhead:QRegion{};
+                renderer.strokes(painter,record->paint,marker.span(),presentation.tracks,line,blocked);
+            }
+        }
+        for(const auto &marker:presentation.markers) {
+            const auto record=paintFor(marker);
+            if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
+        }
+        if(audit)audit->painted(event->region());
     }
 private:
     MarkerPaintStore &records;
+    MarkerPaintAudit *audit;
     MarkerPresentation presentation;
     MarkerPaint renderer;
     struct Preview {MarkerAnchor anchor;ColorPreset paint;};
     std::optional<Preview> temporary;
-    QRegion coverage,damage,heads;
+    QRegion coverage,damage,foreground;
     std::optional<MarkerPaintRecord> paintFor(const MarkerProjection &marker) {
         if(temporary && temporary->anchor.timeline==marker.anchor.timeline &&
            temporary->anchor.key()==marker.anchor.key()) {
@@ -150,9 +193,15 @@ private:
         return {};
     }
     MarkerLine style(const MarkerPaintRecord &record) const {
-        if(presentation.fairlight)return {presentation.fairlightLines,1,MarkerLine::Solid};
         const auto display=ColorDisplaySettings::shared();
-        return record.line.resolve(display?display->markerLine():MarkerLine{});
+        auto line=record.line.resolve(display?display->markerLine():MarkerLine{});
+        if(presentation.fairlight) {
+            line.visible=presentation.fairlightLines;
+            line.thickness=1;
+            line.style=MarkerLine::Solid;
+            if(!record.line.layer)line.layer=MarkerLine::BehindClips;
+        }
+        return line;
     }
 };
 }

@@ -3,6 +3,9 @@
 #include "../../../src/core/markerlinemenu.h"
 #include "../../../src/core/markercolormenu.h"
 #include "../../../src/platforms/macos/nativemarkeridentity.h"
+#include "../../../src/platforms/macos/nativemarkerdialog.h"
+#include <QLineEdit>
+#include <QPushButton>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <cassert>
@@ -34,6 +37,7 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);
     QTemporaryDir temp;
     assert(temp.isValid());
+    qputenv("UNBOUND_DIAGNOSTICS_DIR",temp.path().toUtf8());
     const auto path=temp.filePath("display.json");
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",path.toUtf8());
     auto *display=ColorDisplaySettings::shared();
@@ -44,9 +48,20 @@ int main(int argc,char **argv) {
     rows[0]->trigger();
     rows[1]->menu()->actions()[2]->trigger();
     rows[2]->menu()->actions()[1]->trigger();
+    rows[3]->menu()->actions()[2]->trigger();
+    rows[4]->trigger();
+    auto *slider=options.findChild<QSlider *>("openGateDurationTintOpacity");
+    assert(slider && slider->value()==15);
+    slider->setValue(22);
+    rows[6]->menu()->actions()[1]->trigger();
+    rows[7]->menu()->actions()[3]->trigger();
     ColorDisplaySettings reloaded(nullptr,path);
     const auto defaults=reloaded.markerLine();
     assert(defaults.visible && defaults.thickness==3 && defaults.style==MarkerLine::Dashed);
+    assert(defaults.layer==MarkerLine::AbovePlayhead && defaults.tint && defaults.opacity==22);
+    assert(defaults.placement==MarkerLine::Cursor && reloaded.clipWheel()==MarkerLine::Center);
+    assert(display->setMarkerLine({true,3,MarkerLine::Dashed}).isEmpty());
+    assert(display->setClipWheel(-1).isEmpty());
     ColorPreset gradient;
     gradient.id="sunset";
     gradient.name="Sunset";
@@ -73,21 +88,26 @@ int main(int argc,char **argv) {
     assert(store.assign(ruler,&gradient,"Blue"));
     assert(store.assign(clip,&gradient,"Blue"));
     QMenu context;
-    MarkerLineMenu::individual(context,store,ruler);
+    MarkerLineMenu::individual(context,store,ruler,"Blue",true);
     rows=context.actions().first()->menu()->actions();
     rows[0]->menu()->actions()[2]->trigger();
     rows[2]->menu()->actions()[3]->trigger();
+    rows[3]->menu()->actions()[1]->trigger();
+    rows[4]->menu()->actions()[2]->trigger();
+    context.findChild<QSlider *>("openGateDurationTintOpacity")->setValue(35);
     MarkerPaintStore restored(temp.path());
     const auto *saved=restored.find(ruler,"Blue");
     assert(saved && saved->paint==gradient && !restored.find(ruler,"Green"));
     const auto override=saved->line.resolve(defaults);
     assert(!override.visible && override.thickness==3 && override.style==MarkerLine::Dotted);
+    assert(override.layer==MarkerLine::BehindClips && !override.tint && override.opacity==35);
     assert(restored.find(clip)->line.resolve(defaults).visible);
     rows.last()->trigger();
     assert(store.find(ruler)->line.json().isEmpty());
     QWidget surface;
     surface.resize(1440,850);
-    MarkerPaintLayer layer(&surface,store);
+    MarkerPaintAudit audit(&surface);
+    MarkerPaintLayer layer(&surface,store,&audit);
     MarkerPresentation frame;
     frame.tracks=QRect(0,16,1440,834);
     frame.clips=QRect(10,200,100,180);
@@ -99,14 +119,18 @@ int main(int argc,char **argv) {
         layer.present(frame);
         layer.render(&image,layer.mask().boundingRect().topLeft(),layer.mask(),QWidget::DrawChildren);
     };
+    audit.request(ruler);
+    layer.present(frame,true);
+    assert(audit.matches(ruler));
     draw();
+    assert(!audit.matches(ruler));
     assert(image.pixelColor(50,3).red()>180 && image.pixelColor(50,12).blue()>170);
     assert(image.pixelColor(50,19).alpha()>0);
     assert(image.pixelColor(50,30).alpha()==0 && image.pixelColor(100,55).alpha()==0);
     assert(display->setMarkerLine({true,5,MarkerLine::Solid}).isEmpty());
     layer.present(frame,true);
     draw();
-    assert(image.pixelColor(50,210).alpha()==0 && image.pixelColor(50,810).blue()>230);
+    assert(image.pixelColor(50,210).alpha()==255 && image.pixelColor(50,810).blue()>230);
     assert(image.pixelColor(50,395).blue()>100);
     frame.playhead=QRect(48,0,5,850);
     draw();
@@ -136,7 +160,36 @@ int main(int argc,char **argv) {
     layer.preview(ruler,&horizontal);
     draw();
     assert(image.pixelColor(60,7).red()>230 && image.pixelColor(430,7).blue()>230);
-    assert(image.pixelColor(50,20).red()>230 && image.pixelColor(50,810).blue()>230);
+    assert(image.pixelColor(44,20).red()>230 && image.pixelColor(444,810).blue()>230);
+    assert(image.pixelColor(244,80).alpha()==0);
+    auto rangeStyle=display->markerLine();
+    rangeStyle.tint=true;
+    assert(rangeStyle.opacity==15 && display->setMarkerLine(rangeStyle).isEmpty());
+    layer.present(frame,true);
+    draw();
+    assert(qAbs(image.pixelColor(244,80).alpha()-38)<=1);
+    assert(image.pixelColor(60,210).alpha()==0 && image.pixelColor(68,80).alpha()==0);
+    assert(image.pixelColor(44,210).alpha()==255);
+    frame.playhead=QRect(42,0,5,850);
+    draw();
+    assert(image.pixelColor(44,80).alpha()==0);
+    MarkerLineOverrides overrides;
+    overrides.layer=MarkerLine::AbovePlayhead;
+    overrides.opacity=30;
+    assert(store.overrideLine(ruler,overrides));
+    layer.present(frame,true);
+    draw();
+    assert(image.pixelColor(44,80).red()==255 && qAbs(image.pixelColor(244,80).alpha()-77)<=1);
+    overrides.layer=MarkerLine::BehindClips;
+    assert(store.overrideLine(ruler,overrides));
+    layer.present(frame,true);
+    draw();
+    assert(image.pixelColor(44,210).alpha()==0 && image.pixelColor(44,80).alpha()==0);
+    assert(store.overrideLine(ruler,{}));
+    frame.playhead=original.playhead;
+    assert(display->setMarkerLine({true,1,MarkerLine::Solid}).isEmpty());
+    layer.present(frame,true);
+    draw();
     const auto middle=image.pixelColor(244,7);
     frame.markers[0].head={};
     frame.markers[0].duration.translate(-200,0);
@@ -144,6 +197,7 @@ int main(int argc,char **argv) {
     draw();
     assert(image.pixelColor(44,7)==middle && image.pixelColor(20,7).alpha()==0);
     assert(image.pixelColor(0,700).alpha()==0);
+    assert(image.pixelColor(244,700).blue()==255 && image.pixelColor(40,700).alpha()==0);
     layer.preview({},nullptr);
     assert(store.find(ruler)->paint==gradient);
     frame=original;
@@ -176,6 +230,42 @@ int main(int argc,char **argv) {
     solid.name="Solid";
     assert(palette.replace({{{"custom","Custom"}},{gradient,solid}}).isEmpty());
     MarkerColorMenu colors(&nativeMenu);
+    for(const auto action:{"Cancel","Remove","Done"}) {
+        QDialog dialog;
+        dialog.setObjectName("UiTagNote");
+        QLineEdit name(&dialog);
+        name.setObjectName("m_MarkerNameValueEdit");
+        QWidget footer(&dialog);
+        footer.setObjectName("framePopupBtns");
+        footer.setGeometry(0,40,423,40);
+        QPushButton remove("Remove Marker",&footer),done("Done",&footer);
+        remove.setObjectName("m_DeleteButton");
+        remove.setGeometry(20,10,145,24);
+        done.setGeometry(258,10,145,24);
+        dialog.show();
+        int commits=0;
+        NativeMarkerDialog::attach(dialog,palette,"solid",[&](const ColorPreset &paint){
+            assert(paint==gradient);
+            ++commits;
+        });
+        auto *button=footer.findChild<QToolButton *>("openGateMarkerPalette");
+        assert(button && button->isVisible() && !button->geometry().intersects(remove.geometry()) &&
+               !button->geometry().intersects(done.geometry()));
+        auto *paletteMenu=button->menu();
+        paletteMenu->aboutToShow();
+        int count=0;
+        for(auto *item:paletteMenu->actions()) {
+            if(!item->property("openGateCommandId").isValid())continue;
+            ++count;
+            if(item->property("openGateCommandId")=="marker-color.preset.solid")assert(item->isChecked());
+            if(item->property("openGateCommandId")=="marker-color.preset.sunset")item->trigger();
+        }
+        assert(count==2 && commits==0);
+        if(QString(action)=="Done")done.click();
+        else if(QString(action)=="Remove")remove.click();
+        dialog.reject();
+        assert(commits==(QString(action)=="Done"?1:0));
+    }
     QMenu add("Add Marker");
     MarkerPresentation placed;
     placed.markers.append(*clicked);

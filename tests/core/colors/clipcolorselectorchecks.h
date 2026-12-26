@@ -75,6 +75,11 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
     monitor.show();
     TimelineViewportFixture::settle();
     const auto idle = monitor.grab().toImage();
+    const QRect wheelArea(0,0,900,500);
+    const auto near=Unbound::ClipColorPlacement::wheel(wheelArea,Unbound::MarkerLine::Playhead,{},240);
+    assert(wheelArea.contains(near) && near.left()>240);
+    assert(Unbound::ClipColorPlacement::wheel(wheelArea,Unbound::MarkerLine::Cursor,{800,450},{}).contains({800,450}));
+    assert(Unbound::ClipColorPlacement::wheel(wheelArea,Unbound::MarkerLine::Center,{800,450},{}).center()==wheelArea.center());
     Unbound::ClipColorSelector stock(&view,palette,directory+"/stock.json");
     check(Unbound::ClipColorSelector::invokeHeld(Qt::Key_P,[&]{return stock.open(adapter);}),
           "open stock and custom palette with key held");

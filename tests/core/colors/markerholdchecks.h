@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markermenuaction.h"
+#include "../../../src/core/trackpadgesturemonitor.h"
 #include "../../../src/core/nativepresetbindings.h"
 #include "../../../src/platforms/macos/trackpadplaybacksession.h"
 #include "../workspace-callers/nativepresetfixture.h"
@@ -56,13 +57,15 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
         assert(send(target,QEvent::ShortcutOverride,key));
         send(target,QEvent::KeyPress,key);
     };
-    const auto hold=[&](QWidget &target,int key){
+    const auto hold=[&](QWidget &target,int key,bool monitorActive=false){
         press(target,key);
         send(target,QEvent::KeyPress,key,true);
         QEventLoop wait;
         QTimer::singleShot(200,&wait,&QEventLoop::quit);
         wait.exec();
-        assert(selector.pickingMarker() && frame.active);
+        assert(selector.pickingMarker());
+        if(monitorActive)return;
+        assert(frame.active);
         assert(frame.swatches.size()>3 && frame.swatches[0].markerColor=="Blue");
     };
     canvas.setFocus();
@@ -125,16 +128,30 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
         TimelineContentViewport host(view,&canvas);
         host.setGeometry(canvas.rect());
         host.show();
+        TrackpadGestureMonitor monitor(nullptr);
+        monitor.setAttribute(Qt::WA_DontShowOnScreen);
+        monitor.resize(440,270);
+        monitor.show();
         view->setFocus();
         QApplication::processEvents();
-        hold(*view,Qt::Key_M);
+        const auto idle=monitor.grab().toImage();
+        input.markers.playhead=[](QWidget *surface){return surface->width()/4;};
+        hold(*view,Qt::Key_M,true);
         auto *wheel=host.presentation()->findChild<QWidget *>("openGateMarkerColorSelector");
         assert(wheel && wheel->isVisible() && !wheel->geometry().isEmpty());
         assert(host.presentation()->rect().contains(wheel->geometry()));
         assert(host.presentation()->childAt(wheel->geometry().center())==wheel);
+        const auto first=monitor.grab().toImage();
+        assert(first!=idle);
+        selector.advance(1);
+        assert(monitor.grab().toImage()!=first);
         send(*view,QEvent::KeyPress,Qt::Key_Escape);
+        assert(monitor.grab().toImage()==idle);
         send(*view,QEvent::KeyRelease,Qt::Key_M);
-        assert(!frame.active && delivered.size()==2);
+        assert(!selector.pickingMarker() && delivered.size()==2);
+        input.markers.playhead={};
+        monitor.hide();
+        ClipColorArc::observe([&](const auto &value){frame=value;});
     }
     edit.hide();
     QWidget audio(&main);

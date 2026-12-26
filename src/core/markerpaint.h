@@ -6,22 +6,50 @@
 #include <QRegion>
 
 namespace Unbound {
-// Coordinates are in the presentation's logical pixels. A single paint basis
-// spans the original head and the full line, including hidden portions.
+// The span retains its unclipped coordinates for gradient sampling.
+// Only actual visible boundaries receive a stroke.
+struct MarkerSpan {
+    QRectF head, duration, visible;
+    QRectF tintBounds(const QRect &tracks) const {
+        return QRectF(visible.left(),tracks.top(),visible.width(),tracks.height()).intersected(tracks);
+    }
+    template<class Draw>
+    void strokes(const QRect &tracks,MarkerLine line,Draw draw) const {
+        if(!line.visible || tracks.isEmpty())return;
+        const auto stroke=[&](qreal x,int end) {
+            const QRect rect(qRound(x-line.thickness*.5),tracks.top(),line.thickness,tracks.height());
+            if(tracks.intersects(rect))draw(rect,end);
+        };
+        if(duration.isEmpty()) {
+            if(!head.isEmpty())stroke(head.center().x(),-1);
+            return;
+        }
+        if(visible.isEmpty())return;
+        if(visible.left()<=duration.left()+.5)stroke(duration.left(),0);
+        if(visible.right()>=duration.right()-.5)stroke(duration.right(),1);
+    }
+};
+
 class MarkerPaint {
 public:
-    void render(QPainter &p,const ColorPreset &preset,QRectF head,QRectF tracks,
-                MarkerLine line,const QRegion &occluded,bool textures,bool paintHead=true,
-                QRectF duration={},QRectF visibleDuration={}) {
-        if((head.isEmpty() && visibleDuration.isEmpty()) || !preset.opaque())return;
-        const bool show=line.visible && !tracks.isEmpty() && !head.isEmpty();
-        const QRectF basis=duration.isEmpty()?head:duration;
+    void tint(QPainter &p,const ColorPreset &preset,const MarkerSpan &span,const QRect &tracks,
+              int opacity,const QRegion &occluded) {
+        const auto bounds=span.tintBounds(tracks);
+        if(bounds.isEmpty() || opacity<=0)return;
         p.save();
-        if(show) {
+        p.setClipRegion(QRegion(bounds.toAlignedRect()).subtracted(occluded),Qt::IntersectClip);
+        p.setOpacity(p.opacity()*opacity/100.);
+        paint.fill(p,bounds,preset,QRectF(span.duration.left(),tracks.top(),span.duration.width(),tracks.height()),false);
+        p.restore();
+    }
+    void strokes(QPainter &p,const ColorPreset &preset,const MarkerSpan &span,const QRect &tracks,
+                 MarkerLine line,const QRegion &occluded) {
+        p.save();
+        p.setClipRegion(QRegion(tracks).subtracted(occluded),Qt::IntersectClip);
+        span.strokes(tracks,line,[&](const QRect &rect,int end){
+            const QRectF stem=rect;
+            const qreal x=stem.left();
             p.save();
-            p.setClipRegion(QRegion(tracks.toAlignedRect()).subtracted(occluded),Qt::IntersectClip);
-            const qreal x=qRound(head.center().x()-line.thickness*.5);
-            const QRectF stem(x,tracks.top(),line.thickness,tracks.height());
             if(line.style!=MarkerLine::Solid) {
                 QPainterPath segments;
                 const qreal length=line.thickness*(line.style==MarkerLine::Dashed?4:1);
@@ -35,20 +63,29 @@ public:
                 p.setClipPath(segments,Qt::IntersectClip);
             }
             if(preset.stops.isEmpty())p.fillRect(stem,preset.color);
-            else {
-                // A one-pixel stroke has no room for lateral color changes.
-                // Follow the stroke from the first stop to the last.
+            else if(end>=0) {
+                const auto &stop=end?preset.stops.last():preset.stops.first();
+                p.fillRect(stem,stop.color);
+            } else {
                 auto stroke=preset;
                 stroke.angle=180;
-                paint.fill(p,stem,stroke,head.united(stem),false);
+                paint.fill(p,stem,stroke,span.head.united(stem),false);
             }
             p.restore();
-        }
-        if(!paintHead){p.restore();return;}
+        });
+        p.restore();
+    }
+    void glyph(QPainter &p,const ColorPreset &preset,const MarkerSpan &span,bool textures) {
+        const auto head=span.head;
+        const auto duration=span.duration;
+        const auto visibleDuration=span.visible;
+        const auto basis=duration.isEmpty()?head:duration;
+        p.save();
         if(!visibleDuration.isEmpty()) {
             const auto band=duration.adjusted(1,1,-1,-1).intersected(visibleDuration);
             p.save();
             p.setClipRect(band,Qt::IntersectClip);
+            p.setOpacity(p.opacity()*.55);
             paint.fill(p,band,preset,basis,textures);
             p.restore();
         }

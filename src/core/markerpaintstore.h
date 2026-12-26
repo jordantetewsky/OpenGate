@@ -46,7 +46,7 @@ public:
             const auto previous=next.value(key);
             next[key]={*paint,native,previous.line};
         }
-        return save(anchor.timeline,document,next);
+        return save(anchor,document,next);
     }
     bool recolor(const MarkerAnchor &anchor,const ColorPreset &paint,const QString &native,const QString &fallback) {
         const auto *existing=find(anchor,native);
@@ -59,7 +59,7 @@ public:
         auto &document=load(anchor.timeline);
         auto next=document.rows;
         next[anchor.key()].line=value;
-        return save(anchor.timeline,document,next);
+        return save(anchor,document,next);
     }
     bool empty(const QString &timeline) {return timeline.isEmpty() || load(timeline).rows.isEmpty();}
     QVector<MarkerAnchor> anchors(const QString &timeline) {
@@ -73,7 +73,7 @@ public:
         }
         return result;
     }
-    std::function<void()> changed;
+    std::function<void(const MarkerAnchor &)> changed;
 private:
     using Rows=QHash<QString,MarkerPaintRecord>;
     struct Document {Rows rows;bool valid=true;};
@@ -108,14 +108,15 @@ private:
         document.valid=true;
         return document;
     }
-    bool save(const QString &timeline,Document &document,const Rows &rows) {
+    bool save(const MarkerAnchor &anchor,Document &document,const Rows &rows) {
+        const auto &timeline=anchor.timeline;
         QJsonObject data;
         for(auto it=rows.cbegin();it!=rows.cend();++it)
             data[it.key()]=QJsonObject{{"paint",it->paint.json()},{"native",it->native},{"line",it->line.json()}};
         if(!QDir().mkpath(directory) || !AtomicJsonFile::write(path(timeline),
             {{"version",1},{"timeline",timeline},{"markers",data}}))return false;
         document.rows=rows;
-        if(changed)changed();
+        if(changed)changed(anchor);
         return true;
     }
 };

@@ -292,13 +292,22 @@ private:
     }
     void position() {
         if (!overlay) return;
+        const auto *display=ColorDisplaySettings::shared();
+        const int clipMode=display?display->clipWheel():-1;
         if(marker) {
             const auto area=marker->area();
-            overlay->setGeometry(ClipColorPlacement::place(area,area.center(),{}));
+            const auto mode=display?display->markerLine().placement:MarkerLine::Playhead;
+            const auto x=mode==MarkerLine::Playhead && marker->playhead?
+                         marker->playhead(marker->surface):std::optional<int>{};
+            overlay->setGeometry(ClipColorPlacement::wheel(area,mode,anchor,x));
             return;
         }
         if (document.surface) {
             const auto area=document.surface->rect();
+            if(clipMode>=0) {
+                overlay->setGeometry(ClipColorPlacement::wheel(area,MarkerLine::Placement(clipMode),anchor,{}));
+                return;
+            }
             const auto point=heldKey || gestureOpened || !area.contains(anchor) ? area.center() : anchor;
             overlay->setGeometry(ClipColorPlacement::place(area,point,{}));
             return;
@@ -321,7 +330,8 @@ private:
         QRegion clips;
         for (const auto &bounds:bindings->temporaryBounds()) clips+=project(bounds);
         QPoint center=anchor;
-        if (heldKey || gestureOpened || !area.contains(anchor)) {
+        std::optional<int> playhead;
+        if (clipMode==MarkerLine::Playhead || (clipMode<0 && (heldKey || gestureOpened || !area.contains(anchor)))) {
             center=area.center();
             if (view->scene()) {
                 const auto items=view->scene()->items(view->mapToScene(view->viewport()->rect()).boundingRect());
@@ -329,13 +339,15 @@ private:
                     if (!TimelineMovingDamage::isCursorCandidate(*view,*item)) continue;
                     const auto visible=project(item->sceneBoundingRect()).intersected(area);
                     if (!visible.isEmpty()) {
-                        center.setX(visible.boundingRect().center().x());
+                        playhead=visible.boundingRect().center().x();
+                        center.setX(*playhead);
                         break;
                     }
                 }
             }
         }
-        overlay->setGeometry(ClipColorPlacement::place(area,center,clips));
+        overlay->setGeometry(clipMode<0?ClipColorPlacement::place(area,center,clips):
+                             ClipColorPlacement::wheel(area,MarkerLine::Placement(clipMode),anchor,playhead,clips));
     }
 };
 }

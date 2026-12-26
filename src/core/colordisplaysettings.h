@@ -50,13 +50,25 @@ class ColorDisplaySettings : public QObject {
             return;
         }
         line=setting->resolve({});
+        const auto placement=root["markerWheel"].toInt(MarkerLine::Playhead);
+        if(placement>=MarkerLine::Playhead && placement<=MarkerLine::Center)
+            line.placement=MarkerLine::Placement(placement);
+        const auto clip=root["clipWheel"].toInt(-1);
+        if(clip>=MarkerLine::Playhead && clip<=MarkerLine::Center)clipPlacement=clip;
     }
     bool texturesEnabled() const {
         return textures;
     }
     MarkerLine markerLine() const {return line;}
+    int clipWheel() const {return clipPlacement;}
+    QString setClipWheel(int value) {
+        if(value < -1 || value > MarkerLine::Center)return "Invalid clip wheel placement.";
+        return save(textures,line,value);
+    }
     QString setMarkerLine(MarkerLine value) {
-        if(value.thickness<1 || value.thickness>6 || value.style<MarkerLine::Solid || value.style>MarkerLine::Dotted)
+        if(value.thickness<1 || value.thickness>6 || value.style<MarkerLine::Solid || value.style>MarkerLine::Dotted ||
+           value.layer<MarkerLine::BehindClips || value.layer>MarkerLine::AbovePlayhead ||
+           value.opacity<0 || value.opacity>100 || value.placement<MarkerLine::Playhead || value.placement>MarkerLine::Center)
             return "Invalid marker line setting.";
         return save(textures,value);
     }
@@ -73,6 +85,9 @@ class ColorDisplaySettings : public QObject {
     }
   private:
     QString save(bool value,MarkerLine next) {
+        return save(value,next,clipPlacement);
+    }
+    QString save(bool value,MarkerLine next,int clip) {
         if (!problem.isEmpty())
             return problem;
         if (!QDir().mkpath(QFileInfo(path).absolutePath()))
@@ -80,13 +95,17 @@ class ColorDisplaySettings : public QObject {
         const auto bytes =
             QJsonDocument(QJsonObject{{"schema", "com.cinewaltz.opengate.color-display.v1"},
                                       {"textures", value},
-                                      {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style}.json()}})
+                                      {"markerWheel",int(next.placement)},
+                                      {"clipWheel",clip},
+                                      {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style,
+                                                                         next.layer,next.tint,next.opacity}.json()}})
                 .toJson();
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             return "Cannot save color display preferences; previous setting retained.";
         textures = value;
         line=next;
+        clipPlacement=clip;
         const auto current = listeners;
         for (const auto &entry : current)
             if (entry.owner && entry.changed)
@@ -105,5 +124,6 @@ class ColorDisplaySettings : public QObject {
     QString path, problem;
     bool textures = true;
     MarkerLine line;
+    int clipPlacement=-1;
 };
 } // namespace Unbound

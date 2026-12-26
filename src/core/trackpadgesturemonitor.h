@@ -36,7 +36,7 @@ protected:
     void showEvent(QShowEvent *) override {
         ClipColorArc::observe([this](const ClipColorArc::Frame &next) {
             arc = next;
-            if (!arc.active && arc.index < 0 && frame.action == "Clip Color Selector")
+            if (!arc.active && arc.index < 0 && colorAction(frame.action))
                 frame.action.clear();
             update();
         });
@@ -66,7 +66,7 @@ protected:
                     frame.points={.5f-spacing,.5f,.5f+spacing,.5f};frame.pointCount=2;
                 }
             }
-            if(!next.action.isEmpty() && next.action != "Clip Color Selector") {
+            if(!next.action.isEmpty() && !colorAction(next.action)) {
                 lastAction=next.action;
                 if (!arc.active) arc = {};
             }
@@ -87,7 +87,9 @@ protected:
         if (arc.active || (arc.index >= 0 && sticky->isChecked())) {
             ClipColorArc::draw(p, canvas.adjusted(4,4,-4,-4), arc, arcPaint);
             p.setPen(fg);
-            p.drawText(QRect(10,4,width()-20,23), Qt::AlignVCenter, tr("Clip Color Selector"));
+            const bool marker=!arc.swatches[arc.index].markerColor.isEmpty();
+            p.drawText(QRect(10,4,width()-20,23), Qt::AlignVCenter,
+                       marker?tr("Marker Color Selector"):tr("Clip Color Selector"));
             p.drawText(QRect(10,height()-47,width()-20,20), Qt::AlignVCenter,
                 arc.active ? tr("Right-click to cancel") : arc.swatches[arc.index].paint.name);
             return;
@@ -117,6 +119,10 @@ protected:
     }
 private:
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
+    static bool colorAction(const QString &action) {
+        return action=="Clip Color Selector" || action=="Add / Edit Marker Color" ||
+               action=="Marker Color Selector";
+    }
     ClipColorArc::Frame arc;
     ColorPresetPaint arcPaint;
     bool displayObserved=false;

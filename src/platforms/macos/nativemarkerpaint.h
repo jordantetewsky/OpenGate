@@ -2,6 +2,7 @@
 #pragma once
 #include "nativeeditmarkerprojection.h"
 #include "nativefairlightmarkerprojection.h"
+#include "nativemarkerdialog.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerlinemenu.h"
 #include "../../core/markercolormenu.h"
@@ -16,13 +17,21 @@ namespace Unbound {
 class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
-        records.changed=[this]{schedule(true);};
+        records.changed=[this](const MarkerAnchor &anchor){
+            audit.request(anchor);
+            schedule(true);
+        };
         if(auto *display=ColorDisplaySettings::shared())
             display->subscribe(this,[this](bool){schedule(true);});
         qApp->installEventFilter(this);
         schedule(true);
     }
     std::function<ColorPalette *()> palette;
+    std::optional<int> playheadX(QWidget *surface) {
+        if(!layer || layer->parentWidget()!=surface)refresh(true);
+        if(layer && layer->parentWidget()==surface)return layer->playheadX();
+        return {};
+    }
     ~NativeMarkerPaint() override {
         if(qApp)qApp->removeEventFilter(this);
         delete layer.data();
@@ -87,9 +96,23 @@ protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
         if(type!=QEvent::Show && type!=QEvent::Hide && type!=QEvent::Paint &&
-           type!=QEvent::Resize && type!=QEvent::ContextMenu && type!=QEvent::MouseButtonPress)return false;
+           type!=QEvent::Resize && type!=QEvent::ContextMenu && type!=QEvent::MouseButtonPress &&
+           type!=QEvent::MouseButtonDblClick)return false;
         auto *widget=qobject_cast<QWidget *>(object);
         if(!widget || widget==layer)return false;
+        if(type==QEvent::Show && widget->objectName()=="UiTagNote") {
+            prepareDialog(*widget);
+            return false;
+        }
+        if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
+            if(auto *view=editView(widget)) {
+                activeView=view;
+                refresh(true);
+                if(layer && layer->parentWidget()==NativeEditMarkerProjection(view).surface())
+                    clicked=layer->markerAt(static_cast<QMouseEvent *>(event)->globalPos());
+                clickAge.start();
+            }
+        }
         if(type==QEvent::ContextMenu ||
            (type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::RightButton)) {
             const auto at=type==QEvent::ContextMenu ? static_cast<QContextMenuEvent *>(event)->globalPos()
@@ -118,9 +141,12 @@ protected:
     }
 private:
     MarkerPaintStore records;
+    MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
     QPointer<QGraphicsView> activeView;
     QElapsedTimer contextAge;
+    QElapsedTimer clickAge;
+    std::optional<MarkerProjection> clicked;
     MarkerColorMenu colors{this};
     std::optional<MarkerProjection> context;
     bool pending=false,dirty=false;
@@ -132,6 +158,36 @@ private:
         if(!surface)return nullptr;
         const auto views=surface->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?views.first():nullptr;
+    }
+    void prepareDialog(QWidget &dialog) {
+        auto *source=palette?palette():nullptr;
+        if(!source || !activeView || !activeView->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return;
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        if(timeline.isEmpty())return;
+        const auto target=clickAge.isValid() && clickAge.elapsed()<500 && clicked ? clicked :
+                          NativeEditMarkerProjection(activeView).target(timeline);
+        clicked.reset();
+        if(!target || target->anchor.timeline!=timeline) {
+            logEvent("marker-color.dialog-target-unavailable",{});
+            return;
+        }
+        const auto *record=records.find(target->anchor,target->native);
+        NativeMarkerDialog::attach(dialog,*source,record?record->paint.id:QString{},
+            [owner=QPointer<NativeMarkerPaint>(this),view=activeView,anchor=target->anchor](const ColorPreset &paint){
+                if(!owner)return;
+                QTimer::singleShot(0,owner,[owner,view,anchor,paint]{
+                    if(!view || !view->scene() || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+                    const auto items=NativeEditMarkerProjection(view).collect(anchor.timeline).markers;
+                    for(const auto &item:items) {
+                        if(item.anchor.key()!=anchor.key())continue;
+                        const bool saved=owner->records.recolor(anchor,paint,item.native,
+                            ClipColorFallback::nearest(paint,MarkerColorCommands::stock()));
+                        logEvent("marker-color.dialog-paint",{{"saved",saved}});
+                        return;
+                    }
+                    logEvent("marker-color.dialog-target-unavailable",{});
+                });
+            });
     }
     void prepareMenu(QMenu &menu) {
         if(menu.property("unboundOwnMenu").toBool() || currentWorkspacePage(resolveMainWindow())!="edit")return;
@@ -149,7 +205,7 @@ private:
                     return false;
                 });
             }
-            MarkerLineMenu::individual(menu,records,marker.anchor,marker.native);
+            MarkerLineMenu::individual(menu,records,marker.anchor,marker.native,!marker.duration.isEmpty());
             context.reset();
         } else if(activeView && activeView->isVisible() && activeView->scene()) {
             if(auto *source=palette?palette():nullptr) {
@@ -188,7 +244,7 @@ private:
     void refresh(bool force) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
         const auto display=ColorDisplaySettings::shared();
-        const bool showNative=display && display->markerLine().visible;
+        const bool showNative=display && (display->markerLine().visible || display->markerLine().tint);
         auto *main=timeline.isEmpty() || (records.empty(timeline) && !showNative && !force)?nullptr:resolveMainWindow();
         const auto page=currentWorkspacePage(main);
         QWidget *surface=nullptr;
@@ -217,7 +273,7 @@ private:
         }
         if(layer && layer->parentWidget()!=surface)delete layer.data();
         if(!surface)return;
-        if(!layer)layer=new MarkerPaintLayer(surface,records);
+        if(!layer)layer=new MarkerPaintLayer(surface,records,&audit);
         layer->present(std::move(projection),force);
     }
 };

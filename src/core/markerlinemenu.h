@@ -5,6 +5,10 @@
 #include "markercolorcommands.h"
 #include <QActionGroup>
 #include <QMenu>
+#include <QSlider>
+#include <QWidgetAction>
+#include <QHBoxLayout>
+#include <QLabel>
 
 namespace Unbound {
 // Both native menu entry points use the same independent inherited settings.
@@ -36,8 +40,42 @@ public:
             next.style=MarkerLine::Style(i);
             settings->setMarkerLine(next);
         });
+        choices(*menu,"Layer",layers(),current.layer,[settings](int i){
+            if(!settings)return;
+            auto next=settings->markerLine();
+            next.layer=MarkerLine::Layer(i);
+            settings->setMarkerLine(next);
+        });
+        auto *tint=menu->addAction("Duration Tint");
+        tint->setCheckable(true);
+        tint->setChecked(current.tint);
+        QObject::connect(tint,&QAction::triggered,menu,[settings](bool value){
+            if(!settings)return;
+            auto next=settings->markerLine();
+            next.tint=value;
+            settings->setMarkerLine(next);
+        });
+        opacity(*menu,current.opacity,[settings](int value){
+            if(!settings)return;
+            auto next=settings->markerLine();
+            next.opacity=value;
+            settings->setMarkerLine(next);
+        });
+        wheels(*menu,display);
     }
-    static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,const QString &native={}) {
+    static void wheels(QMenu &parent,ColorDisplaySettings &display) {
+        QPointer<ColorDisplaySettings> settings=&display;
+        choices(parent,"Marker Wheel",{"Playhead","Cursor","Center"},display.markerLine().placement,[settings](int i){
+            if(!settings)return;
+            auto next=settings->markerLine();
+            next.placement=MarkerLine::Placement(i);
+            settings->setMarkerLine(next);
+        });
+        choices(parent,"Clip Color Wheel",{"Automatic","Playhead","Cursor","Center"},display.clipWheel()+1,
+                [settings](int i){if(settings)settings->setClipWheel(i-1);});
+    }
+    static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,
+                           const QString &native={},bool duration=false) {
         const auto *record=store.find(anchor,native);
         const auto stock=MarkerColorCommands::reference(native);
         if((!record && !stock) || !anchor.clip.isEmpty())return;
@@ -64,6 +102,22 @@ public:
                 line.style ? int(*line.style)+1 : 0,[edit](int i){
             edit([i](auto &next){if(i)next.style=MarkerLine::Style(i-1);else next.style.reset();});
         });
+        choices(*menu,"Layer",QStringList{"Use Global Setting"}+layers(),
+                line.layer?int(*line.layer)+1:0,[edit](int i){
+            edit([i](auto &next){if(i)next.layer=MarkerLine::Layer(i-1);else next.layer.reset();});
+        });
+        if(duration) {
+            choices(*menu,"Duration Tint",{"Use Global Setting","Always Show","Always Hide"},
+                    line.tint?(*line.tint?1:2):0,[edit](int i){
+                edit([i](auto &next){if(i)next.tint=i==1;else next.tint.reset();});
+            });
+            auto *display=ColorDisplaySettings::shared();
+            opacity(*menu,line.resolve(display?display->markerLine():MarkerLine{}).opacity,[edit](int value){
+                edit([value](auto &next){next.opacity=value;});
+            });
+            QObject::connect(menu->addAction("Use Global Tint Opacity"),&QAction::triggered,menu,
+                             [edit]{edit([](auto &next){next.opacity.reset();});});
+        }
         menu->addSeparator();
         QObject::connect(menu->addAction("Reset to Global"),&QAction::triggered,menu,
                          [edit]{edit([](auto &next){next={};});});
@@ -79,6 +133,28 @@ private:
     }
     static QStringList thicknessNames(){return {"1 px","2 px","3 px","4 px","5 px","6 px"};}
     static QStringList styleNames(){return {"Solid","Dashed","Dotted"};}
+    static QStringList layers(){return {"Behind Clips","Above Clips","Above Playhead"};}
+    static void opacity(QMenu &menu,int value,std::function<void(int)> set) {
+        auto *action=new QWidgetAction(&menu);
+        auto *row=new QWidget;
+        auto *layout=new QHBoxLayout(row);
+        auto *slider=new QSlider(Qt::Horizontal,row);
+        slider->setObjectName("openGateDurationTintOpacity");
+        slider->setAccessibleName("Duration Tint Opacity");
+        slider->setRange(0,100);
+        slider->setValue(value);
+        auto *label=new QLabel(QString::number(value)+"%",row);
+        layout->addWidget(new QLabel("Tint Opacity",row));
+        layout->addWidget(slider);
+        layout->addWidget(label);
+        action->setDefaultWidget(row);
+        menu.addAction(action);
+        QObject::connect(slider,&QSlider::valueChanged,row,[slider,label,set](int next){
+            label->setText(QString::number(next)+"%");
+            if(!slider->isSliderDown())set(next);
+        });
+        QObject::connect(slider,&QSlider::sliderReleased,row,[slider,set]{set(slider->value());});
+    }
     static void choices(QMenu &parent,const QString &label,const QStringList &items,int selected,
                         std::function<void(int)> set) {
         auto *menu=parent.addMenu(label);

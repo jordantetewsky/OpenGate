@@ -10,6 +10,16 @@ class MarkerColorMenu {
 public:
     explicit MarkerColorMenu(QObject *owner):rows(owner,"marker-color.preset.","openGateMarkerColor_") {}
     using Place = std::function<void(QAction &,const ColorPreset &,const QString &)>;
+    void preparePalette(QMenu &menu,ColorPalette &palette,const QString &selected,
+                        std::function<void(const ColorPreset &)> choose) {
+        rows.prepare(&menu,palette,selected,[](const ColorPreset &paint){return paint.opaque();},
+            [&palette,choose](const QString &id) {
+                const auto *paint=palette.find(id);
+                if(paint && paint->opaque())choose(*paint);
+            },true);
+        for(auto *action:menu.actions())
+            if(action->property("openGateCommandId").isValid())action->setToolTip("Apply to this marker");
+    }
     void prepareAdd(QMenu &menu,ColorPalette &palette,Place place) {
         const auto title=menu.menuAction()->text().section('\t',0,0).remove('&').trimmed();
         const auto items=menu.actions();
@@ -62,15 +72,11 @@ public:
         QObject::connect(&parent,&QMenu::aboutToHide,menu,&QObject::deleteLater);
         const auto *record=store.find(marker.anchor,marker.native);
         const auto selected=record?record->paint.id:QString{};
-        rows.prepare(menu,palette,selected,[](const ColorPreset &paint){return paint.opaque();},
-            [&palette,&store,marker,current](const QString &id) {
+        preparePalette(*menu,palette,selected,
+            [&store,marker,current](const ColorPreset &paint) {
                 if(!current())return;
-                const auto *paint=palette.find(id);
-                if(!paint)return;
-                store.recolor(marker.anchor,*paint,marker.native,ClipColorFallback::nearest(*paint,MarkerColorCommands::stock()));
-            },true);
-        for(auto *action:menu->actions())
-            if(action->property("openGateCommandId").isValid())action->setToolTip("Apply to this marker");
+                store.recolor(marker.anchor,paint,marker.native,ClipColorFallback::nearest(paint,MarkerColorCommands::stock()));
+            });
         menu->addSeparator();
         auto *reset=menu->addAction("Use Resolve Color");
         reset->setEnabled(record && !record->usesNativeHead());
