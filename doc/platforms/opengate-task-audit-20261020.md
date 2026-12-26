@@ -1,3 +1,27 @@
+## December 25 local startup and marker recovery
+
+Installed `a4c7e298` on `fix/resolve-startup-command-lookup` with Resolve closed.
+Verified 86 payload hashes, three signatures, 57 protected files and the 85-file
+`113ccb57` rollback in transaction `A563DDF0-D1D2-4EF0-8819-2938A0F060A2`.
+Resolve opened the Project Manager with the new build active in process 56751.
+Four prior startup aborts traced to a hidden native keyboard editor created
+by runtime command lookup. The lookup now borrows an open editor or uses
+direct native actions. Qualified commands require an available descriptor.
+
+The marker fixture exercised the native Add Marker menu, one new marker away
+from the playhead, point and duration gradients, clipped ranges, 1 px strokes,
+style inheritance and playhead occlusion. The keyboard fixture covered viewer
+scope, the dedicated command, held-wheel previews and Escape. The viewport
+fixture passed on rerun after cursor-position failures also seen on the prior
+revision. Paired Edit first-open, command descriptors, Speed Editor and
+bootstrap passed. Marker paint remains local to OpenGate.
+
+The paired Edit fixture covers entry and layout dispatch. The numbered Native
+entry contract still requires live pointer, GPU, workspace, remapping and
+Relay checks. Live marker menu placement, duration geometry and Fairlight
+projection remain unverified. Fairlight currently projects stored ruler
+anchors as points. The Edit adapter obtains range width from the graphics item.
+
 ## December 25 manual vertical drag installation
 
 Installed the local Mac candidate `113ccb57` from `fix/manual-trackpad-vertical-drag`
