@@ -11,11 +11,12 @@ public:
     struct Start {
         QWidget *surface=nullptr;
         QPoint global;
+        QPoint destination{};
     };
-    static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection) {
+    static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection,
+                               int direction=0) {
         auto *target=surface(widget,global,false);
         if(!target || selection.isEmpty())return {};
-        if(surface(widget,global,true,&selection))return {target,global};
         const auto *host=dynamic_cast<TimelineContentViewport *>(target->parentWidget());
         Start best;
         int distance=std::numeric_limits<int>::max();
@@ -28,10 +29,14 @@ public:
             const auto visible=host?host->projectGlyph(bounds).intersected(host->visibleTracks()).boundingRect():
                 view->viewportTransform().mapRect(bounds).toAlignedRect().intersected(target->rect());
             if(visible.width()<3 || visible.height()<3)continue;
-            const auto at=target->mapToGlobal(visible.center());
+            const auto cursor=target->mapFromGlobal(global);
+            const auto at=target->mapToGlobal(visible.contains(cursor) && !direction?cursor:visible.center());
             if(!surface(target,at,true,&selection))continue;
             const auto delta=(at-global).manhattanLength();
-            if(delta<distance){best={target,at};distance=delta;}
+            if(delta>=distance)continue;
+            best={target,at};
+            distance=delta;
+            if(direction)best.destination=adjacent(*view,*target,host,at,direction);
         }
         return best;
     }
@@ -55,6 +60,33 @@ public:
         return nullptr;
     }
 private:
+    // Use the actual row heights, including unequal heights and a scaled
+    // presentation. A video drag must never cross into the audio section.
+    static QPoint adjacent(QGraphicsView &view,QWidget &target,const TimelineContentViewport *host,
+                           QPoint global,int direction) {
+        const auto layout=TimelineTrackHeaderLayout::discover(&view);
+        const auto local=target.mapFromGlobal(global);
+        const double y=host?host->nativePoint(local).y():local.y();
+        const TimelineNativeTrackRows::Row *source=nullptr;
+        for(const auto &row:layout.nativeHeaderRows) {
+            if(y<row.viewportBounds.top() || y>=row.viewportBounds.bottom())continue;
+            if(source)return {};
+            source=&row;
+        }
+        if(!source)return {};
+        const TimelineNativeTrackRows::Row *next=nullptr;
+        double nearest=std::numeric_limits<double>::max();
+        for(const auto &row:layout.nativeHeaderRows) {
+            if(row.section!=source->section)continue;
+            const auto distance=direction*(row.unclippedBounds.center().y()-source->unclippedBounds.center().y());
+            if(distance>0 && distance<nearest){next=&row;nearest=distance;}
+        }
+        if(!next)return {};
+        const auto scale=host?host->contentScale():1.;
+        const QPoint drop(local.x(),qRound(next->viewportBounds.center().y()*scale));
+        const auto tracks=host?host->visibleTracks():target.rect();
+        return tracks.contains(drop) && direction*(drop.y()-local.y())>0?target.mapToGlobal(drop):QPoint{};
+    }
     static bool hit(QGraphicsView *view, QPoint point, const QVector<TimelineClipSelection::Clip> *selection) {
         for(int depth=0;view && depth<8;++depth) {
             if(!view->viewport()->rect().contains(point))return false;

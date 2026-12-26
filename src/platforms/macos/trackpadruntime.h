@@ -269,7 +269,7 @@ private:
     void flush() {
         const auto now=TrackpadHardware::now();
         if(commands.page()!=gesturePage || QApplication::activeModalWidget()){blockedUntilLift=contactCount!=0;cancel();return;}
-        if(mouseDrag.active()){mouseDrag.flush();if(!mouseDrag.active())cancel();return;}
+        if(mouseDrag.active()){mouseDrag.flush(qApp->applicationState()==Qt::ApplicationActive);if(!mouseDrag.active())cancel();return;}
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         // A quick lift can arrive before the first queued jog. Admit the
@@ -366,11 +366,12 @@ private:
             if(action.kind==Route::ClipDrag)mode=Mode::Switchable;
             if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
             const int conversion=action.horizontalToVertical*(preferences->value().motion.invert?-1:1);
-            const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips(),conversion);
+            const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips(),conversion,delta);
             if(mode==Mode::Vertical)
                 logEvent("trackpad.vertical-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
                     {"clips",commands.clips().size()},{"reason",error}});
             if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
+            if(conversion)recordDelivery(now,action.label,delta*conversion);
             // Give the drag first refusal on its hold key before keyboard chords.
             if(mode==Mode::Switchable)qApp->installEventFilter(this);
             dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
