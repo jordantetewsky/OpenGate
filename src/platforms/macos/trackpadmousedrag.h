@@ -28,10 +28,21 @@ public:
         const auto cursor=QCursor::pos();
         auto *widget=QApplication::widgetAt(cursor);
         if(TrackpadResolveContext::panelFor(widget)!="timeline")return "Point at the Edit timeline to drag.";
-        surface=TrackpadClipDragTarget::surface(widget,cursor,mode!=Mode::Free,mode==Mode::Horizontal ? &selected : nullptr);
-        if(!surface)return mode==Mode::Horizontal ? "Point at a selected clip to move it." : "Point at the timeline to drag.";
-        const auto event=CGEventCreate(nullptr);if(!event)return "The mouse location is unavailable.";
-        const auto point=CGEventGetLocation(event);CFRelease(event);position=QPointF(point.x,point.y);last=position;
+        if(mode==Mode::Vertical && horizontalToVertical) {
+            const auto start=TrackpadClipDragTarget::selectedStart(widget,cursor,selected);
+            if(!start.surface)return "Select a visible timeline clip for vertical drag.";
+            surface=start.surface;
+            position=start.global;
+        } else {
+            surface=TrackpadClipDragTarget::surface(widget,cursor,mode!=Mode::Free,mode==Mode::Horizontal ? &selected : nullptr);
+            if(!surface)return mode==Mode::Horizontal ? "Point at a selected clip to move it." : "Point at the timeline to drag.";
+            const auto event=CGEventCreate(nullptr);
+            if(!event)return "The mouse location is unavailable.";
+            const auto point=CGEventGetLocation(event);
+            CFRelease(event);
+            position=QPointF(point.x,point.y);
+        }
+        last=position;
         down=post(kCGEventLeftMouseDown);
         if(down)motion.begin(mode,key,horizontalToVertical);
         return down?QString():QString("Could not begin Mouse Drag.");

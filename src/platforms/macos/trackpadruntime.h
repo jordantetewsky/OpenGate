@@ -367,6 +367,9 @@ private:
             if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
             const int conversion=action.horizontalToVertical*(preferences->value().motion.invert?-1:1);
             const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips(),conversion);
+            if(mode==Mode::Vertical)
+                logEvent("trackpad.vertical-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
+                    {"clips",commands.clips().size()},{"reason",error}});
             if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
             // Give the drag first refusal on its hold key before keyboard chords.
             if(mode==Mode::Switchable)qApp->installEventFilter(this);

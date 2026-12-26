@@ -117,6 +117,7 @@ public:
             return picker?&picker->colorPalette():nullptr;
         };
         keyboardInput->markers.playhead=[markerPaint](QWidget *surface){return markerPaint->playheadX(surface);};
+        keyboardInput->markers.currentPaint=[markerPaint](QWidget *surface){return markerPaint->currentPaint(surface);};
         keyboardInput->markers.preview=[markerPaint](const auto &target,const auto *paint) {
             markerPaint->preview(target,paint);
         };

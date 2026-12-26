@@ -126,6 +126,12 @@ int main(int argc, char **argv) {
     const auto selected=Unbound::TimelineClipSelection::selected(view);
     check(DragTarget::surface(layer,layer->mapToGlobal(visibleClip),true,&selected)==layer,
           "moving selected clips accepts a selected clip on the scaled timeline");
+    const auto empty=layer->mapToGlobal({visibleClip.x(),22});
+    const auto startDrag=DragTarget::selectedStart(layer,empty,selected);
+    check(startDrag.surface==layer && DragTarget::surface(layer,startDrag.global,true,&selected)==layer,
+          "vertical drag starts on the selected clip with the pointer over empty space");
+    check(!DragTarget::selectedStart(layer,empty,unselected).surface,
+          "vertical drag never picks an unselected clip");
     delete clip;
     QWheelEvent wheel(QPointF((presentation->headerWidth() + 40) * 2., 130), QPointF(500, 500),
                       QPoint(0, 20), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);

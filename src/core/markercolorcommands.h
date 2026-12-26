@@ -29,6 +29,9 @@ public:
             if(entry.first==name)return stockPreset(name,QColor(entry.second));
         return {};
     }
+    static ColorPreset unknown() {
+        return stockPreset("Unknown",QColor("#a7a7b0"));
+    }
     static bool accepts(const QString &name) {
         if(name=="markAddMarkerCurrentSelected" || name=="markAddMarker")return true;
         for(const auto &entry:stock())if(name==id(entry.first))return true;

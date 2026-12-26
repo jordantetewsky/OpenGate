@@ -56,17 +56,19 @@ inline std::optional<EditMarker> editMarker(QGraphicsObject *marker) {
     const auto tag=address+0x70;
     const auto data=MacNativeActiveTimeline::pointerAt(tag);
     quint32 length=0;
-    char bytes[48]{};
+    char bytes[128]{};
     if(!data || !MacNativeImageVerification::copyMemory(tag+0x2c,&length,sizeof(length)) ||
        !length || length>sizeof(bytes) || !MacNativeImageVerification::copyMemory(data,bytes,length))
         return EditMarker{*frame,{}};
-    auto color=QString::fromLatin1(bytes,int(length));
+    auto color=QString::fromLatin1(bytes,int(length)).section('/',-1).section('.',0,0);
     for(const auto &prefix:QStringList{"MarkerColor_","Marker_","Marker"}) {
         if(!color.startsWith(prefix))continue;
         color.remove(0,prefix.size());
         break;
     }
-    if(!MarkerColorCommands::accepts(MarkerColorCommands::id(color)))color.clear();
+    for(const auto &entry:MarkerColorCommands::stock())
+        if(entry.first.compare(color,Qt::CaseInsensitive)==0)return EditMarker{*frame,entry.first};
+    color.clear();
     return EditMarker{*frame,color};
 }
 inline QString clipId(QGraphicsObject *container) {

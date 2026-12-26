@@ -2,6 +2,7 @@
 #include "../../../src/core/markerpaintlayer.h"
 #include "../../../src/core/markerlinemenu.h"
 #include "../../../src/core/markercolormenu.h"
+#include "../../../src/core/markermove.h"
 #include "../../../src/platforms/macos/nativemarkeridentity.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include <QLineEdit>
@@ -87,6 +88,34 @@ int main(int argc,char **argv) {
     }
     assert(store.assign(ruler,&gradient,"Blue"));
     assert(store.assign(clip,&gradient,"Blue"));
+    {
+        const MarkerAnchor original{"drag",{},6},other{"drag",{},8},moved{"drag",{},7};
+        assert(store.assign(original,&gradient,"Blue"));
+        MarkerLineOverrides line;
+        line.thickness=2;
+        line.tint=true;
+        assert(store.overrideLine(original,line));
+        const auto color=MarkerColorCommands::reference("Blue");
+        assert(color && store.assign(other,&*color,"Blue"));
+        MarkerPresentation before;
+        before.markers.append({original,QRectF(44,1,12,15),"Blue"});
+        before.markers.append({other,QRectF(144,1,12,15),"Blue"});
+        auto after=before;
+        after.markers[0].anchor=moved;
+        after.markers[0].duration=QRectF(90,1,40,15);
+        after.markers[0].visibleDuration=after.markers[0].duration;
+        MarkerMove drag(store);
+        drag.begin(before,before.markers[0]);
+        drag.project(after);
+        assert(after.markers[0].paintSource && !store.find(moved));
+        drag.release();
+        drag.project(after);
+        MarkerPaintStore reopened(temp.path());
+        assert(!reopened.find(original) && reopened.find(moved)->paint==gradient);
+        assert(reopened.find(moved)->line.thickness==2 && reopened.find(moved)->line.tint==true);
+        assert(reopened.find(other)->paint==*color && !store.relocate(moved,other));
+        assert(!store.relocate(moved,{"drag","clip",7}));
+    }
     QMenu context;
     MarkerLineMenu::individual(context,store,ruler,"Blue",true);
     rows=context.actions().first()->menu()->actions();
@@ -221,6 +250,19 @@ int main(int argc,char **argv) {
     assert(image.pixelColor(50,7).alpha()==0);
     const auto clicked=layer.markerAt(layer.mapToGlobal({50,7}));
     assert(clicked && clicked->anchor.key()==ruler.key());
+    for(const auto scale:{.7,1.,2.,3.}) {
+        const auto point=MarkerProjection::fromBounds(ruler,{},QRectF(44*scale,scale,12*scale,15*scale),
+                                                       QRect(0,0,1440,100),scale);
+        assert(point.duration.isEmpty() && point.head.center().x()==50*scale);
+        const auto range=MarkerProjection::fromBounds(ruler,"Blue",QRectF(44*scale,scale,140*scale,15*scale),
+                                                       QRect(0,0,1440,100),scale);
+        assert(range.duration.width()==140*scale && !range.head.isEmpty());
+        frame.markers[0]=point;
+        draw();
+        assert(layer.markerAt(layer.mapToGlobal(point.head.center().toPoint())));
+        assert(image.pixelColor(qRound(50*scale),17).alpha()>0);
+    }
+    frame.markers[0]=*clicked;
     QMenu nativeMenu;
     MarkerLineMenu::individual(nativeMenu,store,ruler,"Blue");
     nativeMenu.actions().first()->menu()->actions()[1]->menu()->actions()[4]->trigger();
@@ -230,6 +272,16 @@ int main(int argc,char **argv) {
     solid.name="Solid";
     assert(palette.replace({{{"custom","Custom"}},{gradient,solid}}).isEmpty());
     MarkerColorMenu colors(&nativeMenu);
+    qputenv("OPENGATE_MARKER_DIALOG_FILE",temp.filePath("MarkerDialog.json").toUtf8());
+    ColorPalette dialogPalette(temp.filePath("MarkerColors.json"));
+    auto many=palette.state();
+    for(int i=0;i<24;++i) {
+        auto copy=solid;
+        copy.id="solid-"+QString::number(i);
+        copy.name=copy.id;
+        many.presets.append(copy);
+    }
+    assert(dialogPalette.replace(many).isEmpty());
     for(const auto action:{"Cancel","Remove","Done"}) {
         QDialog dialog;
         dialog.setObjectName("UiTagNote");
@@ -242,25 +294,28 @@ int main(int argc,char **argv) {
         remove.setObjectName("m_DeleteButton");
         remove.setGeometry(20,10,145,24);
         done.setGeometry(258,10,145,24);
+        dialog.setFixedSize(423,100);
         dialog.show();
         int commits=0;
-        NativeMarkerDialog::attach(dialog,palette,"solid",[&](const ColorPreset &paint){
+        NativeMarkerDialog::attach(dialog,dialogPalette,"solid",[&](const ColorPreset &paint){
             assert(paint==gradient);
             ++commits;
         });
-        auto *button=footer.findChild<QToolButton *>("openGateMarkerPalette");
-        assert(button && button->isVisible() && !button->geometry().intersects(remove.geometry()) &&
-               !button->geometry().intersects(done.geometry()));
-        auto *paletteMenu=button->menu();
-        paletteMenu->aboutToShow();
-        int count=0;
-        for(auto *item:paletteMenu->actions()) {
-            if(!item->property("openGateCommandId").isValid())continue;
-            ++count;
-            if(item->property("openGateCommandId")=="marker-color.preset.solid")assert(item->isChecked());
-            if(item->property("openGateCommandId")=="marker-color.preset.sunset")item->trigger();
-        }
-        assert(count==2 && commits==0);
+        QApplication::processEvents();
+        auto *strip=dialog.findChild<QScrollArea *>("openGateMarkerPalette");
+        assert(strip && strip->isVisible() && !strip->geometry().intersects(footer.geometry()));
+        assert(strip->findChildren<QToolButton *>().size()==26);
+        auto *first=strip->findChild<QToolButton *>("openGateMarkerSwatch_solid");
+        auto *last=strip->findChild<QToolButton *>("openGateMarkerSwatch_solid-23");
+        assert(first && first->isChecked() && last);
+        if(QString(action)=="Cancel") {
+            assert(last->y()>first->y());
+            dialog.resize(680,220);
+            QApplication::processEvents();
+        } else assert(dialog.size()==QSize(680,220));
+        assert(last->y()==first->y());
+        strip->findChild<QToolButton *>("openGateMarkerSwatch_sunset")->click();
+        assert(commits==0);
         if(QString(action)=="Done")done.click();
         else if(QString(action)=="Remove")remove.click();
         dialog.reject();
@@ -300,6 +355,9 @@ int main(int argc,char **argv) {
     bool current=true;
     colors.prepare(nativeMenu,palette,store,*clicked,[&]{return current;});
     auto *menu=nativeMenu.actions().last()->menu();
+    int stockCount=0;
+    for(auto *action:menu->actions())if(action->objectName().startsWith("openGateMarkerStock_"))++stockCount;
+    assert(stockCount==16);
     const auto actionFor=[&](const QString &id)->QAction *{
         for(auto *action:menu->actions())
             if(action->property("openGateCommandId")=="marker-color.preset."+id)return action;

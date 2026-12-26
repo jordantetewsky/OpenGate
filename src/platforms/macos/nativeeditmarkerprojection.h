@@ -44,26 +44,13 @@ public:
                     clipId=MacNativeMarkerIdentity::clipId(container);
                     if(clipId.isEmpty())continue;
                 } else if(view!=root)continue;
-                auto head=bounds.boundingRect();
-                if(head.isEmpty())continue;
-                // Only the leading glyph owns the line. Keep the entire
-                // range for paint, including the portion behind the header.
+                const auto visible=bounds.boundingRect().intersected(surface()->rect());
+                if(visible.isEmpty())continue;
+                // Keep the full range for both boundaries and the gradient.
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):
                                          root->viewportTransform().mapRect(scene);
-                const bool duration=full.width()>full.height()*2;
-                const auto visible=head.intersected(surface()->rect());
-                if(duration)head=full.toAlignedRect();
-                const int glyphHeight=qMin(head.height(),qRound(16*(viewport?viewport->headerScale():1.)));
-                const int glyphWidth=qMin(head.width(),qRound(glyphHeight*.8));
-                const int left=duration ? head.left() : head.center().x()-glyphWidth/2;
-                head=QRect(left,head.bottom()-glyphHeight+1,glyphWidth,glyphHeight);
-                MarkerProjection marker{{timeline,clipId,native->frame},head,native->color};
-                if(duration) {
-                    marker.duration=full;
-                    marker.visibleDuration=visible;
-                    if(!visible.contains(head.center()))marker.head={};
-                }
-                result.markers.append(marker);
+                result.markers.append(MarkerProjection::fromBounds({timeline,clipId,native->frame},
+                    native->color,full,visible,viewport?viewport->contentScale():1.));
             }
         };
         visit(root,items);
@@ -81,7 +68,9 @@ public:
         std::optional<MarkerProjection> found;
         for(const auto &cursor:presentation.playhead) {
             for(const auto &marker:presentation.markers) {
-                if(marker.anchor.clip!=clipId || qAbs(cursor.center().x()-marker.head.center().x())>2)continue;
+                if(marker.anchor.clip!=clipId || marker.head.isEmpty())continue;
+                const qreal x=marker.duration.isEmpty()?marker.head.center().x():marker.duration.left();
+                if(qAbs(cursor.center().x()-x)>qMax(2.,marker.head.width()*.5))continue;
                 if(found && found->anchor.frame!=marker.anchor.frame)return {};
                 found=marker;
             }

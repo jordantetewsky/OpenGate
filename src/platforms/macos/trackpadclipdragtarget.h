@@ -8,6 +8,33 @@ namespace Unbound {
 // input, then follow Resolve's nested graphics views to the native clip.
 class TrackpadClipDragTarget {
 public:
+    struct Start {
+        QWidget *surface=nullptr;
+        QPoint global;
+    };
+    static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection) {
+        auto *target=surface(widget,global,false);
+        if(!target || selection.isEmpty())return {};
+        if(surface(widget,global,true,&selection))return {target,global};
+        const auto *host=dynamic_cast<TimelineContentViewport *>(target->parentWidget());
+        Start best;
+        int distance=std::numeric_limits<int>::max();
+        for(const auto &clip:selection) {
+            auto *view=clip.timeline.data();
+            if(!view || !clip.surface || !clip.object || !clip.object->isVisible() ||
+               TimelineContentViewport::displayFor(view)!=target)continue;
+            const auto bounds=TimelineClipSelection::rootBounds(view,clip.surface,clip.object->sceneBoundingRect());
+            if(bounds.isEmpty())continue;
+            const auto visible=host?host->projectGlyph(bounds).intersected(host->visibleTracks()).boundingRect():
+                view->viewportTransform().mapRect(bounds).toAlignedRect().intersected(target->rect());
+            if(visible.width()<3 || visible.height()<3)continue;
+            const auto at=target->mapToGlobal(visible.center());
+            if(!surface(target,at,true,&selection))continue;
+            const auto delta=(at-global).manhattanLength();
+            if(delta<distance){best={target,at};distance=delta;}
+        }
+        return best;
+    }
     static QWidget *surface(QWidget *widget, QPoint global, bool requireClip,
                             const QVector<TimelineClipSelection::Clip> *selection=nullptr) {
         for(auto *parent=widget;parent;parent=parent->parentWidget()) {

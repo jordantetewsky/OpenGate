@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "../../core/markercolormenu.h"
+#include "../../core/markerswatchstrip.h"
+#include "../../core/atomicjsonfile.h"
+#include "../../core/settingsprofile.h"
+#include <QBoxLayout>
 #include <QDialog>
-#include <QToolButton>
+#include <QSizeGrip>
 #include <QTimer>
 
 namespace Unbound {
-// Borrow the gap between Remove Marker and Done in Resolve's marker editor.
-// A menu choice is a draft until the native editor accepts the change.
+// Expand the existing native editor. Resolve keeps its own fields, color
+// buttons, acceptance signals and popup anchor.
 class NativeMarkerDialog : public QObject {
 public:
     using Commit=std::function<void(const ColorPreset &)>;
     static void attach(QWidget &dialog,ColorPalette &palette,QString current,Commit commit) {
         if(dialog.objectName()!="UiTagNote" || !dialog.findChild<QWidget *>("m_MarkerNameValueEdit"))return;
         auto *footer=dialog.findChild<QWidget *>("framePopupBtns");
-        if(!footer || footer->findChild<QToolButton *>("openGateMarkerPalette"))return;
+        if(!footer || dialog.findChild<QWidget *>("openGateMarkerPalette"))return;
         auto *remove=footer->findChild<QAbstractButton *>("m_DeleteButton");
         if(!remove)return;
         QAbstractButton *done=nullptr;
@@ -23,44 +26,54 @@ public:
             if(done)return;
             done=button;
         }
-        if(!done)return;
-        new NativeMarkerDialog(dialog,*footer,*remove,*done,palette,std::move(current),std::move(commit));
+        if(done)new NativeMarkerDialog(dialog,*footer,*remove,*done,palette,std::move(current),std::move(commit));
     }
 private:
-    QPointer<QWidget> dialog;
-    QPointer<QAbstractButton> remove,done;
-    QPointer<QToolButton> button;
-    MarkerColorMenu colors{this};
-    QString selected;
+    QPointer<QWidget> dialog,footer;
+    QPointer<MarkerSwatchStrip> strip;
+    QPointer<QSizeGrip> grip;
+    const QString path=qEnvironmentVariable("OPENGATE_MARKER_DIALOG_FILE",settingsProfilePath("MarkerDialog.json"));
+    QSize original,minimum,maximum;
+    QRect footerBounds;
+    QLayout::SizeConstraint constraint=QLayout::SetDefaultConstraint;
     std::optional<ColorPreset> draft;
     Commit commit;
-    NativeMarkerDialog(QWidget &window,QWidget &footer,QAbstractButton &left,QAbstractButton &right,
+    bool managed=false,arranging=false;
+    NativeMarkerDialog(QWidget &window,QWidget &buttons,QAbstractButton &remove,QAbstractButton &done,
                        ColorPalette &palette,QString current,Commit apply)
-        :QObject(&window),dialog(&window),remove(&left),done(&right),button(new QToolButton(&footer)),
-         selected(std::move(current)),commit(std::move(apply)) {
-        button->setObjectName("openGateMarkerPalette");
-        button->setText("Colors");
-        button->setAccessibleName("Color Manager");
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setPopupMode(QToolButton::InstantPopup);
-        auto *menu=new QMenu(button);
-        menu->setProperty("unboundOwnMenu",true);
-        button->setMenu(menu);
-        connect(menu,&QMenu::aboutToShow,this,[this,menu,&palette]{
-            colors.preparePalette(*menu,palette,selected,[this](const ColorPreset &paint){
-                draft=paint;
-                selected=paint.id;
-                button->setToolTip(paint.name);
-                button->setText(button->fontMetrics().elidedText(paint.name,Qt::ElideRight,button->width()-18));
-            });
-        });
-        connect(remove,&QAbstractButton::pressed,this,[this]{draft.reset();});
-        connect(done,&QAbstractButton::clicked,this,[this]{accept();});
+        :QObject(&window),dialog(&window),footer(&buttons),grip(new QSizeGrip(&window)),
+         original(window.size()),minimum(window.minimumSize()),maximum(window.maximumSize()),
+         footerBounds(buttons.geometry()),commit(std::move(apply)) {
+        strip=new MarkerSwatchStrip(&window,palette,current,[this](const ColorPreset &paint){draft=paint;});
+        auto *layout=qobject_cast<QBoxLayout *>(buttons.parentWidget()->layout());
+        if(layout && layout->indexOf(&buttons)>=0 && layout->direction()==QBoxLayout::TopToBottom) {
+            layout->insertWidget(layout->indexOf(&buttons),strip);
+            managed=true;
+        }
+        connect(&remove,&QAbstractButton::pressed,this,[this]{draft.reset();});
+        connect(&done,&QAbstractButton::clicked,this,[this]{accept();});
         if(auto *native=qobject_cast<QDialog *>(&window))
             connect(native,&QDialog::accepted,this,[this]{accept();});
         window.installEventFilter(this);
-        footer.installEventFilter(this);
+        if(window.layout()) {
+            constraint=window.layout()->sizeConstraint();
+            window.layout()->setSizeConstraint(QLayout::SetNoConstraint);
+        }
+        window.setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+        const auto base=original.expandedTo(QSize(320,footerBounds.bottom()+1));
+        window.setMinimumSize(base.width(),base.height()+strip->heightForWidth(base.width()-40));
+        QFile file(path);
+        QSize restored;
+        if(file.open(QIODevice::ReadOnly) && file.size()<1024) {
+            const auto value=QJsonDocument::fromJson(file.readAll()).object();
+            restored=QSize(value["width"].toInt(),value["height"].toInt());
+        }
+        window.resize(restored.boundedTo(QSize(1400,1000)).expandedTo(window.minimumSize()));
+        grip->resize(grip->sizeHint());
         arrange();
+        strip->show();
+        grip->show();
+        grip->raise();
     }
     void accept() {
         if(!draft)return;
@@ -69,19 +82,39 @@ private:
         commit(paint);
     }
     void arrange() {
-        if(!button || !remove || !done)return;
-        const int left=remove->geometry().right()+5;
-        const int width=done->geometry().left()-left-4;
-        button->setVisible(width>=48);
-        if(width>=48)button->setGeometry(left,done->y(),width,done->height());
+        if(!dialog || !footer || !strip || !grip || arranging)return;
+        arranging=true;
+        const auto width=dialog->width();
+        const auto height=strip->heightForWidth(width-40);
+        if(managed) {
+            strip->setFixedHeight(height);
+        } else {
+            const int top=footerBounds.top();
+            strip->setGeometry(20,top,width-40,height);
+            footer->move(footerBounds.left(),top+height);
+        }
+        grip->move(width-grip->width(),dialog->height()-grip->height());
+        arranging=false;
     }
     bool eventFilter(QObject *object,QEvent *event) override {
         if(object==dialog && event->type()==QEvent::Hide) {
-            if(button)button->deleteLater();
+            AtomicJsonFile::write(path,{{"width",dialog->width()},{"height",dialog->height()}});
+            dialog->removeEventFilter(this);
+            if(strip) {
+                if(managed && footer && footer->parentWidget()->layout())
+                    footer->parentWidget()->layout()->removeWidget(strip);
+                strip->hide();
+                strip->setObjectName({});
+                strip->deleteLater();
+            }
+            if(grip)grip->deleteLater();
+            if(footer && !managed)footer->setGeometry(footerBounds);
+            if(dialog->layout())dialog->layout()->setSizeConstraint(constraint);
+            dialog->setMinimumSize(minimum);
+            dialog->setMaximumSize(maximum);
+            dialog->resize(original);
             deleteLater();
-        } else if(event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest) {
-            QTimer::singleShot(0,this,[this]{arrange();});
-        }
+        } else if(object==dialog && event->type()==QEvent::Resize)arrange();
         return false;
     }
 };

@@ -48,7 +48,9 @@ protected:
     {
         if (event->type() != QEvent::Show) return false;
         auto menu = qobject_cast<QMenu *>(object);
-        if (!menu || menu->property("unboundOwnMenu").toBool()) return false;
+        if (!menu) return false;
+        for(auto *parent=menu;parent;parent=qobject_cast<QMenu *>(parent->parentWidget()))
+            if(parent->property("unboundOwnMenu").toBool())return false;
         prepareMenu(menu);
         return false;
     }

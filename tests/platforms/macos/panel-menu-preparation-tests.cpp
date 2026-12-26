@@ -31,6 +31,13 @@ int main(int argc,char **argv) {
     }
     auto command=menus[0]->findChild<QAction *>("unboundDockPanel");
     check(command&&command->isVisible(),"parented and attached owner is usable");
+    auto *marker=menus[0]->addMenu("Marker Lines");
+    marker->setProperty("unboundOwnMenu",true);
+    auto *style=marker->addMenu("Style");
+    style->addAction("Solid");
+    QEvent markerShow(QEvent::Show);
+    QApplication::sendEvent(style,&markerShow);
+    check(style->actions().size()==1,"marker submenus never acquire panel controls");
     if(!command)return 1;
     buttons[1]->setMenu(menus[0]);registry.wire();
     check(!command->isVisible(),"conflicting attached owner is rejected despite known parent");

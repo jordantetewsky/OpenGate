@@ -77,14 +77,14 @@ public:
     static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,
                            const QString &native={},bool duration=false) {
         const auto *record=store.find(anchor,native);
-        const auto stock=MarkerColorCommands::reference(native);
-        if((!record && !stock) || !anchor.clip.isEmpty())return;
+        const auto stock=MarkerColorCommands::reference(native).value_or(MarkerColorCommands::unknown());
+        if(!anchor.clip.isEmpty())return;
         auto *menu=create(parent,"Marker Line");
         if(!menu)return;
         const auto line=record?record->line:MarkerLineOverrides{};
         const auto edit=[&store,anchor,native,stock](auto change){
             const auto *current=store.find(anchor,native);
-            if(!current && stock && store.assign(anchor,&*stock,native))current=store.find(anchor,native);
+            if(!current && store.assign(anchor,&stock,native.isEmpty()?"Unknown":native))current=store.find(anchor,native);
             if(!current)return;
             auto next=current->line;
             change(next);
@@ -158,6 +158,7 @@ private:
     static void choices(QMenu &parent,const QString &label,const QStringList &items,int selected,
                         std::function<void(int)> set) {
         auto *menu=parent.addMenu(label);
+        menu->setProperty("unboundOwnMenu",true);
         auto *group=new QActionGroup(menu);
         for(int i=0;i<items.size();++i) {
             auto *action=menu->addAction(items[i]);

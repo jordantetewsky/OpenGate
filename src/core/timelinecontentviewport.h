@@ -135,6 +135,7 @@ public:
     double headerOffset() const { return geometry.offset; }
     bool headerPinned() const { return pinned; }
     double headerScalePreference() const {return requestedHeaderScale;}
+    double contentScale() const {return factor;}
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QPointF nativePoint(QPointF point) const {

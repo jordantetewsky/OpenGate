@@ -15,11 +15,28 @@ struct MarkerProjection {
     QString native;
     QRectF duration{};
     QRectF visibleDuration{};
+    std::optional<MarkerAnchor> paintSource{};
+    static MarkerProjection fromBounds(MarkerAnchor anchor,QString native,QRectF full,QRect visible,qreal scale) {
+        MarkerProjection marker{std::move(anchor),{},std::move(native)};
+        if(full.isEmpty() || visible.isEmpty())return marker;
+        const qreal height=qMin(full.height(),16*scale);
+        const qreal width=qMin(full.width(),height*.8);
+        const bool range=full.width()>full.height()*2;
+        const auto left=range?full.left():full.center().x()-width*.5;
+        const QRectF head(left,full.bottom()-height,width,height);
+        if(visible.contains(head.center().toPoint()))marker.head=head;
+        if(range) {
+            marker.duration=full;
+            marker.visibleDuration=visible;
+        }
+        return marker;
+    }
     MarkerSpan span() const {return {head,duration,visibleDuration};}
     bool operator==(const MarkerProjection &other) const {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
-               visibleDuration==other.visibleDuration;
+               visibleDuration==other.visibleDuration && paintSource.has_value()==other.paintSource.has_value() &&
+               (!paintSource || paintSource->key()==other.paintSource->key());
     }
 };
 struct MarkerPresentation {
@@ -122,9 +139,12 @@ public:
     std::optional<MarkerProjection> markerAt(QPoint global) const {
         const auto at=mapFromGlobal(global);
         for(const auto &marker:presentation.markers)
-            if(marker.head.contains(at) || marker.visibleDuration.contains(at))return marker;
+            if(marker.head.contains(at))return marker;
+        for(const auto &marker:presentation.markers)
+            if(marker.visibleDuration.contains(at))return marker;
         return {};
     }
+    const MarkerPresentation &current() const {return presentation;}
     std::optional<int> playheadX() const {
         const auto visible=presentation.playhead.intersected(presentation.tracks);
         if(visible.isEmpty())return {};
@@ -181,6 +201,8 @@ private:
     std::optional<Preview> temporary;
     QRegion coverage,damage,foreground;
     std::optional<MarkerPaintRecord> paintFor(const MarkerProjection &marker) {
+        if(marker.paintSource)
+            if(const auto *record=records.find(*marker.paintSource))return *record;
         if(temporary && temporary->anchor.timeline==marker.anchor.timeline &&
            temporary->anchor.key()==marker.anchor.key()) {
             const auto *saved=records.find(marker.anchor,marker.native);
@@ -190,7 +212,7 @@ private:
         if(presentation.fairlight || !marker.anchor.clip.isEmpty())return {};
         if(const auto stock=MarkerColorCommands::reference(marker.native))
             return MarkerPaintRecord{*stock,marker.native,{}};
-        return {};
+        return MarkerPaintRecord{MarkerColorCommands::unknown(),"Unknown",{}};
     }
     MarkerLine style(const MarkerPaintRecord &record) const {
         const auto display=ColorDisplaySettings::shared();

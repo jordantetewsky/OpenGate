@@ -71,7 +71,19 @@ public:
         menu->setProperty("unboundOwnMenu",true);
         QObject::connect(&parent,&QMenu::aboutToHide,menu,&QObject::deleteLater);
         const auto *record=store.find(marker.anchor,marker.native);
-        const auto selected=record?record->paint.id:QString{};
+        const auto selected=record?record->paint.id:"resolve-marker-"+marker.native.toLower();
+        menu->addSection("Resolve");
+        for(const auto &entry:MarkerColorCommands::stock()) {
+            const auto paint=MarkerColorCommands::stockPreset(entry.first,QColor(entry.second));
+            auto *action=IsolatedNativeAction::create(entry.first,menu,[&store,marker,current,paint]{
+                if(current())store.recolor(marker.anchor,paint,marker.native,paint.name);
+            });
+            action->setCheckable(true);
+            action->setChecked(selected==paint.id);
+            action->setObjectName("openGateMarkerStock_"+entry.first);
+            menu->addAction(action);
+            new MenuActionColorSwatch(menu,action,paint);
+        }
         preparePalette(*menu,palette,selected,
             [&store,marker,current](const ColorPreset &paint) {
                 if(!current())return;
@@ -80,8 +92,13 @@ public:
         menu->addSeparator();
         auto *reset=menu->addAction("Use Resolve Color");
         reset->setEnabled(record && !record->usesNativeHead());
-        QObject::connect(reset,&QAction::triggered,menu,[&store,anchor=marker.anchor,current]{
-            if(current())store.assign(anchor,nullptr,{});
+        QObject::connect(reset,&QAction::triggered,menu,[&store,marker,current]{
+            if(!current())return;
+            const auto *saved=store.find(marker.anchor,marker.native);
+            if(!saved)return;
+            const auto native=marker.native.isEmpty()?saved->native:marker.native;
+            const auto paint=MarkerColorCommands::reference(native).value_or(MarkerColorCommands::unknown());
+            store.assign(marker.anchor,&paint,native);
         });
     }
 private:

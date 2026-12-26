@@ -31,7 +31,7 @@ public:
         if(!anchor.valid())return nullptr;
         const auto &rows=load(anchor.timeline).rows;
         const auto it=rows.constFind(anchor.key());
-        if(it==rows.cend() || (!native.isEmpty() && it->native!=native))return nullptr;
+        if(it==rows.cend() || (!native.isEmpty() && it->native!="Unknown" && it->native!=native))return nullptr;
         return &it.value();
     }
     bool assign(const MarkerAnchor &anchor,const ColorPreset *paint,const QString &native) {
@@ -52,6 +52,17 @@ public:
         const auto *existing=find(anchor,native);
         const auto original=native.isEmpty() && existing?existing->native:native;
         return assign(anchor,&paint,original.isEmpty()?fallback:original);
+    }
+    bool relocate(const MarkerAnchor &from,const MarkerAnchor &to) {
+        if(!from.valid() || !to.valid() || from.timeline!=to.timeline || from.clip!=to.clip)return false;
+        auto &document=load(from.timeline);
+        if(!document.valid || !document.rows.contains(from.key()))return false;
+        if(from.key()==to.key())return true;
+        if(document.rows.contains(to.key()))return false;
+        auto next=document.rows;
+        const auto paint=next.take(from.key());
+        next.insert(to.key(),paint);
+        return save(to,document,next);
     }
     bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value) {
         const auto *record=find(anchor);

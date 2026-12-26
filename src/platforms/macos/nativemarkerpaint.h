@@ -5,6 +5,7 @@
 #include "nativemarkerdialog.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerlinemenu.h"
+#include "../../core/markermove.h"
 #include "../../core/markercolormenu.h"
 #include "../../core/nativeeditmenutarget.h"
 #include <QContextMenuEvent>
@@ -27,6 +28,19 @@ public:
         schedule(true);
     }
     std::function<ColorPalette *()> palette;
+    std::optional<ColorPreset> currentPaint(QWidget *surface) {
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        if(timeline.isEmpty())return {};
+        if(auto *view=editView(surface)) {
+            const auto marker=NativeEditMarkerProjection(view).target(timeline);
+            if(!marker)return {};
+            if(const auto *record=records.find(marker->anchor,marker->native))return record->paint;
+            return MarkerColorCommands::reference(marker->native);
+        }
+        if(const auto marker=NativeFairlightMarkerProjection::target(surface,timeline))
+            if(const auto *record=records.find(*marker))return record->paint;
+        return {};
+    }
     std::optional<int> playheadX(QWidget *surface) {
         if(!layer || layer->parentWidget()!=surface)refresh(true);
         if(layer && layer->parentWidget()==surface)return layer->playheadX();
@@ -97,9 +111,33 @@ protected:
         const auto type=event->type();
         if(type!=QEvent::Show && type!=QEvent::Hide && type!=QEvent::Paint &&
            type!=QEvent::Resize && type!=QEvent::ContextMenu && type!=QEvent::MouseButtonPress &&
-           type!=QEvent::MouseButtonDblClick)return false;
+           type!=QEvent::MouseButtonDblClick && type!=QEvent::MouseButtonRelease)return false;
         auto *widget=qobject_cast<QWidget *>(object);
         if(!widget || widget==layer)return false;
+        if(type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick || type==QEvent::ContextMenu) {
+            // The managed viewport forwards a second event with native
+            // coordinates. Only the presentation has the physical hit point.
+            if(auto *view=editView(widget)) {
+                auto *surface=NativeEditMarkerProjection(view).surface();
+                if(surface!=view->viewport() && widget!=surface && !surface->isAncestorOf(widget))return false;
+            }
+        }
+        if(type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
+            move.cancel();
+            if(auto *view=editView(widget)) {
+                const auto surface=NativeEditMarkerProjection(view).surface();
+                if(layer && layer->parentWidget()==surface) {
+                    const auto marker=layer->markerAt(static_cast<QMouseEvent *>(event)->globalPos());
+                    if(marker)move.begin(layer->current(),*marker);
+                }
+            }
+        }
+        if(type==QEvent::MouseButtonRelease && move.active() &&
+           static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
+            const auto token=move.release();
+            schedule(true);
+            QTimer::singleShot(120,this,[this,token]{move.expire(token);});
+        }
         if(type==QEvent::Show && widget->objectName()=="UiTagNote") {
             prepareDialog(*widget);
             return false;
@@ -141,6 +179,7 @@ protected:
     }
 private:
     MarkerPaintStore records;
+    MarkerMove move{records};
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
     QPointer<QGraphicsView> activeView;
@@ -265,6 +304,7 @@ private:
                     NativeEditMarkerProjection edit(activeView);
                     surface=edit.surface();
                     projection=edit.collect(timeline);
+                    move.project(projection);
                 }
             } else if(page=="fairlight") {
                 surface=main->findChild<QWidget *>("FL Timeline");

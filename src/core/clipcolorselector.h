@@ -64,7 +64,19 @@ public:
         swatches=selection.swatches(palette);
         if(swatches.isEmpty())return false;
         const auto name=selection.command.mid(QStringLiteral("markAddMarker").size());
-        const auto initial=name.isEmpty() || name=="CurrentSelected" ? lastMarker : "resolve-marker-"+name.toLower();
+        auto initial=name.isEmpty() || name=="CurrentSelected" ? lastMarker : "resolve-marker-"+name.toLower();
+        if(selection.currentPaint) {
+            const auto current=selection.currentPaint(selection.surface);
+            if(current) {
+                initial=current->id;
+                const auto found=std::find_if(swatches.cbegin(),swatches.cend(),
+                    [&](const auto &swatch){return swatch.paint==*current;});
+                if(found==swatches.cend()) {
+                    const auto fallback=ClipColorFallback::nearest(*current,MarkerColorCommands::stock());
+                    swatches.prepend({*current,"Current",fallback});
+                }
+            }
+        }
         marker=std::move(selection);
         return begin(marker->surface,nullptr,initial);
     }

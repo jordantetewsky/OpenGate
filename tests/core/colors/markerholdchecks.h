@@ -102,9 +102,12 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     assert(MarkerColorCommands::shortcut({"Viewer.Context_markerColorBlue","editUndo"},"edit",QKeySequence("M")).isEmpty());
     assert(MarkerColorCommands::shortcut({"OpenGate - Add-Edit Marker Color"},"edit")=="marker-color.selector");
     assert(input.markers.available());
+    input.markers.currentPaint=[gradient](QWidget *){return gradient;};
     input.markers.openSelector();
     assert(selector.pickingMarker());
+    assert(frame.swatches[frame.index].paint==gradient);
     selector.cancel();
+    input.markers.currentPaint={};
     for(const QString &label:{"Viewer.Context_markerColorBlue","OpenGate - Add-Edit Marker Color"}) {
         input.markers.shortcut=[label](const QKeySequence &key,const QString &page) {
             return key==QKeySequence("M")?MarkerColorCommands::shortcut({label},page,key):QString();
