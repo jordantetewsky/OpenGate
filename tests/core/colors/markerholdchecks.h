@@ -89,12 +89,12 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     assert(!frame.active && delivered.size()==2);
     assert(MarkerColorCommands::shortcut({"Viewer.Context_markerColorBlue"},"edit",QKeySequence("M"))=="markAddMarkerBlue");
     assert(MarkerColorCommands::shortcut({"Viewer.Context_markerColorBlue","editUndo"},"edit",QKeySequence("M")).isEmpty());
-    assert(MarkerColorCommands::shortcut({"OpenGate - Marker Color Selector"},"edit")=="marker-color.selector");
+    assert(MarkerColorCommands::shortcut({"OpenGate - Add-Edit Marker Color"},"edit")=="marker-color.selector");
     assert(input.markers.available());
     input.markers.openSelector();
     assert(selector.pickingMarker());
     selector.cancel();
-    for(const QString &label:{"Viewer.Context_markerColorBlue","OpenGate - Marker Color Selector"}) {
+    for(const QString &label:{"Viewer.Context_markerColorBlue","OpenGate - Add-Edit Marker Color"}) {
         input.markers.shortcut=[label](const QKeySequence &key,const QString &page) {
             return key==QKeySequence("M")?MarkerColorCommands::shortcut({label},page,key):QString();
         };

@@ -15,7 +15,7 @@ public:
         : dispatch(std::move(dispatch)) {}
     static QString id(const QString &color) {return "markAddMarker"+color;}
     static QString selectorId(){return "marker-color.selector";}
-    static QString selectorLabel(){return "Marker Color Selector";}
+    static QString selectorLabel(){return "Add / Edit Marker Color";}
     static ColorPreset stockPreset(const QString &name,QColor color) {
         ColorPreset preset;
         preset.name=name;
@@ -45,7 +45,7 @@ public:
             }
             if(!NativeShortcutContext::active(owner,page,page=="edit"?"frameConformTimelines":"FL Timeline"))continue;
             if(!found.isEmpty())return {};
-            if(owner=="OpenGate - "+selectorLabel())found=selectorId();
+            if(owner=="OpenGate - "+selectorLabel().replace(" / ","-"))found=selectorId();
             else if(accepts(owner))found=owner;
             else return {};
         }
