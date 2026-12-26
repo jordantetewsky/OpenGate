@@ -1,3 +1,22 @@
+## Marker display candidate 23968897
+
+Built the signed local Mac package on `feature/marker-display-controls`.
+Verified 86 payload files and signatures against the expanded package.
+The installed build is `f811e319`.
+
+The Edit marker dialog adapter uses the native footer and shared palette.
+The marker fixture covered staged color, Done, Cancel, Remove, inherited
+depth and opacity, both range boundaries, playhead crossing and clipped
+ranges. Tint is off by default with 15% opacity when enabled. The render
+audit reports Qt dispatch for the expected region after a store write.
+The keyboard and clip assignment fixtures covered Gesture Monitor updates
+and cancellation. The Color Manager fixture covered panel behavior.
+
+Paired Edit first-open and Color Manager entry passed. The latter emitted
+Qt inactive-painter warnings. The live marker dialog, ruler ticks, GPU
+presentation, full Native entry sequence and Windows remain unverified.
+Fairlight still projects stored ruler anchors as points.
+
 ## December 25 marker wheel and frame identity
 
 Installed `f811e319` locally on `fix/resolve-startup-command-lookup`.
