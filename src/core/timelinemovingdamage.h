@@ -4,7 +4,7 @@
 #include <QHash>
 
 namespace Unbound {
-// The sequence can deliver a new cursor position without the corresponding
+// The sequence can deliver a new cursor or guide position without the corresponding
 // old viewport rectangle. Retain geometry only, never native item pointers.
 class TimelineMovingDamage {
 public:
@@ -20,7 +20,7 @@ public:
                  QList<QRectF> &damage) {
         QHash<quintptr, QRectF> next;
         for (auto *item : items) {
-            if (!isCursorCandidate(view,*item)) continue;
+            if (!isCursorCandidate(view,*item) && !isHorizontalGuide(view,*item)) continue;
             const auto rect = item->sceneBoundingRect();
             const auto key = quintptr(item);
             next.insert(key, rect);
@@ -35,6 +35,12 @@ public:
         previous = std::move(next);
     }
 private:
+    static bool isHorizontalGuide(const QGraphicsView &view,const QGraphicsItem &item) {
+        if(!item.isVisible() || item.isWidget() || item.flags().testFlag(QGraphicsItem::ItemHasNoContents))
+            return false;
+        const auto pixels=view.viewportTransform().mapRect(item.sceneBoundingRect());
+        return pixels.height()>0 && pixels.height()<=4 && pixels.width()>=80;
+    }
     static void append(QList<QRectF> &damage, const QRectF &bounds) {
         if (bounds.isEmpty()) return;
         for (const auto &rect : damage)

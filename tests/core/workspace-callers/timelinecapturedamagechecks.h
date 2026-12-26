@@ -18,6 +18,35 @@ public:
 };
 template<class Check> void timelineCaptureDamageChecks(Check check) {
     TimelineViewportFixture fixture;
+    {
+        // A guide can be painted as just a few dots and a red tick. When
+        // Resolve only reports the new strip the old one must be retired.
+        auto *view=fixture.view;
+        auto *guide=view->sequence->addLine(340,80,640,80,QPen(Qt::red,1,Qt::DotLine));
+        guide->setZValue(1000);
+        Unbound::TimelineMovingDamage moving;
+        Unbound::TimelineSceneRenderer renderer;
+        const auto source=view->mapToScene(view->viewport()->rect()).boundingRect();
+        const auto capture=[&] {
+            renderer.render(view->sequence,source,2.,{40.});
+            QImage image(source.size().toSize()*2,QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter p(&image);
+            renderer.draw(p,source,QRectF(image.rect()));
+            return image;
+        };
+        QList<QRectF> damage;
+        moving.observe(*view,view->sequence->items(),damage);
+        capture();
+        guide->moveBy(0,50);
+        damage={guide->sceneBoundingRect()};
+        moving.observe(*view,view->sequence->items(),damage);
+        for(const auto &rect:damage)renderer.invalidate(rect);
+        const auto moved=capture();
+        renderer.invalidateAll();
+        check(moved==capture(),"a moved horizontal guide leaves no stale dots when only its new bounds are reported");
+        delete guide;
+    }
     fixture.view->setViewportUpdateMode(QGraphicsView::NoViewportUpdate);
     qobject_cast<QGraphicsView *>(fixture.view->tracksProxy->widget())->setViewportUpdateMode(QGraphicsView::NoViewportUpdate);
     auto item=new UpdatingNativePaint;fixture.view->tracksScene->addItem(item);
