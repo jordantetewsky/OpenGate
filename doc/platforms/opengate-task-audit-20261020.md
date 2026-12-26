@@ -1,3 +1,33 @@
+## December 26 marker text candidate f6be2487
+
+Built the local Mac package on `feature/marker-text-preview` with the earlier
+marker display and selected clip changes. Verified 86 payload hashes, the
+three code signatures and the installed f811e319 file set. Installation
+remains at f811e319.
+
+The Edit adapter reads the graphics item tooltip. The shared formatter
+handles the timecode, name and notes. The paint layer clips the inline
+label between duration handles. The hover controller replaces the long Qt
+tooltip for recognized markers, including routed native help on the scaled
+viewport. The former paint-only projection gate skipped unpainted timelines
+with lines disabled. The preview uses transient view state and the existing
+marker store remains the paint owner.
+
+The preview fixture exercised stock markers with lines off, a clipped range,
+point and range help, wrapping, scroll overflow, changed text, drag dismissal,
+and native tooltip replacement through the input router. The marker paint
+fixture and bootstrap passed. The paired first-open fixture covered initial
+entry, footer visibility and restart, original Edit owners, native temporary
+maximize, monitor placement and return to the unsaved OpenGate arrangement.
+The full Native contract still needs its assembled live checks, including
+title drag, vacancy reclaim, pinned bands, preset protection and restarts.
+
+Live Resolve must confirm whether the item exposes text before hover, the
+actual duration bounds at each scale, the native dialog, marker moves and
+Shift four-finger dragging. A help-only tooltip supplies hover text only.
+Line controls and tints currently apply to ruler markers. Fairlight projects
+stored ruler points. Relay transfer, Windows and live GPU timing remain open.
+
 ## December 26 marker drag and selected clip candidate
 
 Built and verified the 86-file local Mac package `b6ebd4d4` on
