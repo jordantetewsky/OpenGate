@@ -1,3 +1,26 @@
+## December 26 marker drag and selected clip candidate
+
+Built and verified the 86-file local Mac package `b6ebd4d4` on
+`feature/marker-display-controls`. Resolve was running `f811e319`.
+The recording showed Marker 15 moving from frame 6 to 7 while its local
+paint remained at frame 6. The Edit drag tracker now previews the source
+record and transfers it on release for a single unambiguous destination.
+An occupied destination is protected. Previously orphaned records cannot
+be matched safely from frame keys alone.
+
+The marker fixture exercised drag, a duration change, independent colors,
+line overrides, 70–300% geometry and a 26-swatch editor with size recall.
+The dialog strip replaces the footer dropdown. The context menu combines
+native and custom choices. Unknown native colors use a neutral line. The
+panel-menu fixture confirmed that nested marker menus exclude panel actions.
+
+The Shift four-finger route reached Vertical Drag Up with the pointer above
+the selected clip. The new target lookup chooses a verified selected clip
+inside the same timeline. Trackpad, keyboard, clip assignment, bootstrap,
+paired Edit entry and viewport checks passed. The viewport suite passed on
+rerun after intermittent OS pointer assertions. Live Resolve interaction,
+native duration geometry, full Native entry acceptance and Windows remain open.
+
 ## Marker display candidate 23968897
 
 Built the signed local Mac package on `feature/marker-display-controls`.
