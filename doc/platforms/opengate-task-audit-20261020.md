@@ -1,3 +1,21 @@
+## December 25 marker wheel and frame identity
+
+Installed `f811e319` locally on `fix/resolve-startup-command-lookup`.
+Verified 86 installed files, 58 protected files, signatures and the 86-file
+`a4c7e298` rollback in transaction `CA7AFCF5-CCF6-442F-B160-A853A676E671`.
+Resolve reached the Project Manager with the new build loaded in process 58987.
+
+The marker key handler uses a 150 ms hold. The keyboard fixture exercised a
+70 ms tap and a held wheel by 200 ms, including native sequence focus under
+OpenGate. Both pickers now use the visible timeline host. The verified Edit
+marker reader uses the position frame at +0x60 instead of the shared display
+metric at +0xb0. The paint fixture reopened two independently colored frames
+with identical display values. The previous single saved key cannot recover
+overwritten choices.
+
+The viewport rerun, native bootstrap and paired Edit first-open passed.
+Live marker interaction and the full Native entry sequence remain open.
+
 ## December 25 local startup and marker recovery
 
 Installed `a4c7e298` on `fix/resolve-startup-command-lookup` with Resolve closed.
