@@ -80,10 +80,7 @@ public:
         if(!canOpen(adapter))return false;
         if(active())active()->close(false, true);
         auto *view=adapter->nativeView();if(!view)return false;
-        auto *parent=view->parentWidget();
-        if(parent && parent->objectName()=="openGateTimelineContentViewport") {
-            if(auto *layer=parent->findChild<QWidget *>("openGateTimelineContentLayer",Qt::FindDirectChildrenOnly))parent=layer;
-        } else parent=view->viewport();
+        auto *parent=TimelineContentViewport::displayFor(view);
         if(!parent || !parent->isVisible())return false;
         targets=TimelineClipSelection::selected(view);bindings=TimelineClipColorBindings::find(view);
         if(targets.isEmpty() || !bindings){targets.clear();bindings=nullptr;return false;}

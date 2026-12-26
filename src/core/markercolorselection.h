@@ -25,9 +25,10 @@ struct MarkerColorSelection {
             : QStringList{"FL Timeline"});
         if(!target.surface)return nullptr;
         if(page=="edit") {
+            if(auto *view=qobject_cast<QGraphicsView *>(target.surface.data()))
+                return TimelineContentViewport::displayFor(view);
             if(auto *layer=target.surface->findChild<QWidget *>("openGateTimelineContentLayer"))
                 if(layer->isVisible())return layer;
-            if(auto *view=qobject_cast<QGraphicsView *>(target.surface.data()))return view->viewport();
         }
         return target.surface;
     }

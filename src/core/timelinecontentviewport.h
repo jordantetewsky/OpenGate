@@ -141,6 +141,14 @@ public:
         return geometry.toNative(point / factor, presentationSlices);
     }
     QWidget *presentation() const { return layer; }
+    // Native focus stays on the sequence view even when its sibling
+    // presentation covers the native viewport.
+    static QWidget *displayFor(QGraphicsView *view) {
+        if(!view)return nullptr;
+        if(auto *host=dynamic_cast<TimelineContentViewport *>(view->parentWidget()))
+            return host->presentation();
+        return view->viewport();
+    }
     QRect visibleTracks() const {
         const int left = qRound(geometry.width * factor);
         const int bottom = qRound(geometry.footer.top() * factor);

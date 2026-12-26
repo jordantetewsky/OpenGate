@@ -5,6 +5,7 @@
 #include <QMenu>
 #include <cstdio>
 #include "../../../src/core/panelcontentscale.h"
+#include "../../../src/core/markercolorselection.h"
 #include "../../../src/platforms/macos/trackpadclipdragtarget.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include "../../core/workspace-callers/timelineattachedchecks.h"
@@ -32,6 +33,8 @@ int main(int argc, char **argv) {
     TimelineViewportFixture fixture;
     QApplication::setActiveWindow(&fixture.timeline);
     fixture.view->setFocus(Qt::OtherFocusReason);
+    check(Unbound::MarkerColorSelection::timeline(fixture.view,"edit")==fixture.view->viewport(),
+          "Original Edit targets the native viewport");
     auto view = fixture.view;
     const auto originalParent = view->parentWidget();
     const auto originalGeometry = view->geometry();
@@ -99,6 +102,10 @@ int main(int argc, char **argv) {
     const auto nativeClip=presentation->nativePoint(visibleClip).toPoint();
     const auto glyph=view->mapToScene(QRect(nativeClip,QSize(6,8))).boundingRect();
     const auto exact=presentation->projectGlyph(glyph).boundingRect();
+    check(Unbound::MarkerColorSelection::timeline(view,"edit")==layer &&
+          Unbound::MarkerColorSelection::timeline(view->viewport(),"edit")==layer &&
+          Unbound::MarkerColorSelection::timeline(layer,"edit")==layer,
+          "OpenGate draws the marker wheel on the visible presentation with native focus");
     check(exact.size()==QSize(12,16) && presentation->projectBounds(glyph).boundingRect().width()>exact.width(),
           "marker glyph projection scales without repaint padding");
     const auto span=presentation->unclippedTrackBounds(glyph.adjusted(-100,0,0,0));

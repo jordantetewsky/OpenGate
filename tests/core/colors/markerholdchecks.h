@@ -115,6 +115,24 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     input.markers.shortcut=[&](const QKeySequence &key,const QString &page) {
         return MarkerColorCommands::shortcut(preset.owners.value(key.toString(QKeySequence::PortableText)),page);
     };
+    {
+        QGraphicsScene scene;
+        auto *view=new QGraphicsView(&scene);
+        view->setObjectName("m_TiTimelineView");
+        TimelineContentViewport host(view,&canvas);
+        host.setGeometry(canvas.rect());
+        host.show();
+        view->setFocus();
+        QApplication::processEvents();
+        hold(*view,Qt::Key_M);
+        auto *wheel=host.presentation()->findChild<QWidget *>("openGateMarkerColorSelector");
+        assert(wheel && wheel->isVisible() && !wheel->geometry().isEmpty());
+        assert(host.presentation()->rect().contains(wheel->geometry()));
+        assert(host.presentation()->childAt(wheel->geometry().center())==wheel);
+        send(*view,QEvent::KeyPress,Qt::Key_Escape);
+        send(*view,QEvent::KeyRelease,Qt::Key_M);
+        assert(!frame.active && delivered.size()==2);
+    }
     edit.hide();
     QWidget audio(&main);
     audio.setObjectName("WStackPage_Audio");
