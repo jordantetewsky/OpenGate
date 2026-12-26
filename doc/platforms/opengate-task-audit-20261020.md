@@ -1,3 +1,14 @@
+## December 26 local installation f259eb22
+
+Installed the verified Mac candidate with Resolve closed. All 86 installed
+files, three signatures, 58 protected settings files and the 86-file f811e319
+rollback passed verification. The installer recorded transaction
+`4CF173FD-0EE6-4CAB-AE93-57718FA48036`.
+
+Resolve process 64697 loaded f259eb22 and reported controls ready and
+timeline presentation attached. This confirms startup. Live Shift four-finger
+clip drops and marker hover behavior still need interactive verification.
+
 ## December 26 mapped Shift four-finger drag candidate f259eb22
 
 Built the Mac candidate on `fix/shift-four-finger-drag`, including the marker
