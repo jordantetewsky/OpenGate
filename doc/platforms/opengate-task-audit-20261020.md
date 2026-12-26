@@ -1,3 +1,30 @@
+## December 26 mapped Shift four-finger drag candidate f259eb22
+
+Built the Mac candidate on `fix/shift-four-finger-drag`, including the marker
+preview branch. Verified 86 hashes and the three signatures. The installed
+files match f811e319. The f811e319 session for PID 60855 logged three
+Vertical Drag Up routes at 11:02:03, 11:02:10 and 11:02:12 UTC with four
+fingers and edit:timeline:shift+selected. The route log alone cannot prove
+a drop. The old transport used only the final sample's displacement on
+admission and could release within the original track.
+
+The target finder now uses the selected clip and the adjacent visible header
+in the same section. The mapped drag sends the first move through the Qt
+timeline input path on admission, then tracks subsequent travel and releases
+on lift. The runtime records dispatch separately from the actual clip result.
+The original cursor transport remains for free and switchable drags.
+
+The new fixture resolved Shift plus four fingers for both horizontal directions
+and both rotations, sent press, move and release to a movable graphics item
+through the original and scaled timeline, and checked the final x and y.
+It covered immediate lift, reversal, and a missing adjacent track. The
+trackpad, viewport, keyboard, clip color, panel menu, paired Edit, Native
+entry and bootstrap fixtures passed. Native entry emitted inactive painter
+warnings. The assembled checks included the native owners, title dragging,
+band toggles, maximize, user preset protection, restart and footer handoff.
+Live hardware input, Resolve's actual drop behavior, GPU rendering, full
+Native entry, Relay and other Resolve versions remain unverified.
+
 ## December 26 marker text candidate f6be2487
 
 Built the local Mac package on `feature/marker-text-preview` with the earlier
