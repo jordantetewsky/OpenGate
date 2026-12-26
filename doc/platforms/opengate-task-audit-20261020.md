@@ -1,3 +1,31 @@
+## December 26 local candidate a97fa313
+
+The installed Mac release includes 36a8b992 (marker text, native color
+variants, live range edges and editor swatches), 63be19ed (old guide damage),
+5d525d59 (inline Media Pool rename) and a97fa313 (timeline latency and
+playhead repaint). Verified 86 files, three signatures, 63 protected settings
+files and all 86 rollback hashes for f259eb22 in transaction
+`0CDBF24C-06C1-4F25-83B1-FCB7EE0FC46B`. Resolve PID 71502 reported controls
+ready and workspace menu attached on a97fa313. No live project timing yet.
+
+The prior session showed 2.84 s and 2.06 s delays before Qt received two
+timeline presses. Main-thread samples showed repeated top-level widget
+discovery and native clip-color reads. The page lookup now checks live weak
+references. Clip restore owns incremental discovery and bounded document
+reads instead of clearing and reloading assignments on layout changes.
+Original Edit uses the shared damage renderer for clip replay. Native viewport
+paint observes cursor movement even without scene signals. The marker
+projection handles narrow cursor strips without rereading marker notes.
+
+The 1,500-clip fixture went from 18,000 reads over twelve input turns to zero
+and read one newly added clip. Color history, native cursor repaint, lane
+replay, marker paint, gesture context and workflow fixtures passed. Pointer
+checks varied during live use and passed with zero failures after Resolve quit.
+The paired first-open fixture exercised managed entry, detach and reclaim,
+bands, maximize, preset protection, native return, page changes and restart.
+Live project input latency, native GPU playhead visibility, physical gestures,
+native title dragging, remapped keys, Relay/Deliver and Windows remain open.
+
 ## December 26 local installation f259eb22
 
 Installed the verified Mac candidate with Resolve closed. All 86 installed
