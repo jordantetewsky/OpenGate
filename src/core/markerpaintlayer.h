@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markerpaint.h"
+#include "markertext.h"
 #include "markerpaintstore.h"
 #include "markerpaintaudit.h"
 #include "markercolorcommands.h"
@@ -16,6 +17,12 @@ struct MarkerProjection {
     QRectF duration{};
     QRectF visibleDuration{};
     std::optional<MarkerAnchor> paintSource{};
+    MarkerText text{};
+    QRectF labelBounds() const {
+        if(duration.isEmpty() || (text.name.isEmpty() && text.notes.isEmpty()))return {};
+        const auto inset=qMin(duration.height()*.8,duration.width()*.5);
+        return visibleDuration.intersected(duration.adjusted(inset,1,-inset,-1));
+    }
     static MarkerProjection fromBounds(MarkerAnchor anchor,QString native,QRectF full,QRect visible,qreal scale) {
         MarkerProjection marker{std::move(anchor),{},std::move(native)};
         if(full.isEmpty() || visible.isEmpty())return marker;
@@ -35,7 +42,7 @@ struct MarkerProjection {
     bool operator==(const MarkerProjection &other) const {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
-               visibleDuration==other.visibleDuration && paintSource.has_value()==other.paintSource.has_value() &&
+               visibleDuration==other.visibleDuration && text==other.text && paintSource.has_value()==other.paintSource.has_value() &&
                (!paintSource || paintSource->key()==other.paintSource->key());
     }
 };
@@ -96,6 +103,7 @@ public:
         foreground={};
         presentation=std::move(next);
         for(const auto &marker:presentation.markers) {
+            foreground+=marker.labelBounds().toAlignedRect();
             const auto record=paintFor(marker);
             if(!record)continue;
             const auto span=marker.span();
@@ -145,6 +153,11 @@ public:
         return {};
     }
     const MarkerPresentation &current() const {return presentation;}
+    QColor accent(const MarkerProjection &marker) {
+        const auto record=paintFor(marker);
+        if(!record)return QColor(140,144,152);
+        return record->paint.stops.isEmpty()?record->paint.color:record->paint.stops.first().color;
+    }
     std::optional<int> playheadX() const {
         const auto visible=presentation.playhead.intersected(presentation.tracks);
         if(visible.isEmpty())return {};
@@ -189,6 +202,7 @@ protected:
         for(const auto &marker:presentation.markers) {
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
+            if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds());
         }
         if(audit)audit->painted(event->region());
     }

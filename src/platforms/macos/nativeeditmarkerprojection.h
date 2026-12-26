@@ -49,8 +49,10 @@ public:
                 // Keep the full range for both boundaries and the gradient.
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):
                                          root->viewportTransform().mapRect(scene);
-                result.markers.append(MarkerProjection::fromBounds({timeline,clipId,native->frame},
-                    native->color,full,visible,viewport?viewport->contentScale():1.));
+                auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
+                    native->color,full,visible,viewport?viewport->contentScale():1.);
+                marker.text=MarkerText::fromTooltip(item->toolTip());
+                result.markers.append(std::move(marker));
             }
         };
         visit(root,items);

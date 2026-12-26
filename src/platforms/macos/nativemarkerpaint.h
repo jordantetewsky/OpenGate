@@ -4,6 +4,7 @@
 #include "nativefairlightmarkerprojection.h"
 #include "nativemarkerdialog.h"
 #include "../../core/markercolorselection.h"
+#include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
 #include "../../core/markermove.h"
 #include "../../core/markercolormenu.h"
@@ -182,6 +183,7 @@ private:
     MarkerMove move{records};
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
+    QPointer<MarkerHover> hover;
     QPointer<QGraphicsView> activeView;
     QElapsedTimer contextAge;
     QElapsedTimer clickAge;
@@ -282,9 +284,7 @@ private:
     }
     void refresh(bool force) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
-        const auto display=ColorDisplaySettings::shared();
-        const bool showNative=display && (display->markerLine().visible || display->markerLine().tint);
-        auto *main=timeline.isEmpty() || (records.empty(timeline) && !showNative && !force)?nullptr:resolveMainWindow();
+        auto *main=timeline.isEmpty()?nullptr:resolveMainWindow();
         const auto page=currentWorkspacePage(main);
         QWidget *surface=nullptr;
         MarkerPresentation projection;
@@ -313,8 +313,12 @@ private:
         }
         if(layer && layer->parentWidget()!=surface)delete layer.data();
         if(!surface)return;
-        if(!layer)layer=new MarkerPaintLayer(surface,records,&audit);
+        if(!layer) {
+            layer=new MarkerPaintLayer(surface,records,&audit);
+            if(page=="edit")hover=new MarkerHover(*layer);
+        }
         layer->present(std::move(projection),force);
+        if(hover)hover->refresh();
     }
 };
 }
