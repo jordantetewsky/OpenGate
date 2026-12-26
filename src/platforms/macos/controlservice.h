@@ -197,6 +197,8 @@ private:
     std::unique_ptr<KeyboardHeldEditProfiles> keyboardHolds;
     std::unique_ptr<KeyboardChordProfiles> keyboardChords;
     void connectKeyboardLayers() {
+        controls->registerMarkerSelector([input=keyboardInput]{return input && input->markers.available();},
+                                         [input=keyboardInput]{if(input)input->markers.openSelector();});
         const auto state=std::make_shared<KeyboardLayerEditingState>(*keyboardDoubles,*keyboardHolds,keyboardChords.get());
         controls->setKeyboardLayer([this,state](QDialog *editor) {
             KeyboardLayerAttachment::install(editor,*keyboardDoubles,*keyboardHolds,[this]{return controls?controls->activeKeyboardPreset():QString();},

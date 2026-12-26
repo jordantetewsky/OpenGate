@@ -35,9 +35,10 @@ public:
                           : selection.page=="fairlight" ? NativeFairlightMarkerProjection::target(selection.surface,timeline)
                           : std::nullopt;
         const auto action=MarkerColorCommands::id(swatch.markerColor);
-        if(existing && !existing->native.isEmpty() &&
-           (existing->native==swatch.markerColor || !swatch.paint.id.startsWith("resolve-marker-")))
-            return records.assign(existing->anchor,&swatch.paint,existing->native);
+        if(existing) {
+            activeView=view;
+            return records.recolor(existing->anchor,swatch.paint,existing->native,swatch.markerColor);
+        }
         if(!selection.commands.apply(action))return false;
         if(timeline.isEmpty())return true;
         // Resolve can add the graphics item at the end of its command turn.

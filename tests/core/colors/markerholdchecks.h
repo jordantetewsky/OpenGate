@@ -25,6 +25,12 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
         QObject::connect(action,&QAction::triggered,[&,name]{delivered.append(name);});
     }
     ColorPalette palette(directory+"/Colors.json");
+    ColorPreset gradient;
+    gradient.id="gradient";
+    gradient.name="Gradient";
+    gradient.category="custom";
+    gradient.stops={{"start",Qt::red,0,1},{"end",Qt::blue,1,1}};
+    assert(palette.replace({{{"custom","Custom"}},{gradient}}).isEmpty());
     ClipColorSelector selector(&main,palette,directory+"/Selector.json");
     input.markers.picker=[&]{return &selector;};
     input.markers.playing=TrackpadPlaybackSession::playing;
@@ -68,6 +74,7 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     send(canvas,QEvent::KeyRelease,Qt::Key_M);
     assert(delivered==QStringList{"Blue"});
     hold(canvas,Qt::Key_M);
+    assert(frame.swatches.last().paint==gradient);
     QWheelEvent wheel({20,20},{20,20},{},{0,120},Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
     QApplication::sendEvent(&canvas,&wheel);
     assert(frame.index==1 && delivered.size()==1);
@@ -80,6 +87,27 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     send(canvas,QEvent::KeyPress,Qt::Key_Escape);
     send(canvas,QEvent::KeyRelease,Qt::Key_F6);
     assert(!frame.active && delivered.size()==2);
+    assert(MarkerColorCommands::shortcut({"Viewer.Context_markerColorBlue"},"edit",QKeySequence("M"))=="markAddMarkerBlue");
+    assert(MarkerColorCommands::shortcut({"Viewer.Context_markerColorBlue","editUndo"},"edit",QKeySequence("M")).isEmpty());
+    assert(MarkerColorCommands::shortcut({"OpenGate - Marker Color Selector"},"edit")=="marker-color.selector");
+    assert(input.markers.available());
+    input.markers.openSelector();
+    assert(selector.pickingMarker());
+    selector.cancel();
+    for(const QString &label:{"Viewer.Context_markerColorBlue","OpenGate - Marker Color Selector"}) {
+        input.markers.shortcut=[label](const QKeySequence &key,const QString &page) {
+            return key==QKeySequence("M")?MarkerColorCommands::shortcut({label},page,key):QString();
+        };
+        hold(canvas,Qt::Key_M);
+        selector.advance(-1);
+        assert(frame.swatches[frame.index].paint==gradient);
+        send(canvas,QEvent::KeyPress,Qt::Key_Escape);
+        send(canvas,QEvent::KeyRelease,Qt::Key_M);
+        assert(!frame.active && delivered.size()==2);
+    }
+    input.markers.shortcut=[&](const QKeySequence &key,const QString &page) {
+        return MarkerColorCommands::shortcut(preset.owners.value(key.toString(QKeySequence::PortableText)),page);
+    };
     edit.hide();
     QWidget audio(&main);
     audio.setObjectName("WStackPage_Audio");

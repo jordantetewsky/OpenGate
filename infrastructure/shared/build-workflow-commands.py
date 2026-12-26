@@ -41,6 +41,8 @@ if args.color_manager:
     commands += [('color-manager.open','Clips & Tracks Color Manager'),
                  ('color-display.toggle-textures','Toggle Clip Textures'),
                  ('clip-color.selector','Clip Color Selector')]
+    if args.platform=='macos' and args.input_customization_preview:
+        commands.append(('marker-color.selector','Marker Color Selector'))
 manifest=[]
 for command,label in commands:
     filename='OpenGate - '+label+'.py'

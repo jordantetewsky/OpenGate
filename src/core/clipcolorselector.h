@@ -140,7 +140,8 @@ public:
         const int expected=document.surface ? document.records.size() : targets.size();
         const bool stock = index < LaneColor::resolveSwatches().size();
         bool committed=false;
-        if (marker) {
+        const bool isMarker=marker.has_value();
+        if (isMarker) {
             const auto name=swatches[index].markerColor;
             committed=marker->commit ? marker->commit(*marker,swatches[index])
                                      : marker->commands.apply(MarkerColorCommands::id(name));
@@ -156,12 +157,12 @@ public:
             committed=applied==expected;
         }
         if(committed){
-            if(marker)lastMarker=selected.id;
+            if(isMarker)lastMarker=selected.id;
             else last=selected.id;
             QDir().mkpath(QFileInfo(path).absolutePath());
             AtomicJsonFile::write(path,{{"last",last},{"lastMarker",lastMarker}});
         }
-        if(!marker)logEvent("clip-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"clips",expected}});
+        if(!isMarker)logEvent("clip-color.selector.finish",{{"committed",committed},{"preset",selected.id},{"clips",expected}});
         close(committed, true);
         return committed;
     }

@@ -21,6 +21,7 @@ struct MarkerPaintRecord {
     ColorPreset paint;
     QString native;
     MarkerLineOverrides line;
+    bool usesNativeHead() const {return paint.id=="resolve-marker-"+native.toLower();}
 };
 class MarkerPaintStore {
 public:
@@ -46,6 +47,11 @@ public:
             next[key]={*paint,native,previous.line};
         }
         return save(anchor.timeline,document,next);
+    }
+    bool recolor(const MarkerAnchor &anchor,const ColorPreset &paint,const QString &native,const QString &fallback) {
+        const auto *existing=find(anchor,native);
+        const auto original=native.isEmpty() && existing?existing->native:native;
+        return assign(anchor,&paint,original.isEmpty()?fallback:original);
     }
     bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value) {
         const auto *record=find(anchor);

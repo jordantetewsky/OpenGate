@@ -46,7 +46,7 @@ public:
             const auto covered=damage.intersected(next.playhead);
             presentation.playhead=std::move(next.playhead);
             if(exposed.isEmpty() && covered.isEmpty())return;
-            damage=coverage.subtracted(presentation.playhead);
+            damage=coverage.subtracted(presentation.playhead)+heads;
             if(damage.isEmpty()){hide();return;}
             setMask(damage);
             if(isHidden()){show();raise();}
@@ -55,11 +55,12 @@ public:
         }
         const auto old=damage;
         damage={};
+        heads={};
         presentation=std::move(next);
         for(const auto &marker:presentation.markers) {
             const auto record=paintFor(marker);
             if(!record)continue;
-            if(!record->paint.id.startsWith("resolve-marker-"))damage+=marker.head.toAlignedRect();
+            if(!record->usesNativeHead())heads+=marker.head.toAlignedRect();
             const auto line=style(*record);
             if(line.visible && marker.anchor.clip.isEmpty())
                 damage+=QRect(qRound(marker.head.center().x()-line.thickness*.5),presentation.tracks.top(),
@@ -68,6 +69,8 @@ public:
         damage &= rect();
         coverage=damage;
         damage-=presentation.playhead;
+        heads &= rect();
+        damage+=heads;
         if(damage.isEmpty()){hide();return;}
         if(mask()!=damage)setMask(damage);
         if(isHidden()){show();raise();}
@@ -82,22 +85,23 @@ public:
 protected:
     void paintEvent(QPaintEvent *event) override {
         QPainter painter(this);
-        painter.setClipRegion(event->region().subtracted(presentation.playhead));
+        painter.setClipRegion(event->region());
+        const auto occluded=presentation.clips+presentation.playhead;
         const bool textures=ColorDisplaySettings::showTextures();
         for(const auto &marker:presentation.markers) {
             const auto record=paintFor(marker);
             if(!record)continue;
             auto line=style(*record);
             if(!marker.anchor.clip.isEmpty())line.visible=false;
-            renderer.render(painter,record->paint,marker.head,presentation.tracks,line,presentation.clips,textures,
-                            !record->paint.id.startsWith("resolve-marker-"));
+            renderer.render(painter,record->paint,marker.head,presentation.tracks,line,occluded,textures,
+                            !record->usesNativeHead());
         }
     }
 private:
     MarkerPaintStore &records;
     MarkerPresentation presentation;
     MarkerPaint renderer;
-    QRegion coverage,damage;
+    QRegion coverage,damage,heads;
     std::optional<MarkerPaintRecord> paintFor(const MarkerProjection &marker) {
         if(const auto *record=records.find(marker.anchor,marker.native))return *record;
         if(presentation.fairlight || !marker.anchor.clip.isEmpty())return {};

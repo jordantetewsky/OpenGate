@@ -20,20 +20,18 @@ public:
         QObject::connect(&parent,&QMenu::aboutToHide,menu,&QObject::deleteLater);
         const auto *record=store.find(marker.anchor,marker.native);
         const auto selected=record?record->paint.id:QString{};
-        const auto original=marker.native.isEmpty() && record?record->native:marker.native;
         rows.prepare(menu,palette,selected,[](const ColorPreset &paint){return paint.opaque();},
-            [&palette,&store,anchor=marker.anchor,original,current](const QString &id) {
+            [&palette,&store,marker,current](const QString &id) {
                 if(!current())return;
                 const auto *paint=palette.find(id);
                 if(!paint)return;
-                const auto color=original.isEmpty()?ClipColorFallback::nearest(*paint,MarkerColorCommands::stock()):original;
-                store.assign(anchor,paint,color);
+                store.recolor(marker.anchor,*paint,marker.native,ClipColorFallback::nearest(*paint,MarkerColorCommands::stock()));
             },true);
         for(auto *action:menu->actions())
             if(action->property("openGateCommandId").isValid())action->setToolTip("Apply to this marker");
         menu->addSeparator();
         auto *reset=menu->addAction("Use Resolve Color");
-        reset->setEnabled(record && !record->paint.id.startsWith("resolve-marker-"));
+        reset->setEnabled(record && !record->usesNativeHead());
         QObject::connect(reset,&QAction::triggered,menu,[&store,anchor=marker.anchor,current]{
             if(current())store.assign(anchor,nullptr,{});
         });

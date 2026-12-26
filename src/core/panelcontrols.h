@@ -92,6 +92,10 @@ public:
         return commands?commands->markerShortcut(key,page):QString();
     }
     Unbound::ClipColorSelector *colorSelector() const {return colorCommands?colorCommands->colorSelector():nullptr;}
+    void registerMarkerSelector(std::function<bool()> available,std::function<void()> open) {
+        if(commands)commands->replace({Unbound::MarkerColorCommands::selectorId(),Unbound::MarkerColorCommands::selectorLabel(),
+                                      std::move(available),std::move(open),"*"});
+    }
     QJsonObject nativeHeldKeyboardBindings() const {return commands?commands->nativeHeldKeyboardBindings():QJsonObject{};}
     QKeySequence nativeEditClipToggleShortcut() const {return commands?commands->nativeEditClipToggleShortcut():QKeySequence{};}
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {return commands?commands->nativeShortcutOwners(sequence):QStringList{};}

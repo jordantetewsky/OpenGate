@@ -14,6 +14,8 @@ public:
     explicit MarkerColorCommands(NativeCommandDispatch dispatch=NativeCommandDispatch::menuActions())
         : dispatch(std::move(dispatch)) {}
     static QString id(const QString &color) {return "markAddMarker"+color;}
+    static QString selectorId(){return "marker-color.selector";}
+    static QString selectorLabel(){return "Marker Color Selector";}
     static ColorPreset stockPreset(const QString &name,QColor color) {
         ColorPreset preset;
         preset.name=name;
@@ -32,14 +34,34 @@ public:
         for(const auto &entry:stock())if(name==id(entry.first))return true;
         return false;
     }
-    static QString shortcut(const QStringList &owners, const QString &page) {
-        QString found;
+    static QString shortcut(const QStringList &owners, const QString &page,const QKeySequence &sequence={}) {
+        QString found,viewer;
         for(const auto &owner:owners) {
+            if(owner.startsWith("Viewer.Context_markerColor") || owner.startsWith("Viewer..Context_markerColor")) {
+                const auto command=id(owner.section("markerColor",1));
+                if(!accepts(command) || (!viewer.isEmpty() && viewer!=command))return {};
+                viewer=command;
+                continue;
+            }
             if(!NativeShortcutContext::active(owner,page,page=="edit"?"frameConformTimelines":"FL Timeline"))continue;
-            if(!accepts(owner) || !found.isEmpty())return {};
-            found=owner;
+            if(!found.isEmpty())return {};
+            if(owner=="OpenGate - "+selectorLabel())found=selectorId();
+            else if(accepts(owner))found=owner;
+            else return {};
         }
-        return found;
+        if(!found.isEmpty())return found;
+        if(sequence.isEmpty())return viewer;
+        // Resolve's preset contains overrides. A default shortcut may only
+        // be present on the actual menu action, alongside a Viewer override.
+        QSet<QString> ids{"markAddMarker","markAddMarkerCurrentSelected"};
+        for(const auto &entry:stock())ids.insert(id(entry.first));
+        const auto actions=NativeCommandDispatch::menuActions().availableActions(ids);
+        for(auto it=actions.cbegin();it!=actions.cend();++it) {
+            if(!it.value() || !it.value()->shortcuts().contains(sequence))continue;
+            if(!found.isEmpty())return {};
+            found=it.key();
+        }
+        return found.isEmpty()?viewer:found;
     }
     bool available(const QString &name) const {
         return accepts(name) && dispatch.availableAction({name,name,{}});

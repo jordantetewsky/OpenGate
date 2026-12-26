@@ -3,7 +3,7 @@
 #include "clipcolorselector.h"
 
 namespace Unbound {
-// Claim only a native marker shortcut on an eligible timeline. A tap or a
+// Claim a marker shortcut on an eligible timeline. A tap or a
 // completed picker owns the one commit.
 class MarkerKeyHold {
 public:
@@ -22,6 +22,11 @@ public:
         pending.reset();
         if(opened && ClipColorSelector::active()==opened && opened->pickingMarker())opened->cancel();
         opened=nullptr;
+    }
+    bool available() const {return selection(MarkerColorCommands::selectorId()).has_value();}
+    void openSelector() {
+        const auto target=selection(MarkerColorCommands::selectorId());
+        if(target)picker()->openMarker(*target);
     }
     bool handle(QKeyEvent &event, const QKeySequence &sequence) {
         if(event.type()==QEvent::KeyRelease) {
@@ -45,17 +50,12 @@ public:
         if(page!="edit" && page!="fairlight")return false;
         const auto command=shortcut(sequence,page);
         if(command.isEmpty())return false;
-        // Leave playback shortcuts on Resolve's original key-down edge.
-        if(playing && playing())return false;
-        auto *focus=QApplication::focusWidget();
-        auto *surface=MarkerColorSelection::timeline(focus,page);
-        if(!surface || !picker() || !commands.available(command))return false;
-        MarkerColorSelection selection{surface,focus,page,command,commands,commit};
-        if(!selection.valid())return false;
+        auto target=selection(command);
+        if(!target)return false;
         event.accept();
         if(event.type()==QEvent::KeyPress) {
             key=event.key();
-            pending=std::move(selection);
+            pending=std::move(target);
             timer.start();
         }
         return true;
@@ -66,6 +66,19 @@ private:
     int key=0;
     std::optional<MarkerColorSelection> pending;
     QPointer<ClipColorSelector> opened;
+    std::optional<MarkerColorSelection> selection(QString command) const {
+        if(!picker || !picker() || ClipColorSelector::inputActive() || (playing && playing()))return {};
+        const auto page=currentWorkspacePage(resolveMainWindow());
+        auto *focus=QApplication::focusWidget();
+        auto *surface=MarkerColorSelection::timeline(focus,page);
+        if(!surface)return {};
+        if(command==MarkerColorCommands::selectorId())
+            command=commands.available("markAddMarkerCurrentSelected")?"markAddMarkerCurrentSelected":"markAddMarkerBlue";
+        if(!commands.available(command))return {};
+        MarkerColorSelection target{surface,focus,page,command,commands,commit};
+        if(!target.valid())return {};
+        return target;
+    }
     void open() {
         if(!pending || !pending->valid() || (playing && playing())){cancel();return;}
         auto *selector=picker();

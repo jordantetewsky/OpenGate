@@ -74,7 +74,7 @@ public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return preset?NativeSpeedEditorKeyboardBindings::actions(preset->snapshot()):QJsonObject{};}
     QString markerShortcut(const QKeySequence &sequence,const QString &page) const {
         if(!preset || !preset->snapshot().error.isEmpty())return {};
-        return MarkerColorCommands::shortcut(preset->snapshot().owners.value(sequence.toString(QKeySequence::PortableText)),page);
+        return MarkerColorCommands::shortcut(preset->snapshot().owners.value(sequence.toString(QKeySequence::PortableText)),page,sequence);
     }
     QJsonObject nativeHeldKeyboardBindings() const {return preset?NativeSpeedEditorKeyboardBindings::bindings(preset->snapshot()):QJsonObject{};}
     QStringList keyboardPresets() const{return preset && preset->committedSnapshot().error.isEmpty()?preset->committedSnapshot().presets:QStringList{};}
@@ -104,7 +104,7 @@ private:
         const auto &snapshot=preset->snapshot();
         QString id,label;
         for(const auto &command:entries()) {
-            if (page=="fairlight" && command.id!="clip-color.selector") continue;
+            if (page=="fairlight" && command.id!="clip-color.selector" && command.id!=MarkerColorCommands::selectorId()) continue;
             const auto nativeLabel=presetLabel(command);
             if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
             if(!id.isEmpty() && id!=command.id)return {{},"ambiguous-opengate-assignment"};

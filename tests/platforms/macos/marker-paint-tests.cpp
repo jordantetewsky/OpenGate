@@ -94,6 +94,7 @@ int main(int argc,char **argv) {
     frame.playhead=QRect(48,0,5,850);
     draw();
     assert(!layer.mask().contains(QPoint(50,400)) && image.pixelColor(50,400).alpha()==0);
+    assert(image.pixelColor(50,7).red()>240);
     frame.playhead.translate(20,0);
     draw();
     assert(image.pixelColor(50,400).alpha()==255);
@@ -149,6 +150,13 @@ int main(int argc,char **argv) {
     assert(sunset && blue && sunset->isEnabled() && blue->isEnabled());
     sunset->trigger();
     assert(store.find(ruler,"Blue")->paint==gradient && store.find(ruler)->line.thickness==4);
+    const auto red=MarkerColorCommands::reference("Red");
+    assert(red && store.recolor(ruler,*red,{},"Red"));
+    assert(store.find(ruler,"Blue")->paint==*red && store.find(ruler)->line.thickness==4);
+    layer.present(frame,true);
+    draw();
+    assert(image.pixelColor(50,7)==red->color);
+    assert(store.recolor(ruler,gradient,"Blue","Blue"));
     current=false;
     blue->trigger();
     assert(store.find(ruler)->paint==gradient && store.find(clip)->paint==gradient);

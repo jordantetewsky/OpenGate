@@ -48,12 +48,18 @@ struct MarkerColorSelection {
             result.append({MarkerColorCommands::stockPreset(entry.first,QColor(entry.second)),"Resolve",entry.first});
         }
         const auto &state=palette.state();
+        QVector<ClipColorArc::Swatch> gradients;
         QString category;
         ColorPresetMenu::addCategoryRows(state.categories,state.presets,state.presets.size(),
             [&](const QString &name){category=name;},[&](int i){
                 const auto &paint=state.presets[i];
-                if(paint.opaque())result.append({paint,category,ClipColorFallback::nearest(paint,colors)});
+                if(!paint.opaque())return;
+                auto &group=paint.stops.isEmpty()?result:gradients;
+                group.append({paint,category,ClipColorFallback::nearest(paint,colors)});
             });
+        // The arc wraps at the first native swatch. Keep gradients together
+        // on its left so the initial view exposes both kinds of paint.
+        result+=gradients;
         return result;
     }
 };
