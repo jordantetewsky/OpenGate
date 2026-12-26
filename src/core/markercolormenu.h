@@ -5,11 +5,53 @@
 #include "clipcolorfallback.h"
 
 namespace Unbound {
-// Recolor the clicked marker in place. A ruler menu can open far away from
-// the playhead, so its actions never dispatch Resolve's Add Marker command.
+// Extend Resolve's placement menu and the existing marker's context menu.
 class MarkerColorMenu {
 public:
     explicit MarkerColorMenu(QObject *owner):rows(owner,"marker-color.preset.","openGateMarkerColor_") {}
+    using Place = std::function<void(QAction &,const ColorPreset &,const QString &)>;
+    void prepareAdd(QMenu &menu,ColorPalette &palette,Place place) {
+        const auto title=menu.menuAction()->text().section('\t',0,0).remove('&').trimmed();
+        const auto items=menu.actions();
+        if(items.size()<2)return;
+        bool identified=title=="Add Marker";
+        for(auto *action:items)
+            if(action->objectName().startsWith("markAddMarker") ||
+               action->objectName().startsWith("Context_markerColor"))identified=true;
+        if(!identified && items.size()<int(MarkerColorCommands::stock().size()))return;
+        QHash<QString,QPointer<QAction>> actions;
+        MarkerColorCommands::References references;
+        for(const auto &entry:MarkerColorCommands::stock()) {
+            for(auto *action:items) {
+                if(action->menu() || action->property("openGateCommandId").isValid())continue;
+                const auto name=action->objectName();
+                const auto label=action->text().section('\t',0,0).remove('&').trimmed();
+                if(name!=MarkerColorCommands::id(entry.first) && name!="Context_markerColor"+entry.first &&
+                   label!=entry.first)continue;
+                if(action->isEnabled() && action->isVisible()) {
+                    actions.insert(entry.first,action);
+                    references.append(entry);
+                }
+                break;
+            }
+        }
+        if(actions.size()<2 || (!identified && actions.size()!=MarkerColorCommands::stock().size()) ||
+           palette.state().presets.isEmpty()) {
+            rows.hide(&menu);
+            return;
+        }
+        rows.prepare(&menu,palette,{},[](const ColorPreset &paint){return paint.opaque();},
+            [&palette,actions,references,place](const QString &id) {
+                const auto *paint=palette.find(id);
+                if(!paint || !paint->opaque())return;
+                const auto color=ClipColorFallback::nearest(*paint,references);
+                const auto action=actions.value(color);
+                if(action && action->isEnabled())place(*action,*paint,color);
+            },true);
+        for(auto *action:menu.actions())
+            if(action->property("openGateCommandId").toString().startsWith("marker-color.preset."))
+                action->setToolTip("Add a marker with this color");
+    }
     void prepare(QMenu &parent,ColorPalette &palette,MarkerPaintStore &store,const MarkerProjection &marker,
                  std::function<bool()> current) {
         for(auto *action:parent.actions())

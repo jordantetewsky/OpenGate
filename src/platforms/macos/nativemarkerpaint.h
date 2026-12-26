@@ -130,7 +130,30 @@ private:
             }
             MarkerLineMenu::individual(menu,records,marker.anchor,marker.native);
             context.reset();
+        } else if(activeView && activeView->isVisible() && activeView->scene()) {
+            if(auto *source=palette?palette():nullptr) {
+                colors.prepareAdd(menu,*source,[owner=QPointer<NativeMarkerPaint>(this),view=activeView]
+                    (QAction &action,const ColorPreset &paint,const QString &color) {
+                        if(owner && view)owner->placeFromMenu(view,action,paint,color);
+                    });
+            }
         }
+    }
+    void placeFromMenu(QGraphicsView *view,QAction &action,ColorPreset paint,QString color) {
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        if(timeline.isEmpty() || !view->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return;
+        const auto before=NativeEditMarkerProjection(view).collect(timeline).markerKeys();
+        QPointer<QGraphicsView> root=view;
+        QPointer<NativeMarkerPaint> owner=this;
+        action.trigger();
+        if(!owner)return;
+        QTimer::singleShot(0,this,[this,root,timeline,before,paint,color] {
+            if(!root || !root->scene() || timeline!=MacNativeMarkerIdentity::timeline() ||
+               currentWorkspacePage(resolveMainWindow())!="edit")return;
+            const auto target=NativeEditMarkerProjection(root).collect(timeline).addedMarker(before,color);
+            const bool saved=target && records.assign(*target,&paint,color);
+            logEvent("marker-color.menu-paint",{{"saved",saved},{"clip",target && !target->clip.isEmpty()}});
+        });
     }
     void schedule(bool force) {
         dirty|=force;

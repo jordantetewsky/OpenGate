@@ -137,6 +137,37 @@ int main(int argc,char **argv) {
     solid.name="Solid";
     assert(palette.replace({{{"custom","Custom"}},{gradient,solid}}).isEmpty());
     MarkerColorMenu colors(&nativeMenu);
+    QMenu add("Add Marker");
+    MarkerPresentation placed;
+    placed.markers.append(*clicked);
+    int placements=0;
+    for(const auto &entry:MarkerColorCommands::stock()) {
+        auto *action=add.addAction(entry.first);
+        QObject::connect(action,&QAction::triggered,[&,name=entry.first]{
+            ++placements;
+            placed.markers.append({{ruler.timeline,{},800},QRectF(180,1,12,15),name});
+        });
+    }
+    const auto place=[&](QAction &action,const ColorPreset &paint,const QString &color) {
+        const auto before=placed.markerKeys();
+        action.trigger();
+        const auto added=placed.addedMarker(before,color);
+        assert(added && added->frame==800 && paint==gradient);
+        assert(!placed.addedMarker({},color));
+        assert(!placed.addedMarker(placed.markerKeys(),color));
+    };
+    colors.prepareAdd(add,palette,place);
+    const auto count=add.actions().size();
+    colors.prepareAdd(add,palette,place);
+    assert(count>16 && add.actions().size()==count);
+    for(auto *action:add.actions())
+        if(action->property("openGateCommandId")=="marker-color.preset.sunset")action->trigger();
+    assert(placements==1);
+    QMenu unrelated("Clip Color");
+    unrelated.addAction("Blue");
+    unrelated.addAction("Green");
+    colors.prepareAdd(unrelated,palette,place);
+    assert(unrelated.actions().size()==2);
     bool current=true;
     colors.prepare(nativeMenu,palette,store,*clicked,[&]{return current;});
     auto *menu=nativeMenu.actions().last()->menu();

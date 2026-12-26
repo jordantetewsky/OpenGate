@@ -23,6 +23,22 @@ struct MarkerPresentation {
     QVector<MarkerProjection> markers;
     bool fairlight=false;
     bool fairlightLines=true;
+
+    QSet<QString> markerKeys() const {
+        QSet<QString> keys;
+        for(const auto &marker:markers)keys.insert(marker.anchor.key());
+        return keys;
+    }
+    std::optional<MarkerAnchor> addedMarker(const QSet<QString> &before,const QString &color) const {
+        std::optional<MarkerAnchor> added;
+        for(const auto &marker:markers) {
+            if(before.contains(marker.anchor.key()))continue;
+            if(!marker.native.isEmpty() && marker.native!=color)return {};
+            if(added && added->key()!=marker.anchor.key())return {};
+            added=marker.anchor;
+        }
+        return added;
+    }
 };
 
 // A transparent child follows the existing presentation. Only marker pixels
