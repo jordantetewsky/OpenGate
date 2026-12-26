@@ -36,14 +36,22 @@ struct EditMarker {
     qint64 frame;
     QString color;
 };
+// Resolve compares the signed frame at the start of the position pair
+// when looking up a marker. The display metric at +0xb0 starts at one
+// and can be shared by every marker on the timeline.
+inline std::optional<qint64> editFrame(std::uintptr_t address) {
+    qint32 frame=0;
+    if(!address || !MacNativeImageVerification::copyMemory(address+0x60,&frame,sizeof(frame)))return {};
+    return frame;
+}
 inline std::optional<EditMarker> editMarker(QGraphicsObject *marker) {
     if(!marker || !marker->inherits("UiTiMarkerItem"))return {};
     const auto types=MacNativeColorDocumentTypes::resolve();
     if(!types)return {};
     const auto address=std::uintptr_t(marker);
     if(MacNativeActiveTimeline::pointerAt(address)!=types->slide+markerTable(types->layout))return {};
-    qint32 frame=0;
-    if(!MacNativeImageVerification::copyMemory(address+0xb0,&frame,sizeof(frame)))return {};
+    const auto frame=editFrame(address);
+    if(!frame)return {};
     // Resolve's pixmap lookup takes the bounded byte string at +0x70.
     const auto tag=address+0x70;
     const auto data=MacNativeActiveTimeline::pointerAt(tag);
@@ -51,7 +59,7 @@ inline std::optional<EditMarker> editMarker(QGraphicsObject *marker) {
     char bytes[48]{};
     if(!data || !MacNativeImageVerification::copyMemory(tag+0x2c,&length,sizeof(length)) ||
        !length || length>sizeof(bytes) || !MacNativeImageVerification::copyMemory(data,bytes,length))
-        return EditMarker{frame,{}};
+        return EditMarker{*frame,{}};
     auto color=QString::fromLatin1(bytes,int(length));
     for(const auto &prefix:QStringList{"MarkerColor_","Marker_","Marker"}) {
         if(!color.startsWith(prefix))continue;
@@ -59,7 +67,7 @@ inline std::optional<EditMarker> editMarker(QGraphicsObject *marker) {
         break;
     }
     if(!MarkerColorCommands::accepts(MarkerColorCommands::id(color)))color.clear();
-    return EditMarker{frame,color};
+    return EditMarker{*frame,color};
 }
 inline QString clipId(QGraphicsObject *container) {
     const auto clip=MacClipColor::Target::capture(container);

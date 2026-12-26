@@ -2,6 +2,7 @@
 #include "../../../src/core/markerpaintlayer.h"
 #include "../../../src/core/markerlinemenu.h"
 #include "../../../src/core/markercolormenu.h"
+#include "../../../src/platforms/macos/nativemarkeridentity.h"
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <cassert>
@@ -54,6 +55,21 @@ int main(int argc,char **argv) {
     gradient.angle=180;
     const MarkerAnchor ruler{"timeline",{},288},clip{"timeline","source",288};
     MarkerPaintStore store(temp.path());
+    {
+        // Same display value, different source frames, same native color.
+        qint32 item[48]{};
+        item[0xb0/4]=1;
+        item[0x60/4]=6;
+        const auto first=MacNativeMarkerIdentity::editFrame(std::uintptr_t(item));
+        item[0x60/4]=13;
+        const auto second=MacNativeMarkerIdentity::editFrame(std::uintptr_t(item));
+        assert(first && second && *first==6 && *second==13);
+        const MarkerAnchor a{"different-frames",{},*first},b{"different-frames",{},*second};
+        const auto red=MarkerColorCommands::reference("Red");
+        assert(red && store.assign(a,&gradient,"Blue") && store.recolor(b,*red,"Blue","Red"));
+        MarkerPaintStore reopened(temp.path());
+        assert(reopened.find(a,"Blue")->paint==gradient && reopened.find(b,"Blue")->paint==*red);
+    }
     assert(store.assign(ruler,&gradient,"Blue"));
     assert(store.assign(clip,&gradient,"Blue"));
     QMenu context;
