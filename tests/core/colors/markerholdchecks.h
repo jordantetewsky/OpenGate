@@ -60,7 +60,7 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
         press(target,key);
         send(target,QEvent::KeyPress,key,true);
         QEventLoop wait;
-        QTimer::singleShot(260,&wait,&QEventLoop::quit);
+        QTimer::singleShot(200,&wait,&QEventLoop::quit);
         wait.exec();
         assert(selector.pickingMarker() && frame.active);
         assert(frame.swatches.size()>3 && frame.swatches[0].markerColor=="Blue");
@@ -75,6 +75,9 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     assert(!send(canvas,QEvent::ShortcutOverride,Qt::Key_M));
     play.setChecked(false);
     press(canvas,Qt::Key_M);
+    QEventLoop tapWait;
+    QTimer::singleShot(70,&tapWait,&QEventLoop::quit);
+    tapWait.exec();
     assert(delivered.isEmpty() && !frame.active);
     send(canvas,QEvent::KeyRelease,Qt::Key_M);
     assert(delivered==QStringList{"Blue"});

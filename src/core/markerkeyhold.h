@@ -15,7 +15,7 @@ public:
     MarkerKeyHold() {
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
-        timer.setInterval(220);
+        timer.setInterval(150);
         QObject::connect(&timer,&QTimer::timeout,&timer,[this]{open();});
     }
     void cancel() {
