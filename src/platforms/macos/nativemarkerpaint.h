@@ -184,7 +184,8 @@ protected:
            widget->objectName()=="FL Timeline" || widget->objectName()=="openGateTimelineContentLayer" ||
            widget->objectName()=="m_TiTimelineView" || (layer && widget==layer->parentWidget()) ||
            (widget->parentWidget() && widget->parentWidget()->objectName()=="m_TiTimelineView"))
-            schedule(type!=QEvent::Paint);
+            schedule(type!=QEvent::Paint, type==QEvent::Paint && layer && widget==layer->parentWidget()
+                     ? static_cast<QPaintEvent *>(event)->region() : QRegion{});
         return false;
     }
 private:
@@ -200,6 +201,7 @@ private:
     MarkerColorMenu colors{this};
     std::optional<MarkerProjection> context;
     bool pending=false,dirty=false;
+    QRegion paintDamage;
     static QGraphicsView *editView(QWidget *surface) {
         for(auto *parent=surface;parent;parent=parent->parentWidget()) {
             if(auto *host=dynamic_cast<TimelineContentViewport *>(parent))return host->nativeView();
@@ -284,12 +286,16 @@ private:
             logEvent("marker-color.menu-paint",{{"saved",saved},{"clip",target && !target->clip.isEmpty()}});
         });
     }
-    void schedule(bool force) {
+    void schedule(bool force, const QRegion &damage={}) {
         dirty|=force;
+        paintDamage+=damage;
         if(pending)return;
         pending=true;
         QTimer::singleShot(0,this,[this] {
             pending=false;
+            const auto region=std::exchange(paintDamage,QRegion{});
+            if(!dirty && layer && activeView && activeView->isVisible() && !move.active() &&
+               NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region))return;
             refresh(std::exchange(dirty,false));
         });
     }

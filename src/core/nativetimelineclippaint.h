@@ -4,8 +4,8 @@
 #include "timelineclipcolorpaint.h"
 #include "timelineclipcolorpreview.h"
 #include "timelinelanepresentation.h"
-#include "timelineproxyexposure.h"
 #include "timelinesceneupdates.h"
+#include "timelinescenerenderer.h"
 #include <QScopedValueRollback>
 #include <QPaintEvent>
 #include <QScrollBar>
@@ -24,18 +24,30 @@ class NativeTimelineClipPaint : public QWidget {
         connect(&pending, &QTimer::timeout, this, [this] { refresh(); });
         updates = new TimelineSceneUpdates(view, this);
         updates->observeViewportPaint = false;
+        updates->observeNativeCursor = true;
         updates->capturing = [this] { return capturing; };
-        updates->damaged = [this](const QList<QRectF> &) { schedule(); };
+        updates->damaged = [this](const QList<QRectF> &damage) {
+            if (damage.isEmpty()) {
+                renderer.invalidateAll();
+                dirty = {};
+            } else for (const auto &area : damage) {
+                renderer.invalidate(area);
+                if (this->view)
+                    dirty += this->view->viewportTransform().mapRect(TimelineSceneRenderer::damageBounds(area)).toAlignedRect();
+            }
+            schedule();
+        };
         updates->layoutChanged = [this] {
             updates->geometryObserved();
+            renderer.invalidateAll();
             schedule();
         };
         updates->suspended = [this] { schedule(); };
         if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(this,[this](const QList<QRectF> &){
-            if(usesOriginalViewport(this->view))schedule();
+            if(usesOriginalViewport(this->view))updates->commandCompleted();
         });
         if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &) {
-            if (usesOriginalViewport(this->view)) schedule();
+            if (usesOriginalViewport(this->view)) updates->commandCompleted();
         });
         updates->refresh();
         schedule();
@@ -53,7 +65,7 @@ class NativeTimelineClipPaint : public QWidget {
         auto *overlay = view->viewport()->findChild<QWidget *>(
             "openGateNativeClipPaint", Qt::FindDirectChildrenOnly);
         auto *paint = dynamic_cast<NativeTimelineClipPaint *>(overlay);
-        if (paint && paint->isVisible()) paint->schedule();
+        if (paint && paint->isVisible()) paint->updates->commandCompleted();
     }
 
     static bool usesOriginalViewport(QGraphicsView *view) {
@@ -67,9 +79,9 @@ class NativeTimelineClipPaint : public QWidget {
 
   protected:
     void paintEvent(QPaintEvent *) override {
-        if (!view || !scene || scene != view->scene() || replay.isNull()) return;
+        if (!view || !scene || scene != view->scene() || source.isEmpty()) return;
         QPainter painter(this);
-        painter.drawImage(QPoint{}, replay);
+        renderer.draw(painter, QRectF(QPointF(), source.size()), rect());
     }
 
   private:
@@ -79,24 +91,25 @@ class NativeTimelineClipPaint : public QWidget {
     TimelineSceneUpdates *updates = nullptr;
     QTimer pending;
     TimelineClipColorPaint paint;
-    QImage replay;
-    TimelineProxyExposure exposure;
+    TimelineSceneRenderer renderer;
+    QRectF source;
+    QRegion dirty;
     LaneBackgroundReplay laneBackground;
     bool capturing = false;
 
     void clearPresentation() {
         hide();
-        replay = {};
+        source = {};
+        dirty = {};
+        renderer.reset();
     }
 
     void refresh() {
         if (!usesOriginalViewport(view) || parentWidget() != view->viewport()) {
             clearPresentation();
-            exposure.reset();
             return;
         }
         if (scene != view->scene()) {
-            exposure.reset();
             scene = view->scene();
             updates->refresh();
         }
@@ -110,9 +123,13 @@ class NativeTimelineClipPaint : public QWidget {
         const auto area = parentWidget()->rect();
         if (affected.isEmpty() && !hasProjection && (!lanes || lanes->current().isEmpty())) {
             clearPresentation();
-            exposure.reset();
             return;
         }
+        // Lane verification depends on the entire native background primitive.
+        if (lanes && !lanes->current().isEmpty()) renderer.invalidateAll();
+        const auto damage = std::exchange(dirty, QRegion{});
+        const bool partial = !renderer.fullDamage() && !damage.isEmpty() &&
+                             source == viewport.inverted().mapRect(QRectF(area));
         if (!capture(area, viewport)) {
             clearPresentation();
             return;
@@ -125,9 +142,10 @@ class NativeTimelineClipPaint : public QWidget {
             return;
         }
         if (geometry() != area) setGeometry(area);
-        if (mask() != affected) setMask(affected);
+        const bool changed = mask() != affected;
+        if (changed) setMask(affected);
         if (isHidden()) { show(); raise(); }
-        update(affected);
+        update(partial && !changed ? affected.intersected(damage) : affected);
     }
 
     bool capture(const QRect &area, const QTransform &viewport) {
@@ -140,23 +158,23 @@ class NativeTimelineClipPaint : public QWidget {
         bool invertible = false;
         const auto sceneArea = viewport.inverted(&invertible).mapRect(QRectF(area));
         if (!invertible) return false;
-        if (replay.size() != size) replay = QImage(size, QImage::Format_ARGB32_Premultiplied);
-        if (replay.isNull()) return false;
-        replay.setDevicePixelRatio(ratio);
-        replay.fill(Qt::transparent);
-        bool painted = false;
+        // Keep the same pixel phase as the managed timeline. Partial captures
+        // must preserve the previously painted clip and lane backgrounds.
+        bool painted = !renderer.fullDamage() && !source.isEmpty() && source == sceneArea;
+        renderer.paintNative = [this, &painted](QPainter *target,
+                const std::function<void(QPainter *)> &draw, const QRectF &bounds) {
+            target->setRenderHints(view->renderHints());
+            painted |= paint.renderProjected(view, target, draw, laneBackground, lanes, bounds);
+        };
+        bool rendered;
         {
             QScopedValueRollback<bool> guard(capturing, true);
-            exposure.apply(*scene);
-            QPainter staging(&replay);
-            staging.setRenderHints(view->renderHints());
-            staging.setWorldTransform(viewport);
-            painted = paint.renderProjected(view, &staging, [this, sceneArea](QPainter *target) {
-                scene->render(target, sceneArea, sceneArea, Qt::IgnoreAspectRatio);
-            }, laneBackground, lanes, sceneArea);
+            rendered = renderer.render(scene, sceneArea, ratio, {});
         }
+        renderer.paintNative = {};
         updates->captureFinished();
-        return painted;
+        source = sceneArea;
+        return rendered && painted;
     }
 };
 

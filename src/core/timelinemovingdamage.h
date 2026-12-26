@@ -8,28 +8,29 @@ namespace Unbound {
 // old viewport rectangle. Retain geometry only, never native item pointers.
 class TimelineMovingDamage {
 public:
-    static bool isCursorCandidate(const QGraphicsView &view,const QGraphicsItem &item) {
+    static bool isCursorCandidate(const QGraphicsView &view,const QGraphicsItem &item,
+                                  bool allowShort = false) {
         if (!item.isVisible() || item.isWidget() ||
             item.flags().testFlag(QGraphicsItem::ItemHasNoContents)) return false;
         const auto pixels=view.viewportTransform().mapRect(item.sceneBoundingRect());
         return pixels.width()>0 && pixels.width()<=32 &&
-               pixels.height()>=std::max(80.,view.viewport()->height()*.5);
+               pixels.height()>=(allowShort ? 80. : std::max(80.,view.viewport()->height()*.5));
     }
     void reset() { previous.clear(); }
     void observe(const QGraphicsView &view, const QList<QGraphicsItem *> &items,
-                 QList<QRectF> &damage) {
+                 QList<QRectF> &damage, bool detectMovement = false) {
         QHash<quintptr, QRectF> next;
         for (auto *item : items) {
-            if (!isCursorCandidate(view,*item) && !isHorizontalGuide(view,*item)) continue;
+            if (!isCursorCandidate(view,*item,detectMovement) && !isHorizontalGuide(view,*item)) continue;
             const auto rect = item->sceneBoundingRect();
             const auto key = quintptr(item);
             next.insert(key, rect);
             const auto old = previous.value(key);
-            if (old == rect || damage.isEmpty()) continue;
+            if (old == rect || (!detectMovement && damage.isEmpty())) continue;
             append(damage, old);
             append(damage, rect);
         }
-        if (!damage.isEmpty())
+        if (detectMovement || !damage.isEmpty())
             for (auto it = previous.cbegin(); it != previous.cend(); ++it)
                 if (!next.contains(it.key())) append(damage, it.value());
         previous = std::move(next);

@@ -14,11 +14,37 @@ public:
     explicit NativeEditMarkerProjection(QGraphicsView *root)
         :root(root),viewport(dynamic_cast<TimelineContentViewport *>(root->parentWidget())) {}
     QWidget *surface() const {return viewport?viewport->presentation():root->viewport();}
+    QRegion playhead(const QList<QGraphicsItem *> &items) const {
+        QRegion result;
+        for(auto *item:items) {
+            if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
+            const auto cursor=project(item->sceneBoundingRect()).boundingRect();
+            const int width=qMin(cursor.width(),qRound(4*(viewport?viewport->contentScale():1.)));
+            result+=QRect(cursor.center().x()-width/2,cursor.top(),width,cursor.height());
+        }
+        return result;
+    }
+    bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage) const {
+        if(!root->scene() || damage.isEmpty() || layer.parentWidget()!=surface())return false;
+        const auto current=playhead(root->scene()->items());
+        const auto old=layer.current().playhead;
+        if(current==old || current.isEmpty() || old.isEmpty())return false;
+        // Only use the fast path when the repaint is confined to the cursor
+        // strips. Any other scene change still resolves marker text and clips.
+        QRegion strips;
+        const int margin=qCeil(16*(viewport?viewport->contentScale():1.));
+        for(const auto &rect:old+current)
+            strips+=QRect(rect.left()-margin,0,rect.width()+2*margin,surface()->height());
+        if(!damage.subtracted(strips).isEmpty())return false;
+        layer.movePlayhead(current);
+        return true;
+    }
     MarkerPresentation collect(const QString &timeline) const {
         MarkerPresentation result;
         if(!root->scene() || timeline.isEmpty())return result;
         const auto items=root->scene()->items();
-        const NativeEditMarkerText text;
+        result.playhead=playhead(items);
+        std::optional<NativeEditMarkerText> text;
         if(viewport)result.tracks=viewport->visibleTracks();
         else {
             const auto layout=TimelineTrackHeaderLayout::discover(root,items);
@@ -29,11 +55,6 @@ public:
         }
         const auto visit=[&](QGraphicsView *view,const QList<QGraphicsItem *> &items) {
             for(auto *item:items) {
-                if(view==root && TimelineMovingDamage::isCursorCandidate(*root,*item)) {
-                    const auto cursor=project(item->sceneBoundingRect()).boundingRect();
-                    const int width=qMin(cursor.width(),qRound(4*(viewport?viewport->contentScale():1.)));
-                    result.playhead+=QRect(cursor.center().x()-width/2,cursor.top(),width,cursor.height());
-                }
                 auto *object=item->toGraphicsObject();
                 if(!object || !object->isVisible())continue;
                 const bool clip=object->inherits("UiTiClipContainer");
@@ -57,7 +78,10 @@ public:
                 auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
                     native->color,full,visible,viewport?viewport->contentScale():1.);
                 marker.text=MarkerText::fromTooltip(item->toolTip());
-                if(marker.text==MarkerText{} && clipId.isEmpty())marker.text=text.read(*object);
+                if(marker.text==MarkerText{} && clipId.isEmpty()) {
+                    if(!text)text.emplace();
+                    marker.text=text->read(*object);
+                }
                 result.markers.append(std::move(marker));
             }
         };

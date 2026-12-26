@@ -6,6 +6,7 @@
 #include "../../core/colors/clipcolorselectorchecks.h"
 #include "../../core/colors/clipcolorparitychecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../core/colors/timelineinteractionchecks.h"
 #include "../../../src/platforms/macos/trackpadcommandrouter.h"
 #include "../../../src/platforms/macos/nativeclipidentitysnapshot.h"
 #include <QTemporaryDir>
@@ -21,6 +22,7 @@ int main(int argc, char **argv) {
     const auto check = [&](bool good, const char *message) {
         if (!good) { ++failures; std::fprintf(stderr, "FAIL: %s\n", message); }
     };
+    OpenGateTest::timelineInteractionChecks(check);
     const Unbound::NativeClipIdentity::Reader read = [](std::uintptr_t address, void *out, size_t size) {
         if (!address) return false;
         std::memcpy(out, reinterpret_cast<const void *>(address), size);
@@ -214,6 +216,16 @@ int main(int argc, char **argv) {
                                          image.devicePixelRatio()).toPoint());
             };
             check(sample()==QColor(Qt::white), "native cursor is drawn above the assigned clip");
+            scene.blockSignals(true);
+            cursor->setX(8);
+            view.viewport()->update();
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()!=QColor(Qt::white), "native viewport repaint retires the previous cursor without scene damage");
+            cursor->setX(0);
+            view.viewport()->update();
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()==QColor(Qt::white), "native viewport repaint puts the playhead back above the colored clip");
+            scene.blockSignals(false);
             Unbound::TrackpadCommandRouter router;
             router.begin(3, true);
             check(router.resolve("right", 1).kind==Unbound::TrackpadGestureSession::Route::Jog,

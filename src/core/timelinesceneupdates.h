@@ -40,6 +40,7 @@ public:
     std::function<bool()> headerMovesWithTime;
     std::function<bool()> capturing;
     bool observeViewportPaint = true;
+    bool observeNativeCursor = false;
     std::function<void(const QString &)> commandObserved;
     std::function<void(const QRegion &)> paintReady;
     void schedulePaint(const QRegion &region) {
@@ -126,7 +127,14 @@ protected:
         refresh();
         if(event->type()==QEvent::Paint && captureActive())return false;
         bool mappedViewportPaint = false;
-        if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
+        if (observeNativeCursor && object == view->viewport() && event->type() == QEvent::Paint && scene) {
+            // Native playback can move the cursor and repaint the viewport
+            // without emitting scene damage. Only the old and new positions
+            // need replay, even if the native paint covered the whole view.
+            QList<QRectF> rects;
+            moving.observe(*view, scene->items(), rects, true);
+            if (!rects.isEmpty() && damaged) damaged(rects);
+        } else if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
             QList<QRectF> rects;
             for(const auto &rect:static_cast<QPaintEvent *>(event)->region())rects.append(view->mapToScene(rect).boundingRect());
             if (scene && !rects.isEmpty()) moving.observe(*view, scene->items(), rects);

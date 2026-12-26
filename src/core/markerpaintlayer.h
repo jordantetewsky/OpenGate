@@ -81,21 +81,24 @@ public:
         setFocusPolicy(Qt::NoFocus);
         hide();
     }
+    void movePlayhead(QRegion next) {
+        if(next==presentation.playhead)return;
+        const auto exposed=coverage.intersected(presentation.playhead).subtracted(next);
+        const auto covered=damage.intersected(next);
+        presentation.playhead=std::move(next);
+        if(exposed.isEmpty() && covered.isEmpty())return;
+        damage=coverage.subtracted(presentation.playhead)+foreground;
+        if(damage.isEmpty()){hide();return;}
+        setMask(damage);
+        if(isHidden()){show();raise();}
+        if(!exposed.isEmpty())update(exposed);
+    }
     void present(MarkerPresentation next,bool changed=false) {
         if(geometry()!=parentWidget()->rect())setGeometry(parentWidget()->rect());
         if(!changed && next.tracks==presentation.tracks && next.clips==presentation.clips &&
            next.fairlightLines==presentation.fairlightLines && next.markers==presentation.markers &&
            next.fairlight==presentation.fairlight) {
-            if(next.playhead==presentation.playhead)return;
-            const auto exposed=coverage.intersected(presentation.playhead).subtracted(next.playhead);
-            const auto covered=damage.intersected(next.playhead);
-            presentation.playhead=std::move(next.playhead);
-            if(exposed.isEmpty() && covered.isEmpty())return;
-            damage=coverage.subtracted(presentation.playhead)+foreground;
-            if(damage.isEmpty()){hide();return;}
-            setMask(damage);
-            if(isHidden()){show();raise();}
-            if(!exposed.isEmpty())update(exposed);
+            movePlayhead(std::move(next.playhead));
             return;
         }
         const auto old=damage;

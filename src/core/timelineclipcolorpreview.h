@@ -48,7 +48,6 @@ class TimelineClipColorPreview : public QObject {
     }
     QGraphicsView *nativeView() const {return view;}
     bool persistent() const { return document && document->isActive(); }
-    void requestReload() { if (restore) restore->request(); }
     ~TimelineClipColorPreview() override {
         clear();
     }
@@ -146,9 +145,12 @@ class TimelineClipColorPreview : public QObject {
 
   private:
     void observeDocument() {
-        restore = new TimelineClipColorRestore(view, this, [this] { reload(); },
+        restore = new TimelineClipColorRestore(view, this,
             [this](const QVector<TimelineClipSelection::Clip> &clips) {
-                if (persistent() && bindings) restoreClips(clips);
+                if (!persistent()) { clearInactiveDocumentBindings(); return; }
+                if (!bindings) return;
+                documentBindingsActive = true;
+                restoreClips(clips);
             });
     }
     void restoreClips(const QVector<TimelineClipSelection::Clip> &clips) {
@@ -198,7 +200,7 @@ class TimelineClipColorPreview : public QObject {
         const bool committed = !edits.isEmpty() && document->commit(edits, label);
         logEvent("clip-color.assignment.requested", {{"clips", edits.size()}, {"committed", committed},
                  {"temporary", false}, {"project_writes", committed}});
-        if (committed) reload();
+        if (committed) restoreClips(selected);
         return committed ? edits.size() : 0;
     }
     void setPalette(ColorPalette *next) {

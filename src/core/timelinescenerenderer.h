@@ -34,6 +34,7 @@ public:
     quint64 rasterAllocations() const {return allocations;}
     quint64 revision() const {return paintRevision;}
     bool pendingDamage() const {return full || !damage.isEmpty();}
+    bool fullDamage() const {return full;}
     quint64 sampledFingerprint() const {
         quint64 hash=14695981039346656037ULL;
         for(const auto &band:bands)for(int y=0;y<8;++y)for(int x=0;x<16;++x) {

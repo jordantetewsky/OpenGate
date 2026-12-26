@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/nativeeditmarkertext.h"
+#include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include "../../../src/core/markerhover.h"
 #include "../../../src/core/markermove.h"
@@ -44,6 +45,25 @@ int main(int argc,char **argv) {
     qputenv("OPENGATE_MARKER_DIALOG_FILE",temp.filePath("dialog.json").toUtf8());
     markerFields();
     MarkerPaintStore store(temp.path());
+    {
+        QGraphicsScene scene;
+        QGraphicsView view(&scene);
+        view.setAttribute(Qt::WA_DontShowOnScreen);
+        view.resize(800,420);
+        view.setSceneRect(0,0,800,420);
+        view.show();
+        auto *cursor=scene.addRect(100,0,4,400,Qt::NoPen,Qt::red);
+        NativeEditMarkerProjection projection(&view);
+        MarkerPaintLayer layer(view.viewport(),store);
+        auto initial=projection.collect("timeline");
+        assert(!initial.playhead.isEmpty());
+        layer.present(initial);
+        cursor->moveBy(30,0);
+        const auto next=projection.playhead(scene.items());
+        assert(!projection.updatePlayhead(layer,view.viewport()->rect()));
+        assert(projection.updatePlayhead(layer,initial.playhead+next));
+        assert(layer.current().playhead==next);
+    }
     const MarkerAnchor anchor{"timeline",{},922};
     ColorPreset gradient;
     gradient.name="Funhouse";
