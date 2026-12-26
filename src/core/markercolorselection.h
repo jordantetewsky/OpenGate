@@ -17,6 +17,7 @@ struct MarkerColorSelection {
     QString page,command;
     MarkerColorCommands commands;
     std::function<bool(const MarkerColorSelection &,const ClipColorArc::Swatch &)> commit{};
+    std::function<void(const MarkerColorSelection &,const ColorPreset *)> preview{};
     static QWidget *timeline(QWidget *focus, const QString &page) {
         if(page!="edit" && page!="fairlight")return nullptr;
         const auto target=PanelCommandContext::capture(focus,page=="edit"

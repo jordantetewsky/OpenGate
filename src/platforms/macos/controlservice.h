@@ -116,6 +116,9 @@ public:
             auto *picker=controls?controls->colorSelector():nullptr;
             return picker?&picker->colorPalette():nullptr;
         };
+        keyboardInput->markers.preview=[markerPaint](const auto &target,const auto *paint) {
+            markerPaint->preview(target,paint);
+        };
         keyboardInput->markers.commit=[markerPaint](const auto &target,const auto &swatch) {
             return markerPaint->commit(target,swatch);
         };

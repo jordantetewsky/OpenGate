@@ -155,6 +155,13 @@ public:
         return geometry.project(view->viewportTransform().mapRect(sceneBounds),
                                 factor,presentationSlices,false);
     }
+    // Gradient coordinates extend past the viewport even when the visible
+    // raster is cropped at the track header or the right edge.
+    QRectF unclippedTrackBounds(const QRectF &sceneBounds) const {
+        auto bounds=view->viewportTransform().mapRect(sceneBounds);
+        bounds.translate(geometry.width-geometry.nativeWidth,0);
+        return {bounds.topLeft()*factor,bounds.size()*factor};
+    }
     QRect laneTrackBounds(QGraphicsObject *header) const {
         return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);
     }

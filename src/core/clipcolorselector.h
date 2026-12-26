@@ -174,6 +174,7 @@ private:
         for(const auto &connection:selectionConnections)disconnect(connection);selectionConnections.clear();
         jogTimer.stop();if(physicalJog && jogPort().end)jogPort().end();physicalJog=false;
         if(document.preview) document.preview(nullptr);
+        if(marker && marker->preview)marker->preview(*marker,nullptr);
         document={};marker.reset();
         if(bindings)bindings->clearPreview();bindings=nullptr;target=nullptr;targets.clear();swatches.clear();heldKey=0;
         if(overlay){overlay->finish(applied);overlay->hide();overlay->deleteLater();overlay=nullptr;}
@@ -275,7 +276,11 @@ private:
         return true;
     }
     bool preview() {
-        if(marker)return marker->valid();
+        if(marker) {
+            if(!marker->valid())return false;
+            if(marker->preview)marker->preview(*marker,&swatches[index].paint);
+            return true;
+        }
         const auto &paint=swatches[index].paint;
         if (document.surface) return !document.preview || document.preview(paint.opaque()?&paint:nullptr);
         if (!bindings) return false;

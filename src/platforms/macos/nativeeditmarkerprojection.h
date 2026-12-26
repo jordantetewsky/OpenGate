@@ -46,12 +46,24 @@ public:
                 } else if(view!=root)continue;
                 auto head=bounds.boundingRect();
                 if(head.isEmpty())continue;
-                // A duration marker spans a range. Its leading glyph owns the line.
+                // Only the leading glyph owns the line. Keep the entire
+                // range for paint, including the portion behind the header.
+                const auto full=viewport?viewport->unclippedTrackBounds(scene):
+                                         root->viewportTransform().mapRect(scene);
+                const bool duration=full.width()>full.height()*2;
+                const auto visible=head.intersected(surface()->rect());
+                if(duration)head=full.toAlignedRect();
                 const int glyphHeight=qMin(head.height(),qRound(16*(viewport?viewport->headerScale():1.)));
                 const int glyphWidth=qMin(head.width(),qRound(glyphHeight*.8));
-                const int left=head.width()>head.height()*2 ? head.left() : head.center().x()-glyphWidth/2;
+                const int left=duration ? head.left() : head.center().x()-glyphWidth/2;
                 head=QRect(left,head.bottom()-glyphHeight+1,glyphWidth,glyphHeight);
-                result.markers.append({{timeline,clipId,native->frame},head,native->color});
+                MarkerProjection marker{{timeline,clipId,native->frame},head,native->color};
+                if(duration) {
+                    marker.duration=full;
+                    marker.visibleDuration=visible;
+                    if(!visible.contains(head.center()))marker.head={};
+                }
+                result.markers.append(marker);
             }
         };
         visit(root,items);

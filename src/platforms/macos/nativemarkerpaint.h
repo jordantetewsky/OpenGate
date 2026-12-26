@@ -27,6 +27,27 @@ public:
         if(qApp)qApp->removeEventFilter(this);
         delete layer.data();
     }
+    void preview(const MarkerColorSelection &selection,const ColorPreset *paint) {
+        if(!paint) {
+            if(layer)layer->preview({},nullptr);
+            return;
+        }
+        if(layer && layer->parentWidget()==selection.surface && layer->updatePreview(*paint))return;
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        if(timeline.isEmpty())return;
+        std::optional<MarkerAnchor> anchor;
+        if(auto *view=editView(selection.surface)) {
+            activeView=view;
+            const auto marker=NativeEditMarkerProjection(view).target(timeline);
+            if(marker)anchor=marker->anchor;
+        } else if(selection.page=="fairlight") {
+            anchor=NativeFairlightMarkerProjection::target(selection.surface,timeline);
+            if(anchor && !records.find(*anchor))anchor.reset();
+        }
+        if(!anchor)return;
+        if(!layer || layer->parentWidget()!=selection.surface)refresh(true);
+        if(layer)layer->preview(*anchor,paint);
+    }
     bool commit(const MarkerColorSelection &selection,const ClipColorArc::Swatch &swatch) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
         auto *view=editView(selection.surface);

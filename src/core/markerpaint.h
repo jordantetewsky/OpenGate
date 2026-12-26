@@ -11,10 +11,11 @@ namespace Unbound {
 class MarkerPaint {
 public:
     void render(QPainter &p,const ColorPreset &preset,QRectF head,QRectF tracks,
-                MarkerLine line,const QRegion &occluded,bool textures,bool paintHead=true) {
-        if(head.isEmpty() || !preset.opaque())return;
-        const bool show=line.visible && !tracks.isEmpty();
-        const QRectF basis=show ? head.united(QRectF(head.left(),tracks.top(),head.width(),tracks.height())) : head;
+                MarkerLine line,const QRegion &occluded,bool textures,bool paintHead=true,
+                QRectF duration={},QRectF visibleDuration={}) {
+        if((head.isEmpty() && visibleDuration.isEmpty()) || !preset.opaque())return;
+        const bool show=line.visible && !tracks.isEmpty() && !head.isEmpty();
+        const QRectF basis=duration.isEmpty()?head:duration;
         p.save();
         if(show) {
             p.save();
@@ -34,10 +35,24 @@ public:
                 p.setClipPath(segments,Qt::IntersectClip);
             }
             if(preset.stops.isEmpty())p.fillRect(stem,preset.color);
-            else paint.fill(p,stem,preset,basis,false);
+            else {
+                // A one-pixel stroke has no room for lateral color changes.
+                // Follow the stroke from the first stop to the last.
+                auto stroke=preset;
+                stroke.angle=180;
+                paint.fill(p,stem,stroke,head.united(stem),false);
+            }
             p.restore();
         }
         if(!paintHead){p.restore();return;}
+        if(!visibleDuration.isEmpty()) {
+            const auto band=duration.adjusted(1,1,-1,-1).intersected(visibleDuration);
+            p.save();
+            p.setClipRect(band,Qt::IntersectClip);
+            paint.fill(p,band,preset,basis,textures);
+            p.restore();
+        }
+        if(head.isEmpty()){p.restore();return;}
         // Leave the native border visible and preserve the pointed marker tip.
         const QRectF body=head.adjusted(1,1,-1,-1);
         QPainterPath shape;

@@ -101,6 +101,10 @@ int main(int argc, char **argv) {
     const auto exact=presentation->projectGlyph(glyph).boundingRect();
     check(exact.size()==QSize(12,16) && presentation->projectBounds(glyph).boundingRect().width()>exact.width(),
           "marker glyph projection scales without repaint padding");
+    const auto span=presentation->unclippedTrackBounds(glyph.adjusted(-100,0,0,0));
+    check(qAbs(span.right()-exact.right()-1)<1.1 && span.width()>200 &&
+          span.left()<presentation->visibleTracks().left(),
+          "duration marker paint includes the hidden range at 200 percent");
     using DragTarget=Unbound::TrackpadClipDragTarget;
     check(DragTarget::surface(view->viewport(),view->viewport()->mapToGlobal(nativeClip),true)==view->viewport(),
           "native drag targets the nested timeline clip");

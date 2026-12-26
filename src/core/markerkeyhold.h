@@ -11,6 +11,7 @@ public:
     std::function<QString(const QKeySequence &, const QString &)> shortcut;
     std::function<bool()> playing;
     std::function<bool(const MarkerColorSelection &,const ClipColorArc::Swatch &)> commit;
+    std::function<void(const MarkerColorSelection &,const ColorPreset *)> preview;
     MarkerKeyHold() {
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
@@ -75,7 +76,7 @@ private:
         if(command==MarkerColorCommands::selectorId())
             command=commands.available("markAddMarkerCurrentSelected")?"markAddMarkerCurrentSelected":"markAddMarkerBlue";
         if(!commands.available(command))return {};
-        MarkerColorSelection target{surface,focus,page,command,commands,commit};
+        MarkerColorSelection target{surface,focus,page,command,commands,commit,preview};
         if(!target.valid())return {};
         return target;
     }

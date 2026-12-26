@@ -33,6 +33,11 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     assert(palette.replace({{{"custom","Custom"}},{gradient}}).isEmpty());
     ClipColorSelector selector(&main,palette,directory+"/Selector.json");
     input.markers.picker=[&]{return &selector;};
+    std::optional<ColorPreset> preview;
+    input.markers.preview=[&](const auto &,const ColorPreset *paint) {
+        if(paint)preview=*paint;
+        else preview.reset();
+    };
     input.markers.playing=TrackpadPlaybackSession::playing;
     input.markers.shortcut=[&](const QKeySequence &key, const QString &page){
         return MarkerColorCommands::shortcut(preset.owners.value(key.toString(QKeySequence::PortableText)),page);
@@ -101,7 +106,9 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
         hold(canvas,Qt::Key_M);
         selector.advance(-1);
         assert(frame.swatches[frame.index].paint==gradient);
+        assert(preview && *preview==gradient);
         send(canvas,QEvent::KeyPress,Qt::Key_Escape);
+        assert(!preview);
         send(canvas,QEvent::KeyRelease,Qt::Key_M);
         assert(!frame.active && delivered.size()==2);
     }
@@ -143,6 +150,7 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     ClipColorSelector::setPhysicalJogPort({});
     ClipColorArc::observe({});
     input.markers.picker={};
+    input.markers.preview={};
     input.markers.shortcut={};
     input.markers.playing={};
     std::puts("PASS: native marker shortcut, held arc, wheel, jog, cancellation, Edit and Fairlight");
