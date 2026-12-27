@@ -62,8 +62,9 @@ private:
     static QList<Chip> chips(const QStyleOptionViewItem &option,const QStringList &labels) {
         QList<Chip> result;int x=option.rect.left()+3;
         for(const auto &label:labels) {
-            const int width=option.fontMetrics.horizontalAdvance(label)+30;
-            if(x+width+24>option.rect.right())break;
+            const int available=option.rect.right()-x-24;
+            if(available<48)break;
+            const int width=qMin(available,option.fontMetrics.horizontalAdvance(label)+30);
             QRect rect(x,option.rect.top()+3,width,qMax(16,option.rect.height()-6));
             result.append({label,rect,QRect(rect.right()-20,rect.top(),20,rect.height())});x+=width+4;
         }

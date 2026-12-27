@@ -12,6 +12,7 @@ public:
         QWidget *surface=nullptr;
         QPoint global;
         QPoint destination{};
+        int rowHeight=0;
     };
     static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection,
                                int direction=0) {
@@ -20,6 +21,7 @@ public:
         const auto *host=dynamic_cast<TimelineContentViewport *>(target->parentWidget());
         Start best;
         int distance=std::numeric_limits<int>::max();
+        bool video=false;
         for(const auto &clip:selection) {
             auto *view=clip.timeline.data();
             if(!view || !clip.surface || !clip.object || !clip.object->isVisible() ||
@@ -29,14 +31,29 @@ public:
             const auto visible=host?host->projectGlyph(bounds).intersected(host->visibleTracks()).boundingRect():
                 view->viewportTransform().mapRect(bounds).toAlignedRect().intersected(target->rect());
             if(visible.width()<3 || visible.height()<3)continue;
+            const bool isVideo=clip.surface->objectName().contains("Video",Qt::CaseInsensitive);
+            if(video && !isVideo)continue;
             const auto cursor=target->mapFromGlobal(global);
-            const auto at=target->mapToGlobal(visible.contains(cursor) && !direction?cursor:visible.center());
-            if(!surface(target,at,true,&selection))continue;
+            const auto center=visible.center();
+            const int dx=visible.width()/4,dy=visible.height()/4;
+            // A playhead or a trim handle can cover a selected clip's center.
+            // Probe only interior points, once at drag start.
+            const QPoint candidates[]{visible.contains(cursor)?cursor:center,center,
+                                      center+QPoint(dx,0),center-QPoint(dx,0),
+                                      center+QPoint(0,dy),center-QPoint(0,dy)};
+            QPoint at;
+            bool found=false;
+            for(const auto &point:candidates) {
+                at=target->mapToGlobal(point);
+                if(surface(target,at,true,&selection)){found=true;break;}
+            }
+            if(!found)continue;
             const auto delta=(at-global).manhattanLength();
-            if(delta>=distance)continue;
+            if(isVideo==video && delta>=distance)continue;
+            video=isVideo;
             best={target,at};
             distance=delta;
-            if(direction)best.destination=adjacent(*view,*target,host,at,direction);
+            best.destination=adjacent(*view,*target,host,at,direction,&best.rowHeight);
         }
         return best;
     }
@@ -63,7 +80,7 @@ private:
     // Use the actual row heights, including unequal heights and a scaled
     // presentation. A video drag must never cross into the audio section.
     static QPoint adjacent(QGraphicsView &view,QWidget &target,const TimelineContentViewport *host,
-                           QPoint global,int direction) {
+                           QPoint global,int direction,int *rowHeight) {
         const auto layout=TimelineTrackHeaderLayout::discover(&view);
         const auto local=target.mapFromGlobal(global);
         const double y=host?host->nativePoint(local).y():local.y();
@@ -81,10 +98,21 @@ private:
             const auto distance=direction*(row.unclippedBounds.center().y()-source->unclippedBounds.center().y());
             if(distance>0 && distance<nearest){next=&row;nearest=distance;}
         }
-        if(!next)return {};
         const auto scale=host?host->contentScale():1.;
-        const QPoint drop(local.x(),qRound(next->viewportBounds.center().y()*scale));
+        *rowHeight=qRound(source->viewportBounds.height()*scale);
+        if(!direction)return {};
         const auto tracks=host?host->visibleTracks():target.rect();
+        if(!next) {
+            // Let Resolve create a track through its normal drop into the
+            // empty video space. Never send the drop into the ruler or audio.
+            if(direction>=0 || !source->section || !source->section->widget() ||
+               !source->section->widget()->objectName().contains("Video",Qt::CaseInsensitive))return {};
+            const int edge=qRound(source->viewportBounds.top()*scale);
+            const int top=qMax(tracks.top(),qRound(layout.firstTrackTop*scale));
+            if(edge-top<8)return {};
+            return target.mapToGlobal({local.x(),qMax(top+4,edge-qRound(source->viewportBounds.height()*scale/2))});
+        }
+        const QPoint drop(local.x(),qRound(next->viewportBounds.center().y()*scale));
         return tracks.contains(drop) && direction*(drop.y()-local.y())>0?target.mapToGlobal(drop):QPoint{};
     }
     static bool hit(QGraphicsView *view, QPoint point, const QVector<TimelineClipSelection::Clip> *selection) {

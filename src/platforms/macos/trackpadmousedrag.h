@@ -15,31 +15,57 @@ namespace Unbound {
 class TrackpadMouseDrag {
 public:
     bool active() const{return down;}
+    int rowHeight() const{return trackHeight;}
     using Mode=TrackpadDragMotion::Mode;
     bool vertical() const {return motion.isVertical();}
     bool usesVerticalInput() const {return motion.usesVerticalInput();}
-    bool handleKey(QKeyEvent &event) {return motion.handleKey(event);}
+    bool handleKey(QKeyEvent &event) {
+        const bool wasVertical=vertical();
+        if(!motion.handleKey(event))return false;
+        if(mapped && wasVertical!=vertical()) {
+            position=last;
+            firstTrack=0;
+            firstSample=false;
+        }
+        return true;
+    }
     void deactivate() {motion.deactivate();}
+    // A physical dial supplies incremental motion in presentation pixels.
+    // Keep the same captured surface and press when a modifier changes axes.
+    bool moveBy(QPointF delta) {
+        if(!mapped || !down || !surface || !surface->isVisible())return false;
+        const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size()).adjusted(1,1,-1,-1);
+        if(bounds.isEmpty())return false;
+        position=last+delta;
+        position.setX(std::clamp(position.x(),double(bounds.left()),double(bounds.right())));
+        position.setY(std::clamp(position.y(),double(bounds.top()),double(bounds.bottom())));
+        firstTrack=0;
+        firstSample=false;
+        move();
+        return down && surface && position==last;
+    }
     // A mapped swipe or turn must cross a track boundary on admission,
     // even if the next contact frame is already a lift.
     QString beginMapped(QWidget *widget,QPoint cursor,const QVector<TimelineClipSelection::Clip> &selected,
-                        int conversion,int delta) {
-        if(down || !conversion || !delta)return "Cannot start a vertical drag.";
+                        int conversion,int delta,int key=0,bool horizontal=false) {
+        if(down || !conversion || !delta)return "Cannot start a clip drag.";
         const int direction=delta>0?-conversion:conversion;
-        const auto start=TrackpadClipDragTarget::selectedStart(widget,cursor,selected,direction);
+        const auto start=TrackpadClipDragTarget::selectedStart(widget,cursor,selected,horizontal?0:direction);
         if(!start.surface)return "Select a visible timeline clip for vertical drag.";
-        if(start.destination.isNull())return "No adjacent visible track in that direction.";
+        if(!horizontal && start.destination.isNull())return "No adjacent visible track in that direction.";
         surface=start.surface;
         mapped=true;
-        firstSample=true;
+        firstSample=!horizontal;
         origin=last=position=start.global;
-        firstTrack=double(start.destination.y()-start.global.y());
-        motion.begin(Mode::Vertical,0,conversion);
+        firstTrack=horizontal?0:double(start.destination.y()-start.global.y());
+        trackHeight=start.rowHeight;
+        motion.begin(key?Mode::Switchable:Mode::Vertical,key,conversion,!horizontal);
         down=true;
         if(!send(QEvent::MouseButtonPress,position) || !down || !surface) {
             finish(false);
             return "The timeline did not accept the drag press.";
         }
+        if(horizontal)return {};
         last=start.destination;
         if(!send(QEvent::MouseMove,last) || !down || !surface) {
             finish(false);
@@ -55,8 +81,8 @@ public:
         const auto cursor=QCursor::pos();
         auto *widget=QApplication::widgetAt(cursor);
         if(TrackpadResolveContext::panelFor(widget)!="timeline")return "Point at the Edit timeline to drag.";
-        if(mode==Mode::Vertical && horizontalToVertical)
-            return beginMapped(widget,cursor,selected,horizontalToVertical,delta);
+        if((mode==Mode::Vertical || mode==Mode::Switchable) && horizontalToVertical)
+            return beginMapped(widget,cursor,selected,horizontalToVertical,delta,key,mode==Mode::Switchable);
         if(!CGPreflightPostEventAccess())return "Mouse Drag needs macOS Accessibility permission for Resolve.";
         surface=TrackpadClipDragTarget::surface(widget,cursor,mode!=Mode::Free,mode==Mode::Horizontal ? &selected : nullptr);
         if(!surface)return mode==Mode::Horizontal ? "Point at a selected clip to move it." : "Point at the timeline to drag.";
@@ -105,6 +131,7 @@ private:
     bool mapped=false,firstSample=true;
     QPointF origin;
     double firstTrack=0;
+    int trackHeight=0;
     QPointer<QWidget> surface;QPointF position,last;bool down=false;
     void move() {
         if(mapped) {

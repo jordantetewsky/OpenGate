@@ -46,33 +46,32 @@ template<class Check> void checkRuntimeAdmission(Check check) {
         for(const QJsonObject &assignment:{QJsonObject{},QJsonObject{{"native",true}},QJsonObject{{"command","someVerifiedCommand"}}}) {
             changed=SpeedEditorProfileEdits::assign(controls,"close_up",gesture,assignment,{});
             plan=Plan::prepare(profile(changed),capability,{"close_up","place_on_top"});
-            check(plan.eligible().size()==1 && hasIssue(plan.control("close_up"),"other-gesture-must-be-cleared",gesture),
-                "missing, Native or custom extra gesture excludes whole button but keeps independent eligible mapping");
+            check(plan.eligible().size()==2,"additional gestures preserve both verified button mappings");
         }
     }
     changed=SpeedEditorProfileEdits::assign(controls,"close_up","press",{{"command","someVerifiedCommand"}},{},"EditTimeline");
     plan=Plan::prepare(profile(changed),capability,{"close_up"});
-    check(hasIssue(plan.control("close_up"),"context-overrides-unsupported"),"even identical contextual command excludes key without context equivalence proof");
+    check(plan.control("close_up")->status==Plan::Status::Eligible,"context assignment uses the saved layer");
     changed=SpeedEditorProfileEdits::assign(controls,"close_up","press",{{"command","someVerifiedCommand"}},"cut");
     plan=Plan::prepare(profile(changed),capability,{"close_up"});
-    check(hasIssue(plan.control("close_up"),"modifier-overrides-unsupported"),"retained modifier layers conservatively exclude whole-button ownership");
+    check(plan.control("close_up")->status==Plan::Status::Eligible,"inactive modifier layer leaves the normal mapping intact");
     for(const auto &role:QStringList{"mode","modifier"}) {
         changed=SpeedEditorProfileEdits::behavior(controls,"close_up",role);
         plan=Plan::prepare(profile(changed),capability,{"close_up"});
-        check(hasIssue(plan.control("close_up"),"button-role-unsupported"),"mode and modifier roles explicitly unsupported");
+        check(plan.control("close_up")->status==Plan::Status::Eligible,"saved mode or modifier owns the verified button");
     }
     for(const auto &state:QStringList{"native","disabled","unassigned"}) {
         changed=SpeedEditorProfileEdits::assign(controls,"close_up","press",{{state,true}},{});
         plan=Plan::prepare(profile(changed),capability,{"close_up"});
-        check(hasIssue(plan.control("close_up"),"custom-single-press-required"),"owned button requires custom press command");
+        check((plan.control("close_up")->status==Plan::Status::Eligible)==(state!="native"),"an explicit clear differs from an inherited native press");
     }
     changed=SpeedEditorProfileEdits::assign(controls,"close_up","press",{{"command","someVerifiedCommand"},{"increment",5}},{});
     plan=Plan::prepare(profile(changed),capability,{"close_up"});
-    check(hasIssue(plan.control("close_up"),"single-press-command-unavailable"),"unsupported command parameters not silently discarded");
+    check(hasIssue(plan.control("close_up"),"gesture-command-unavailable"),"unsupported command parameters not silently discarded");
     plan=Plan::prepare(profile(controls),[](const QJsonObject &){return SpeedEditorRuntimeBindings::CommandCapability{true,"ColorNodegraph",{}};},{"close_up"});
     check(hasIssue(plan.control("close_up"),"native-command-context-unsupported"),"native command context rejected independently of Application mapping scope");
     plan=Plan::prepare(profile(controls),{}, {"close_up"});
-    check(hasIssue(plan.control("close_up"),"single-press-command-unavailable"),"missing command verification cannot activate mapping");
+    check(hasIssue(plan.control("close_up"),"gesture-command-unavailable"),"missing command verification cannot activate mapping");
     const auto original=Plan::prepare(profile(controls),capability,{"close_up"});
     controls=SpeedEditorProfileEdits::behavior(controls,"close_up","mode");
     check(original.control("close_up")->status==Plan::Status::Eligible,"plan is immutable snapshot after caller edits profile");

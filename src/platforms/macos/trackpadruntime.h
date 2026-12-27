@@ -122,7 +122,9 @@ private:
                 if(mouseDrag.active() && vertical!=mouseDrag.vertical()) {
                     // Start a fresh motion segment with the same fingers and mouse press.
                     physics.stop();
-                    physics.sample(previousContact,mouseDrag.vertical());
+                    physics.sample(previousContact,mouseDrag.usesVerticalInput());
+                    monitorAction=mouseDrag.vertical()?"Vertical Clip Drag":"Drag Selected Clips";
+                    monitorDirection.clear();
                 }
                 return true;
             }
@@ -245,7 +247,7 @@ private:
             if(TrackpadMonitorFeed::observed()){
                 if(sample.fingers)monitorCoasting=false;
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
-                TrackpadMonitorFeed::Frame frame{sample.x,sample.y,sample.fingers,ordinaryJog?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection};
+                TrackpadMonitorFeed::Frame frame{sample.x,sample.y,sample.fingers,ordinaryJog || blockedUntilLift?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection};
                 frame.navigationStep = navigationStep;
                 TrackpadMonitorFeed::publish(frame);
             }
@@ -359,22 +361,30 @@ private:
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         using Route=TrackpadCommandRouter::Route;
         const bool portableMove=action.kind==Route::MoveClips && !MacNativeImageVerification::supportedImage().valid;
+        const auto key=preferences->value().verticalDragKey;
+        const bool canSwitch=action.kind==Route::MoveClips || action.kind==Route::ClipDrag || action.kind==Route::VerticalDrag;
+        const int heldConversion=canSwitch?commands.dragConversion(key,gesture):0;
         if(gesturePage=="edit" && (action.kind==Route::MouseDrag || action.kind==Route::ClipDrag ||
-                                 action.kind==Route::VerticalDrag || portableMove)) {
+                                 action.kind==Route::VerticalDrag || portableMove || heldConversion)) {
             using Mode=TrackpadMouseDrag::Mode;
             auto mode=Mode::Free;
             if(portableMove)mode=Mode::Horizontal;
-            if(action.kind==Route::ClipDrag)mode=Mode::Switchable;
+            if(action.kind==Route::ClipDrag || heldConversion)mode=Mode::Switchable;
             if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
-            const int conversion=action.horizontalToVertical*(preferences->value().motion.invert?-1:1);
-            const auto error=mouseDrag.begin(mode,preferences->value().verticalDragKey,commands.clips(),conversion,delta);
+            const int conversion=(mode==Mode::Switchable?heldConversion:action.horizontalToVertical)*(preferences->value().motion.invert?-1:1);
+            const auto error=mouseDrag.begin(mode,mode==Mode::Switchable || heldConversion?key:0,commands.clips(),conversion,delta);
             if(mode==Mode::Vertical)
                 logEvent("trackpad.vertical-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
                     {"clips",commands.clips().size()},{"reason",error}});
-            if(!error.isEmpty()){report(error);blockedUntilLift=true;cancel();return false;}
+            if(!error.isEmpty()){
+                report(error);
+                monitorAction=error;
+                monitorDirection.clear();
+                blockedUntilLift=true;cancel();return false;
+            }
             if(conversion)recordDelivery(now,action.label,delta*conversion);
             // Give the drag first refusal on its hold key before keyboard chords.
-            if(mode==Mode::Switchable)qApp->installEventFilter(this);
+            if(mode==Mode::Switchable || heldConversion)qApp->installEventFilter(this);
             dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();

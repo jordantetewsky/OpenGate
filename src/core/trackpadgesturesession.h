@@ -22,6 +22,19 @@ public:
     }
     void end(){resolved.clear();fingers=0;scope="default";invoked.clear();lastCommandTime=0;lastNavigation.clear();custom=false;editPoint=Route::None;}
     bool usedCustom() const {return custom;}
+    // Read only the current gesture's modifier layer. This is evaluated at
+    // admission, never for every contact sample or for unrelated commands.
+    int dragConversion(const QJsonObject &bindings,int key,const QString &gesture) const {
+        const QString modifier=key==Qt::Key_Shift?"shift":key==Qt::Key_Alt?"option":
+                               key==Qt::Key_Control?"control":key==Qt::Key_Meta?"command":"";
+        if(modifier.isEmpty())return 0;
+        const auto layer=scope.section(':',-1);
+        const auto modified=TrackpadGestureBindings::combinedLayer(modifier,selection);
+        const auto context=scope.left(scope.size()-layer.size())+modified;
+        const auto type=TrackpadGestureBindings::resolve(bindings,fingers,context,gesture,combined)["type"].toString();
+        if(TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return 0;
+        return verticalConversion(gesture,type);
+    }
     Route resolve(const QString &gesture,double now) {
         if(!fingers)return {};
         const auto direction=combined?TrackpadGestureBindings::horizontalDirection(gesture):gesture;
@@ -34,9 +47,7 @@ public:
         const auto verticalLabel=TrackpadGestureBindings::verticalDragLabel(type);
         if(!verticalLabel.isEmpty()) {
             custom=true;
-            const bool forward=TrackpadGestureBindings::horizontalDirection(direction)=="right";
-            const bool up=type=="vertical-drag-up";
-            return {Route::VerticalDrag,{},verticalLabel,forward==up?1:-1};
+            return {Route::VerticalDrag,{},verticalLabel,verticalConversion(direction,type)};
         }
         if(type=="vertical-drag") {
             custom=true;
@@ -81,6 +92,10 @@ public:
         return {Route::Command, id, label};
     }
 private:
+    static int verticalConversion(const QString &gesture,const QString &type) {
+        const bool forward=TrackpadGestureBindings::horizontalDirection(gesture)=="right";
+        return forward==(type=="vertical-drag-up")?1:-1;
+    }
     QHash<QString,QJsonObject> resolved;
     int fingers=0;
     QString scope="default",selection="default",lastNavigation;
