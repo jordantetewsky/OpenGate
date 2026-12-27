@@ -332,9 +332,7 @@ public:
             };
             nativeMenus->add({panel.name, [this, i] { return panels[i].session->floating(); },
                 [this, i] { togglePanelPlacement(i); }, [this,i] { dockNative(i); },
-                [this,i] { return panels[i].session->active(); },
-                [this,i] { return panels[i].session->interfaceScale(); },
-                [this,i](double factor) { panels[i].session->setInterfaceScale(factor); }});
+                [this,i] { return panels[i].session->active(); }});
             panel.session->setChrome(static_cast<Unbound::WindowChrome>(style->currentIndex()));
             panel.session->setConstrained(constrain->isChecked());
             panel.session->setSnapping(snap->isChecked());

@@ -47,7 +47,9 @@ int main(int argc,char **argv) {
     MarkerLineMenu::global(options,*display);
     auto rows=options.actions().first()->menu()->actions();
     rows[0]->trigger();
-    rows[1]->menu()->actions()[2]->trigger();
+    auto *thickness=options.findChild<QSlider *>("openGateMarkerLineThickness");
+    assert(thickness && thickness->minimum()==1 && thickness->maximum()==6 && thickness->value()==1);
+    thickness->setValue(3);
     rows[2]->menu()->actions()[1]->trigger();
     rows[3]->menu()->actions()[2]->trigger();
     rows[4]->trigger();
@@ -55,9 +57,13 @@ int main(int argc,char **argv) {
     assert(slider && slider->value()==15);
     slider->setValue(22);
     rows[6]->menu()->actions()[1]->trigger();
-    rows[7]->menu()->actions()[3]->trigger();
+    const auto menus=options.actions();
+    assert(menus.size()==3 && menus[1]->text()=="Marker Wheel" && menus[2]->text()=="Clip Color Wheel");
+    menus[1]->menu()->actions().first()->menu()->actions()[1]->trigger();
+    menus[2]->menu()->actions().first()->menu()->actions()[3]->trigger();
     ColorDisplaySettings reloaded(nullptr,path);
     const auto defaults=reloaded.markerLine();
+    assert(defaults.notesFirst);
     assert(defaults.visible && defaults.thickness==3 && defaults.style==MarkerLine::Dashed);
     assert(defaults.layer==MarkerLine::AbovePlayhead && defaults.tint && defaults.opacity==22);
     assert(defaults.placement==MarkerLine::Cursor && reloaded.clipWheel()==MarkerLine::Center);

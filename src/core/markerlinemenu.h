@@ -28,10 +28,10 @@ public:
             next.visible=value;
             settings->setMarkerLine(next);
         });
-        choices(*menu,"Thickness",thicknessNames(),current.thickness-1,[settings](int i){
+        sliderRow(*menu,"Thickness","openGateMarkerLineThickness",1,6,current.thickness," px",[settings](int i){
             if(!settings)return;
             auto next=settings->markerLine();
-            next.thickness=i+1;
+            next.thickness=i;
             settings->setMarkerLine(next);
         });
         choices(*menu,"Style",styleNames(),current.style,[settings](int i){
@@ -61,17 +61,25 @@ public:
             next.opacity=value;
             settings->setMarkerLine(next);
         });
-        wheels(*menu,display);
+        choices(*menu,"Duration Preview",{"Name then Notes","Notes then Name"},current.notesFirst,[settings](int i){
+            if(!settings)return;
+            auto next=settings->markerLine();
+            next.notesFirst=i==1;
+            settings->setMarkerLine(next);
+        });
+        wheels(parent,display);
     }
     static void wheels(QMenu &parent,ColorDisplaySettings &display) {
         QPointer<ColorDisplaySettings> settings=&display;
-        choices(parent,"Marker Wheel",{"Playhead","Cursor","Center"},display.markerLine().placement,[settings](int i){
+        auto *marker=wheelMenu(parent,"Marker Wheel");
+        auto *clip=wheelMenu(parent,"Clip Color Wheel");
+        choices(*marker,"Appear at",{"Playhead","Cursor","Timeline Center"},display.markerLine().placement,[settings](int i){
             if(!settings)return;
             auto next=settings->markerLine();
             next.placement=MarkerLine::Placement(i);
             settings->setMarkerLine(next);
         });
-        choices(parent,"Clip Color Wheel",{"Automatic","Playhead","Cursor","Center"},display.clipWheel()+1,
+        choices(*clip,"Appear at",{"Automatic","Playhead","Cursor","Timeline Center"},display.clipWheel()+1,
                 [settings](int i){if(settings)settings->setClipWheel(i-1);});
     }
     static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,
@@ -123,6 +131,12 @@ public:
                          [edit]{edit([](auto &next){next={};});});
     }
 private:
+    static QMenu *wheelMenu(QMenu &parent,const QString &name) {
+        auto *wheel=parent.addMenu(name);
+        wheel->setProperty("unboundOwnMenu",true);
+        QObject::connect(&parent,&QMenu::aboutToHide,wheel,&QObject::deleteLater);
+        return wheel;
+    }
     static QMenu *create(QMenu &parent,const QString &label) {
         for(auto *action:parent.actions())if(action->objectName()=="openGateMarkerLine")return nullptr;
         auto *menu=parent.addMenu(label);
@@ -135,22 +149,26 @@ private:
     static QStringList styleNames(){return {"Solid","Dashed","Dotted"};}
     static QStringList layers(){return {"Behind Clips","Above Clips","Above Playhead"};}
     static void opacity(QMenu &menu,int value,std::function<void(int)> set) {
+        sliderRow(menu,"Tint Opacity","openGateDurationTintOpacity",0,100,value,"%",std::move(set));
+    }
+    static void sliderRow(QMenu &menu,const QString &name,const QString &id,int minimum,int maximum,
+                          int value,const QString &suffix,std::function<void(int)> set) {
         auto *action=new QWidgetAction(&menu);
         auto *row=new QWidget;
         auto *layout=new QHBoxLayout(row);
         auto *slider=new QSlider(Qt::Horizontal,row);
-        slider->setObjectName("openGateDurationTintOpacity");
-        slider->setAccessibleName("Duration Tint Opacity");
-        slider->setRange(0,100);
+        slider->setObjectName(id);
+        slider->setAccessibleName(name);
+        slider->setRange(minimum,maximum);
         slider->setValue(value);
-        auto *label=new QLabel(QString::number(value)+"%",row);
-        layout->addWidget(new QLabel("Tint Opacity",row));
+        auto *label=new QLabel(QString::number(value)+suffix,row);
+        layout->addWidget(new QLabel(name,row));
         layout->addWidget(slider);
         layout->addWidget(label);
         action->setDefaultWidget(row);
         menu.addAction(action);
-        QObject::connect(slider,&QSlider::valueChanged,row,[slider,label,set](int next){
-            label->setText(QString::number(next)+"%");
+        QObject::connect(slider,&QSlider::valueChanged,row,[slider,label,set,suffix](int next){
+            label->setText(QString::number(next)+suffix);
             if(!slider->isSliderDown())set(next);
         });
         QObject::connect(slider,&QSlider::sliderReleased,row,[slider,set]{set(slider->value());});

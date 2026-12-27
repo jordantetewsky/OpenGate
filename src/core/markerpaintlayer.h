@@ -212,11 +212,13 @@ protected:
                 renderer.strokes(painter,record->paint,marker.span(),presentation.tracks,line,blocked);
             }
         }
+        const auto *display=ColorDisplaySettings::shared();
+        const bool notesFirst=display && display->markerLine().notesFirst;
         for(const auto &marker:presentation.markers) {
             painter.setClipRegion(marker.duration.isEmpty()?event->region():event->region().subtracted(presentation.playhead));
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
-            if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds());
+            if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),notesFirst);
         }
         if(audit)audit->painted(event->region());
     }

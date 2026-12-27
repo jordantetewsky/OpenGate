@@ -1,0 +1,107 @@
+# OpenGate · December 26 recording review
+
+**Comparison build** `a97fa313` on macOS. **Candidate branch** `fix/recording-followup`.
+
+Check a box after trying the action in Resolve. Keep the build ID, page, timeline,
+zoom, input device and result with each failure. A fixture can verify part of a
+check. The live boxes start empty. The implementation and evidence log is at
+the end. Times below are elapsed from the start of each recording.
+
+## 1. Timeline options and entry points
+
+7:28:27 PM · 00:01–00:56, 02:27–02:49, 04:11–04:55 and 7:46:48 PM · 00:00–01:10
+
+- [ ] **1a** Open Timeline View Options. Hide **Panel Interface Size (Experimental)** here. Check other panel options and nested menus for stray copies, including inside Style.
+- [ ] **1b** Use the percentage in the panel header to change scale, return to 100% and reopen the menu. Keep this control, its location and its existing options. Check docked, floating and expanded panels.
+- [ ] **1c** In Timeline View Options, find **Marker Lines**, **Marker Wheel** and **Clip Color Wheel** side by side. Neither wheel is buried in Marker Lines. Check the native Edit and OpenGate timelines.
+- [ ] **1d** Open Color Manager → Wheel Placement. Both wheels expose the same settings as Timeline View Options. Change one here and verify the other entry point reflects it.
+- [ ] **1e** Open Marker Lines. **Show Marker Lines** is a separate switch. **Thickness** is one inline slider from 1–6 px, default 1, with a visible value. Toggle lines off and back on to verify the thickness survives.
+- [ ] **1f** Check **Style → Solid / Dashed / Dotted** and **Layer → Behind Clips / Above Clips / Above Playhead**. Each submenu contains only its own choices.
+- [ ] **1g** Check **Duration Tint** and **Tint Opacity**. Default opacity is 15% on fresh settings. Existing settings survive updates. Changing opacity visibly affects the timeline.
+- [ ] **1h** Check **Marker Lines → Duration Preview → Name then Notes / Notes then Name**. The two choices are exclusive. The preview changes immediately.
+
+## 2. Marker Wheel and Clip Color Wheel
+
+7:46:48 PM · 00:01–00:40 cursor, 00:45–00:57 playhead, 00:57–01:10 center and expanded timeline
+
+- [ ] **2a** Each wheel has **Appear at → Cursor / Playhead / Timeline Center**. Keep the existing **Automatic** option for Clip Color Wheel. Change one wheel and verify the other retains its setting.
+- [ ] **2b** Cursor places the wheel just below the pointer with the name readable. Open over a selected clip, above it, below it, to the left, to the right and over the playhead. Check that clip avoidance causes no sideways jump. Allow edges to constrain placement.
+- [ ] **2c** Playhead centers the wheel on the actual red line. Move the playhead off center, scroll, zoom and repeat. Check both clip selection paths. Test the fallback with the playhead offscreen.
+- [ ] **2d** Timeline Center uses the visible track area, excluding headers, toolbar and scrollbars. Compare normal, floating and backtick-expanded timelines. Restore and repeat at another panel scale.
+- [ ] **2e** Each wheel has **Mouse Scroll Direction → Normal / Reversed**. Test a physical mouse in both directions. Reversing the mouse leaves trackpad direction and the other wheel alone.
+- [ ] **2f** Each wheel has a **Flick** switch. Test mouse and trackpad with it on and off. Check that a quick flick advances the palette and that turning it off stops extra travel. Verify one confirmation on release.
+- [ ] **2g** **Marker Wheel → Open marker dialog after selection** is a checkbox. Proposed default is off. With it on, release after picking a color. Confirm the color first, then open the editor for that exact marker. Test adding and editing, including a duration marker. Escape or cancel opens no editor. Clip Color Wheel has no such option.
+- [ ] **2h** Both wheels appear in Gesture Monitor with matching swatch, category, name and direction. Check keyboard and trackpad activation, cancel, release and Keep last mapped tool visible.
+- [ ] **2i** Reopen Resolve and verify both sets of preferences. Check the wheel using a keyboard shortcut, a mapped gesture and any supported hardware entry point.
+
+## 3. Marker commands, colors and editing
+
+7:28:27 PM · 02:13–04:11 and the marker editor screenshots
+
+- [ ] **3a** Find and assign **Add / Edit Marker Color** in Keyboard Customization. Verify assignment, Apply, reopening the preset and execution. Test M and a remapped key, plus native Add Marker and individual marker-color bindings.
+- [ ] **3b** Tap M to add one marker. Tap again at the same position to edit it. Rapid double M opens the editor and leaves the name intact. Holding M opens the wheel reliably. Check the hold threshold is under 250 ms and a quick tap still works.
+- [ ] **3c** Hold a mapped color shortcut to open the wheel. Test on empty timeline space, an existing marker, a duration marker and a selected clip. Confirm the intended target, including on OpenGate. Cancel restores the original color.
+- [ ] **3d** Right-click the ruler → **Add Marker**. Right-click an existing marker → **Marker Color**. Check the native 16 colors, every custom solid and gradient, and **Use Resolve Color** where applicable. Test palette changes and duplicate names.
+- [ ] **3e** Double-click a marker. Native and custom swatches share a left edge and consistent spacing. The first custom swatch lines up with the first native swatch. Select a color and verify the selected outline and live preview.
+- [ ] **3f** Add enough colors for several rows. Resize the floating editor larger and smaller. Rows reflow from the left. All colors are reachable. Name, Notes, Keyword, time, duration, Remove Marker and Done remain usable. Reopen to check remembered size and readable wrapping.
+- [ ] **3g** Change a color, edit the notes, press Done, reopen and undo. Verify the chosen color and marker metadata. Check cancel, removal and one marker per intended position.
+- [ ] **3h** In the Media Pool, rename a clip or timeline containing 3. Type 3, M, J and other mapped keys while editing. Test marker text fields too. After editing, verify the shortcuts work again. The 7:28 recording showed 3 working at 01:39.
+
+## 4. Marker rendering, previews and persistence
+
+7:28:27 PM · 03:00–05:15 and the earlier point, duration and hover examples
+
+- [ ] **4a** Existing and new markers obey the global line setting at every zoom. Right-click → **Marker Line** allows individual visibility, thickness, style and layer overrides. Restore each to **Use Global Setting**. Check duration tint and opacity overrides.
+- [ ] **4b** Move a solid or gradient marker, stretch it to a duration, drag either endpoint, move the whole range and shrink it back. Check color, line and override persistence during the drag, on release and after reopening. Check nearby markers and identical names.
+- [ ] **4c** Point markers show the chosen solid or gradient. Duration gradients span the full range and stretch with it. Keep ruler ticks visible. The two endpoint strokes match the corresponding colors and move live.
+- [ ] **4d** A blue duration marker tints blue. Check other native and custom colors. The tint runs from ruler to bottom of the track area, above lane tints and behind clips. Verify the playhead, both ends and tint update while dragging. Check for stray pixels at the old position.
+- [ ] **4e** A duration marker shows **Name /// Notes** or **Notes /// Name** in its band before hover. Use a darker background and readable bold name. Omit the divider when a field is empty. Show an ellipsis when text is clipped, including when the second field disappears.
+- [ ] **4f** Hover the duration body and each end. One box expands vertically below the range, wraps long notes and stays near the marker. Check a short range, a wide range, a partially visible range and a long unbroken string.
+- [ ] **4g** Hover a single point. Its own compact box wraps below the point, stays on screen and disappears when leaving. Check overlapping markers, the screen edges, a long name and multiline notes. No second full-width Resolve tooltip.
+
+## 5. Clip colors and responsiveness
+
+6:42:15 PM · 00:14–01:22 and 7:28:27 PM · 00:56–02:13
+
+- [ ] **5a** Select many clips at a wide zoom. Apply the custom brown, a native color and a gradient. Count selected clips against visibly painted clips. Zoom in and out, scroll, deselect and reopen. Check for missing paint, hue shifts and stray marks.
+- [ ] **5b** Compare Original Edit and OpenGate with the same timeline, zoom and selection. Check the red playhead during playback, clicks, scrubbing, panel resizing, expansion and restoration, including over colored clips.
+- [ ] **5c** Measure input-to-paint and event-loop latency on the same large timeline with no tint, a single lane tint, a gradient across many lanes, duration tints and cleared tints. Check playback and repeated clicks. Compare median, p95 and worst delay to the installed build.
+- [ ] **5d** Open the wheels, paint clips, move markers, toggle tints and expand/restore the timeline. Check for stalls and repeated document scans. Earlier lane-tint measurements were 28 / 105 / 31 ms p95 before, during and after. The 7:46 expansion window peaked at 301 ms. Recheck both.
+- [ ] **5e** Check Fairlight playback, pause, scrubbing and return from Edit/OpenGate. The reported playback glitch recovered. Record any recurrence and the active input mode.
+
+## 6. Trackpad mapping and execution
+
+7:41:30 PM · 00:34–00:48 and 7:43:37 PM · 00:04–00:24
+
+- [ ] **6a** In Trackpad customization select four fingers, Shift, combined swipe and rotation, selected clips. Compare Application and Timeline. The active panel and selection context are obvious in the heading, diagram, command list and preview.
+- [ ] **6b** Every inherited action shows its actual source panel, modifiers and selection layer. Follow the source to edit it. Verify explicit assignments, disabled actions, native defaults and reset. Command chips identify the panel, finger count, modifiers and direction.
+- [ ] **6c** Distinguish **Hold to switch an active drag to vertical** from a gesture that begins with Shift already held. Keep the normal Drag Selected Clips mapping. Confirm Shift + left/counterclockwise runs Vertical Drag Down and Shift + right/clockwise runs Vertical Drag Up.
+- [ ] **6d** Save, close, reopen and physically execute all four movements. Test the pointer over the clip and elsewhere on the timeline, a playhead over the clip center, multiple selected clips and scaled OpenGate. Verify the correct clip moves with no horizontal drift.
+- [ ] **6e** Keep fingers down across several tracks, reverse, then lift. Check one drag and one release. Drag above V1 with only one video track. Resolve creates V2 on drop, as Jordan verified. With Timeline → Linked Move Across Tracks enabled, V1 to V2 moves linked A1 to A2. With it off, check the other item stays on its track. Test independent audio in both screen directions and linked pairs from either side.
+- [ ] **6f** Start a horizontal drag, press the configured modifier during the drag, rotate or swipe left/right to move vertically, release the modifier and continue horizontally without lifting. Repeat several times. Check Escape, focus loss and finger lift. Verify no stuck press.
+- [ ] **6g** Gesture Monitor shows the actual action, direction and outcome. A failed start gives the reason and no movement count. The 7:43 recording logged four failed starts with one selected clip.
+
+## 7. Navigation, track selection and Speed Editor
+
+7:28:27 PM · 05:15–07:30
+
+- [ ] **7a** Workspace → **Switch to Page → OpenGate** is a direct command beside Edit, discoverable in Keyboard Customization. Test menu and assigned shortcut from Fairlight and Color. Check for a visible flash of Original Edit.
+- [ ] **7b** **Shift+4** returns to the last Edit mode. Test both Original Edit and OpenGate with unsaved panel arrangements. The original Edit button, gold key and Use Original Resolve UI each reach the intended workspace.
+- [ ] **7c** Workspace → **Show Page → Edit** and **Show Page → OpenGate** independently control the two footer symbols. Check both visible, each alone and both hidden. Verify restart, navigation commands with a hidden button, and unrelated pages such as Fusion.
+- [ ] **7d** Compare Fairlight’s track selection control with Edit. Select via the header, deselect by clicking away, and test multiple tracks, Clear Track Selection and Lane Color. Button targets must never select a track. Remove the extra selection widgets only after the native controls and Fairlight interaction match.
+- [ ] **7e** Resume physical Speed Editor work. Check the device, active profile, assignment, save/reload, actual button events and execution in Resolve. Cover single press, hold, double press and combinations, including conflicts on Close Up. Check In/Out customization latency separately. The recording raised the unfinished feature and did not demonstrate a physical button test.
+- [ ] **7f** Use the keyboard-style assignment flow for any physical button. Map single and double presses independently, a held modifier plus another key, and a held button plus left/right jog. Keep hands on the device while switching between horizontal and vertical movement. Check release, reversal, profile changes and native pass-through. Verify the mapped action runs once without a duplicate native action.
+
+## Evidence log
+
+- Installed comparison build `a97fa313`. Candidate implementation, build, fixtures,
+  installation and live acceptance will be recorded separately.
+- The [native workspace acceptance flow](opengate-native-entry-flow-acceptance.md)
+  remains the regression check for the assembled workspace, including direct title
+  dragging, flat Panels, pinned bands, unsaved state, restart and Native return.
+- **Open design choices** include the default for opening the editor, the offscreen
+  playhead fallback and flick travel.
+- Marker menu and preview changes passed the macOS marker-paint fixture.
+  The fixture measured 1.39, 2.14 and 3.55 ms p95 for 24 solid, dashed
+  and dotted gradients respectively. These are synthetic paint timings.
+

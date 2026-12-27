@@ -52,32 +52,45 @@ struct MarkerText {
         if(!name.isEmpty() && !notes.isEmpty())cursor.insertText(" /// ",style);
         cursor.insertText(notes,style);
     }
-    void drawBand(QPainter &p,const QRectF &bounds) const {
-        if(bounds.height()<10 || bounds.width()<24 || (name.isEmpty() && notes.isEmpty()))return;
+    void drawBand(QPainter &p,const QRectF &bounds,bool notesFirst=false) const {
+        if(bounds.height()<10 || bounds.width()<12 || (name.isEmpty() && notes.isEmpty()))return;
         QFont font=p.font();
         font.setPixelSize(qBound(9,int(bounds.height())-3,13));
         QFont bold=font;
         bold.setWeight(QFont::DemiBold);
-        const QFontMetricsF title(bold),body(font);
+        const bool startWithNotes=!notes.isEmpty() && (notesFirst || name.isEmpty());
+        const auto firstFont=startWithNotes?font:bold;
+        const auto secondFont=startWithNotes?bold:font;
+        const QFontMetricsF firstMetrics(firstFont),secondMetrics(secondFont);
         const auto width=bounds.width()-6;
-        auto label=title.elidedText(name,Qt::ElideRight,width);
-        const auto remaining=width-title.horizontalAdvance(label);
-        const auto divider=label.isEmpty()?QString{}:QStringLiteral(" /// ");
+        const auto first=startWithNotes?notes:name;
+        const auto second=startWithNotes?name:notes;
+        auto label=QString(first).replace('\n',' ');
+        const auto remaining=width-firstMetrics.horizontalAdvance(label);
+        const auto divider=QStringLiteral(" /// ");
         QString tail;
-        if(!notes.isEmpty() && remaining>body.horizontalAdvance(divider+"A…"))
-            tail=divider+body.elidedText(QString(notes).replace('\n',' '),Qt::ElideRight,
-                                         remaining-body.horizontalAdvance(divider));
+        if(second.isEmpty()) {
+            label=firstMetrics.elidedText(label,Qt::ElideRight,width);
+        } else if(remaining>=secondMetrics.horizontalAdvance(divider+"A…")) {
+            tail=divider+secondMetrics.elidedText(QString(second).replace('\n',' '),Qt::ElideRight,
+                                                   remaining-secondMetrics.horizontalAdvance(divider));
+        } else {
+            const auto ellipsis=QStringLiteral("…");
+            if(width<firstMetrics.horizontalAdvance(ellipsis))return;
+            if(remaining>=firstMetrics.horizontalAdvance(ellipsis))label+=ellipsis;
+            else label=firstMetrics.elidedText(label,Qt::ElideRight,width);
+        }
         if(label.isEmpty() && tail.isEmpty())return;
         p.save();
         p.setClipRect(bounds,Qt::IntersectClip);
         p.fillRect(bounds,QColor(20,21,26,180));
         p.setPen(Qt::white);
         const auto x=bounds.left()+3;
-        const auto y=bounds.center().y()+(title.ascent()-title.descent())/2;
-        p.setFont(bold);
+        const auto y=bounds.center().y()+(firstMetrics.ascent()-firstMetrics.descent())/2;
+        p.setFont(firstFont);
         p.drawText(QPointF(x,y),label);
-        p.setFont(font);
-        p.drawText(QPointF(x+title.horizontalAdvance(label),y),tail);
+        p.setFont(secondFont);
+        p.drawText(QPointF(x+firstMetrics.horizontalAdvance(label),y),tail);
         p.restore();
     }
 };
