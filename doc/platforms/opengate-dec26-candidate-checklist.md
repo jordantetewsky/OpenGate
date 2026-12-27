@@ -131,6 +131,12 @@ assignment and show any failure without a movement count.
 
 ## Evidence log
 
+- Candidate `88f4e639` passed the timed hover, direct drag and pin tests.
+  Move slowly from the ruler into the box and check that the header,
+  controls, text and dimensions stay in place. Move away without grabbing
+  and verify dismissal. Repeat with a drag and a clock click. Check the
+  same interactions with the marker behind the playhead in both Edit layouts.
+
 - Candidate `a29e5704` passed the preview-to-box and pin tests. At 01:51
   in the 1:23:08 AM recording the preview displayed 00:30:14:02. Check
   that the same time survives clicking the clock and dragging the preview

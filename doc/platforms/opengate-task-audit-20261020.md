@@ -1,3 +1,32 @@
+## December 27 shared marker box, Mac candidate 88f4e639
+
+The 1:03:45 AM recording shows the preview disappearing at 00:10, the
+right-click route at 00:12, the separate native title bar at 00:24 and
+the request for inline controls at 00:59. The 12:12 AM walkthrough asks
+for direct grabbing and native timecode. Jordan confirmed that moving
+away without grabbing or pinning should dismiss the box.
+
+MarkerHover now uses the same MarkerBox as MarkerBoxSession and hands
+that widget to the session on interaction. The separate tooltip text
+renderer and its drag handler were removed. The box handles the press,
+movement and release. NativeMarkerBoxes provides the marker data and
+NativeMarkerPaint wires the callbacks. The 450 ms leave timer is canceled
+on entry. The explicit Float action uses a frameless tool window.
+
+The preview test checked a timed crossing, dismissal, pointer identity,
+header geometry, rendered pixels, the clock and competing native help.
+The box, native marker, paint and paired Edit first-open tests passed.
+The numbered native entry contract was reread. The paired fixture covers
+first-open, visibility, panels, bands, layout and return (1–10). The prior
+assembled run remains the restart baseline. Actual Resolve gestures,
+playback, GPU drawing, page transitions, hardware keys, Relay/Deliver
+and Windows still require verification (11–12).
+
+Universal Mac build and bootstrap passed. All 86 payload hashes, scripts
+and the app signature matched the expanded package. Package SHA-256
+`974d07c874246dc08c0ce5a8ead0b8a16f89c95e58e604db7f95cf62381bdbe6`.
+Installed version remains 6670aae8.
+
 ## December 27 marker box follow-up, Mac candidate a29e5704
 
 The 1:19:40 AM and 1:23:08 AM recordings were inspected locally after
