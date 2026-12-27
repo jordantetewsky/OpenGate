@@ -33,7 +33,7 @@ public:
     static QStringList defaults(){return {"Start TC","End TC","Name","Notes","Duration","Marker Number","Color"};}
 private:
     QString path;
-    QSet<QString> selected{"Start TC","End TC","Name","Notes"};
+    QSet<QString> selected{"Start TC","End TC","Name","Notes","Duration"};
 };
 
 struct MarkerBoxContent {

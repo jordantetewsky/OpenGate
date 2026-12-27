@@ -3,6 +3,7 @@
 #include "trackpadprofiledraft.h"
 #include "trackpaddragkey.h"
 #include "trackpaddragsummary.h"
+#include "trackpadclipdragassignment.h"
 #include "workspacepages.h"
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
@@ -65,7 +66,12 @@ public:
             grid->addWidget(button,positions[i].y(),positions[i].x());directions.append(button);
             connect(button,&QPushButton::clicked,this,[this,i](bool checked){selectDirection(checked?i:-1);});
         }
-        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{refresh();arm(true);});
+        connect(fingers,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{
+            if(count()==4 && page->currentData()=="edit" && panel->currentData()=="any" && timelineDragConfigured())
+                table->setCurrentItem(table->topLevelItem(timelineIndex()));
+            refresh();
+            arm(true);
+        });
         diagramRow->addWidget(pad,1);auto *centerRow=new QHBoxLayout;centerRow->addStretch(1);centerRow->addWidget(diagram,100);centerRow->addStretch(1);selectionLayout->addLayout(centerRow);
         selector->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
 
@@ -161,8 +167,25 @@ private:
         return true;
     }
     int timelineIndex() const {return panel->findData("timeline");}
+    bool timelineDragConfigured() const {
+        for(const auto &direction:TrackpadGestureBindings::clipDragDirections()) {
+            const auto type=effective(timelineIndex(),direction)["type"].toString();
+            if(type=="move-clips" || type=="clip-drag" || !TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return true;
+        }
+        return false;
+    }
+    TrackpadClipDragAssignment dragAssignment() const {
+        return {count(),context->currentData().toString(),draft->value.verticalDragKey};
+    }
+    bool pairedDrag() const {
+        if(!draft || !combined() || !TrackpadGestureBindings::clipDragDirections().contains(gesture()))return false;
+        const auto modifier=TrackpadGestureSession::modifierName(draft->value.verticalDragKey);
+        const auto selection=context->currentData().toString();
+        return layer()==selection || (!modifier.isEmpty() && layer()==TrackpadGestureBindings::combinedLayer(modifier,selection));
+    }
     bool clipDragAssigned() const {
         if(!draft)return false;
+        if(pairedDrag())return dragAssignment().assigned(draft->value.bindings);
         if(gesture()=="up" || gesture()=="down")
             return TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(timelineIndex()),gesture())["type"]=="vertical-drag";
         for(const auto &direction:TrackpadGestureBindings::clipDragDirections())
@@ -176,6 +199,19 @@ private:
         auto &bindings=draft->value.bindings;
         const auto directions=TrackpadGestureBindings::clipDragDirections();
         const bool remove=clipDragAssigned();
+        if(pairedDrag()) {
+            const auto assignment=dragAssignment();
+            if(!remove && assignment.replaces(bindings) &&
+               QMessageBox::question(this,tr("Assign Drag Clips"),
+                  tr("Replace the Timeline swipe and rotation commands for this selection and its drag key?"))!=QMessageBox::Yes)return;
+            assignment.apply(bindings,remove);
+            table->setCurrentItem(table->topLevelItem(timelineIndex()));
+            draft->changed();
+            refresh();
+            arm(true);
+            if(changed)changed();
+            return;
+        }
         if(gesture()=="up" || gesture()=="down") {
             const auto binding=TrackpadGestureBindings::explicitBinding(bindings,count(),target,gesture());
             if(!remove && !binding.isEmpty() && binding["type"]!="none" &&
@@ -286,6 +322,8 @@ private:
             const bool vertical=gesture()=="up" || gesture()=="down";
             clipDrag->setEnabled(draft && selected>=0 && page->currentData()=="edit" && mode()!=TrackpadPhysics::Mode::Off);
             if(vertical)clipDrag->setText(clipDragAssigned()?tr("Remove Vertical Drag"):tr("Assign Vertical Drag"));
+            else if(pairedDrag() && dragAssignment().paired())
+                clipDrag->setText(clipDragAssigned()?tr("Remove Drag Clips"):tr("Assign Drag Clips + %1").arg(dragKey->text()));
             else clipDrag->setText(clipDragAssigned()?tr("Remove Drag Clips"):tr("Assign Drag Clips"));
         }
         if(selected>=0 && !visibleDirection(selected)) {
@@ -316,7 +354,12 @@ private:
             const auto explanation=combined() && i<2?(i==0?tr("Left swipe or counterclockwise rotation"):tr("Right swipe or clockwise rotation")):QString();
             directions[i]->setToolTip(assignmentLabel(direction)+"\n"+name+"\n"+sourceLabel(source)+(explanation.isEmpty()?QString():"\n"+explanation));
             directions[i]->setFixedHeight(explanation.isEmpty()?38:54);
-            directions[i]->setText(directionLabels[i]+"\n"+name+(explanation.isEmpty()?QString():"\n"+explanation));
+            const auto timeline=effective(timelineIndex(),direction);
+            const auto contextName=target==0 && page->currentData()=="edit" &&
+                TrackpadGestureBindings::clipDragDirections().contains(direction) && timeline!=effective(target,direction)
+                ?tr("Application · %1\nTimeline · %2").arg(name,label(timeline)):name;
+            if(contextName!=name)directions[i]->setFixedHeight(explanation.isEmpty()?54:68);
+            directions[i]->setText(directionLabels[i]+"\n"+contextName+(explanation.isEmpty()?QString():"\n"+explanation));
         }
         if(browser && draft) {
             QHash<QString,QStringList> labels;
@@ -332,8 +375,8 @@ private:
     static QString bindingId(const QJsonObject &binding) {
         const auto type=binding["type"].toString();
         if(type=="command")return binding["id"].toString();
-        if(type=="move-clips")return "speed-editor.native.move";
-        if(type=="clip-drag" || type=="vertical-drag")return {};
+        if(type=="move-clips" || type=="clip-drag")return "speed-editor.native.move";
+        if(type=="vertical-drag")return {};
         if(!TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return type;
         if(type=="none" || type.isEmpty())return {};
         return "speed-editor.native."+type;
@@ -372,7 +415,11 @@ private:
             return;
         }
         if(id=="speed-editor.native.audio-level" && edit){save({{"type","audio-level"}});return;}
-        if(id=="speed-editor.native.move" && edit && direction!="up" && direction!="down"){save({{"type","move-clips"}});return;}
+        if(id=="speed-editor.native.move" && edit && direction!="up" && direction!="down"){
+            if(count()==4 && combined() && panel->currentData()=="any")table->setCurrentItem(table->topLevelItem(timelineIndex()));
+            save({{"type","move-clips"}});
+            return;
+        }
         if(edit && direction!="up" && direction!="down"){
             if(id=="speed-editor.native.roll"){save({{"type","roll"}});return;}
             if(id=="speed-editor.native.trim-in"){save({{"type","trim-in"}});return;}

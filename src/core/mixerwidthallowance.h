@@ -4,6 +4,7 @@
 #include <QEvent>
 #include <QSplitter>
 #include <QLayout>
+#include "dockedmixerfit.h"
 
 namespace Unbound {
 // The fixed bus provides the current strip width, including Resolve's UI scale.
@@ -39,7 +40,10 @@ public:
         if(!split)return 240;
         return stripWidth+split->contentsMargins().left()+split->contentsMargins().right();
     }
+    void fitDock(QWidget *panel) {dock.attach(panel,split,stripWidth);}
+    void releaseDock() {dock.detach();}
     void restore() {
+        dock.detach();
         if(split)split->removeEventFilter(this);
         if(hiddenBus)hiddenBus->show();
         hiddenBus=nullptr;
@@ -49,12 +53,14 @@ public:
         saved.clear();
     }
     void abandonForQuit() {
+        dock.detach();
         if(split)split->removeEventFilter(this);
         hiddenBus=nullptr;
         split=nullptr;
         saved.clear();
     }
 private:
+    DockedMixerFit dock;
     QPointer<QSplitter> split;
     QPointer<QWidget> hiddenBus;
     int stripWidth=0;

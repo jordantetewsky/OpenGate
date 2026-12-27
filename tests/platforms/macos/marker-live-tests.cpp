@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/nativeeditmarkertext.h"
 #include "../../../src/platforms/macos/nativemarkerboxes.h"
+#include "../../../src/platforms/macos/nativemarkerboxedit.h"
 #include <QStandardItemModel>
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "../../../src/platforms/macos/nativefairlightmarkerprojection.h"
@@ -209,5 +210,17 @@ int main(int argc,char **argv) {
     assert(previewId=="funhouse" && committed.isEmpty());
     done.click();
     assert(committed=="funhouse");
+    QLineEdit start(&dialog),duration(&dialog);
+    start.setText("00:13:06:22");
+    duration.setText("00:04:01:00");
+    assert(NativeMarkerBoxEdit::timing(dialog)==QStringList({"00:13:06:22","00:04:01:00"}));
+    QTextEdit notes(&dialog);
+    name.setText("Song 5");
+    notes.setPlainText("Original");
+    const MarkerText before{"00:13:06:22","Song 5","Original"};
+    const MarkerText next{before.time,"New name","New notes"};
+    assert(NativeMarkerBoxEdit::apply(dialog,before,next));
+    assert(name.text()==next.name && notes.toPlainText()==next.notes);
+    assert(!NativeMarkerBoxEdit::apply(dialog,before,next));
     std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover and native swatch spacing.");
 }

@@ -47,6 +47,18 @@ int main(int argc,char **argv) {
     QMouseEvent doubleClick(QEvent::MouseButtonDblClick,{5,5},start+delta,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     app.sendEvent(text->viewport(),&doubleClick);
     assert(edited.key()==anchor.key());
+    MarkerText saved;
+    box->commit=[&](const MarkerText &before,const MarkerText &next){
+        assert(before==content.text);
+        saved=next;
+    };
+    app.sendEvent(text->viewport(),&doubleClick);
+    auto *name=box->findChild<QLineEdit *>("openGateMarkerName");
+    assert(name && name->isVisible());
+    name->setText("Inline");
+    QKeyEvent accept(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+    app.sendEvent(name,&accept);
+    assert(saved.name=="Inline" && text->isVisible());
     auto changed=content;
     changed.text.name="Renamed";
     session.update(100,changed,Qt::red);
@@ -64,6 +76,10 @@ int main(int argc,char **argv) {
     axis.x=200;axis.step=4;
     session.present(&surface,"A",tracks,axis);
     assert(box->isVisible() && box->pos()==QPoint(368,130) && box->size()==QSize(530,115));
+    auto *clock=box->findChildren<MarkerBoxControl *>().at(1);
+    clock->click();
+    assert(!box->isWindow() && box->pos()==QPoint(368,130));
+    clock->click();
     box->place(MarkerBox::Placement::Floating);
     const auto floating=box->pos();
     axis.x=180;
@@ -82,8 +98,13 @@ int main(int argc,char **argv) {
     assert(box->x()==220);
     session.remove(110);
     assert(session.empty());
-    session.open(anchor,content,Qt::green);
-    session.open({"A",{},125},content,Qt::red);
+    auto *first=session.open(anchor,content,Qt::green);
+    auto *second=session.open({"A",{},125},content,Qt::red);
+    assert(!first->geometry().intersects(second->geometry()));
+    assert(second->x()==first->x()+100);
+    axis.step=18;
+    session.present(&surface,"A",tracks,axis);
+    assert(first->y()==second->y());
     assert(session.count()==2);
     QMenu menu;
     session.addManager(menu);

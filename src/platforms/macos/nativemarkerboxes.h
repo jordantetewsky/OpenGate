@@ -11,11 +11,23 @@ namespace Unbound {
 class NativeMarkerBoxes : public QObject {
 public:
     std::function<void(MarkerAnchor)> edit;
+    std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
     NativeMarkerBoxes() {
         session.edit=[this](MarkerAnchor anchor){if(edit)edit(anchor);};
+        session.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
+            if(commit)commit(anchor,before,next);
+        };
     }
     bool contains(const MarkerAnchor &anchor) const {
         return anchor.clip.isEmpty() && anchor.timeline==session.timeline() && session.contains(anchor.frame);
+    }
+    void timestamp(const MarkerAnchor &anchor,const QString &time) {
+        if(anchor.clip.isEmpty() && anchor.timeline==session.timeline() && !time.isEmpty())observed[anchor.frame]=time;
+    }
+    void timing(const MarkerAnchor &anchor,const QStringList &values) {
+        if(values.size()!=2 || !contains(anchor))return;
+        timestamp(anchor,values.first());
+        durations[anchor.frame]=values.last();
     }
     void occlusion(const MarkerPresentation &current) {session.occlusion(current.playhead,current.clips);}
     bool active() const {return !session.empty();}
@@ -27,6 +39,7 @@ public:
         session.relocate(from,to);
         rows.remove(from.frame);
         observed.remove(from.frame);
+        durations.remove(from.frame);
         numbers.remove(from.frame);
     }
     void present(MarkerPaintLayer &layer,const QString &timeline,const MarkerFrameAxis &axis,bool moving) {
@@ -43,6 +56,7 @@ public:
                     session.remove(frame);
                     rows.remove(frame);
                     observed.remove(frame);
+                    durations.remove(frame);
                     numbers.remove(frame);
                 }
                 continue;
@@ -57,6 +71,7 @@ public:
     }
     void rulerMenu(QMenu &menu,MarkerPaintLayer &layer,const MarkerProjection &marker) {
         if(!marker.anchor.clip.isEmpty())return;
+        timestamp(marker.anchor,marker.text.time);
         add(menu,layer,marker.anchor,{});
     }
     void indexClick(QWidget *origin,const QPoint &global,MarkerPaintLayer &layer) {
@@ -136,9 +151,9 @@ public:
         }
         if(result.columns.value("End TC").isEmpty())result.columns["End TC"]=marker.endTime;
         if(marker.frameCount>1) {
+            if(rate)result.columns["Duration"]=MarkerTimecode{rate,false}.format(marker.frameCount);
             if(const auto clock=MarkerTimecode::parse(result.text.time,rate)) {
                 result.columns["End TC"]=clock->end(result.text.time,marker.frameCount);
-                result.columns["Duration"]=MarkerTimecode{rate,false}.format(marker.frameCount);
             }
         }
         if(result.columns.value("Color").isEmpty())result.columns["Color"]=marker.native;
@@ -151,11 +166,13 @@ private:
     MarkerBoxSession session;
     QHash<qint64,QPersistentModelIndex> rows;
     QHash<qint64,QString> observed;
+    QHash<qint64,QString> durations;
     QHash<qint64,int> numbers;
     void switchTimeline(const QString &timeline) {
         pending={};
         rows.clear();
         observed.clear();
+        durations.clear();
         numbers.clear();
         session.clear();
         session.present(nullptr,timeline,{},{});
@@ -166,6 +183,7 @@ private:
            (!marker.text.time.isEmpty() && data.value("Start TC")!=marker.text.time))data.clear();
         if(!marker.text.time.isEmpty())observed[marker.anchor.frame]=marker.text.time;
         if(data.value("Start TC").isEmpty())data["Start TC"]=observed.value(marker.anchor.frame);
+        if(data.value("Duration").isEmpty())data["Duration"]=durations.value(marker.anchor.frame);
         if(data.value("Marker Number").isEmpty() && numbers.contains(marker.anchor.frame))
             data["Marker Number"]=QString::number(numbers.value(marker.anchor.frame));
         return fields(marker,rate,std::move(data));

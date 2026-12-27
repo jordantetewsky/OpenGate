@@ -155,6 +155,8 @@ public:
     }
     void abandonForQuit() {
         menus.detach();
+        if(nativeVisibility)disconnect(nativeVisibility,nullptr,this,nullptr);
+        nativeVisibility=nullptr;
         if (edit) disconnect(edit,nullptr,this,nullptr);
         appearance=nullptr;
         if (key) disconnect(key,nullptr,this,nullptr);
@@ -168,6 +170,8 @@ public:
     }
     void detach() {
         menus.detach();
+        if(nativeVisibility)disconnect(nativeVisibility,nullptr,this,nullptr);
+        nativeVisibility=nullptr;
         if (edit) {
             disconnect(edit,nullptr,this,nullptr);
             if (appearance && edit->graphicsEffect()==appearance) edit->setGraphicsEffect(nullptr);
@@ -210,6 +214,12 @@ public:
             });
         }
         menus.insert=[this](QMenu &menu,QAction *before,bool show){insertPage(menu,before,show);};
+        menus.nativeVisibility=[this](QAction *action){
+            if(!action->isCheckable() || action==nativeVisibility)return;
+            if(nativeVisibility)disconnect(nativeVisibility,nullptr,this,nullptr);
+            nativeVisibility=action;
+            connect(action,&QAction::toggled,this,[this]{sync();});
+        };
         menus.attach(main);
         if (pending && onEdit() && !managed() && !requested) {
             requested=true;
@@ -245,6 +255,8 @@ private:
         if(pending && onEdit() && managed())pending=false;
         if(!pending)requested=false;
         const bool active=pending || (onEdit() && managed());
+        if(nativeVisibility && edit->isHidden()==nativeVisibility->isChecked())
+            edit->setVisible(nativeVisibility->isChecked());
         key->setVisible(visible);
         if (appearance && appearance->isEnabled()!=active) {
             appearance->setEnabled(active);
@@ -263,7 +275,7 @@ private:
     QPointer<InactiveEditAppearance> appearance;
     QPointer<QAbstractButton> edit;
     QPointer<OpenGateEditButton> key;
-    QPointer<QAction> visibility, destination;
+    QPointer<QAction> visibility, destination,nativeVisibility;
     PairedPageMenus menus;
     bool visible=true, pending=false, requested=false;
 };

@@ -2,6 +2,7 @@
 #pragma once
 #include "markerboxfields.h"
 #include "markerboxcontrol.h"
+#include "markerboxeditor.h"
 #include "colorpresetpaint.h"
 #include <QFrame>
 #include <QCloseEvent>
@@ -48,11 +49,12 @@ private:
 };
 class MarkerBox : public QFrame {
 public:
-    enum class Placement {Pinned,Floating,Docked};
+    enum class Placement {Pinned,Unpinned,Floating,Docked};
     std::function<void(Placement)> place;
     std::function<void(QPoint)> dropped;
     std::function<void()> dismissed;
     std::function<void()> edit;
+    std::function<void(const MarkerText &,const MarkerText &)> commit;
     std::function<void()> resized;
     bool behindClips=false;
     std::function<void(QString,bool)> selectField;
@@ -77,19 +79,19 @@ public:
         title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
         title->setCursor(Qt::OpenHandCursor);
         title->installEventFilter(this);
-        bar->addWidget(title,1);
         auto *close=new MarkerBoxControl(this,MarkerBoxControl::Close,"Close Marker Box");
         pin=new MarkerBoxControl(this,MarkerBoxControl::Timecode,"Pin to Timecode");
         above=new MarkerBoxControl(this,MarkerBoxControl::KeepAbove,"Keep on Top");
         bar->addWidget(close);
         bar->addWidget(pin);
         bar->addWidget(above);
+        bar->addWidget(title,1);
         connect(close,&QToolButton::clicked,this,[this]{dismissed();});
         connect(pin,&QToolButton::clicked,this,[this](bool checked){
-            place(checked?Placement::Pinned:Placement::Floating);
+            place(checked?Placement::Pinned:Placement::Unpinned);
         });
         connect(above,&QToolButton::clicked,this,[this](bool checked){
-            if(checked && mode!=Placement::Floating)place(Placement::Floating);
+            if(checked)raise();
             if(mode==Placement::Floating) {
                 setWindowFlag(Qt::WindowStaysOnTopHint,checked);
                 show();
@@ -138,6 +140,10 @@ public:
         body->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         body->setMinimumSize(0,0);
         layout->addWidget(body,1);
+        editor=new MarkerBoxEditor(this);
+        editor->done=[this]{body->show();refreshFields();};
+        editor->commit=[this](const MarkerText &before,const MarkerText &next){commit(before,next);};
+        layout->addWidget(editor,1);
         auto *grip=new MarkerBoxGrip(this);
         grip->setObjectName("openGateMarkerBoxSize");
         layout->addWidget(grip,0,Qt::AlignRight);
@@ -177,7 +183,7 @@ public:
         }
         mode=next;
         pin->setChecked(next==Placement::Pinned);
-        if(next!=Placement::Floating)above->setChecked(false);
+        if(next==Placement::Floating && above->isChecked())setWindowFlag(Qt::WindowStaysOnTopHint,true);
     }
     bool moving() const {return dragging;}
 protected:
@@ -189,6 +195,7 @@ protected:
         painter.fillRect(rect(),brush);
         painter.setOpacity(1.);
         painter.fillRect(QRect(0,0,2,height()),brush);
+        painter.fillRect(QRect(0,0,width(),2),brush);
     }
     void resizeEvent(QResizeEvent *event) override {
         QFrame::resizeEvent(event);
@@ -203,7 +210,11 @@ protected:
         const auto type=event->type();
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             dragging=false;
-            if(edit)edit();
+            if(object==body->viewport() && commit) {
+                const bool notes=body->cursorForPosition(static_cast<QMouseEvent *>(event)->pos()).blockNumber()>0;
+                body->hide();
+                editor->start(content.text,notes);
+            } else if(edit)edit();
             return true;
         }
         if(type!=QEvent::MouseButtonPress && type!=QEvent::MouseMove && type!=QEvent::MouseButtonRelease)return false;
@@ -231,6 +242,7 @@ private:
     std::optional<ColorPreset> swatch;
     QLabel *title=nullptr;
     QTextEdit *body=nullptr;
+    MarkerBoxEditor *editor=nullptr;
     QToolButton *pin=nullptr;
     QToolButton *above=nullptr;
     Placement mode=Placement::Pinned;

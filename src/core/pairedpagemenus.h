@@ -11,6 +11,7 @@ namespace Unbound {
 class PairedPageMenus : public QObject {
 public:
     std::function<void(QMenu &,QAction *,bool)> insert;
+    std::function<void(QAction *)> nativeVisibility;
     void attach(QWidget *window) {
         if(root==window)return;
         root=window;
@@ -71,6 +72,7 @@ private:
         const auto actions=menu.actions();
         for(int i=0;i<actions.size();++i) {
             if(label(actions[i]->text())!="Edit")continue;
+            if(visibility && nativeVisibility)nativeVisibility(actions[i]);
             insert(menu,actions.value(i+1),visibility);
             return;
         }
