@@ -175,6 +175,9 @@ int main(int argc,char **argv){
   toggle->trigger();settle();
   showEdit->trigger();settle();
   check(edit->isHidden() && key->isVisible() && key->isChecked(),"OpenGate can be the only Edit button");
+  edit->show();
+  component<Unbound::FooterPanel>(&controls)->refreshEditEntry();
+  check(edit->isHidden() && key->isVisible(),"a native refresh does not revive a hidden Edit symbol");
   showEdit->trigger();settle();
   QPointer<QWidget> sharedMonitor;
   QRect managedFrame,nativeFrame;
