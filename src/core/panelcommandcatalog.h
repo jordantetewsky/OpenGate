@@ -100,11 +100,12 @@ private:
     }
     NativeMatch matchPreset(const QKeySequence &pressed) const {
         const auto page=currentWorkspacePage(resolveMainWindow());
-        if(!preset || (page!="edit" && page!="fairlight") || !preset->snapshot().error.isEmpty())return {};
+        if(!preset || !preset->snapshot().error.isEmpty())return {};
         const auto &snapshot=preset->snapshot();
         QString id,label;
         for(const auto &command:entries()) {
-            if (page=="fairlight" && command.id!="clip-color.selector" && command.id!=MarkerColorCommands::selectorId()) continue;
+            const bool wheel = command.id=="clip-color.selector" || command.id==MarkerColorCommands::selectorId();
+            if (page!="edit" && command.id!="page.switch.opengate" && !(page=="fairlight" && wheel)) continue;
             const auto nativeLabel=presetLabel(command);
             if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
             if(!id.isEmpty() && id!=command.id)return {{},"ambiguous-opengate-assignment"};

@@ -467,6 +467,9 @@ public:
             for (const auto &panel:panels) if (panel.name==id) return panel.session;
             return nullptr;
         });
+        commands->add({"page.switch.opengate","Switch to Page - OpenGate",
+            [this]{return !quitting && footer && footer->editEntry.available();},
+            [this]{footer->editEntry.enter();}});
         commands->addNavigation([this] { return footer && Unbound::resolveMainWindow(); },[this] {
             const auto error=footer->toggleVisibility();
             if (!error.isEmpty()) status->setText(error);
