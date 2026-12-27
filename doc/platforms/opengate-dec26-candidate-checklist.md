@@ -1,6 +1,6 @@
 # OpenGate · December 26 recording review
 
-**Comparison build** `a97fa313` on macOS. **Candidate branch** `fix/recording-followup`.
+**Comparison build** `a97fa313` on macOS. **Candidate branch** `integration/dec26-candidate`.
 
 Check a box after trying the action in Resolve. Keep the build ID, page, timeline,
 zoom, input device and result with each failure. A fixture can verify part of a
@@ -91,6 +91,9 @@ the end. Times below are elapsed from the start of each recording.
 - [ ] **7d** Compare Fairlight’s track selection control with Edit. Select via the header, deselect by clicking away, and test multiple tracks, Clear Track Selection and Lane Color. Button targets must never select a track. Remove the extra selection widgets only after the native controls and Fairlight interaction match.
 - [ ] **7e** Resume physical Speed Editor work. Check the device, active profile, assignment, save/reload, actual button events and execution in Resolve. Cover single press, hold, double press and combinations, including conflicts on Close Up. Check In/Out customization latency separately. The recording raised the unfinished feature and did not demonstrate a physical button test.
 - [ ] **7f** Use the keyboard-style assignment flow for any physical button. Map single and double presses independently, a held modifier plus another key, and a held button plus left/right jog. Keep hands on the device while switching between horizontal and vertical movement. Check release, reversal, profile changes and native pass-through. Verify the mapped action runs once without a duplicate native action.
+
+- [ ] **7g** Under Speed Editor → OpenGate UI, assign **Timeline Zoom** to **Hold**. Set Press to an explicit command or Disabled. Keep the direction slots at Native. Hold the button and turn the dial right, left and right again. Verify release, reversed mappings with **Timeline Zoom In / Out**, and both Edit layouts. Check the supported buttons individually.
+- [ ] **7h** Transfer a saved Trackpad preset to a clean Mac. Check **Keyboard & Panels Customization → Trackpad Physics → Set up this Mac**. Import the preset, enable Trackpad Physics locally and check Gesture Monitor. Verify normal two-finger scrolling and any macOS desktop gestures separately.
 
 ## Evidence log
 
