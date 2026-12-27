@@ -245,7 +245,8 @@ private:
         return true;
     }
     QJsonObject effective(int index,const QString &direction,QString *source=nullptr)const{
-        return TrackpadGestureBindings::resolve(draft?draft->value.bindings:QJsonObject{},count(),scope(index),direction,draft && combined(),source);
+        const auto modifier=draft?TrackpadGestureSession::modifierName(draft->value.verticalDragKey):QString{};
+        return TrackpadGestureBindings::resolve(draft?draft->value.bindings:QJsonObject{},count(),scope(index),direction,draft && combined(),source,modifier);
     }
     QString sourceLabel(const QString &source) const {
         if(source.isEmpty())return tr("Native default");

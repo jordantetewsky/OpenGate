@@ -74,6 +74,31 @@ static void run(bool scaled) {
     fixture.timeline.setObjectName(originalName);
     QKeyEvent shift(QEvent::KeyPress,Qt::Key_Shift,Qt::ShiftModifier);
     QKeyEvent release(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+    QJsonObject saved=bindings;
+    const QStringList directions{"right","left","clockwise","counterclockwise"};
+    for(const auto &gesture:directions) {
+        TrackpadGestureBindings::assign(saved,4,"edit:timeline:default",gesture,{{"type","move-clips"}});
+        TrackpadGestureBindings::assign(saved,4,"edit:timeline:shift",gesture,{{"type","none"}});
+    }
+    for(const auto &gesture:directions) {
+        session.begin(saved,4,scope,"selected",TrackpadGestureSession::Route::None,true,Qt::Key_Shift);
+        const auto route=session.resolve(gesture,1.);
+        assert(route.kind==TrackpadGestureSession::Route::VerticalDrag);
+        const auto plan=session.drag(saved,route,gesture,Qt::Key_Shift,false,false);
+        assert(plan && plan->conversion==1 && plan->key==Qt::Key_Shift);
+        assert(session.releaseToHorizontal(saved,Qt::Key_Shift,gesture));
+        session.begin(saved,4,"edit:timeline:audio","audio",TrackpadGestureSession::Route::None,true,Qt::Key_Shift);
+        const auto base=session.resolve(gesture,1.);
+        assert(base.kind==TrackpadGestureSession::Route::MoveClips);
+        const auto horizontal=session.drag(saved,base,gesture,Qt::Key_Shift,false,false);
+        assert(horizontal && horizontal->mode==TrackpadDragMotion::Mode::Switchable);
+        assert(session.dragConversion(saved,Qt::Key_Shift,gesture)==1);
+    }
+    session.begin(saved,4,scope,"selected",TrackpadGestureSession::Route::None,true,Qt::Key_Alt);
+    assert(session.resolve("right",1.).kind!=TrackpadGestureSession::Route::VerticalDrag);
+    TrackpadGestureBindings::assignPair(saved,4,"edit:timeline:shift","right",{{"type","audio-level"}});
+    session.begin(saved,4,scope,"selected",TrackpadGestureSession::Route::None,true,Qt::Key_Shift);
+    assert(session.resolve("right",1.).kind!=TrackpadGestureSession::Route::VerticalDrag);
     for(const auto &gesture:QStringList{"right","left","clockwise","counterclockwise"}) {
         session.begin(bindings,4,scope,"selected",TrackpadGestureSession::Route::None,true);
         const auto route=session.resolve(gesture,1.);

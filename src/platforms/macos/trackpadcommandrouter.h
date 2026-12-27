@@ -23,7 +23,7 @@ public:
     }
     QString page(){return context.page();}
     bool hasPage(int fingers,const QString &page) const{return TrackpadGestureBindings::hasPage(bindings,fingers,page);}
-    void begin(int fingers,bool combined=false) {
+    void begin(int fingers,bool combined=false,int dragKey=0) {
         const auto page=context.page(),panel=context.panel();
         nativeTimeline = context.nativeMotionTarget();
         const auto flags=CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
@@ -35,7 +35,7 @@ public:
         editSelection=page=="edit" && panel=="timeline"?TrackpadNativeEditSelection::capture():TrackpadNativeEditSelection::Observation{};
         const auto scope=TrackpadGestureBindings::combinedLayer(modifier,selected);
         gestureScope=TrackpadGestureBindings::contextKey(page,panel,scope);
-        session.begin(bindings,fingers,gestureScope,selected,editSelection.kind,combined);
+        session.begin(bindings,fingers,gestureScope,selected,editSelection.kind,combined,dragKey);
     }
     void end(){session.end();editSelection={};gestureScope.clear();selectedClips.clear();nativeTimeline=nullptr;}
     void motionDelivered() const { NativeTimelineClipPaint::motionDelivered(nativeTimeline); }

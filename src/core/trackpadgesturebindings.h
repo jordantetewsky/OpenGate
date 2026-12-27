@@ -98,7 +98,7 @@ public:
         return false;
     }
     static QJsonObject resolve(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,
-                               bool combined=false,QString *source=nullptr) {
+                               bool combined=false,QString *source=nullptr,const QString &dragModifier={}) {
         if(source)source->clear();
         const auto parts=scope.split(':');
         const auto page=parts.size()==3?parts[0]:QString("edit");
@@ -121,11 +121,27 @@ public:
         for(const auto &candidate:candidates) {
             const auto value=combined?pairedBinding(bindings,fingers,candidate,gesture):explicitBinding(bindings,fingers,candidate,gesture);
             if(!value.isEmpty()) {
+                // Older profiles recorded the entire held layer as empty slots.
+                // A complete Move Clips assignment still owns its drag key.
+                if(page=="edit" && panel=="timeline" && !dragModifier.isEmpty() && modifier==dragModifier &&
+                   candidate=="edit:timeline:"+dragModifier && value["type"]=="none" &&
+                   clipDragDirections().contains(gesture)) {
+                    const auto base=resolve(bindings,fingers,contextKey(page,panel,selection),gesture,combined,source);
+                    if(base["type"]=="move-clips" && legacyDragPair(bindings,fingers,candidate))
+                        return {{"type",horizontalDirection(gesture)=="left"?"vertical-drag-down":"vertical-drag-up"}};
+                }
                 if(source)*source=candidate;
                 return value;
             }
         }
         return page=="edit"?nativeDefault(gesture):QJsonObject{{"type","none"}};
+    }
+    static bool legacyDragPair(const QJsonObject &bindings,int fingers,const QString &held) {
+        for(const auto &direction:clipDragDirections()) {
+            if(explicitBinding(bindings,fingers,held,direction)["type"]!="none" ||
+               explicitBinding(bindings,fingers,"edit:timeline:default",direction)["type"]!="move-clips")return false;
+        }
+        return true;
     }
     static void assign(QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,const QJsonObject &value) {
         auto byFinger=bindings[group(fingers)].toObject(),byScope=byFinger[scope].toObject();

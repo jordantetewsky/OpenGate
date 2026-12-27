@@ -36,13 +36,14 @@ public:
         if(portable)return Drag{Mode::Horizontal};
         return {};
     }
-    void begin(QJsonObject bindings,int fingers,QString scope,QString selection={},Route::Kind editPoint=Route::None,bool combined=false) {
+    void begin(QJsonObject bindings,int fingers,QString scope,QString selection={},Route::Kind editPoint=Route::None,
+               bool combined=false,int dragKey=0) {
         end();this->combined=combined;this->editPoint=editPoint;this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
         for(const auto &gesture:TrackpadGestureBindings::gestures()) {
             const auto direction=combined?TrackpadGestureBindings::horizontalDirection(gesture):gesture;
             if(!resolved.contains(direction)) {
                 QString source;
-                resolved.insert(direction,TrackpadGestureBindings::resolve(bindings,fingers,this->scope,direction,combined,&source));
+                resolved.insert(direction,TrackpadGestureBindings::resolve(bindings,fingers,this->scope,direction,combined,&source,modifierName(dragKey)));
                 sources.insert(direction,source);
             }
         }
@@ -60,7 +61,7 @@ public:
         const auto layer=scope.section(':',-1);
         const auto modified=TrackpadGestureBindings::combinedLayer(modifier,selection);
         const auto context=scope.left(scope.size()-layer.size())+modified;
-        const auto type=TrackpadGestureBindings::resolve(bindings,fingers,context,gesture,combined)["type"].toString();
+        const auto type=TrackpadGestureBindings::resolve(bindings,fingers,context,gesture,combined,nullptr,modifier)["type"].toString();
         if(TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return 0;
         return verticalConversion(gesture,type);
     }

@@ -226,7 +226,8 @@ private:
             contactCount=sample.fingers;
             const auto delta=physics.sample(sample,mouseDrag.usesVerticalInput());
             if(delta && !gestureRouted && (contactCount==3 || contactCount==4) && commands.hasPage(contactCount,page)) {
-                gestureRouted=true;routeLogged=false;commands.begin(contactCount,physics.combined());
+                gestureRouted=true;routeLogged=false;
+                commands.begin(contactCount,physics.combined(),preferences->value().verticalDragKey);
             }
             const bool navigationStep = delta && gestureRouted && !mouseDrag.active() &&
                 route(delta, sample.time);
