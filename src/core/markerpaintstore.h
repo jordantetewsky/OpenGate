@@ -8,6 +8,7 @@
 #include "settingsprofile.h"
 #include <QCryptographicHash>
 #include <QHash>
+#include <QSet>
 #include <functional>
 
 namespace Unbound {
@@ -88,6 +89,22 @@ public:
         const auto paint=next.take(from.key());
         next.insert(to.key(),paint);
         return save(to,document,next);
+    }
+    bool relocateRuler(const QString &timeline,const QSet<qint64> &frames,qint64 delta) {
+        if(timeline.isEmpty() || frames.isEmpty() || !delta || delta<INT32_MIN || delta>INT32_MAX)return false;
+        auto &document=load(timeline);
+        if(!document.valid)return false;
+        auto next=document.rows;
+        Rows moved;
+        for(auto frame:frames) {
+            if(frame<0 || frame>INT32_MAX || frame+delta<0 || frame+delta>INT32_MAX)return false;
+            const MarkerAnchor from{timeline,{},frame},to{timeline,{},frame+delta};
+            if(!frames.contains(to.frame) && next.contains(to.key()))return false;
+            if(next.contains(from.key()))moved.insert(to.key(),next.take(from.key()));
+        }
+        if(moved.isEmpty())return true;
+        for(auto it=moved.cbegin();it!=moved.cend();++it)next.insert(it.key(),it.value());
+        return save({timeline,{},*frames.cbegin()+delta},document,next);
     }
     bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value,const QString &native={}) {
         const auto *record=find(anchor);

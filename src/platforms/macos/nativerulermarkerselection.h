@@ -30,17 +30,28 @@ public:
         if(!selection.active(timeline)){selection.clear();return;}
         for(auto &marker:current.markers)marker.selected=selection.contains(marker.anchor);
     }
-    bool press(const QMouseEvent &event,const std::optional<MarkerProjection> &hit) {
-        if(!selection.active(MacNativeMarkerIdentity::timeline()))return false;
-        if(event.modifiers()==Qt::ShiftModifier && hit && selection.toggle(hit->anchor)) {
+    bool press(const QMouseEvent &event,const std::optional<MarkerProjection> &hit,const QRect &tracks) {
+        const auto *display=ColorDisplaySettings::shared();
+        if(!display || !display->rulerMarkersInAllTracks())return false;
+        if(!view || (selection.selected().isEmpty() && !hit))return false;
+        if(hit && hit->anchor.timeline!=MacNativeMarkerIdentity::timeline())return false;
+        const NativeEditMarkerProjection edit(view);
+        const auto at=edit.surface()->mapFromGlobal(event.globalPos());
+        const bool inTracks=tracks.contains(at);
+        bool selectedClip=false;
+        if(inTracks && event.modifiers()==Qt::NoModifier && !selection.selected().isEmpty())
+            for(const auto &clip:TimelineClipSelection::selected(view))
+                if(clip.object && edit.clipBounds(clip).contains(at))selectedClip=true;
+        const auto result=selection.press(hit?&hit->anchor:nullptr,event.modifiers(),inTracks,selectedClip);
+        if(result!=RulerMarkerSelection::Click::Unchanged)changed();
+        return result==RulerMarkerSelection::Click::Consumed;
+    }
+    const QSet<qint64> &selected() const {return selection.selected();}
+    void relocate(const QString &timeline,const QSet<qint64> &frames,qint64 delta) {
+        if(selection.active(timeline)) {
+            selection.relocate(timeline,frames,delta);
             changed();
-            return true;
         }
-        if(hit && hit->anchor.clip.isEmpty())clear();
-        else QTimer::singleShot(0,this,[this]{
-            if(!view || TimelineClipSelection::selected(view).isEmpty())clear();
-        });
-        return false;
     }
 private:
     const QPointer<QGraphicsView> &view;
@@ -55,10 +66,9 @@ private:
         if(timeline.isEmpty())return clear();
         NativeEditMarkerText text;
         const auto cursor=NativeEditMarkerProjection(view).rulerCursor(timeline);
-        if(!cursor || !text.available())return clear();
-        QSet<qint64> frames;
-        for(const auto &marker:text.rulerMarkers())frames.insert(marker.frame);
-        selection.select(timeline,side,*cursor,frames);
+        const auto frames=text.rulerFrames();
+        if(!cursor || !frames)return clear();
+        selection.select(timeline,side,*cursor,*frames);
         changed();
     }
 };

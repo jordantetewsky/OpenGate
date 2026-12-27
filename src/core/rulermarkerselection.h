@@ -30,8 +30,42 @@ public:
         return anchor.clip.isEmpty() && active(anchor.timeline) && frames.contains(anchor.frame);
     }
     bool toggle(const MarkerAnchor &anchor) {
-        if(!active(anchor.timeline) || !anchor.clip.isEmpty())return false;
+        if(!anchor.valid() || !anchor.clip.isEmpty())return false;
+        if(timeline.isEmpty())timeline=anchor.timeline;
+        if(!active(anchor.timeline))return false;
         if(!frames.remove(anchor.frame))frames.insert(anchor.frame);
+        return true;
+    }
+    bool replace(const MarkerAnchor &anchor) {
+        if(!anchor.valid() || !anchor.clip.isEmpty())return false;
+        clear();
+        return toggle(anchor);
+    }
+    enum class Click {Unchanged,Changed,Consumed};
+    Click press(const MarkerAnchor *marker,Qt::KeyboardModifiers modifiers,bool inTracks,bool selectedClip) {
+        if(marker && marker->clip.isEmpty()) {
+            if(modifiers==Qt::ShiftModifier && toggle(*marker))return Click::Consumed;
+            if(modifiers==Qt::NoModifier && replace(*marker))return Click::Changed;
+        } else if(modifiers==Qt::NoModifier && inTracks && !selectedClip && !frames.isEmpty()) {
+            clear();
+            return Click::Changed;
+        }
+        return Click::Unchanged;
+    }
+    void relocate(const QString &sequence,const QSet<qint64> &from,qint64 delta) {
+        if(!active(sequence))return;
+        QSet<qint64> moved;
+        for(auto frame:from)if(frames.remove(frame))moved.insert(frame+delta);
+        frames.unite(moved);
+    }
+    static bool canMove(const QSet<qint64> &ruler,const QSet<qint64> &moving,qint64 delta) {
+        if(moving.isEmpty() || !delta || delta<INT32_MIN || delta>INT32_MAX)return false;
+        for(auto frame:moving) {
+            if(frame<0 || frame>INT32_MAX || !ruler.contains(frame))return false;
+            const auto destination=frame+delta;
+            if(destination<0 || destination>INT32_MAX ||
+               (ruler.contains(destination) && !moving.contains(destination)))return false;
+        }
         return true;
     }
     const QSet<qint64> &selected() const {return frames;}

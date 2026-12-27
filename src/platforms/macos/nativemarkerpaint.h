@@ -8,6 +8,7 @@
 #include "nativemarkerboxedit.h"
 #include "nativemarkerhistory.h"
 #include "nativerulermarkerselection.h"
+#include "nativerulermarkerdrag.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
@@ -27,7 +28,10 @@ class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
-        move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){boxes.relocated(from,to);};
+        move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){
+            boxes.relocated(from,to);
+            if(from.clip.isEmpty())rulerSelection.relocate(from.timeline,{from.frame},to.frame-from.frame);
+        };
         boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
         boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
             const auto token=++draftToken;
@@ -176,17 +180,21 @@ protected:
         }
         if(type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             move.cancel();
+            rulerDrag.cancel();
             if(auto *view=editView(widget)) {
                 const auto surface=NativeEditMarkerProjection(view).surface();
                 if(layer && layer->parentWidget()==surface) {
                     const auto *press=static_cast<QMouseEvent *>(event);
                     const auto marker=layer->markerAt(press->globalPos());
-                    if(rulerSelection.press(*press,marker))return true;
+                    if(rulerSelection.press(*press,marker,layer->current().tracks))return true;
+                    if(!marker)rulerDrag.press(view,widget,*press);
                     if(marker)move.begin(layer->current(),*marker,layer->mapFromGlobal(
                         static_cast<QMouseEvent *>(event)->globalPos()).x());
                 }
             }
         }
+        if(type==QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton &&
+           rulerDrag.release(widget,*static_cast<QMouseEvent *>(event)))return true;
         if(type==QEvent::MouseButtonRelease && move.active() &&
            static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             const auto token=move.release();
@@ -264,6 +272,7 @@ private:
     QPointer<MarkerHover> hover;
     QPointer<QGraphicsView> activeView;
     NativeRulerMarkerSelection rulerSelection{activeView,[this]{schedule(true);}};
+    NativeRulerMarkerDrag rulerDrag{rulerSelection,records,boxes};
     QElapsedTimer contextAge;
     QElapsedTimer clickAge;
     std::optional<MarkerProjection> clicked;

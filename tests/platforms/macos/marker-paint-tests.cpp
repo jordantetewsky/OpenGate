@@ -102,6 +102,18 @@ int main(int argc,char **argv) {
         assert(swaps.first()() && swaps.last()());
         assert(MarkerPaintStore(temp.filePath("history")).find(anchor)->paint==*red);
         assert(!swaps.first()() && history.find(anchor)->paint==*red);
+        const MarkerAnchor a{anchor.timeline,{},20},b{anchor.timeline,{},40},c{anchor.timeline,{},60};
+        const MarkerAnchor clip{anchor.timeline,"clip",40};
+        assert(history.assign(a,&*red,"Red") && history.assign(b,&*blue,"Blue"));
+        assert(history.assign(clip,&*red,"Red"));
+        assert(!history.relocateRuler(anchor.timeline,{20},20));
+        assert(history.relocateRuler(anchor.timeline,{20,40},20));
+        assert(!history.find(a) && history.find(b)->paint==*red && history.find(c)->paint==*blue);
+        assert(history.find(clip)->paint==*red);
+        assert(history.relocateRuler(anchor.timeline,{40,60},-20));
+        MarkerPaintStore restored(temp.filePath("history"));
+        assert(restored.find(a)->paint==*red && restored.find(b)->paint==*blue && !restored.find(c));
+        assert(restored.find(clip)->paint==*red);
     }
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",path.toUtf8());
     auto *display=ColorDisplaySettings::shared();

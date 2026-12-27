@@ -36,6 +36,16 @@ public:
     }
     int nominalRate() const {return rate;}
     bool available() const {return availableMap;}
+    std::optional<QSet<qint64>> rulerFrames() const {
+        if(!availableMap)return {};
+        QSet<qint64> result;
+        if(!visit([&](Position key,std::uintptr_t){
+            if(key.fraction!=0 || result.contains(key.frame))return false;
+            result.insert(key.frame);
+            return true;
+        }))return {};
+        return result;
+    }
     RulerMarker read(QGraphicsObject &item) const {
         if(!root)return {};
         Position key{};
@@ -62,21 +72,30 @@ private:
 public:
     QVector<RulerMarker> rulerMarkers() const {
         QVector<RulerMarker> markers;
-        QVector<std::uintptr_t> stack;
-        if(root)stack.append(root);
-        while(!stack.isEmpty()) {
-            if(markers.size()>=65536 || stack.size()>64)return {};
-            const auto node=stack.takeLast();
-            Position key{};
-            if(!copy(node+0x18,key) || !std::isfinite(key.fraction))return {};
-            auto record=fields(pointer(node+0x28));
+        if(!visit([&](Position key,std::uintptr_t marker){
+            auto record=fields(marker);
             record.frame=key.frame;
             markers.append(std::move(record));
+            return true;
+        }))return {};
+        return markers;
+    }
+private:
+    template<class Visitor> bool visit(Visitor accept) const {
+        QVector<std::uintptr_t> stack;
+        if(root)stack.append(root);
+        int count=0;
+        while(!stack.isEmpty()) {
+            if(++count>65536 || stack.size()>64)return false;
+            const auto node=stack.takeLast();
+            Position key{};
+            if(!copy(node+0x18,key) || !std::isfinite(key.fraction) || !accept(key,pointer(node+0x28)))return false;
             if(const auto left=pointer(node+0x8))stack.append(left);
             if(const auto right=pointer(node+0x10))stack.append(right);
         }
-        return markers;
+        return true;
     }
+public:
     static RulerMarker fields(std::uintptr_t marker) {
         if(!marker || !pointer(marker+0x20))return {};
         // Resolve 21.1.1's ruler reads the tag payload at +0x18, then

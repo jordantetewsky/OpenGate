@@ -5,6 +5,7 @@
 #include <QStandardItemModel>
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "../../../src/platforms/macos/nativerulermarkerselection.h"
+#include "../../../src/platforms/macos/nativerulermarkerdrag.h"
 #include "../../../src/platforms/macos/nativefairlightmarkerprojection.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include "../../../src/core/markerhover.h"
@@ -247,7 +248,22 @@ int main(int argc,char **argv) {
         selection.select(cut.timeline,*backward,101,ruler);
         assert((selection.selected()==QSet<qint64>{50,100}));
         selection.clear();
-        assert(!selection.contains(cut) && !selection.toggle(cut));
+        assert(!selection.contains(cut) && selection.toggle(cut));
+        assert(selection.contains(cut) && selection.toggle({"sequence",{},50}));
+        assert(Selection::canMove(ruler,selection.selected(),50));
+        assert(!Selection::canMove(ruler,selection.selected(),60));
+        assert(!Selection::canMove(ruler,selection.selected(),-51));
+        selection.relocate(cut.timeline,{50,100},50);
+        assert((selection.selected()==QSet<qint64>{100,150}));
+        using Click=Selection::Click;
+        assert(selection.press(&cut,Qt::ShiftModifier,false,false)==Click::Consumed);
+        assert(!selection.contains(cut));
+        assert(selection.press(&cut,Qt::ShiftModifier,false,false)==Click::Consumed);
+        assert(selection.press(&clip,Qt::ShiftModifier,true,false)==Click::Unchanged);
+        assert(selection.press(nullptr,Qt::NoModifier,true,true)==Click::Unchanged);
+        assert(selection.press(nullptr,Qt::NoModifier,false,false)==Click::Unchanged);
+        assert(selection.press(nullptr,Qt::NoModifier,true,false)==Click::Changed);
+        assert(selection.selected().isEmpty());
     }
     std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover, native swatch spacing and ruler selection.");
 }

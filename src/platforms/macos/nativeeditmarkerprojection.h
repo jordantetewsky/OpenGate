@@ -16,6 +16,11 @@ public:
     explicit NativeEditMarkerProjection(QGraphicsView *root)
         :root(root),viewport(dynamic_cast<TimelineContentViewport *>(root->parentWidget())) {}
     QWidget *surface() const {return viewport?viewport->presentation():root->viewport();}
+    QRectF clipBounds(const TimelineClipSelection::Clip &clip) const {
+        if(!clip.object || !clip.surface)return {};
+        const auto scene=TimelineClipSelection::rootBounds(root,clip.surface,clip.object->sceneBoundingRect());
+        return viewport?viewport->unclippedTrackBounds(scene):root->viewportTransform().mapRect(scene);
+    }
     std::optional<qint64> rulerCursor(const QString &timeline) const {
         MarkerFrameAxis axis;
         const auto current=collect(timeline,&axis);
