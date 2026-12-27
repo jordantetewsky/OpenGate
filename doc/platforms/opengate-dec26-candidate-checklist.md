@@ -99,7 +99,7 @@ the end. Times below are elapsed from the start of each recording.
 
 ## Evidence log
 
-- Installed comparison build `a97fa313`. See the [candidate audit](opengate-task-audit-20261020.md) for build and fixture results. Installation and live acceptance remain pending.
+- Installed `bb2b499a` and verified launch, controls and the workspace menu. The comparison build `a97fa313` is available for rollback. See the [candidate audit](opengate-task-audit-20261020.md) for build and fixture results. Live interaction checks remain open.
 - The [native workspace acceptance flow](opengate-native-entry-flow-acceptance.md)
   remains the regression check for the assembled workspace, including direct title
   dragging, flat Panels, pinned bands, unsaved state, restart and Native return.

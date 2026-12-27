@@ -1,9 +1,21 @@
+## December 26 local installation bb2b499a
+
+Installed the combined Mac candidate with Resolve closed. All 86 payload
+hashes, three signatures, 64 protected settings files and 86 rollback
+hashes for a97fa313 verified. The recovery transaction is
+`283385CF-094E-4979-882E-6CE3927EBBD8`. The bootstrap test passed.
+Resolve PID 83159 loaded bb2b499a, attached the OpenGate UI menu and
+reported controls ready. Startup loaded the keyboard preset and reported
+one mapped Speed Editor button. Ordinary-launch hotkey execution, the
+command submenu, device input and live timeline checks remain open.
+The feature branches were integrated locally. No main merge, push or publication.
+
 ## December 26 integrated Mac helper bb2b499a
 
 The clean integration/dec26-candidate build used input customization and
 produced an arm64 and x86_64 helper. Codesign verification passed. SHA-256
 `7d3984bb3cd6cbe6c6d80b2e5a322ac38b07eea4e50c31a59c35ee4b89c242b8`.
-The installed build is a97fa313. See the [live checklist](opengate-dec26-candidate-checklist.md).
+The comparison build was a97fa313. See the [live checklist](opengate-dec26-candidate-checklist.md).
 
 The paired Edit fixture passed on the integration tree before the preview
 member rename. The earlier numbered entry results below remain the baseline.
