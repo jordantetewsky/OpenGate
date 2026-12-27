@@ -1,3 +1,15 @@
+## December 27 local installation 5bbdd995
+
+The local package passed its bootstrap test. Resolve closed before the install.
+All 86 installed files and all 86 rollback files matched their respective package
+hashes. The installed app, loader bundle and nested helper passed signature checks.
+Rollback transaction `FE66A6F7-F461-48FA-AFFA-BAA24604774D` holds `bb2b499a`.
+Resolve PID 87577 loaded `5bbdd995`. Of 68 pre-install settings files, 67 matched
+after relaunch. The current Workspace.json modification time coincided with a
+workspace save at startup. The delivered screenshot shows the marker box and
+frame-number fallback. The timecode display and direct opening interaction
+need further work.
+
 ## December 27 integrated Mac helper 5bbdd995
 
 The clean `integration/dec26-candidate` build includes the isolated input,
