@@ -11,10 +11,11 @@ namespace Unbound {
 class TrackpadDragMotion {
 public:
     enum class Mode { Free, Horizontal, Switchable, Vertical };
-    void begin(Mode mode, int key, int horizontalToVertical=0) {
+    void begin(Mode mode, int key, int horizontalToVertical=0,bool startVertical=false) {
         axisMode=mode;
-        conversion=mode==Mode::Vertical?horizontalToVertical:0;
+        conversion=mode==Mode::Vertical || mode==Mode::Switchable?horizontalToVertical:0;
         holdKey=mode==Mode::Switchable ? key : 0;
+        if(holdKey && startVertical)claimedKey=holdKey;
         vertical=mode==Mode::Vertical || (holdKey && holdKey==claimedKey);
     }
     void finish() {
@@ -47,7 +48,7 @@ public:
     QPointF displacement(QPointF motion, bool circular, int steps, double sensitivity, QSize screen) const {
         const double turn=steps/std::max(20.,sensitivity);
         const double x=circular ? turn : motion.x();
-        const double y=conversion?conversion*x:(circular ? (vertical ? turn : 0.) : motion.y());
+        const double y=vertical && conversion?conversion*x:(circular ? (vertical ? turn : 0.) : motion.y());
         return {vertical ? 0. : x*screen.width(),
                 vertical || axisMode==Mode::Free ? -y*screen.height() : 0.};
     }
