@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+#include "../../../src/core/mixerwidthallowance.h"
+#include <QApplication>
+#include <QVBoxLayout>
+#include <cassert>
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+
+    Unbound::MixerWidthAllowance width;
+    auto mixer=new QWidget;
+    mixer->setObjectName("frameEditAudioMeter");
+    mixer->setMinimumWidth(201);
+    auto nativeLayout=new QVBoxLayout(mixer);
+    nativeLayout->setContentsMargins(0,0,0,0);
+    auto frame=new QWidget(mixer);
+    frame->setObjectName("frameEditAudioMixer");
+    frame->setMinimumWidth(201);
+    auto splitter=new QSplitter(frame);
+    splitter->setObjectName("splitterMixers");
+    splitter->setHandleWidth(1);
+    auto tracks=new QWidget(splitter);
+    tracks->setObjectName("mixerTracksView");
+    tracks->setMinimumWidth(133);
+    auto bus=new QWidget(splitter);
+    bus->setObjectName("mixerNonTracksView");
+    bus->setFixedWidth(67);
+    auto row=new QVBoxLayout(frame);
+    row->setContentsMargins(0,0,0,0);
+    row->addWidget(splitter);
+    nativeLayout->addWidget(frame);
+
+    width.apply(mixer);
+    mixer->resize(135, 240);
+    mixer->show();
+    app.processEvents();
+    assert(mixer->minimumWidth()==135 && frame->minimumWidth()==135 && tracks->minimumWidth()==67);
+    assert(tracks->width()==67 && bus->width()==67 && bus->isVisible());
+    width.restore();
+    assert(frame->minimumWidth()==201 && tracks->minimumWidth()==133 && mixer->minimumWidth()==201);
+    delete mixer;
+}

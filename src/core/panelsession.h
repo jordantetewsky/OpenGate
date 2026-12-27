@@ -18,6 +18,7 @@
 #include "viewport.h"
 #include "floatinghost.h"
 #include "panelwidth.h"
+#include "mixerwidthallowance.h"
 #include "paneloverflow.h"
 #include "timelinetoolbarviewport.h"
 #include "timelineattachedpresentation.h"
@@ -71,6 +72,7 @@ public:
         splitterState.release();splitterState.changed={};
         contentScale.abandonForQuit(); timelinePresentation.release(); timelineToolbar.abandonForQuit();
         widthAllowance.abandonForQuit(); groupWidth.abandonForQuit(); vacatedContents.abandonForQuit();
+        mixerWidth.abandonForQuit();
         overflow.forget();
         groupedExpansion.abandonForQuit();
         // Do not clear()/dock(): live native content keeps its present Qt parent.
@@ -317,6 +319,7 @@ public:
             delete host.data(); clear(); return QStringLiteral("Could not transfer this panel's content layout.");
         }
         transferredLayout = true;
+        mixerWidth.apply(transferredSurface);
         auto presentation=new QVBoxLayout(host); presentation->setContentsMargins(0,0,0,0);
         presentation->addWidget(overflow.wrap(transferredSurface,host));
         relaxedWidth = true;
@@ -445,6 +448,7 @@ public:
         const bool scrollContent=scrollInspector || scrollToolbar || scrollMediaPool ||
             widget->property("openGateReachableOverflow").toBool();
         box->addWidget(scrollContent ? overflow.wrap(widget,host,scrollToolbar) : widget);
+        mixerWidth.apply(widget);
         relaxedWidth = widget->objectName() == QLatin1String("widgetEditInspector") ||
             widget->objectName() == QLatin1String("frameEditPageMediaPool");
         // Relax the viewport, never the native controls inside it. Ignoring the
@@ -511,6 +515,7 @@ public:
                 return QStringLiteral("Resolve changed this panel's content layout.");
             if(!contentScale.suspend())return QStringLiteral("Could not restore this panel's native content viewport.");
             widthAllowance.restore();
+            mixerWidth.restore();
             delete placeholderLayout.data();
             delete placeholder.data();
             originalParent->setLayout(originalLayout);
@@ -579,6 +584,7 @@ public:
         if (content->parentWidget() != destinationParent || content->isWindow())
             return QStringLiteral("Resolve did not retain the restored panel in its original parent.");
         widthAllowance.restore();
+        mixerWidth.restore();
         content->setGeometry(geometry);
         content->setVisible(!hidden && (!originalStack || originalStack->currentWidget() == content));
         if (currentLayout) currentLayout->activate();
@@ -725,6 +731,7 @@ private:
         timelinePresentation.release();
         timelineToolbar.restore();
         groupWidth.restore(); widthAllowance.restore(); vacatedContents.restore(); relaxedWidth = false;
+        mixerWidth.restore();
         overflow.forget();
         ++generation;
         if (content) content->removeEventFilter(this);
@@ -746,6 +753,7 @@ private:
     }
     QPointer<QWidget> host, content, placeholder, originalParent, originalPage;
     PanelWidthAllowance widthAllowance, groupWidth;
+    MixerWidthAllowance mixerWidth;
     QWidget *scaleSurface() const {
         return content ? content.data() : transferredSurface ? transferredSurface.data() :
                groupedExpansion.surface() ? groupedExpansion.surface() : window();
