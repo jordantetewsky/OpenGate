@@ -31,7 +31,12 @@ public:
                 connect(button,&QToolButton::clicked,this,[paint,choose]{choose(paint);});
             });
     }
-    void alignWithNative(int inset) {setViewportMargins(inset,0,20,0);}
+    void alignWithNative(int inset) {
+        if(viewportMargins().left()==inset && viewportMargins().right()==20)return;
+        setViewportMargins(inset,0,20,0);
+        reflow();
+    }
+    int cellSize() const {return cell;}
     int heightForWidth(int width) const override {
         const int columns=qMax(1,width/cell);
         return cell*qMin(4,(buttons.size()+columns-1)/columns);
@@ -46,11 +51,14 @@ public:
 protected:
     void resizeEvent(QResizeEvent *event) override {
         QScrollArea::resizeEvent(event);
+        reflow();
+    }
+private:
+    void reflow() {
         const int columns=qMax(1,viewport()->width()/cell);
         widget()->resize(viewport()->width(),cell*((buttons.size()+columns-1)/columns));
         for(int i=0;i<buttons.size();++i)buttons[i]->move(i%columns*cell,i/columns*cell);
     }
-private:
     int cell;
     class Swatch : public QToolButton {
     public:
