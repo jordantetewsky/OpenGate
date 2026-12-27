@@ -20,7 +20,7 @@ public:
         TrackpadGestureSession base,held;
         base.begin(bindings,fingers,"edit:timeline:"+selection,selection,TrackpadGestureSession::Route::None,combined);
         held.begin(bindings,fingers,"edit:timeline:"+TrackpadGestureBindings::combinedLayer(modifier,selection),
-                   selection,TrackpadGestureSession::Route::None,combined);
+                   selection,TrackpadGestureSession::Route::None,combined,key);
         const auto left=base.resolve("left",1.);
         const auto right=base.resolve("right",1.);
         const auto horizontal=[](const auto &route){
