@@ -84,7 +84,7 @@ public:
         title->installEventFilter(this);
         auto *close=new MarkerBoxControl(this,MarkerBoxControl::Close,"Close Marker Box");
         pin=new MarkerBoxControl(this,MarkerBoxControl::Timecode,"Pin to Timecode");
-        above=new MarkerBoxControl(this,MarkerBoxControl::KeepAbove,"Keep on Top");
+        above=new MarkerBoxControl(this,MarkerBoxControl::KeepAbove,"Float Above Panels");
         bar->addWidget(close);
         bar->addWidget(pin);
         bar->addWidget(above);
@@ -96,11 +96,7 @@ public:
         });
         connect(above,&QToolButton::clicked,this,[this](bool checked){
             engage();
-            if(mode==Placement::Floating) {
-                setWindowFlag(Qt::WindowStaysOnTopHint,checked);
-                show();
-            } else if(checked)raise();
-            else if(resized)resized();
+            if(place)place(checked?Placement::Floating:mode);
         });
         auto *menu=new QMenu(this);
         menu->setProperty("unboundOwnMenu",true);
@@ -195,18 +191,19 @@ public:
         body->viewport()->unsetCursor();
         findChild<QWidget *>("openGateMarkerBoxSize")->hide();
     }
-    void attach(QWidget *surface,Placement next) {
+    void attach(QWidget *surface,Placement next,bool floating) {
         const auto size=this->size();
         const auto global=mapToGlobal({});
-        auto flags=next==Placement::Floating?Qt::WindowFlags(Qt::Tool|Qt::FramelessWindowHint):Qt::WindowFlags(Qt::Widget);
-        if(next==Placement::Floating && above->isChecked())flags|=Qt::WindowStaysOnTopHint;
-        auto *parent=next==Placement::Floating?surface->window():surface;
-        if(parentWidget()!=parent || isWindow()!=(next==Placement::Floating)) {
+        auto flags=floating?Qt::WindowFlags(Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint):Qt::WindowFlags(Qt::Widget);
+        auto *parent=floating?surface->window():surface;
+        if(parentWidget()!=parent || isWindow()!=floating) {
             setParent(parent,flags);
             resize(size);
-            move(next==Placement::Floating?global:parent->mapFromGlobal(global));
+            move(floating?global:parent->mapFromGlobal(global));
         }
         mode=next;
+        above->setChecked(floating);
+        above->setToolTip(floating?"Return to Timeline":"Float Above Panels");
         pin->setChecked(next==Placement::Pinned);
         pin->setToolTip(next==Placement::Pinned?"Unpin from timecode":"Pin to timecode");
     }

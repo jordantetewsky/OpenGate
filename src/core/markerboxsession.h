@@ -130,6 +130,7 @@ private:
     struct Entry {
         QPointer<MarkerBox> box;
         Placement mode=Placement::Pinned;
+        bool floating=false;
         qint64 frame=0;
         int y=0;
         int x=0;
@@ -157,10 +158,8 @@ private:
         for(auto frame:order) {
             auto &entry=entries[frame];
             position(entry,occupied);
-            if(entry.box && entry.onScreen && entry.mode!=Placement::Floating)
+            if(entry.box && entry.onScreen && !entry.floating)
                 occupied+=entry.box->geometry().adjusted(-4,-4,4,4);
-            if(entry.box && entry.onScreen && entry.box->keepAbove() && entry.mode!=Placement::Floating)
-                entry.box->raise();
         }
         arranging=false;
     }
@@ -175,9 +174,17 @@ private:
     void place(MarkerBox *box,Placement mode) {
         auto *entry=find(box);
         if(!entry || !surface)return;
-        const auto local=surface->mapFromGlobal(box->mapToGlobal({}));
-        entry->mode=mode;
-        placeAt(*entry,local);
+        if(mode==Placement::Floating) {
+            if(!entry->floating)placeAt(*entry,surface->mapFromGlobal(box->mapToGlobal({})));
+            entry->floating=true;
+        } else if(entry->floating) {
+            entry->mode=mode;
+            entry->floating=box->keepAbove() && mode!=Placement::Docked;
+            if(mode==Placement::Pinned && entry->floating)placeAt(*entry,{entry->x,entry->y});
+        } else {
+            entry->mode=mode;
+            placeAt(*entry,surface->mapFromGlobal(box->mapToGlobal({})));
+        }
         arrange();
         box->raise();
     }
@@ -193,7 +200,7 @@ private:
     }
     void drop(MarkerBox *box,QPoint global) {
         auto *entry=find(box);
-        if(!entry || !surface || entry->mode==Placement::Floating)return;
+        if(!entry || !surface || entry->floating)return;
         if(entry->mode==Placement::Docked)entry->mode=Placement::Unpinned;
         placeAt(*entry,surface->mapFromGlobal(global));
         arrange();
@@ -201,8 +208,13 @@ private:
     void position(Entry &entry,const QRegion &occupied) {
         auto *box=entry.box.data();
         if(!box || !surface || box->moving())return;
-        box->attach(surface,entry.mode);
+        box->attach(surface,entry.mode,entry.floating);
         entry.onScreen=true;
+        if(entry.floating) {
+            box->clearMask();
+            if(box->isHidden())box->show();
+            return;
+        }
         if(entry.mode==Placement::Pinned) {
             if(entry.waitingForScale) {
                 if(auto frame=axis.frame(entry.x)) {
@@ -236,7 +248,7 @@ private:
         auto *box=entry.box.data();
         if(!box || !surface || box->moving() || !entry.onScreen)return;
         QRegion visible(box->geometry());
-        if(entry.mode!=Placement::Floating) {
+        if(!entry.floating) {
             visible&=area;
             visible-=playhead;
             if(box->behindClips)visible-=clips;
