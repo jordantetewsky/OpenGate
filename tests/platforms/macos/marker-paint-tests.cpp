@@ -330,6 +330,32 @@ int main(int argc,char **argv) {
     frame.fairlight=false;
     assert(display->setMarkerLine({true,1,MarkerLine::Solid}).isEmpty());
     const auto original=frame;
+    {
+        MarkerProjection old{{ruler.timeline,{},115},{},{}};
+        old.duration=old.visibleDuration=QRectF(110,1,230,16);
+        old.swatch=QColor("#43dc00");
+        frame.markers={old};
+        MarkerLine line;
+        line.visible=true;
+        line.tint=true;
+        line.opacity=25;
+        assert(display->setMarkerLine(line).isEmpty());
+        layer.present(frame,true);
+        draw();
+        assert(image.pixelColor(110,80).green()>210 && image.pixelColor(340,80).green()>210);
+        assert(image.pixelColor(210,80).green()>210 && image.pixelColor(210,80).alpha()==64);
+        QImage range(400,24,QImage::Format_ARGB32_Premultiplied);
+        range.fill(Qt::transparent);
+        QPainter p(&range);
+        MarkerPaint renderer;
+        renderer.glyph(p,gradient,old.span(),false);
+        p.end();
+        assert(range.pixelColor(110,5).alpha()>200 && range.pixelColor(340,5).alpha()>200);
+        assert(range.pixelColor(200,2).alpha()==0 && range.pixelColor(200,8).alpha()>0);
+        assert(range.pixelColor(103,16).alpha()==0 && range.pixelColor(347,16).alpha()==0);
+        frame=original;
+        assert(display->setMarkerLine({true,1,MarkerLine::Solid}).isEmpty());
+    }
     auto horizontal=gradient;
     horizontal.angle=90;
     frame.markers[0].duration=QRectF(44,1,400,15);

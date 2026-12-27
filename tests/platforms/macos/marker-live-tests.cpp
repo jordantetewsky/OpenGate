@@ -16,6 +16,13 @@
 using namespace Unbound;
 
 static void markerFields() {
+    QImage glyph(16,16,QImage::Format_ARGB32_Premultiplied);
+    glyph.fill(Qt::transparent);
+    QPainter paint(&glyph);
+    paint.fillRect(1,1,8,12,QColor("#43dc00"));
+    paint.fillRect(1,1,1,12,Qt::black);
+    paint.end();
+    assert(NativeMarkerSwatches::sample(glyph)==QColor("#43dc00"));
     QStandardItemModel index(1,5);
     index.setHorizontalHeaderLabels({"#","Name","Start TC","End TC","Keywords"});
     const QStringList values{"1","Flick on the Light","00:09:06:11","00:12:32:11","Music"};

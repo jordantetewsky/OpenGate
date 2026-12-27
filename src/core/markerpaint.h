@@ -89,12 +89,37 @@ public:
         const auto basis=duration.isEmpty()?head:duration;
         p.save();
         if(!visibleDuration.isEmpty()) {
-            const auto band=duration.adjusted(1,1,-1,-1).intersected(visibleDuration);
+            // The native range has two inward-facing handles and a thinner
+            // central strip. The time boundaries are at the handle centers.
+            const auto half=qMin(duration.height()*.5,duration.width()*.25);
+            const auto margin=duration.height()*.17;
+            const auto band=duration.adjusted(half,margin,-half,-margin).intersected(visibleDuration);
             p.save();
             p.setClipRect(band,Qt::IntersectClip);
             p.setOpacity(p.opacity()*.55);
             paint.fill(p,band,preset,basis,textures);
             p.restore();
+            for(int side=0;side<2;++side) {
+                const qreal x=side?duration.right():duration.left();
+                if(x<visibleDuration.left()-.5 || x>visibleDuration.right()+.5)continue;
+                const qreal outer=x+(side?half:-half);
+                const qreal inner=x+(side?-half:half);
+                const auto top=duration.top()+1;
+                const auto bottom=duration.bottom()-1;
+                QPainterPath cap;
+                cap.moveTo(outer,top);
+                cap.lineTo(inner,top);
+                cap.lineTo(inner,bottom);
+                cap.lineTo(outer,top+(bottom-top)*.72);
+                cap.closeSubpath();
+                p.save();
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setClipPath(cap,Qt::IntersectClip);
+                p.fillRect(cap.boundingRect(),paint.brush(preset,basis));
+                p.restore();
+            }
+            p.restore();
+            return;
         }
         if(head.isEmpty()){p.restore();return;}
         // Leave the native border visible and preserve the pointed marker tip.

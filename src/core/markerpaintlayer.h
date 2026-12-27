@@ -20,6 +20,7 @@ struct MarkerProjection {
     MarkerText text{};
     int frameCount=1;
     QString endTime{};
+    QColor swatch{};
     QRectF labelBounds() const {
         if(duration.isEmpty() || (text.name.isEmpty() && text.notes.isEmpty()))return {};
         const auto inset=qMin(duration.height()*.8,duration.width()*.5);
@@ -45,7 +46,7 @@ struct MarkerProjection {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
                visibleDuration==other.visibleDuration && text==other.text && frameCount==other.frameCount &&
-               endTime==other.endTime && paintSource.has_value()==other.paintSource.has_value() &&
+               endTime==other.endTime && swatch==other.swatch && paintSource.has_value()==other.paintSource.has_value() &&
                (!paintSource || paintSource->key()==other.paintSource->key());
     }
 };
@@ -247,6 +248,8 @@ private:
             return MarkerPaintRecord{temporary->paint,marker.native,saved?saved->line:MarkerLineOverrides{}};
         }
         if(const auto *record=records.find(marker.anchor,marker.native))return *record;
+        if(marker.swatch.isValid())return MarkerPaintRecord{
+            MarkerColorCommands::stockPreset("Native",marker.swatch),"Native",{}};
         if(!marker.anchor.clip.isEmpty() || (presentation.fairlight && marker.native.isEmpty()))return {};
         if(const auto stock=MarkerColorCommands::reference(marker.native))
             return MarkerPaintRecord{*stock,marker.native,{}};

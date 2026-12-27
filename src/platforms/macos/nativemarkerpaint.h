@@ -227,6 +227,7 @@ private:
     QString previewTimeline;
     MarkerMove move{records};
     NativeMarkerBoxes boxes;
+    NativeMarkerSwatches swatches;
     quint64 historyToken=0;
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
@@ -382,12 +383,18 @@ private:
                 if(activeView) {
                     NativeEditMarkerProjection edit(activeView);
                     surface=edit.surface();
-                    projection=edit.collect(timeline,boxes.active()?&axis:nullptr);
+                    swatches.select(timeline);
+                    projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches);
                     move.project(projection);
                 }
             } else if(page=="fairlight") {
                 surface=main->findChild<QWidget *>("FL Timeline");
-                if(surface && surface->isVisible())projection=fairlight.collect(surface,timeline,records,force);
+                if(surface && surface->isVisible()) {
+                    swatches.select(timeline);
+                    projection=fairlight.collect(surface,timeline,records,force);
+                    for(auto &marker:projection.markers)
+                        if(marker.native.isEmpty())marker.swatch=swatches.cached(marker.anchor.frame);
+                }
             }
         }
         if(page!="edit" || !surface || (layer && layer->parentWidget()!=surface))boxes.suspend(timeline);
