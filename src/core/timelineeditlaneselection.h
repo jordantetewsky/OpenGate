@@ -63,8 +63,7 @@ class TimelineEditLaneSelection {
         sweepOriginal.clear();
     }
 
-    // Both Edit coordinators present the same selector widgets. Use their
-    // vertical positions so sideways drift stays in the original control.
+    // Windows uses the selector widget positions for vertical sweeps.
     template<class Headers>
     void previewSweep(QPoint global, const Headers &headers) {
         for (auto it = headers.cbegin(); it != headers.cend(); ++it) {

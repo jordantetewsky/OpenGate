@@ -4,7 +4,7 @@
 #include "../../core/timelineeditlaneselection.h"
 #include "../../core/timelineeditlanepaint.h"
 #include "../../core/timelineeditlanefillevidence.h"
-#include "../../core/timelinelaneselectionbutton.h"
+#include "../../core/timelineeditheaderinput.h"
 #include "../../core/timelineindexlanerows.h"
 #include <QScopedValueRollback>
 #include "nativeedittrackidentity.h"
@@ -12,7 +12,6 @@
 #include "nativelanedocument.h"
 #include "nativetimelinelanerecord.h"
 #include <QDynamicPropertyChangeEvent>
-#include <QShortcut>
 #include <QMouseEvent>
 #include <QFrame>
 namespace Unbound {
@@ -43,8 +42,9 @@ public:
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override {
-        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)
-            observeBlankHeaderClick(object, *static_cast<QMouseEvent *>(event));
+        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease ||
+            (event->type() == QEvent::MouseMove && static_cast<QMouseEvent *>(event)->buttons().testFlag(Qt::LeftButton)))
+            observeHeader(object, *static_cast<QMouseEvent *>(event));
         if (event->type() == QEvent::Show) {
             if (auto widget = qobject_cast<QWidget *>(object)) {
                 if (auto tree = TimelineIndexLaneRows::viewFor(*widget)) bindIndex(tree);
@@ -73,10 +73,10 @@ protected:
 private:
     struct SceneSession {
         TimelineEditLaneSelection selection;
+        TimelineEditHeaderInput input;
         struct Header {
             QPointer<LaneColorMenu> controls;
             QPointer<QFrame> highlight;
-            QPointer<TimelineLaneSelectionButton> selector;
             QStringList targets;
         };
         QPointer<QGraphicsView> view;
@@ -91,8 +91,6 @@ private:
     QPointer<QTreeView> index;
     QMetaObject::Connection indexSelection;
     bool syncingIndex = false;
-    std::weak_ptr<SceneSession> blankPress;
-    QPoint blankOrigin;
 
     static bool laneProjectEnabled() {
         return MacNativeTimelineLaneRecord::canEdit();
@@ -146,7 +144,6 @@ private:
                 for (const auto &header : previous->headers) {
                     if (header.controls) { header.controls->hide(); header.controls->deleteLater(); }
                     if (header.highlight) { header.highlight->hide(); header.highlight->deleteLater(); }
-                    if (header.selector) { header.selector->hide(); header.selector->deleteLater(); }
                 }
             });
         }
@@ -194,7 +191,6 @@ private:
             for (const auto &header : state->headers) {
                 if (header.controls) header.controls->hide();
                 if (header.highlight) header.highlight->hide();
-                if (header.selector) header.selector->hide();
             }
             return;
         }
@@ -203,6 +199,7 @@ private:
         auto surface = host ? host->presentation() : view->viewport();
         if (!host) layout.configure(surface->size(), 0., 0., true);
         QSet<QString> visible;
+        QVector<TimelineEditHeaderInput::Row> hitRows;
         for (const auto &row : layout.nativeHeaderRows) {
             if (!row.header) continue;
             const auto id = key(row.header);
@@ -212,6 +209,7 @@ private:
             auto &header = state->headers[id];
             const auto trackBounds = host ? host->laneTrackBounds(row.header)
                 : TimelineLaneHeaderSpace::trackBounds(layout, row.header, 1.);
+            if (!trackBounds.isEmpty()) hitRows.append({id,trackBounds,row});
             const auto highlightBounds = trackBounds.adjusted(1, 1, -1, -1);
             if (header.highlight && header.highlight->parentWidget() != surface) {
                 header.highlight->hide();
@@ -230,15 +228,11 @@ private:
                 header.highlight->setGeometry(highlightBounds);
                 if (header.highlight->isHidden()) {
                     if (header.controls) header.highlight->stackUnder(header.controls);
-                    else if (header.selector) header.highlight->stackUnder(header.selector);
                     header.highlight->show();
                 }
             } else if (header.highlight) {
                 header.highlight->hide();
             }
-            const auto selector = host ? host->laneSelectionSpace(row.header)
-                : TimelineLaneHeaderSpace::selectionSpace(layout, *view, row.header, 1.);
-            placeSelector(header, *surface, selector, id, state);
             if (header.controls && (header.targets != selected.keys() ||
                                     header.controls->parentWidget() != surface)) {
                 header.controls->hide();
@@ -263,6 +257,10 @@ private:
             header.controls->setGeometry(QRect(bounds.topLeft(), QSize(bounds.width(), minimum.height())));
             if (header.controls->isHidden()) header.controls->show();
         }
+        const auto blank = host ? host->blankLaneHeaderSpace() : TimelineLaneHeaderSpace::blankHeaderSpace(layout,1.);
+        const auto tracks = host ? host->visibleTracks() : QRect(qRound(layout.width),qRound(layout.firstTrackTop),
+            surface->width()-qRound(layout.width),qRound(layout.footer.top()-layout.firstTrackTop));
+        state->input.synchronize(*view,std::move(hitRows),tracks,blank);
         const auto ordered = state->selection.order();
         const QSet<QString> current(ordered.cbegin(), ordered.cend());
         for (auto header = state->headers.begin(); header != state->headers.end();) {
@@ -272,7 +270,6 @@ private:
             }
             if (header->controls) header->controls->hide();
             if (header->highlight) header->highlight->hide();
-            if (header->selector) header->selector->hide();
             if (current.contains(header.key())) {
                 if (state->reloadControls && header->controls) header->controls->reload();
                 ++header;
@@ -280,43 +277,21 @@ private:
             }
             if (header->controls) header->controls->deleteLater();
             if (header->highlight) header->highlight->deleteLater();
-            if (header->selector) header->selector->deleteLater();
             header = state->headers.erase(header);
         }
         state->reloadControls = false;
     }
 
-    void observeBlankHeaderClick(QObject *receiver, const QMouseEvent &event) {
-        if (event.button() != Qt::LeftButton) return;
+    void observeHeader(QObject *receiver, const QMouseEvent &event) {
         for (const auto &state : scenes) {
-            if (!state->refresh || !state->selection.hasSelection()) continue;
-            const auto view = state->view;
-            const auto host = view ? dynamic_cast<TimelineContentViewport *>(view->parentWidget()) : nullptr;
-            if (!view || receiver != (host ? host->presentation() : view->viewport())) continue;
-            // Forwarded native events must not cancel the presented press.
-            if (!state->refresh->timelineIsCurrent()) {
-                blankPress.reset();
-                return;
+            if (!state->view || !state->refresh ||
+                receiver != TimelineContentViewport::displayFor(state->view)) continue;
+            if (event.type() != QEvent::MouseButtonPress && !state->input.active()) return;
+            if (!state->refresh->timelineIsCurrent()) return;
+            if (state->input.observe(receiver,event,state->selection)) {
+                refreshIndex(state);
+                placeHeaders(state);
             }
-            const auto pressed = blankPress.lock();
-            blankPress.reset();
-            QRect blank;
-            if (host) {
-                blank = host->blankLaneHeaderSpace();
-            } else {
-                auto layout = TimelineTrackHeaderLayout::discover(view);
-                layout.configure(view->viewport()->size(), 0., 0., true);
-                blank = TimelineLaneHeaderSpace::blankHeaderSpace(layout, 1.);
-            }
-            if (!blank.contains(event.pos())) return;
-            if (event.type() == QEvent::MouseButtonPress) {
-                blankPress = state;
-                blankOrigin = event.globalPos();
-                return;
-            }
-            if (pressed == state && (event.globalPos() - blankOrigin).manhattanLength()
-                    < QApplication::startDragDistance())
-                clearSelection(state);
             return;
         }
     }
@@ -429,53 +404,6 @@ private:
             return current() && active && timelineNumbers(*active) == expected;
         };
         return context;
-    }
-
-    void placeSelector(SceneSession::Header &header, QWidget &surface, const QRect &bounds,
-                       const QString &key, const std::shared_ptr<SceneSession> &state) {
-        if (header.selector && header.selector->parentWidget() != &surface) {
-            header.selector->hide();
-            header.selector->deleteLater();
-            header.selector.clear();
-        }
-        if (bounds.isEmpty()) {
-            if (header.selector) header.selector->hide();
-            return;
-        }
-        if (!header.selector) {
-            header.selector = new TimelineLaneSelectionButton(&surface);
-            const std::weak_ptr<SceneSession> weak = state;
-            connect(header.selector, &QAbstractButton::clicked, this,
-                    [this, weak, key, button = header.selector] {
-                const auto active = weak.lock();
-                if (!button || !active || !active->refresh || !active->refresh->timelineIsCurrent()) return;
-                const auto before = active->selection.keys().size();
-                active->selection.press(key, button->selectionModifiers());
-                logEvent("lane-color.selection.press", {{"before", before},
-                    {"after", active->selection.keys().size()},
-                    {"modifiers", int(button->selectionModifiers())}});
-                refreshIndex(active);
-                placeHeaders(active);
-            });
-            header.selector->setSweepHandler([this, weak, key](QPoint global, auto phase) {
-                const auto active = weak.lock();
-                if (!active || !active->refresh || !active->refresh->timelineIsCurrent()) return;
-                using Phase = TimelineLaneSelectionButton::SweepPhase;
-                if (phase == Phase::Begin) active->selection.beginSweep(key);
-                active->selection.previewSweep(global, active->headers);
-                if (phase == Phase::End) {
-                    active->selection.endSweep();
-                    refreshIndex(active);
-                    placeHeaders(active);
-                }
-            });
-            auto clear = new QShortcut(QKeySequence(Qt::Key_Escape), header.selector);
-            clear->setContext(Qt::WidgetShortcut);
-            connect(clear, &QShortcut::activated, this, [this, weak] { clearSelection(weak); });
-        }
-        header.selector->setGeometry(bounds);
-        header.selector->setChecked(state->selection.selected(key));
-        if (header.selector->isHidden()) header.selector->show();
     }
 
     void clearSelection(const std::weak_ptr<SceneSession> &weak) {
