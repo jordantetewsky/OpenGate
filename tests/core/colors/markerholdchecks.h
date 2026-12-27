@@ -96,7 +96,7 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     auto *display=ColorDisplaySettings::shared();
     assert(display->setWheelInput(true,{true,true}).isEmpty());
     hold(canvas,Qt::Key_M);
-    assert(selector.flickEnabled() && !display->wheelInput(false).flick);
+    assert(selector.flickEnabled() && !display->wheelInput(false).reversed);
     const int start=frame.index;
     const int count=frame.swatches.size();
     auto scroll=[&](Qt::ScrollPhase phase,Qt::MouseEventSource source) {

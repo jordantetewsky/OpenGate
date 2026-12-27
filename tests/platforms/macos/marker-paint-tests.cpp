@@ -62,7 +62,8 @@ int main(int argc,char **argv) {
     menus[1]->menu()->actions().first()->menu()->actions()[1]->trigger();
     menus[2]->menu()->actions().first()->menu()->actions()[3]->trigger();
     menus[1]->menu()->actions()[1]->menu()->actions()[1]->trigger();
-    menus[2]->menu()->actions()[2]->trigger();
+    assert(menus[1]->menu()->actions()[2]->isChecked() && menus[2]->menu()->actions()[2]->isChecked());
+    menus[1]->menu()->actions()[2]->trigger();
     menus[1]->menu()->actions()[3]->trigger();
     ColorDisplaySettings reloaded(nullptr,path);
     assert(reloaded.wheelInput(true).reversed && !reloaded.wheelInput(false).reversed);

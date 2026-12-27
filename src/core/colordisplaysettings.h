@@ -14,10 +14,10 @@ namespace Unbound {
 class ColorDisplaySettings : public QObject {
   public:
     struct Wheel {
-        bool reversed=false,flick=false;
+        bool reversed=false,flick=true;
         QJsonObject json() const {return {{"reversed",reversed},{"flick",flick}};}
         static Wheel read(const QJsonObject &object) {
-            return {object["reversed"].toBool(false),object["flick"].toBool(false)};
+            return {object["reversed"].toBool(false),object["flick"].toBool(true)};
         }
     };
     static ColorDisplaySettings *shared() {
