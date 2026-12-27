@@ -34,8 +34,11 @@ public:
             audit.request(anchor);
             schedule(true);
         };
-        if(auto *display=ColorDisplaySettings::shared())
+        records.previewChanged=[this]{refreshStyle();};
+        if(auto *display=ColorDisplaySettings::shared()) {
+            display->subscribeMarkerPreview(this,[this]{refreshStyle();});
             display->subscribe(this,[this](bool){schedule(true);});
+        }
         qApp->installEventFilter(this);
         schedule(true);
     }
@@ -207,6 +210,15 @@ private:
     MarkerPaintStore records;
     NativeFairlightMarkerProjection fairlight;
     MarkerPreviewOrder previewOrder;
+    bool stylePending=false;
+    void refreshStyle() {
+        if(stylePending || !layer)return;
+        stylePending=true;
+        QTimer::singleShot(0,this,[this]{
+            stylePending=false;
+            if(layer)layer->present(layer->current(),true);
+        });
+    }
     QString previewTimeline;
     MarkerMove move{records};
     quint64 historyToken=0;

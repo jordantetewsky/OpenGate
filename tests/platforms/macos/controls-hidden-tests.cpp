@@ -63,16 +63,17 @@ int main(int argc, char **argv)
             auto timelineCommand = timelineMenu.findChild<QAction *>("unboundDockPanel");
             check(!mixerOptions.menu() && mixerCommand && mixerCommand->text() == "Dock Panel",
                 "custom parented Mixer menu maps to the nearest panel inside Timeline");
-            check(timelineCommand && timelineCommand->text() == "Undock Panel" && !unrelatedMenu.findChild<QAction *>("unboundDockPanel"),
-                "Timeline preferences target Timeline and unrelated menus remain untouched");
+            check(!timelineCommand && !timelineMenu.findChild<QAction *>("unboundDockNativeWorkspace") &&
+                  !unrelatedMenu.findChild<QAction *>("unboundDockPanel"),
+                "Timeline display options and unrelated menus omit panel docking commands");
             if (mixerCommand) mixerCommand->trigger();
-            if (timelineCommand) timelineCommand->trigger(); QApplication::processEvents();
+            QApplication::processEvents();
         }
         {
             Unbound::PanelMenus reopened(nullptr); bind(reopened); prepare(mixerMenu); prepare(mixerMenu);
             auto command = mixerMenu.findChild<QAction *>("unboundDockPanel");
             if (command) command->trigger(); QApplication::processEvents();
-            check(timelineCalls == 1 && mixerCalls == 2 && toolbarCalls == 0,
+            check(timelineCalls == 0 && mixerCalls == 2 && toolbarCalls == 0,
                 "menu callbacks rebind once after controls recreation without stale or duplicate calls");
         }
     }

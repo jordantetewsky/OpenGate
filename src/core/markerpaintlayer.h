@@ -231,6 +231,11 @@ private:
     std::optional<Preview> temporary;
     QRegion coverage,damage,foreground;
     std::optional<MarkerPaintRecord> paintFor(const MarkerProjection &marker) {
+        auto result=basePaint(marker);
+        if(result)if(auto value=records.previewOpacity(marker.anchor))result->line.opacity=value;
+        return result;
+    }
+    std::optional<MarkerPaintRecord> basePaint(const MarkerProjection &marker) {
         if(marker.paintSource)
             if(const auto *record=records.find(*marker.paintSource))return *record;
         if(temporary && temporary->anchor.timeline==marker.anchor.timeline &&

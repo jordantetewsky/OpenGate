@@ -69,7 +69,16 @@ class ColorDisplaySettings : public QObject {
     bool texturesEnabled() const {
         return textures;
     }
-    MarkerLine markerLine() const {return line;}
+    MarkerLine markerLine() const {return preview.value_or(line);}
+    bool previewingMarkerLine() const {return preview.has_value();}
+    void subscribeMarkerPreview(QObject *owner,std::function<void()> repaint) {
+        previewOwner=owner;
+        previewRepaint=std::move(repaint);
+    }
+    void previewMarkerLine(std::optional<MarkerLine> value) {
+        preview=value;
+        if(previewOwner && previewRepaint)previewRepaint();
+    }
     int clipWheel() const {return clipPlacement;}
     Wheel wheelInput(bool marker) const {return marker?markerInput:clipInput;}
     bool openMarkerDialog() const {return dialogAfterSelection;}
@@ -93,6 +102,7 @@ class ColorDisplaySettings : public QObject {
         return save(textures,line,value);
     }
     QString setMarkerLine(MarkerLine value) {
+        if(preview)previewMarkerLine({});
         if(value.thickness<1 || value.thickness>6 || value.style<MarkerLine::Solid || value.style>MarkerLine::Dotted ||
            value.layer<MarkerLine::BehindClips || value.layer>MarkerLine::AbovePlayhead ||
            value.opacity<0 || value.opacity>100 || value.placement<MarkerLine::Playhead || value.placement>MarkerLine::Center)
@@ -136,14 +146,17 @@ class ColorDisplaySettings : public QObject {
         textures = value;
         line=next;
         clipPlacement=clip;
+        notify();
+        return {};
+    }
+    void notify() {
         const auto current = listeners;
         for (const auto &entry : current)
             if (entry.owner && entry.changed)
-                entry.changed(value);
+                entry.changed(textures);
         for (int i = listeners.size() - 1; i >= 0; --i)
             if (!listeners[i].owner)
                 listeners.removeAt(i);
-        return {};
     }
 
     struct Listener {
@@ -154,6 +167,9 @@ class ColorDisplaySettings : public QObject {
     QString path, problem;
     bool textures = true;
     MarkerLine line;
+    std::optional<MarkerLine> preview;
+    QPointer<QObject> previewOwner;
+    std::function<void()> previewRepaint;
     int clipPlacement=-1;
     Wheel markerInput,clipInput;
     bool dialogAfterSelection=false;

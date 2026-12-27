@@ -4,6 +4,7 @@
 #include "markerpaintstore.h"
 #include "markerprevieworder.h"
 #include "markercolorcommands.h"
+#include "markeroptionsmenu.h"
 #include <QActionGroup>
 #include <QMenu>
 #include <QSlider>
@@ -29,11 +30,12 @@ public:
             next.visible=value;
             settings->setMarkerLine(next);
         });
-        sliderRow(*menu,"Thickness","openGateMarkerLineThickness",1,6,current.thickness," px",[settings](int i){
+        sliderRow(*menu,"Thickness","openGateMarkerLineThickness",1,6,current.thickness," px",[settings](int i,bool live){
             if(!settings)return;
             auto next=settings->markerLine();
             next.thickness=i;
-            settings->setMarkerLine(next);
+            if(live)settings->previewMarkerLine(next);
+            else settings->setMarkerLine(next);
         });
         choices(*menu,"Style",styleNames(),current.style,[settings](int i){
             if(!settings)return;
@@ -56,11 +58,12 @@ public:
             next.tint=value;
             settings->setMarkerLine(next);
         });
-        opacity(*menu,current.opacity,[settings](int value){
+        opacity(*menu,current.opacity,[settings](int value,bool live){
             if(!settings)return;
             auto next=settings->markerLine();
             next.opacity=value;
-            settings->setMarkerLine(next);
+            if(live)settings->previewMarkerLine(next);
+            else settings->setMarkerLine(next);
         });
         const auto project=preview.project();
         choices(*menu,"Duration Preview",{"Name /// Notes","Notes /// Name"},preview.notesFirst(),
@@ -129,7 +132,13 @@ public:
                 edit([i](auto &next){if(i)next.tint=i==1;else next.tint.reset();});
             });
             auto *display=ColorDisplaySettings::shared();
-            opacity(*menu,line.resolve(display?display->markerLine():MarkerLine{}).opacity,[edit](int value){
+            opacity(*menu,line.resolve(display?display->markerLine():MarkerLine{}).opacity,
+                    [edit,&store,anchor](int value,bool live){
+                if(live) {
+                    store.previewOpacity(anchor,value);
+                    return;
+                }
+                store.previewOpacity(anchor,{});
                 edit([value](auto &next){next.opacity=value;});
             });
             QObject::connect(menu->addAction("Use Global Tint Opacity"),&QAction::triggered,menu,
@@ -159,15 +168,13 @@ private:
         });
     }
     static QMenu *wheelMenu(QMenu &parent,const QString &name) {
-        auto *wheel=parent.addMenu(name);
-        wheel->setProperty("unboundOwnMenu",true);
+        auto *wheel=MarkerOptionsMenu::add(parent,name);
         QObject::connect(&parent,&QMenu::aboutToHide,wheel,&QObject::deleteLater);
         return wheel;
     }
     static QMenu *create(QMenu &parent,const QString &label) {
         for(auto *action:parent.actions())if(action->objectName()=="openGateMarkerLine")return nullptr;
-        auto *menu=parent.addMenu(label);
-        menu->setProperty("unboundOwnMenu",true);
+        auto *menu=MarkerOptionsMenu::add(parent,label);
         menu->menuAction()->setObjectName("openGateMarkerLine");
         QObject::connect(&parent,&QMenu::aboutToHide,menu,&QObject::deleteLater);
         return menu;
@@ -175,11 +182,12 @@ private:
     static QStringList thicknessNames(){return {"1 px","2 px","3 px","4 px","5 px","6 px"};}
     static QStringList styleNames(){return {"Solid","Dashed","Dotted"};}
     static QStringList layers(){return {"Behind Clips","Above Clips","Above Playhead"};}
-    static void opacity(QMenu &menu,int value,std::function<void(int)> set) {
+    using SliderChange=std::function<void(int,bool)>;
+    static void opacity(QMenu &menu,int value,SliderChange set) {
         sliderRow(menu,"Tint Opacity","openGateDurationTintOpacity",0,100,value,"%",std::move(set));
     }
     static void sliderRow(QMenu &menu,const QString &name,const QString &id,int minimum,int maximum,
-                          int value,const QString &suffix,std::function<void(int)> set) {
+                          int value,const QString &suffix,SliderChange set) {
         auto *action=new QWidgetAction(&menu);
         auto *row=new QWidget;
         auto *layout=new QHBoxLayout(row);
@@ -196,14 +204,14 @@ private:
         menu.addAction(action);
         QObject::connect(slider,&QSlider::valueChanged,row,[slider,label,set,suffix](int next){
             label->setText(QString::number(next)+suffix);
-            if(!slider->isSliderDown())set(next);
+            set(next,slider->isSliderDown());
         });
-        QObject::connect(slider,&QSlider::sliderReleased,row,[slider,set]{set(slider->value());});
+        QObject::connect(slider,&QSlider::sliderReleased,row,[slider,set]{set(slider->value(),false);});
+        QObject::connect(&menu,&QMenu::aboutToHide,row,[slider]{slider->setSliderDown(false);});
     }
     static void choices(QMenu &parent,const QString &label,const QStringList &items,int selected,
                         std::function<void(int)> set) {
-        auto *menu=parent.addMenu(label);
-        menu->setProperty("unboundOwnMenu",true);
+        auto *menu=MarkerOptionsMenu::add(parent,label);
         auto *group=new QActionGroup(menu);
         for(int i=0;i<items.size();++i) {
             auto *action=menu->addAction(items[i]);

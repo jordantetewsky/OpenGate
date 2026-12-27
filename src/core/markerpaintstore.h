@@ -90,7 +90,19 @@ public:
         return result;
     }
     std::function<void(const MarkerAnchor &)> changed;
+    std::function<void()> previewChanged;
+    void previewOpacity(const MarkerAnchor &anchor,std::optional<int> value) {
+        previewAnchor=anchor;
+        opacity=value;
+        if(previewChanged)previewChanged();
+    }
+    std::optional<int> previewOpacity(const MarkerAnchor &anchor) const {
+        if(opacity && anchor.timeline==previewAnchor.timeline && anchor.key()==previewAnchor.key())return opacity;
+        return {};
+    }
 private:
+    MarkerAnchor previewAnchor;
+    std::optional<int> opacity;
     using Rows=QHash<QString,MarkerPaintRecord>;
     struct Document {Rows rows;bool valid=true;};
     QString directory;
