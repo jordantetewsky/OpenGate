@@ -67,21 +67,39 @@ public:
         if(current().canvas==canvas)result.clips=current().clips;
         const auto extent=canvas->style()->pixelMetric(QStyle::PM_SmallIconSize,nullptr,canvas);
         const qreal height=qMin(qreal(top),extent*.82);
-        if(changed || timeline!=sequence) {
+        const bool reload=changed || timeline!=sequence;
+        if(reload) {
             sequence=timeline;
             markers=NativeEditMarkerText{}.rulerMarkers();
             if(markers.isEmpty())for(const auto &anchor:store.anchors(timeline))
                 if(anchor.clip.isEmpty())markers.append({anchor.frame,1,{}});
         }
-        for(const auto &entry:markers) {
-            auto marker=project(entry,timeline,*range,result.tracks,height);
-            if(!marker.head.isEmpty() || !marker.visibleDuration.isEmpty())result.markers.append(std::move(marker));
-        }
+        result.markers=visibleMarkers(*range,result.tracks,height,reload);
         return result;
     }
 private:
+    using Range=MacNativeMarkerIdentity::Range;
+    QVector<MarkerProjection> visibleMarkers(const Range &range,QRect tracks,qreal height,bool reload) {
+        // The playhead frame changes independently of the viewport transform.
+        if(!reload && range.first==viewport.first && range.last==viewport.last &&
+           range.unit==viewport.unit && tracks==projectedTracks && height==headHeight)
+            return visible;
+        viewport=range;
+        projectedTracks=tracks;
+        headHeight=height;
+        visible.clear();
+        for(const auto &entry:std::as_const(markers)) {
+            auto marker=project(entry,sequence,range,tracks,height);
+            if(!marker.head.isEmpty() || !marker.visibleDuration.isEmpty())visible.append(std::move(marker));
+        }
+        return visible;
+    }
     QString sequence;
     QVector<NativeEditMarkerText::RulerMarker> markers;
+    Range viewport;
+    QRect projectedTracks;
+    qreal headHeight=0;
+    QVector<MarkerProjection> visible;
     struct Frame {QPointer<QWidget> canvas;QRegion clips;};
     static Frame &current(){static Frame value;return value;}
 };
