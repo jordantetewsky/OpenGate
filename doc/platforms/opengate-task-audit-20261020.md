@@ -1,3 +1,36 @@
+## December 27 paired visibility, Mac candidate 1b563f57
+
+At 02:11 in the 1:03:45 AM recording, Workspace → Show Page shows Edit
+unchecked and Edit OpenGate checked. Both icons remain visible. The upload
+timed out. Local frames from 02:09–02:16 confirm the footer state.
+
+PairedPageMenus recognizes Resolve's workspaceShowPage and
+workspaceShowPageEdit IDs alongside existing label lookup. PairedEditEntry
+applies the native Edit check on binding, menu refresh and toggle.
+FooterPanel schedules its existing refresh when Resolve shows the Edit button.
+The fixture removed the direct checkbox-to-button connection that could mask
+a failed OpenGate update. It now checks all four combinations, the full bar,
+a native re-show, submenu rebuild, the hidden-key route, Fusion return and
+restart with both hidden. The restart fixture supplies the native Edit choice.
+The separate surface navigation fixture passed.
+
+The numbered entry contract was reread. Paired first-open and navigation
+exercised the entry, footer, visibility and return paths in items 1–6 and
+11–12. The earlier assembled fixture remains the baseline for title drag,
+vacancy reclaim, both bands, Panels, maximize and preset protection.
+The runtime source matches 755f0fd0 apart from the visibility changes.
+Viewport parity, native playhead damage, four-finger drag, clip assignment,
+dense paint and timing fixtures passed. At 100% the synthetic 24-track
+moving playhead loop measured 3.137 ms p95, full drag repaint 14.932 ms
+and resize 28.096 ms. Twelve inputs on 1,500 clips produced zero rereads.
+These measurements exclude native GPU playback and physical input latency.
+
+The clean universal Mac helper passed signature verification. SHA-256
+`6d2cae2e99d711155528f96566139431018f1181b374e006bcf8379f217690c1`.
+The installed manifest reports 6670aae8. Live menu behavior, ordinary
+hotkeys, playback, physical gestures, mixed marker moves and grouped undo,
+Relay/Deliver and Windows remain open. No new installation or publication.
+
 ## December 27 direct selection, Mac candidate 755f0fd0
 
 The 8:39:48 AM recording shows a marker on the split at 00:24, the forward

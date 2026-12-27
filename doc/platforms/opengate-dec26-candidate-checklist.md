@@ -110,7 +110,7 @@ assignment and show any failure without a movement count.
 
 - [ ] **7a** Workspace → **Switch to Page → OpenGate** is a direct command beside Edit, discoverable in Keyboard Customization. Test menu and assigned shortcut from Fairlight and Color. Check for a visible flash of Original Edit.
 - [ ] **7b** **Shift+4** returns to the last Edit mode. Test both Original Edit and OpenGate with unsaved panel arrangements. The original Edit button, gold key and Use Original Resolve UI each reach the intended workspace.
-- [ ] **7c** Workspace → **Show Page → Edit** and **Show Page → OpenGate** independently control the two footer symbols. Check both visible, each alone and both hidden. Verify restart, navigation commands with a hidden button, and unrelated pages such as Fusion.
+- [ ] **7c** Workspace → **Show Page → Edit** and **Show Page → Edit OpenGate** independently control the two footer symbols. Reproduce the 1:03:45 AM recording at 02:11 with Edit unchecked and Edit OpenGate checked. Only the key should be visible. Check both visible, each alone and both hidden. Toggle **Show Page Navigation** with F12 and check that the same choices return. Verify restart, navigation commands with a hidden button, and Fusion.
 - [ ] **7d** Compare Fairlight’s track selection control with Edit. Select via the header, deselect by clicking away, and test multiple tracks, Clear Track Selection and Lane Color. Button targets must never select a track. Remove the extra selection widgets only after the native controls and Fairlight interaction match.
 - [ ] **7d.1** Repeat the 8:44:37 AM recording in Original Edit and OpenGate. Start in blank A2 header space and drag across the controls to A1. Apply Lane Color to both. Click Mute, Solo, Record, the track name and its editor individually. Check that the control receives the click and the selection stays intact.
 - [ ] **7e** Resume physical Speed Editor work. Check the device, active profile, assignment, save/reload, actual button events and execution in Resolve. Cover single press, hold, double press and combinations, including conflicts on Close Up. Check In/Out customization latency separately. The recording raised the unfinished feature and did not demonstrate a physical button test.
@@ -142,6 +142,15 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 - [ ] **9e** Open the native Markers color menu. Choose a custom swatch and verify the new marker. Check Flags separately. Repeat with the checkbox disabled and verify native all-track behavior.
 
 ## Evidence log
+
+- Candidate `1b563f57` passed paired Edit and surface navigation fixtures.
+  The test removed the simulated native checkbox-to-button connection.
+  It exercised a native re-show, all four visibility combinations, the
+  full bar, a rebuilt menu, hidden-key access and restart with both hidden.
+  The 100% timeline fixture measured 3.137 ms p95 per moving playhead loop,
+  14.932 ms per full drag repaint and 28.096 ms per resize. The 1,500-clip
+  input fixture reported zero document rereads. The signed helper is local.
+  Live checks remain open.
 
 - Candidate `755f0fd0` passed the direct header, Fairlight artwork, Lane Color,
   marker live-data, paint, preview, box and paired Edit fixtures. The mixed
