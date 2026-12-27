@@ -33,6 +33,7 @@ public:
         std::function<QStringList()> contexts;
         std::function<QString(const QString &,int,bool)> motion;
         std::function<QString(const QString &)> nativeTap;
+        std::function<std::function<void(bool)>()> openMarker;
         std::function<QString()> blocked=PanelCommandContext::blocked;
         std::function<bool()> workspaceReady=[] {return true;};
     };
@@ -125,13 +126,27 @@ private:
     }
     void resetGestures() {
         sessions.clear();
+        if(markerCompletion) {
+            auto complete=std::exchange(markerCompletion,{});
+            complete(false);
+        }
         motionDirection.clear();
         if(port.motion)port.motion({},0,true);
     }
     bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,quint64 generation) {
         QPointer<SpeedEditorCommandRuntime> guard(this);
         for(const auto &action:actions) {
-            if(!action.nativeTap.isEmpty()) {
+            if(action.wheel!=SpeedEditorGestureSession::Action::None && port.openMarker) {
+                if(action.wheel==SpeedEditorGestureSession::Action::Open && !markerCompletion) {
+                    markerCompletion=port.openMarker();
+                    markerDevice=request.device;
+                    markerKey=action.owner;
+                } else if(action.wheel==SpeedEditorGestureSession::Action::Confirm &&
+                          markerCompletion && request.device==markerDevice && action.owner==markerKey) {
+                    auto complete=std::exchange(markerCompletion,{});
+                    complete(true);
+                }
+            } else if(!action.nativeTap.isEmpty()) {
                 const auto error=port.nativeTap?port.nativeTap(action.nativeTap):QString("Native tap unavailable.");
                 if(!guard)return false;
                 logEvent("speed-editor.runtime.native-tap",{{"key",action.nativeTap},{"reason",error},{"delivered",error.isEmpty()}});
@@ -171,6 +186,9 @@ private:
     SpeedEditorRuntimeAdmission plan;
     QHash<quint64,Binding> bindings;
     QHash<quintptr,int> motionDirection;
+    std::function<void(bool)> markerCompletion;
+    quintptr markerDevice=0;
+    QString markerKey;
     quint64 nextToken=0;
     QString failure="Waiting for the native command catalog.",lastInputFailure;
     bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false;
@@ -206,6 +224,8 @@ private:
         plan=SpeedEditorRuntimeAdmission::prepare(profile,[&](const QJsonObject &assignment) {
             SpeedEditorRuntimeBindings::CommandCapability result;
             const auto id=assignment.value("command").toString();
+            if(port.openMarker && MarkerColorCommands::isSelector(id))
+                return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
             if(port.motion && isMotion(id))return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
             const auto command=catalog.commands.value(id);
             result.nativeContext=command.context.id;

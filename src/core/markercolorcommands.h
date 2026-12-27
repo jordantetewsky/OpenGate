@@ -16,6 +16,9 @@ public:
     static QString id(const QString &color) {return "markAddMarker"+color;}
     static QString selectorId(){return "marker-color.selector";}
     static QString selectorLabel(){return "Add / Edit Marker Color";}
+    static bool isSelector(const QString &id) {
+        return id==selectorId() || id=="OpenGate - "+selectorLabel().replace(" / ","-");
+    }
     static ColorPreset stockPreset(const QString &name,QColor color) {
         ColorPreset preset;
         preset.name=name;
@@ -48,7 +51,7 @@ public:
             }
             if(!NativeShortcutContext::active(owner,page,page=="edit"?"frameConformTimelines":"FL Timeline"))continue;
             if(!found.isEmpty())return {};
-            if(owner=="OpenGate - "+selectorLabel().replace(" / ","-"))found=selectorId();
+            if(isSelector(owner))found=selectorId();
             else if(accepts(owner))found=owner;
             else return {};
         }

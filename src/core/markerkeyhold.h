@@ -27,9 +27,9 @@ public:
         opened=nullptr;
     }
     bool available() const {return selection(MarkerColorCommands::selectorId()).has_value();}
-    void openSelector() {
+    bool openSelector() {
         const auto target=selection(MarkerColorCommands::selectorId());
-        if(target)picker()->openMarker(*target);
+        return target && picker()->openMarker(*target);
     }
     bool handle(QKeyEvent &event, const QKeySequence &sequence) {
         if(event.type()==QEvent::KeyRelease) {

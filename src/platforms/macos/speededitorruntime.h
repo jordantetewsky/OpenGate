@@ -41,6 +41,9 @@ public:
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
         port.nativeTap=MacSpeedEditorKeyboardDelivery::nativeTap;
+        port.openMarker=[this] {
+            return openMarker?openMarker():std::function<void(bool)>{};
+        };
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(finish)zoomTarget=nullptr;
@@ -72,6 +75,7 @@ public:
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
     QString prepareKeyboardJog() {const auto result=routing.acquire();return result.ok?QString():QString::fromLatin1(result.reason);}
+    std::function<std::function<void(bool)>()> openMarker;
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(!runtime->needsRefresh())return false;

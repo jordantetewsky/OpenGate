@@ -57,6 +57,16 @@ public:
     static void setInputPort(InputPort value) { inputPort() = std::move(value); }
     static bool inputActive(){return active()!=nullptr;}
     bool pickingMarker() const {return marker.has_value();}
+    // A particular opening owns the release, even if the same selector
+    // instance is subsequently reused for a different wheel.
+    std::function<void(bool)> markerCompletion() {
+        if(!marker || !overlay || active()!=this)return {};
+        return [owner=QPointer<ClipColorSelector>(this),view=overlay](bool commit) {
+            if(!owner || !view || active()!=owner || owner->overlay!=view || !owner->marker)return;
+            if(commit)owner->releaseKey();
+            else owner->cancel();
+        };
+    }
     bool flickEnabled() const {return wheelInput.flick;}
     ColorPalette &colorPalette() const {return palette;}
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
