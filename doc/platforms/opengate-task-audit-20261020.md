@@ -1,3 +1,45 @@
+## December 27 integrated Mac helper 6670aae8
+
+The clean integration build passed signature verification for arm64 and x86_64.
+SHA-256 `50fb9d29b7b04056f06ef79bcc3ed24c4cd0de3f530d5624310e7e2b61956a9a`.
+Resolve PID 89352 still runs 5bbdd995. The live log recorded four-finger
+left, right and rotation in edit:timeline:selected as Drag Selected Clips.
+Event 1096 reported no visible drag target. The later horizontal attempts
+had no delivery record. The saved profile pairs swipes with turns. The Shift
+layer supplies vertical movement. Separate down gestures mapped to Audio Level.
+
+TrackpadDragSummary uses the session resolver to display both key states.
+The assignment table replaces the generic Assigned here text with the source
+layer. The Mac drag target looks through noninteractive graphics and accepts
+the containing timeline panel. The mouse transport handles a preheld key,
+release back to horizontal motion and rejected moves. The input assignment,
+trackpad preview, physics, vertical drag and viewport fixtures passed. Tests
+covered actual clip coordinates in simulated Original Edit and scaled OpenGate,
+horizontal reversal, a Shift transition and release. The shared drag target
+also serves Speed Editor. Physical input and live drop behavior remain open.
+
+PairedPageMenus replaces the old one-time menu lookup. The paired first-open
+fixture checked Show Page, Switch to Page, a rebuilt submenu and stored
+visibility. MixerWidthAllowance supplies measured strip width to docked groups.
+The Mixer width fixture passed. NativeMarkerSwatches handles missing stock
+colors. MarkerPaint owns both caps and the clipped range. MarkerBoxControl
+replaces the previous toolbar, MarkerHover promotes the preview and the
+session retains the owner separately from the drop position. The box, preview,
+native marker and paint fixtures passed. The 24-gradient moving playhead
+fixture measured 1.451, 2.212 and 3.713 ms p95 for solid, dashed and dotted
+strokes. Actual GPU painting, native dialog opening and live timing are open.
+The timecode fallback needs a native timestamp. A lone point without a
+measurable frame scale cannot establish an arbitrary pin position.
+
+The assembled native entry fixture passed with Qt painter warnings. For
+contract items 1–5 it covered workspace entry, preset protection, Native
+return and fresh-process restoration. For items 6–10 it exercised Panels,
+band visibility, drag callbacks, groups, maximize and restoration of native
+owners. The viewport fixture checked presentation and cursor damage. Items
+11–12 still require live page switching, restart with the key hidden,
+physical gestures, GPU painting, hardware remaps, Relay and Deliver.
+Windows integration remains unverified.
+
 ## December 27 local installation 5bbdd995
 
 The local package passed its bootstrap test. Resolve closed before the install.

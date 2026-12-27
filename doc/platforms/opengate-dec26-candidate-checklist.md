@@ -71,6 +71,15 @@ the end. Times below are elapsed from the start of each recording.
 
 ## 6. Trackpad mapping and execution
 
+December 27 · Select Four fingers, Combined, Edit and Timeline. Compare
+**Runs here** with **Assigned in** for the Application and Timeline rows.
+The Timeline preview shows both key states for selected clips. Check the
+**No modifier** button, Shift, a different hold key and inherited settings.
+Double-click an inherited source to edit it. Verify the saved Default profile
+with left/right and both turns. Check the same press survives releasing Shift
+when the drag started with Shift down. Gesture Monitor should name the selected
+assignment and show any failure without a movement count.
+
 7:41:30 PM · 00:34–00:48 and 7:43:37 PM · 00:04–00:24
 
 - [ ] **6a** In Trackpad customization select four fingers, Shift, combined swipe and rotation, selected clips. Compare Application and Timeline. The active panel and selection context are obvious in the heading, diagram, command list and preview.
@@ -101,7 +110,7 @@ the end. Times below are elapsed from the start of each recording.
 
 - [ ] **8a** In Speed Editor Customization, choose a paired button such as SRC O/WR. Save **Hold → Add / Edit Marker Color** and select JOG. Hold, turn both directions and release. Confirm one marker with the final swatch. Repeat with Escape, a different button release, the optional editor enabled and an existing marker. Compare M and a standalone Single press.
 - [ ] **8b** Right-click a ruler marker and choose **Open Marker Box**. Repeat from Index → Markers. Verify duplicate names, a duration and an offscreen marker. Drag the box by its title. With **Pin to Timecode** on, pan away and back and change zoom. Verify the same frame at the drop point. Unpin, float and dock at the timeline edge. Resize the lower-right grip in both dimensions and check wrapping and scrolling.
-- [ ] **8c** Use **Marker fields** to hide and restore a field. Close the box with X and reopen it from the ruler or index. Verify the chosen fields survive restarting Resolve. Verify open boxes clear on changing timelines and on restart. Delete the owning marker. Check **Timeline View Options → Marker Boxes → Close All Marker Boxes**.
+- [ ] **8c** Drag the hover preview into the timeline. Check the red X, copper clock and blue pin. Double-click the text after dropping at a different time and edit the owning marker. Check name, notes, timing and swatch updates, playhead visibility and **Behind Clips**. Right-click the box to toggle fields. Close and reopen from the ruler or Index. Verify field persistence and that boxes clear on changing timelines and restart. Delete the owning marker. Check **Timeline View Options → Marker Boxes → Close All Marker Boxes**.
 - [ ] **8d** Compare the start and end boundary against the index at 24 fps, at a nonzero start and at a drop-frame minute. For unavailable timecode data check the frame-number fallback. Compare the tint edges with the strokes at native and scaled widths.
 - [ ] **8e** Change a custom color on an existing marker and a per-marker line override. Undo and redo each from Edit. Move the marker, undo a cut, undo the move and redo both. Check the box and paint follow only the correct marker. Test deleting and recreating a marker at the same frame.
 - [ ] **8f** Adjust thickness and opacity without releasing the slider. Make multiple choices, then dismiss with Escape or an outside click. Check the options menu omits duplicate docking entries and that header docking works. Compare playback and cursor response with the menu closed and with several pinned boxes.
