@@ -8,6 +8,7 @@ namespace Unbound {
 class MarkerMove {
 public:
     explicit MarkerMove(MarkerPaintStore &store):store(store) {}
+    std::function<void(const MarkerAnchor &,const MarkerAnchor &)> relocated;
     void begin(const MarkerPresentation &before,const MarkerProjection &marker,std::optional<int> x={}) {
         cancel();
         ++generation;
@@ -26,7 +27,7 @@ public:
         for(auto it=moves.crbegin();it!=moves.crend();++it) {
             const auto &from=undo?it->to:it->from;
             const auto &to=undo?it->from:it->to;
-            if(!contains(before,from) || contains(before,to) || !store.find(from))continue;
+            if(!contains(before,from) || contains(before,to))continue;
             history=Transition{from,to};
             released=true;
             break;
@@ -42,8 +43,8 @@ public:
             if(contains(next,from) || !contains(next,to))return;
             for(const auto &marker:next.markers) {
                 if(marker.anchor.timeline!=to.timeline || marker.anchor.key()!=to.key())continue;
-                if(!store.find(from,marker.native))return;
-                const bool saved=store.relocate(from,to);
+                const bool saved=store.find(from,marker.native) && store.relocate(from,to);
+                if(relocated)relocated(from,to);
                 logEvent("marker-color.history",{{"saved",saved},{"from",double(from.frame)},{"to",double(to.frame)}});
                 cancel();
                 return;
@@ -66,13 +67,15 @@ public:
             }
             destination=&marker;
         }
-        if(!destination || !store.find(source->anchor,source->native))return;
+        if(!destination)return;
+        const bool hasPaint=store.find(source->anchor,source->native);
         if(!released) {
-            destination->paintSource=source->anchor;
+            if(hasPaint)destination->paintSource=source->anchor;
             return;
         }
-        const bool saved=store.relocate(source->anchor,destination->anchor);
-        if(saved) {
+        const bool saved=hasPaint && store.relocate(source->anchor,destination->anchor);
+        if(relocated)relocated(source->anchor,destination->anchor);
+        if(saved || relocated) {
             if(moves.size()>=128)moves.removeFirst();
             moves.append({source->anchor,destination->anchor});
         }

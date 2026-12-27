@@ -2,6 +2,7 @@
 #pragma once
 #include "nativemarkeridentity.h"
 #include "../../core/markertext.h"
+#include "../../core/markertimecode.h"
 #include <cmath>
 
 namespace Unbound {
@@ -10,6 +11,7 @@ namespace Unbound {
 // same lookup read-only, with the verified sequence and blob types. Other
 // images can still supply the text through their native hover popup.
 class NativeEditMarkerText {
+    struct Position {qint32 frame;double fraction;};
 public:
     struct RulerMarker {
         qint64 frame=0;
@@ -23,15 +25,29 @@ public:
         if(!table)return;
         const auto sequence=MacNativeActiveTimeline::sequence();
         if(!sequence)return;
+        for(const auto name:{"FrameRate","TimelineFrameRate","frameRate"}) {
+            rate=MarkerTimecode::nominal(sequence->property(name).toDouble());
+            if(rate)break;
+        }
         const auto blob=MacNativeActiveTimeline::weakTarget(pointer(std::uintptr_t(sequence.data())+0x158));
         if(!blob || pointer(blob)!=types->slide+table)return;
         const auto map=pointer(blob+0x250);
-        if(map)root=pointer(map+0x10);
+        if(map)availableMap=copy(map+0x10,root);
     }
+    int nominalRate() const {return rate;}
+    bool available() const {return availableMap;}
     RulerMarker read(QGraphicsObject &item) const {
         if(!root)return {};
         Position key{};
         if(!copy(std::uintptr_t(&item)+0x60,key) || !std::isfinite(key.fraction))return {};
+        return lookup(key).value_or(RulerMarker{});
+    }
+    std::optional<RulerMarker> atFrame(qint64 frame) const {
+        if(frame<INT32_MIN || frame>INT32_MAX)return {};
+        return lookup({qint32(frame),0});
+    }
+private:
+    std::optional<RulerMarker> lookup(Position key) const {
         auto node=root;
         for(int depth=0;node && depth<48;++depth) {
             Position at{};
@@ -43,6 +59,7 @@ public:
         }
         return {};
     }
+public:
     QVector<RulerMarker> rulerMarkers() const {
         QVector<RulerMarker> markers;
         QVector<std::uintptr_t> stack;
@@ -96,7 +113,8 @@ private:
         }
         return 0;
     }
-    struct Position {qint32 frame;double fraction;};
+    bool availableMap=false;
+    int rate=0;
     std::uintptr_t root=0;
     static std::uintptr_t pointer(std::uintptr_t address) {
         return MacNativeActiveTimeline::pointerAt(address);

@@ -162,7 +162,9 @@ private:
                            layer.accent(*target).name()+"; }");
         auto *doc=box->document();
         doc->clear();
-        target->text.write(*doc,surface()->font());
+        auto text=target->text;
+        if(!text.time.isEmpty() && !target->endTime.isEmpty())text.time+="  –  "+target->endTime;
+        text.write(*doc,surface()->font());
         doc->setTextWidth(width-26);
         const auto height=qMin(available,qCeil(doc->size().height())+20);
         int left=target->duration.isEmpty()?qRound(bounds.left()):point.x();

@@ -40,8 +40,12 @@ public:
     bool empty() const {return entries.isEmpty();}
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
+    bool contains(qint64 frame) const {return entries.contains(frame);}
     void suspend() {
-        for(auto &entry:entries)if(entry.box)entry.box->hide();
+        for(auto &entry:entries)if(entry.box) {
+            entry.box->hide();
+            if(entry.box->parentWidget())entry.box->setParent(nullptr);
+        }
         surface=nullptr;
     }
     void clear() {
@@ -58,6 +62,7 @@ public:
         axis=next;
         for(auto &entry:entries)position(entry);
     }
+    void setAxis(const MarkerFrameAxis &next){axis=next;}
     MarkerBox *open(const MarkerAnchor &anchor,const MarkerBoxContent &content,const QColor &accent) {
         if(!surface || anchor.timeline!=sequence || !anchor.clip.isEmpty())return nullptr;
         auto &entry=entries[anchor.frame];

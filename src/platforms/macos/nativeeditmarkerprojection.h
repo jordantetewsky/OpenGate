@@ -3,6 +3,7 @@
 #include "nativemarkeridentity.h"
 #include "nativeeditmarkertext.h"
 #include "../../core/markerpaintlayer.h"
+#include "../../core/markerboxsession.h"
 #include "../../core/timelinecontentviewport.h"
 #include "../../core/timelinemovingdamage.h"
 
@@ -39,7 +40,7 @@ public:
         layer.movePlayhead(current);
         return true;
     }
-    MarkerPresentation collect(const QString &timeline) const {
+    MarkerPresentation collect(const QString &timeline,MarkerFrameAxis *axis=nullptr) const {
         MarkerPresentation result;
         if(!root->scene() || timeline.isEmpty())return result;
         const auto items=root->scene()->items();
@@ -71,18 +72,32 @@ public:
                     if(clipId.isEmpty())continue;
                 } else if(view!=root)continue;
                 const auto visible=bounds.boundingRect().intersected(surface()->rect());
-                if(visible.isEmpty())continue;
+                if(visible.isEmpty() && (!axis || !clipId.isEmpty()))continue;
                 // Keep the full range for both boundaries and the gradient.
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):
                                          root->viewportTransform().mapRect(scene);
+                if(axis && clipId.isEmpty()) {
+                    if(!text)text.emplace();
+                    const auto fields=text->read(*object);
+                    const auto inset=qMin(full.height()*.5,full.width()*.25);
+                    const auto x=fields.duration>1?full.left()+inset:full.center().x();
+                    axis->observe(native->frame,x,fields.duration,full.width()-2*inset);
+                }
+                if(visible.isEmpty())continue;
                 auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
                     native->color,full,visible,viewport?viewport->contentScale():1.);
                 marker.text=MarkerText::fromTooltip(item->toolTip());
-                if(clipId.isEmpty() && (marker.text==MarkerText{} || marker.native.isEmpty())) {
+                if(clipId.isEmpty() && (marker.text==MarkerText{} || marker.native.isEmpty() || !marker.duration.isEmpty())) {
                     if(!text)text.emplace();
                     const auto fields=text->read(*object);
-                    if(marker.text==MarkerText{})marker.text=fields.text;
+                    if(marker.text.name.isEmpty() && marker.text.notes.isEmpty()) {
+                        marker.text.name=fields.text.name;
+                        marker.text.notes=fields.text.notes;
+                    }
                     if(marker.native.isEmpty())marker.native=fields.color;
+                    marker.frameCount=fields.duration;
+                    if(auto clock=MarkerTimecode::parse(marker.text.time,text->nominalRate()))
+                        marker.endTime=clock->end(marker.text.time,fields.duration);
                 }
                 alignDuration(marker,full,visible);
                 result.markers.append(std::move(marker));

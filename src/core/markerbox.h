@@ -112,6 +112,7 @@ public:
         layout->addWidget(grip,0,Qt::AlignRight);
     }
     void showContent(const MarkerBoxContent &next,const QColor &accent) {
+        if(color==accent && content.text==next.text && content.columns==next.columns)return;
         content=next;
         const auto text=content.display(fields);
         if(body->toPlainText()!=text)body->setPlainText(text);
@@ -124,7 +125,7 @@ public:
         if(title->text()!=label)title->setText(label);
         setWindowTitle(label);
     }
-    void refreshFields(){showContent(content,color);}
+    void refreshFields(){body->setPlainText(content.display(fields));}
     void attach(QWidget *surface,Placement next) {
         const auto size=this->size();
         const auto global=mapToGlobal({});

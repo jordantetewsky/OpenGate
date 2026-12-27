@@ -4,6 +4,7 @@
 #include "nativefairlightmarkerprojection.h"
 #include "nativemarkerdialog.h"
 #include "nativemarkerproject.h"
+#include "nativemarkerboxes.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
@@ -21,6 +22,7 @@ namespace Unbound {
 class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
+        move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){boxes.relocated(from,to);};
         previewOrder.changed=[this]{schedule(true);};
         if(auto *activity=NativeCommandActivity::shared())
             historyToken=activity->subscribeActions(this,[this](QAction *action) {
@@ -184,6 +186,7 @@ protected:
             const auto at=type==QEvent::ContextMenu ? static_cast<QContextMenuEvent *>(event)->globalPos()
                                                    : static_cast<QMouseEvent *>(event)->globalPos();
             context.reset();
+            if(layer && !layer->current().fairlight)boxes.indexClick(widget,at,*layer);
             if(auto *view=editView(widget)) {
                 activeView=view;
                 refresh(true);
@@ -221,6 +224,7 @@ private:
     }
     QString previewTimeline;
     MarkerMove move{records};
+    NativeMarkerBoxes boxes;
     quint64 historyToken=0;
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
@@ -294,13 +298,17 @@ private:
     void prepareMenu(QMenu &menu) {
         if(menu.property("unboundOwnMenu").toBool() || currentWorkspacePage(resolveMainWindow())!="edit")return;
         if(nativeTimelineOptionsMenu(&menu)) {
+            boxes.manager(menu);
             if(auto *display=ColorDisplaySettings::shared()) {
                 previewOrder.select(MacNativeMarkerProject::current());
                 MarkerLineMenu::global(menu,*display,previewOrder);
             }
+        } else if(layer && boxes.indexMenu(menu,*layer)) {
+            return;
         } else if(context && contextAge.isValid() && contextAge.elapsed()<500 && layer &&
                   context->anchor.timeline==MacNativeMarkerIdentity::timeline()) {
             const auto marker=*context;
+            boxes.rulerMenu(menu,*layer,marker);
             if(auto *source=palette?palette():nullptr) {
                 colors.prepare(menu,*source,records,marker,[owner=QPointer<NativeMarkerPaint>(this),marker]{
                     if(!owner || !owner->activeView || MacNativeMarkerIdentity::timeline()!=marker.anchor.timeline)return false;
@@ -356,6 +364,7 @@ private:
         const auto page=currentWorkspacePage(main);
         QWidget *surface=nullptr;
         MarkerPresentation projection;
+        MarkerFrameAxis axis;
         if(main) {
             if(page=="edit") {
                 if(!activeView || !activeView->isVisible() || !activeView->scene()) {
@@ -371,7 +380,7 @@ private:
                 if(activeView) {
                     NativeEditMarkerProjection edit(activeView);
                     surface=edit.surface();
-                    projection=edit.collect(timeline);
+                    projection=edit.collect(timeline,boxes.active()?&axis:nullptr);
                     move.project(projection);
                 }
             } else if(page=="fairlight") {
@@ -379,6 +388,7 @@ private:
                 if(surface && surface->isVisible())projection=fairlight.collect(surface,timeline,records,force);
             }
         }
+        if(page!="edit" || !surface || (layer && layer->parentWidget()!=surface))boxes.suspend(timeline);
         if(layer && layer->parentWidget()!=surface)delete layer.data();
         if(!surface)return;
         if(!layer) {
@@ -392,6 +402,7 @@ private:
         }
         layer->setPreviewOrder(previewOrder.notesFirst());
         layer->present(std::move(projection),force);
+        if(page=="edit")boxes.present(*layer,timeline,axis,move.active());
         if(hover)hover->refresh();
     }
 };

@@ -46,6 +46,7 @@ public:
         }
         if(x>=0 && x<tracks.width())result.head=QRectF(x-width*.5,y,width,height);
         result.text=marker.text;
+        result.frameCount=marker.duration;
         return result;
     }
     MarkerPresentation collect(QWidget *canvas,const QString &timeline,MarkerPaintStore &store,bool changed) {
