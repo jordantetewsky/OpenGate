@@ -42,7 +42,8 @@ class SpeedEditorNativeRoutingTests {
     static void check(bool value,const char *message) {if(!value){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}}
     static void reset() {
         auto &s=R::state();s.down.clear();s.ready.clear();s.tags={};s.mappings.clear();s.accepting=true;s.claimed=false;s.failure="";++s.epoch;
-        s.slide=reinterpret_cast<std::uintptr_t>(&managerAddress)-0x1009b04f4ULL;
+        s.slide=0x1000;
+        s.managerAddress=&managerAddress;
         s.originalEnqueue=reinterpret_cast<std::uintptr_t>(&push);s.originalDequeue=reinterpret_cast<std::uintptr_t>(&pop);
         receiver={};device={};manager={};nodes.clear();calls=0;corruptNext=false;
         put(receiver.data(),s.slide+0x11d3281d0ULL);put(manager.data()+0xa8,CFRunLoopGetCurrent());
@@ -70,7 +71,8 @@ public:
     static int run() {
         R routing;int selector=0,value=0;
         reset();check(R::speedEditorDevice(R::state(),reinterpret_cast<std::uintptr_t>(device.data())),"fixture physical device matches guarded subtype");routing.publish({{4,311,41},{5,312,42}});
-        edge(4,true);edge(4,true);edge(4,false);push(nullptr,999,17,0);drain(selector,value);
+        edge(4,true);
+        edge(4,true);edge(4,false);push(nullptr,999,17,0);drain(selector,value);
         check(selector==999 && value==17,"owned pairs/repeats consumed; unrelated native node forwarded unchanged");
         check(calls==4 && R::state().down.empty() && R::tagCount(R::state())==0,"native enqueue called once per edge and metadata drained");
         check(routing.takeReady().empty(),"command waits for physical source callback completion");
@@ -98,10 +100,12 @@ public:
         edge(7,false);drain(selector,value);
         for(const auto &key:speedEditorPhysicalKeys) {
             reset();routing.publish({{key.logicalKey,key.selector,45}});
-            edge(key.logicalKey,true);edge(key.logicalKey,false);drain(selector,value);
+            edge(key.logicalKey,true);
+            if(!key.pressOnly)edge(key.logicalKey,false);
+            drain(selector,value);
             CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
             const auto pair=routing.takeReady();
-            check(selector==0 && pair.size()==2 && pair[0].value==1 && pair[1].value==0,
+            check(selector==0 && pair.size()==2 && pair[0].value==1 && pair[1].value==0 && R::state().down.empty(),
                   "physical button owns both edges exactly once");
         }
         reset();routing.publish({{11,298,47,true,true}});

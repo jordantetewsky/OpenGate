@@ -20,7 +20,7 @@ public:
     };
     static SpeedEditorRuntimeAdmission prepare(const QJsonObject &committedProfile,
             Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds,
-            const QSet<QString> &nativeTaps={}) {
+            const QSet<QString> &nativeTaps={},const QSet<QString> &pressOnly={}) {
         SpeedEditorRuntimeAdmission plan;
         Bindings bindings(committedProfile,eligibility);
         const auto references=speedEditorAssignmentReferences(committedProfile);
@@ -38,6 +38,8 @@ public:
             if(!verifiedEligibleControlIds.contains(key))reject("physical-control-unverified",
                 "Physical remapping has not been verified for this button.");
             const auto role=bindings.role(key);
+            if(pressOnly.contains(key) && role!=Bindings::Role::Actions)
+                reject("single-press-only","This button provides only a single press.");
             if(role==Bindings::Role::Actions) {
                 entry.press=bindings.resolve(key,"press");
                 if(entry.press.kind==Bindings::Kind::Native && !nativeTaps.contains(key))
@@ -45,7 +47,9 @@ public:
             }
             if(role!=Bindings::Role::Modifier)for(const auto &ref:references) {
                 if(ref.key!=key || (!ref.modifier.isEmpty() && bindings.role(ref.modifier)!=Bindings::Role::Modifier))continue;
-                if(!ref.modifier.isEmpty() && !verifiedEligibleControlIds.contains(ref.modifier))
+                if(pressOnly.contains(key) && ref.gesture!="press")
+                    reject("single-press-only","This button provides only a single press.",ref.gesture);
+                if(!ref.modifier.isEmpty() && (!verifiedEligibleControlIds.contains(ref.modifier) || pressOnly.contains(ref.modifier)))
                     reject("physical-modifier-unverified","The modifier button is unavailable.",ref.gesture);
                 const auto binding=bindings.resolve(key,ref.gesture,ref.context.isEmpty()?QStringList{}:QStringList{ref.context},
                                                     ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});

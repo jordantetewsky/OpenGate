@@ -18,7 +18,7 @@ namespace Unbound {
 class SpeedEditorCommandRuntime : public QObject {
 public:
     using Command=NativeCommandIdentity::Command;
-    struct Control {QString key;int logicalKey=0,selector=0;bool supportsTap=true;};
+    struct Control {QString key;int logicalKey=0,selector=0;bool supportsTap=true,pressOnly=false;};
     struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false;};
     struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;int value=1;double time=0;int steps=0;};
     struct Port {
@@ -172,10 +172,11 @@ private:
             failure="The physical input adapter is unavailable.";return;
         }
         const auto profile=profiles->committedProfile();
-        QSet<QString> ids,verified,nativeTaps;
+        QSet<QString> ids,verified,nativeTaps,pressOnly;
         for(const auto &control:port.controls) {
             verified.insert(control.key);
             if(control.supportsTap && port.nativeTap)nativeTaps.insert(control.key);
+            if(control.pressOnly)pressOnly.insert(control.key);
         }
         const auto references=speedEditorAssignmentReferences(profile);
         for(const auto &reference:references)
@@ -209,7 +210,7 @@ private:
             result.supported=inspected.status==NativeCommandDispatch::Status::Supported ||
                 inspected.status==NativeCommandDispatch::Status::Disabled;
             result.reason=inspected.reason;return result;
-        },verified,nativeTaps);
+        },verified,nativeTaps,pressOnly);
         QJsonArray rejected;
         for(const auto &entry:plan.controls())if(entry.status==SpeedEditorRuntimeAdmission::Status::Unsupported) {
             QJsonArray issues;for(const auto &issue:entry.issues)issues.append(issue.code);

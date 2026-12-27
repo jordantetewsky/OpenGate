@@ -17,7 +17,7 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool pressOnly=false;};
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
@@ -36,6 +36,7 @@ public:
                 reject(s,"invalid-physical-mapping");return;
             }
             mapping.operation=found->operation;
+            mapping.pressOnly=found->pressOnly;
             s.mappings.emplace(mapping.logicalKey,mapping);
         }
         s.reason=s.mappings.empty()?"native-pass-through":"saved-mappings-published";
@@ -95,6 +96,7 @@ private:
     struct Sequence {
         Request request;std::uintptr_t receiver=0;std::atomic<bool> sourceComplete{false};bool queued=false;
         int operation=0;
+        bool pressOnly=false;
     };
     struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
     struct Tag {
@@ -108,6 +110,7 @@ private:
     struct State {
         std::recursive_mutex mutex;
         std::uintptr_t slide=0,originalEnqueue=0,originalDequeue=0;
+        std::uintptr_t (*managerAddress)()=nullptr;
         bool accepting=false,claimed=false;
         std::uint64_t epoch=0;
         const char *reason="not-acquired";
@@ -268,6 +271,7 @@ inline SpeedEditorNativeRouting::Admission SpeedEditorNativeRouting::acquire() {
     if(!dladdr(reinterpret_cast<void *>(&OpenGateSpeedEditorRoutingEnqueue),&info) || !info.dli_fname ||
        !dlopen(info.dli_fname,RTLD_NOW|RTLD_NODELETE))return {false,"callback-code-cannot-be-pinned"};
     s.slide=image.slide;s.originalEnqueue=s.slide+0x1014869f4ULL;s.originalDequeue=s.slide+0x101486f3cULL;
+    s.managerAddress=reinterpret_cast<std::uintptr_t (*)()>(s.slide+0x1009b04f4ULL);
     const auto d1=destructorLease.acquire(s.slide+0x11d3281d0ULL,s.slide+0x101486368ULL,
         reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingDestroy));
     if(!d1.ok()) {release();return {false,"destructor-slot-unavailable"};}
@@ -372,14 +376,19 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                     if(tagCount(s)+2*s.down.size()+2>=capacity) {
                         reject(s,"native-provenance-capacity-exceeded");
                     } else {
-                    const auto manager=reinterpret_cast<std::uintptr_t (*)()>(s.slide+0x1009b04f4ULL)();
+                    const auto manager=s.managerAddress();
                     CFRunLoopRef nativeLoop=nullptr;
                     if(read(manager+0xa8,nativeLoop) && nativeLoop && nativeLoop==CFRunLoopGetCurrent()) {
                         sequence=std::make_shared<Sequence>();
                         sequence->operation=mapping->second.operation;
+                        sequence->pressOnly=mapping->second.pressOnly;
                         sequence->request={mapping->second.token,key,device,s.epoch};sequence->receiver=receiver;
                         if(sourceCompletion(nativeLoop,sequence)) {
-                            s.down.emplace(physical,sequence);newDown=true;s.failure="";s.reason="native-routing-active";
+                            if(!sequence->pressOnly) {
+                                s.down.emplace(physical,sequence);
+                                newDown=true;
+                            }
+                            s.failure="";s.reason="native-routing-active";
                         } else {sequence.reset();s.failure=s.reason="physical-source-completion-unavailable";}
                     } else s.failure=s.reason="physical-source-runloop-unverified";
                     }
@@ -457,6 +466,7 @@ inline void SpeedEditorNativeRouting::dequeue(void *object,int *selector,int *va
                 tag.sequence->queued=true;
                 if(caller==s.slide+0x1010cbfbcULL && tag.sequence->request.epoch==s.epoch && s.accepting) {
                     queue(s,tag.sequence,down?1:0,tag.time);
+                    if(down && tag.sequence->pressOnly)queue(s,tag.sequence,0,tag.time);
                 } else if(caller!=s.slide+0x1010cbfbcULL)reject(s,"native-consumer-unverified");
             }
             // Consume exactly the owned original node, then obtain a genuine
