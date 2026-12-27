@@ -64,6 +64,8 @@ public:
         resize(330,126);
         setFrameShape(QFrame::NoFrame);
         setAttribute(Qt::WA_OpaquePaintEvent);
+        setAttribute(Qt::WA_NoMousePropagation);
+        installEventFilter(this);
         setFocusPolicy(Qt::NoFocus);
         auto *layout=new QVBoxLayout(this);
         layout->setContentsMargins(8,5,8,4);
@@ -229,7 +231,7 @@ protected:
         if(dismissed)dismissed();
     }
     bool eventFilter(QObject *object,QEvent *event) override {
-        if(object!=title && (!body || object!=body->viewport()))return false;
+        if(object!=this && object!=title && (!body || object!=body->viewport()))return false;
         if(!place && !engaged)return false;
         const auto type=event->type();
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {

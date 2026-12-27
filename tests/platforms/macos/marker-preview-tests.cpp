@@ -152,6 +152,18 @@ int main(int argc,char **argv) {
     QMouseEvent down(QEvent::MouseButtonPress,start,hit,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent move(QEvent::MouseMove,start+delta,hit+delta,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent up(QEvent::MouseButtonRelease,start+delta,hit+delta,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    // An ignored child event bubbles through the box. It must never
+    // be forwarded again or start a selection on the timeline.
+    auto *padding=new QWidget(box);
+    padding->setGeometry(0,0,7,5);
+    padding->show();
+    const auto pad=padding->mapToGlobal({2,2});
+    QMouseEvent padPress(QEvent::MouseButtonPress,surface.mapFromGlobal(pad),pad,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent padRelease(QEvent::MouseButtonRelease,surface.mapFromGlobal(pad),pad,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&padPress);
+    app.sendEvent(&surface,&padRelease);
+    assert(pinned==box && box->isVisible() && session.count()==1);
+    delete padding;
     app.sendEvent(&surface,&down);
     assert(pinned==box && box->isVisible() && handle->geometry()==header);
     app.sendEvent(&surface,&move);

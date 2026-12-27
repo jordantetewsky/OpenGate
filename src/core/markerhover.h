@@ -96,6 +96,10 @@ protected:
         }
         if(type==QEvent::MouseMove) {
             auto *mouse=static_cast<QMouseEvent *>(event);
+            if(box && box->geometry().contains(mouse->pos())) {
+                leave.stop();
+                return true;
+            }
             if(mouse->buttons()!=Qt::NoButton)dismiss();
             else track(mouse->pos());
         }
