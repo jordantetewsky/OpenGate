@@ -46,7 +46,11 @@ public:
             auto *view=clip.timeline.data();
             if(!view || !clip.surface || !clip.object || !clip.object->isVisible() ||
                TimelineContentViewport::displayFor(view)!=target)continue;
-            const auto bounds=TimelineClipSelection::rootBounds(view,clip.surface,clip.object->sceneBoundingRect());
+            const auto nativeBounds=clip.surface->viewportTransform().mapRect(clip.object->sceneBoundingRect());
+            const auto localBounds=nativeBounds.intersected(clip.surface->viewport()->rect());
+            if(localBounds.isEmpty())continue;
+            const auto bounds=TimelineClipSelection::rootBounds(view,clip.surface,
+                clip.surface->viewportTransform().inverted().mapRect(localBounds));
             if(bounds.isEmpty())continue;
             const auto visible=host?host->projectGlyph(bounds).intersected(host->visibleTracks()).boundingRect():
                 view->viewportTransform().mapRect(bounds).toAlignedRect().intersected(target->rect());
@@ -67,7 +71,11 @@ public:
             bool found=false;
             for(const auto &point:candidates) {
                 at=target->mapToGlobal(point);
-                if(surface(target,at,true,&selection)){found=true;break;}
+                const auto native=host?host->nativePoint(point):QPointF(point);
+                const auto rootPoint=view->viewportTransform().inverted().map(native);
+                const auto local=localBounds.topLeft()+rootPoint-bounds.topLeft();
+                if(!localBounds.contains(local))continue;
+                if(hit(clip.surface,local.toPoint(),&selection)){found=true;break;}
             }
             if(!found)continue;
             const auto delta=(at-global).manhattanLength();
@@ -145,15 +153,15 @@ private:
             if(!view->viewport()->rect().contains(point))return false;
             QGraphicsItem *item=nullptr;
             for(auto *candidate:view->items(point)) {
-                if(candidate->acceptedMouseButtons()&Qt::LeftButton) {
+                if(auto *clip=TimelineClipSelection::container(candidate)) {
+                    if(!selection)return true;
+                    for(const auto &selected:*selection)if(selected.object==clip)return true;
+                    return false;
+                }
+                if(qgraphicsitem_cast<QGraphicsProxyWidget *>(candidate)) {
                     item=candidate;
                     break;
                 }
-            }
-            if(auto *clip=TimelineClipSelection::container(item)) {
-                if(!selection)return true;
-                for(const auto &selected:*selection)if(selected.object==clip)return true;
-                return false;
             }
             auto *proxy=qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
             if(!proxy)return false;

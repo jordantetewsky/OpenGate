@@ -158,6 +158,19 @@ int main(int argc,char **argv) {
     assert(summary.text().contains("No Shift") && summary.text().contains("Hold Shift") &&
            summary.text().contains("Left") && summary.text().contains("Right") &&
            summary.text().contains("Down") && summary.text().contains("Up"));
+    const Unbound::TrackpadClipDragAssignment assignment(4,"default",Qt::Key_Shift);
+    B::assign(saved,4,"edit:timeline:default","down",{{"type","audio-level"}});
+    B::assignPair(saved,4,"edit:timeline:shift","left",{{"type","none"}});
+    B::assignPair(saved,4,"edit:timeline:shift","right",{{"type","none"}});
+    assert(!assignment.replaces(saved) && !assignment.assigned(saved));
+    assignment.apply(saved,false);
+    assert(assignment.assigned(saved) && B::valid(saved));
+    assert(B::explicitBinding(saved,4,"edit:timeline:default","down")["type"]=="audio-level");
+    assert(B::explicitBinding(saved,4,"default","left").isEmpty());
+    dragSession.begin(saved,4,"edit:timeline:shift+audio","audio",Unbound::TrackpadGestureSession::Route::None,true);
+    assert(dragSession.resolve("left",1).label=="Vertical Drag Down");
+    assert(dragSession.resolve("clockwise",1).label=="Vertical Drag Up");
+    assert(dragSession.releaseToHorizontal(saved,Qt::Key_Shift,"left"));
     dragSession.begin(restored.value().bindings,4,"edit:timeline:video","video",Unbound::TrackpadGestureSession::Route::None,true);
     for(const auto &direction:Unbound::TrackpadGestureBindings::clipDragDirections())
         assert(dragSession.resolve(direction,1).kind==Unbound::TrackpadGestureSession::Route::ClipDrag);

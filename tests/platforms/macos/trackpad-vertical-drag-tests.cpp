@@ -105,6 +105,7 @@ static void run(bool scaled) {
     const int presses=clip->presses,releases=clip->releases;
     auto *overlay=view->tracksScene->addRect(0,0,400,300);
     overlay->setZValue(2000);
+    assert(TrackpadClipDragTarget::selectedStart(surface,pointer,TimelineClipSelection::selected(view)).surface==surface);
     overlay->setAcceptedMouseButtons(Qt::NoButton);
     assert(TrackpadClipDragTarget::selectedStart(surface,pointer,TimelineClipSelection::selected(view)).surface==surface);
     delete overlay;
