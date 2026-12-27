@@ -32,6 +32,7 @@ public:
     }
 private:
     QPointer<QWidget> dialog,footer;
+    QPointer<QAbstractButton> firstNative;
     QPointer<MarkerSwatchStrip> strip;
     QPointer<QSizeGrip> grip;
     const QString path=qEnvironmentVariable("OPENGATE_MARKER_DIALOG_FILE",settingsProfilePath("MarkerDialog.json"));
@@ -48,6 +49,7 @@ private:
          original(window.size()),minimum(window.minimumSize()),maximum(window.maximumSize()),
          footerBounds(buttons.geometry()),commit(std::move(apply)) {
         const auto blue=window.findChild<QAbstractButton *>("btnBlue");
+        firstNative=blue;
         const auto cyan=window.findChild<QAbstractButton *>("btnCyan");
         const int spacing=blue && cyan?cyan->mapTo(&window,{}).x()-blue->mapTo(&window,{}).x():22;
         if(blue)inset=qMax(0,blue->mapTo(&window,{}).x()+blue->width()/2-spacing/2);
@@ -80,13 +82,18 @@ private:
         }
         window.setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
         const auto base=original.expandedTo(QSize(320,footerBounds.bottom()+1));
-        window.setMinimumSize(base.width(),base.height()+strip->heightForWidth(base.width()-inset-20));
+        if(managed) {
+            const auto minimumWidth=qMax(320,window.layout()?window.layout()->minimumSize().width():minimum.width());
+            window.setMinimumWidth(qMin(base.width(),minimumWidth));
+        }
+        window.setMinimumSize(managed?window.minimumWidth():base.width(),base.height()+strip->heightForWidth(base.width()-inset-20));
         QFile file(path);
         QSize restored;
         if(file.open(QIODevice::ReadOnly) && file.size()<1024) {
             const auto value=QJsonDocument::fromJson(file.readAll()).object();
             restored=QSize(value["width"].toInt(),value["height"].toInt());
         }
+        if(!restored.isValid())restored=base.expandedTo(window.minimumSize());
         window.resize(restored.boundedTo(QSize(1400,1000)).expandedTo(window.minimumSize()));
         grip->resize(grip->sizeHint());
         arrange();
@@ -104,11 +111,14 @@ private:
         if(!dialog || !footer || !strip || !grip || arranging)return;
         arranging=true;
         const auto width=dialog->width();
-        const auto height=strip->heightForWidth(width-inset-20);
+        if(firstNative)inset=qMax(0,firstNative->mapTo(dialog,{}).x()+firstNative->width()/2-strip->cellSize()/2);
         if(managed) {
-            strip->alignWithNative(inset);
-            strip->setFixedHeight(height);
+            const auto relative=qMax(0,inset-strip->mapTo(dialog,{}).x());
+            strip->alignWithNative(relative);
+            const auto height=strip->heightForWidth(strip->width()-relative-20);
+            if(strip->height()!=height)strip->setFixedHeight(height);
         } else {
+            const auto height=strip->heightForWidth(width-inset-20);
             const int top=footerBounds.top();
             strip->setGeometry(inset,top,width-inset-20,height);
             footer->move(footerBounds.left(),top+height);
@@ -134,7 +144,7 @@ private:
             dialog->setMaximumSize(maximum);
             dialog->resize(original);
             deleteLater();
-        } else if(object==dialog && event->type()==QEvent::Resize)arrange();
+        } else if(object==dialog && (event->type()==QEvent::Resize || event->type()==QEvent::LayoutRequest))arrange();
         return false;
     }
 };
