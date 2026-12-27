@@ -1,3 +1,33 @@
+## December 27 marker box follow-up, Mac candidate a29e5704
+
+The 1:19:40 AM and 1:23:08 AM recordings were inspected locally after
+the video upload failed. At 01:51 in the second recording the preview
+showed 00:30:14:02. The menu-opened box lost the time and the controls
+appeared at the far end of its header. The edit at 02:08 changed the band.
+
+MarkerHover captures a click or drag on the preview or its clock.
+NativeMarkerBoxes passes the original timestamp and destination to
+MarkerBoxSession in one operation. This replaces opening at the owner
+and then moving the box. Manual placement wins over automatic spacing.
+When no frame scale is measurable, the drop stays at the chosen pixel
+until a scale is available. MarkerBox and MarkerBoxControl keep the
+header inline and require movement before changing the pin. NativeMarkerPaint
+allows the matching Resolve editor to arrive asynchronously for 500 ms.
+
+The preview fixture tested release over the timeline, competing native
+help and clock activation. The box fixture tested pan, zoom, owner changes,
+independent pins, collision, resize and delayed scale. The rendered header
+was inspected. The marker field, paint and paired first-open checks passed.
+The entry contract was reread. The paired test covered entry and visibility
+(1–5), panels, bands, layout and return (6–10). Previous restart evidence
+remains the baseline for 11–12. Physical mouse routing, native timing, undo,
+playback, GPU drawing, hardware input, Relay/Deliver and Windows remain open.
+
+Universal Mac build and bootstrap passed. All 86 payload files, installer
+scripts and app signature were verified after expansion. Package SHA-256
+`67bcdfda74bf9fa2ded8efc52da27e980fd2150105fc51f980246dd4ca1f6c5a`.
+The installed version remains 6670aae8.
+
 ## December 27 four-finger drag follow-up, Mac candidate f11ca7ba
 
 The recorded Shift directions resolved correctly. The mapped press failed

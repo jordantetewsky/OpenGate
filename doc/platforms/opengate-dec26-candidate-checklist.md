@@ -131,6 +131,13 @@ assignment and show any failure without a movement count.
 
 ## Evidence log
 
+- Candidate `a29e5704` passed the preview-to-box and pin tests. At 01:51
+  in the 1:23:08 AM recording the preview displayed 00:30:14:02. Check
+  that the same time survives clicking the clock and dragging the preview
+  directly, including with the playhead under the marker. Verify the copper
+  clock controls timecode placement and the blue pin controls stacking.
+  The local package passed verification. Live Resolve interaction is pending.
+
 - Candidate `f11ca7ba` passed the two-layout drag fixture with both command
   paths. The physical A1 test remains open. The local installation is
   `6670aae8`. See the [drag audit](opengate-task-audit-20261020.md).
