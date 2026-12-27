@@ -1,3 +1,19 @@
+## December 27 local installation 1b563f57
+
+The signed Mac helper and bootstrap passed verification. The package SHA-256
+was `f45d7e46e58dc759c48e16de41ca02934135268ea5f2653b81f2421d5da4acc5`.
+Resolve was closed during the upgrade. All 86 installed files and 86 rollback
+files matched their inventories. The installer preserved 6670aae8 in transaction
+`AE4A8A12-6D6B-4579-B637-09BD8B05ACDA`. All 71 profile hashes matched both
+after installation and after startup.
+
+Resolve PID 2275 loaded 1b563f57. The startup log recorded controls ready,
+the workspace menu, native keyboard menu routing, the workflow bridge,
+66 preset commands and three mapped Speed Editor buttons. It also reported
+an unclean previous session with unknown cause. Live menu interaction, hotkeys,
+playback, physical drag, marker history and the Show Page correction still
+require testing. The candidate was integrated locally without publication.
+
 ## December 27 paired visibility, Mac candidate 1b563f57
 
 At 02:11 in the 1:03:45 AM recording, Workspace → Show Page shows Edit
