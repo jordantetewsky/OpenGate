@@ -91,6 +91,7 @@ private:
     int contactCount=0;
     ClipColorGesture picker;
     bool blockedUntilLift=false,continuousGesture=false;
+    int nativeMoveKey=0;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
     QString bindingSource,dragFailure;
     void cancel(bool stopPlayback=true){mouseDrag.finish(false);timer.stop();keyboardMode.finish();if(stopPlayback)playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();contactEvidence.reset();}
@@ -119,6 +120,28 @@ private:
                 return true;
             }
             const bool vertical=mouseDrag.vertical();
+            if(contactCount && gestureRouted && nativeMoveKey && key.key()==nativeMoveKey &&
+               !key.isAutoRepeat() && (event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease)) {
+                const bool held=event->type()==QEvent::KeyPress;
+                if(held && continuousGesture && activeOperation==Operation::Move) {
+                    if(pendingContinuous) {
+                        const auto error=continuous.move(std::exchange(pendingContinuous,0),activeOperation,
+                            [this]{return commands.nativeEditUnchanged();},commands.clips());
+                        if(!error.isEmpty()){dragFailed(error);return true;}
+                    }
+                    continuous.finish();
+                    continuousGesture=false;
+                    activeOperation=Operation::Invalid;
+                } else if(!held && mouseDrag.active()) {
+                    const auto error=mouseDrag.finish();
+                    if(!error.isEmpty()){dragFailed(error);return true;}
+                }
+                commands.begin(contactCount,physics.combined(),nativeMoveKey,held);
+                routeLogged=false;
+                monitorDirection.clear();
+                monitorAction=held?"Vertical Clip Drag":"Drag Selected Clips";
+                return true;
+            }
             if(mouseDrag.handleKey(key)) {
                 if(mouseDrag.active() && vertical!=mouseDrag.vertical()) {
                     // Start a fresh motion segment with the same fingers and mouse press.
@@ -216,6 +239,7 @@ private:
                 continue;
             }
             if(sample.fingers && !contactCount) {
+                nativeMoveKey=0;
                 frameSteps.reset();
                 bindingSource.clear();
                 dragFailure.clear();
@@ -373,7 +397,8 @@ private:
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
         const auto drag=gesturePage=="edit"?commands.drag(action,gesture,preferences->value().verticalDragKey,
                                                           preferences->value().motion.invert):std::nullopt;
-        if(drag) {
+        if(drag && (drag->nativeHorizontal || drag->returnToNative))nativeMoveKey=drag->key;
+        if(drag && !drag->nativeHorizontal) {
             const auto error=mouseDrag.begin(drag->mode,drag->key,commands.clips(),drag->conversion,delta);
             logEvent("trackpad.clip-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
                 {"source",bindingSource},{"clips",commands.clips().size()},{"reason",error}});

@@ -23,13 +23,18 @@ public:
     }
     QString page(){return context.page();}
     bool hasPage(int fingers,const QString &page) const{return TrackpadGestureBindings::hasPage(bindings,fingers,page);}
-    void begin(int fingers,bool combined=false,int dragKey=0) {
+    void begin(int fingers,bool combined=false,int dragKey=0,std::optional<bool> heldOverride={}) {
         const auto page=context.page(),panel=context.panel();
         nativeTimeline = context.nativeMotionTarget();
         const auto flags=CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
         const QPair<CGEventFlags,QString> modifiers[]={{kCGEventFlagMaskShift,"shift"},{kCGEventFlagMaskControl,"control"},
             {kCGEventFlagMaskAlternate,"option"},{kCGEventFlagMaskCommand,"command"}};
         QStringList held;for(const auto &candidate:modifiers)if(flags&candidate.first)held.append(candidate.second);
+        if(heldOverride) {
+            const auto key=TrackpadGestureSession::modifierName(dragKey);
+            if(*heldOverride && !held.contains(key))held.append(key);
+            if(!*heldOverride)held.removeAll(key);
+        }
         const auto modifier=held.join("+");
         const auto selected=bindings.isEmpty()?QString("default"):context.selection(&selectedClips);
         editSelection=page=="edit" && panel=="timeline"?TrackpadNativeEditSelection::capture():TrackpadNativeEditSelection::Observation{};
@@ -48,7 +53,8 @@ public:
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
     std::optional<TrackpadGestureSession::Drag> drag(const Route &action,const QString &gesture,int key,bool inverted) const {
-        const bool portable=action.kind==Route::MoveClips && !MacNativeImageVerification::supportedImage().valid;
+        const bool portable=(action.kind==Route::MoveClips || action.kind==Route::VerticalDrag) &&
+                            !MacNativeImageVerification::supportedImage().valid;
         return session.drag(bindings,action,gesture,key,inverted,portable);
     }
     static NativeCommandIdentity::Command commandTarget(NativeCommandIdentity::Command command,const QString &scope) {

@@ -19,6 +19,8 @@ public:
         TrackpadDragMotion::Mode mode;
         int key=0;
         int conversion=0;
+        bool nativeHorizontal=false;
+        bool returnToNative=false;
     };
     // A paired move and its held direction share a press whichever starts first.
     std::optional<Drag> drag(const QJsonObject &bindings,const Route &action,const QString &gesture,
@@ -28,11 +30,13 @@ public:
         if(action.kind==Route::VerticalDrag) {
             const int conversion=action.horizontalToVertical*(inverted?-1:1);
             const bool switchable=conversion && releaseToHorizontal(bindings,key,gesture);
-            return Drag{Mode::Vertical,switchable?key:0,conversion};
+            return Drag{Mode::Vertical,switchable?key:0,conversion,false,
+                        switchable && !portable && releasedType(bindings,key,gesture)=="move-clips"};
         }
         if(action.kind!=Route::MoveClips && action.kind!=Route::ClipDrag)return {};
         const int conversion=dragConversion(bindings,key,gesture)*(inverted?-1:1);
-        if(conversion || action.kind==Route::ClipDrag)return Drag{Mode::Switchable,key,conversion};
+        if(conversion || action.kind==Route::ClipDrag)
+            return Drag{Mode::Switchable,key,conversion,action.kind==Route::MoveClips && !portable};
         if(portable)return Drag{Mode::Horizontal};
         return {};
     }
@@ -73,11 +77,14 @@ public:
         return {};
     }
     bool releaseToHorizontal(const QJsonObject &bindings,int key,const QString &gesture) const {
-        const auto modifier=modifierName(key);
-        if(modifier.isEmpty() || scope.section(':',-1)!=TrackpadGestureBindings::combinedLayer(modifier,selection))return false;
-        const auto base=scope.contains(':')?scope.section(':',0,-2)+":"+selection:selection;
-        const auto type=TrackpadGestureBindings::resolve(bindings,fingers,base,gesture,combined)["type"].toString();
+        const auto type=releasedType(bindings,key,gesture);
         return type=="clip-drag" || type=="move-clips";
+    }
+    QString releasedType(const QJsonObject &bindings,int key,const QString &gesture) const {
+        const auto modifier=modifierName(key);
+        if(modifier.isEmpty() || scope.section(':',-1)!=TrackpadGestureBindings::combinedLayer(modifier,selection))return {};
+        const auto base=scope.contains(':')?scope.section(':',0,-2)+":"+selection:selection;
+        return TrackpadGestureBindings::resolve(bindings,fingers,base,gesture,combined)["type"].toString();
     }
     Route resolve(const QString &gesture,double now) {
         if(!fingers)return {};
