@@ -2,6 +2,7 @@
 #pragma once
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
+#include "pairedpagemenus.h"
 #include <QAbstractButton>
 #include <QBoxLayout>
 #include <QMenu>
@@ -153,6 +154,7 @@ public:
             visible=QJsonDocument::fromJson(file.readAll()).object()["show_opengate"].toBool(true);
     }
     void abandonForQuit() {
+        menus.detach();
         if (edit) disconnect(edit,nullptr,this,nullptr);
         appearance=nullptr;
         if (key) disconnect(key,nullptr,this,nullptr);
@@ -165,6 +167,7 @@ public:
         pending=false;
     }
     void detach() {
+        menus.detach();
         if (edit) {
             disconnect(edit,nullptr,this,nullptr);
             if (appearance && edit->graphicsEffect()==appearance) edit->setGraphicsEffect(nullptr);
@@ -178,8 +181,8 @@ public:
         delete destination.data();
         edit=nullptr;
         pending=false;
-        searched=false;
     }
+    void menuChanged(QObject *object,QEvent::Type type){menus.changed(object,type);}
     void refresh(QWidget *main, QWidget *footer) {
         if (!main || !footer || !onEdit || !managed) return;
         auto *button=footer->findChild<QAbstractButton *>("buttonConformPanel");
@@ -206,45 +209,8 @@ public:
                 sync();
             });
         }
-        if ((!visibility || !destination) && !searched) {
-            searched=true;
-            for (auto *menu:main->findChildren<QMenu *>()) {
-                auto title=menu->title();
-                title.remove('&');
-                if (title!="Show Page" && title!="Switch to Page") continue;
-                const auto actions=menu->actions();
-                for (int i=0;i<actions.size();++i) {
-                    auto name=actions[i]->text();
-                    if (name.remove('&').section('\t',0,0).trimmed()!="Edit") continue;
-                    if (title=="Switch to Page") {
-                        if (!destination) {
-                            destination=new QAction("OpenGate",menu);
-                            destination->setObjectName("openGateSwitchToPage");
-                            menu->insertAction(actions.value(i+1),destination);
-                            connect(destination,&QAction::triggered,this,&PairedEditEntry::enter);
-                        }
-                        break;
-                    }
-                    if (visibility) break;
-                    visibility=new QAction("OpenGate",menu);
-                    visibility->setObjectName("openGateShowEditPage");
-                    visibility->setCheckable(true);
-                    visibility->setChecked(visible);
-                    menu->insertAction(actions.value(i+1),visibility);
-                    connect(visibility,&QAction::toggled,this,[this](bool show) {
-                        visible=show;
-                        sync();
-                        if (!preference.isEmpty()) {
-                            QDir().mkpath(QFileInfo(preference).absolutePath());
-                            if (!AtomicJsonFile::write(preference,{{"show_opengate",visible}}))
-                                qWarning("OpenGate could not save the page navigation preference.");
-                        }
-                    });
-                    break;
-                }
-                if (visibility && destination) break;
-            }
-        }
+        menus.insert=[this](QMenu &menu,QAction *before,bool show){insertPage(menu,before,show);};
+        menus.attach(main);
         if (pending && onEdit() && !managed() && !requested) {
             requested=true;
             resume();
@@ -252,6 +218,28 @@ public:
         sync();
     }
 private:
+    void insertPage(QMenu &menu,QAction *before,bool show) {
+        auto &action=show?visibility:destination;
+        if(action && action->parent()!=&menu)delete action.data();
+        if(!action) {
+            action=new QAction("Edit OpenGate",&menu);
+            action->setObjectName(show?"openGateShowEditPage":"openGateSwitchToPage");
+            if(show) {
+                action->setCheckable(true);
+                action->setChecked(visible);
+                connect(action,&QAction::toggled,this,[this](bool enabled) {
+                    visible=enabled;
+                    sync();
+                    if (!preference.isEmpty()) {
+                        QDir().mkpath(QFileInfo(preference).absolutePath());
+                        if (!AtomicJsonFile::write(preference,{{"show_opengate",visible}}))
+                            qWarning("OpenGate could not save the page navigation preference.");
+                    }
+                });
+            } else connect(action,&QAction::triggered,this,&PairedEditEntry::enter);
+        }
+        if(before!=action)menu.insertAction(before,action);
+    }
     void sync() {
         if (!key || !edit) return;
         if(pending && onEdit() && managed())pending=false;
@@ -276,6 +264,7 @@ private:
     QPointer<QAbstractButton> edit;
     QPointer<OpenGateEditButton> key;
     QPointer<QAction> visibility, destination;
-    bool visible=true, pending=false, requested=false, searched=false;
+    PairedPageMenus menus;
+    bool visible=true, pending=false, requested=false;
 };
 }
