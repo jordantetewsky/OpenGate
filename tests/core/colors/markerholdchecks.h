@@ -93,6 +93,25 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     assert(frame.active);
     send(canvas,QEvent::KeyRelease,Qt::Key_M);
     assert(!frame.active && delivered.size()==2 && delivered.last()=="Cyan");
+    auto *display=ColorDisplaySettings::shared();
+    assert(display->setWheelInput(true,{true,true}).isEmpty());
+    hold(canvas,Qt::Key_M);
+    assert(selector.flickEnabled() && !display->wheelInput(false).flick);
+    const int start=frame.index;
+    const int count=frame.swatches.size();
+    auto scroll=[&](Qt::ScrollPhase phase,Qt::MouseEventSource source) {
+        QWheelEvent event({20,20},{20,20},{0,32},{0,120},Qt::NoButton,Qt::NoModifier,phase,false,source);
+        QApplication::sendEvent(&canvas,&event);
+    };
+    scroll(Qt::NoScrollPhase,Qt::MouseEventNotSynthesized);
+    assert(frame.index==(start+count-1)%count);
+    scroll(Qt::NoScrollPhase,Qt::MouseEventNotSynthesized);
+    assert(frame.index==(start+count-3)%count);
+    scroll(Qt::ScrollMomentum,Qt::MouseEventSynthesizedBySystem);
+    assert(frame.index==(start+count-2)%count);
+    selector.cancel();
+    send(canvas,QEvent::KeyRelease,Qt::Key_M);
+    assert(display->setWheelInput(true,{}).isEmpty());
     hold(canvas,Qt::Key_F6);
     assert(frame.swatches[frame.index].markerColor=="Red");
     send(canvas,QEvent::KeyPress,Qt::Key_Escape);

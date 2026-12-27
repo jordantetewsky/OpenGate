@@ -98,11 +98,24 @@ void clipColorSelectorChecks(Check check,const QString &directory) {
           "one notch moves one swatch despite a smaller pixel delta");
     wheel(-1);
     check(paintIds()==start,"one reverse notch returns to the first color");
+    QWheelEvent momentum({80,80},{80,80},{0,32},{0,120},Qt::NoButton,Qt::NoModifier,
+                         Qt::ScrollMomentum,false,Qt::MouseEventSynthesizedBySystem);
+    QApplication::sendEvent(view.viewport(),&momentum);
+    check(paintIds()==start,"clip wheel ignores momentum when Flick is off");
     QMouseEvent cancel(QEvent::MouseButtonPress,QPointF(5,5),Qt::RightButton,Qt::RightButton,Qt::NoModifier);
     QApplication::sendEvent(view.viewport(),&cancel);
     check(!Unbound::ClipColorSelector::releaseHeld(Qt::Key_P) && monitor.grab().toImage()==idle &&
           document.history.index()==before && paintIds()==QSet<QString>{red.id,green.id},
           "right click restores both paints and the prior monitor; release stays canceled");
+    auto *display=Unbound::ColorDisplaySettings::shared();
+    check(display->setWheelInput(false,{true,true}).isEmpty() && stock.open(adapter),"open reversed clip wheel");
+    wheel(-1);
+    check(stock.flickEnabled() && paintIds()==QSet<QString>{"resolve-stock-apricot"} &&
+          !display->wheelInput(true).reversed,"reversed mouse direction is local to the clip wheel");
+    QApplication::sendEvent(view.viewport(),&momentum);
+    check(paintIds()!=QSet<QString>{"resolve-stock-apricot"},"trackpad momentum remains forward with reversed mouse");
+    stock.cancel();
+    check(display->setWheelInput(false,{}).isEmpty(),"restore clip wheel settings");
     check(Unbound::ClipColorSelector::invokeGesture([&]{return stock.open(adapter);}),"open via gesture");
     stock.gestureMotion(0,true);
     check(Unbound::ClipColorSelector::active() && document.history.index()==before,"opening lift does not apply");
