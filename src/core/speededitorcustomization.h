@@ -7,6 +7,7 @@
 #include "speededitorassignmentpreview.h"
 #include "speededitorassignmentrows.h"
 #include "speededitorbehaviorcontrols.h"
+#include "speededitordialcommands.h"
 #include "trackpadgesturebindings.h"
 #include <QPushButton>
 
@@ -43,8 +44,7 @@ public:
         notice=new QLabel(selectedBox);notice->setWordWrap(true);details->addWidget(notice);
         lower->addWidget(selectedBox,2);
         auto directions=TrackpadGestureBindings::verticalDragCommands();
-        directions.append(QPair<QString,QString>{"horizontal-drag-left","Horizontal Drag Left"});
-        directions.append(QPair<QString,QString>{"horizontal-drag-right","Horizontal Drag Right"});
+        directions+=SpeedEditorDialCommands::additions();
         browser=new NativeCommandBrowser(lowerContent,std::move(loader),directions);lower->addWidget(browser,3);
         splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         splitter->handle(1)->setToolTip("Drag to resize the Speed Editor diagram. This divider position is remembered.");
@@ -159,9 +159,13 @@ private:
     void assignCommand() {
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
-        if((command.startsWith("vertical-drag-") || command.startsWith("horizontal-drag-")) &&
+        if(command==SpeedEditorDialCommands::zoomBoth && gesture!="hold") {
+            profileControls->report("Select Hold for Timeline Zoom. Turn right to zoom in and left to zoom out.");
+            return;
+        }
+        if(command!=SpeedEditorDialCommands::zoomBoth && SpeedEditorDialCommands::contains(command) &&
            gesture!="left" && gesture!="right" && gesture!="hold_left" && gesture!="hold_right") {
-            profileControls->report("Choose a dial direction or Hold + dial direction for a clip drag.");
+            profileControls->report("Choose a dial direction or Hold + dial direction for this command.");
             return;
         }
         if(const auto native=SpeedEditorNativeCommands::find(command);native && !SpeedEditorNativeCommands::accepts(command,gesture)) {

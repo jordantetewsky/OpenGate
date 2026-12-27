@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboarddoubletap.h"
+#include "speededitordialcommands.h"
 #include "speededitorruntimebindings.h"
 #include <QHash>
 
@@ -26,6 +27,7 @@ public:
             return actions;
         }
         if(role==Bindings::Role::Mode) {
+            held.insert(key,{});
             mode=key;
             return actions;
         }
@@ -60,6 +62,7 @@ public:
         QList<Action> actions;
         if(!held.contains(key))return actions;
         const auto button=held.take(key);
+        if(mode==key)mode="dial";
         if(button.turned)actions.append({{},0,true});
         if(button.used) {
             taps.remove(key);
@@ -75,7 +78,7 @@ public:
         for(auto it=held.begin();it!=held.end();++it) {
             auto &button=it.value();
             if(button.used || now-button.started<holdTime || button.hold.kind!=Bindings::Kind::Command ||
-               button.hold.commandId=="speed-editor.native.move")continue;
+               continuous(button.hold))continue;
             button.used=true;
             taps.remove(it.key());
             actions.append({button.hold.commandId});
@@ -89,7 +92,7 @@ public:
         for(auto it=held.begin();it!=held.end();++it) {
             auto &button=it.value();
             const auto &specific=delta<0?button.left:button.right;
-            const auto &direction=specific.kind==Bindings::Kind::Native && button.hold.commandId=="speed-editor.native.move"
+            const auto &direction=specific.kind==Bindings::Kind::Native && continuous(button.hold)
                                   ?button.hold:specific;
             if(direction.kind!=Bindings::Kind::Command)continue;
             button.used=button.turned=true;
@@ -100,6 +103,7 @@ public:
         const auto direction=bindings.resolve(mode,delta<0?"left":"right",contexts,modifiers);
         if(direction.kind!=Bindings::Kind::Command)return {};
         if(!direction.modifier.isEmpty())held[direction.modifier].turned=true;
+        else if(held.contains(mode))held[mode].turned=true;
         return {{direction.commandId,delta}};
     }
 private:
@@ -113,6 +117,9 @@ private:
     QHash<QString,KeyboardDoubleTap> taps;
     QHash<QString,Binding> pending;
     QString mode="dial";
+    static bool continuous(const Binding &binding) {
+        return binding.commandId=="speed-editor.native.move" || binding.commandId==SpeedEditorDialCommands::zoomBoth;
+    }
     static bool canHold(const Button &button) {
         return button.hold.kind==Bindings::Kind::Command || button.left.kind==Bindings::Kind::Command ||
                button.right.kind==Bindings::Kind::Command;

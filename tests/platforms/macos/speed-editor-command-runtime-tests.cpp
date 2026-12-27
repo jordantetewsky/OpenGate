@@ -132,6 +132,20 @@ int main(int argc,char **argv) {
         f.press(19,0,time+.53);f.runtime->drain();check(f.motion.isEmpty(),"release finishes mapped motion");
     }
     {
+        Fixture f;
+        check(f.profiles->create("Dial zoom").isEmpty() &&
+              f.profiles->assign("cam_7","press",{{"disabled",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save a single bidirectional Zoom assignment");
+        check(f.mappings.size()==1 && f.mappings.first().jog,"hold captures the dial");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time);f.press(7,2,time+.3,3);f.press(7,2,time+.4,-2);f.runtime->drain();
+        check(f.motion==QStringList{"timeline-zoom3","timeline-zoom-2"} && f.executed==0,
+              "hold delivers signed motion without a separate hold or press action");
+        f.press(7,0,time+.5);f.runtime->drain();
+        check(f.motion.isEmpty() && f.executed==0,"release stops the zoom");
+    }
+    {
         Fixture f;check(f.profiles->create("Reentrant flow").isEmpty() && f.configure("roll").isEmpty() && f.profiles->save().isEmpty(),"independent physical key admits same command");
         const auto switchProfile=QObject::connect(f.marker,&QAction::triggered,[&]{f.profiles->select(SpeedEditorProfile::nativeId());});
         f.press(19);f.press(19);f.runtime->drain();

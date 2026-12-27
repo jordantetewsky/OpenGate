@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadresolvecontext.h"
+#include "nativetimelinezoom.h"
 #include <QGraphicsView>
 #include <QNativeGestureEvent>
 #include <QTouchDevice>
@@ -38,17 +39,7 @@ public:
         // preserves equal zoom in/out distances and retains subpixel movement.
         fraction+=std::clamp(std::log1p(magnification)*300.,-120.,120.);
         const int pixels=static_cast<int>(fraction);fraction-=pixels;
-        if(pixels) {
-            const QPointF global=gesture.screenPos();
-            const QPointF local=global-surface->mapToGlobal(QPoint());
-            // Matches Qt Cocoa precise-scroll conversion (two angle units per
-            // pixel). The same viewport or scaled-view router handles Option-wheel.
-            QWheelEvent wheel(local,global,QPoint(0,pixels),QPoint(0,pixels*2),Qt::NoButton,
-                Qt::AltModifier,Qt::NoScrollPhase,false,Qt::MouseEventSynthesizedBySystem);
-            QApplication::sendEvent(surface,&wheel);
-            if (auto *view = qobject_cast<QGraphicsView *>(surface->parentWidget()))
-                NativeTimelineClipPaint::motionDelivered(view);
-        }
+        NativeTimelineZoom::deliver(*surface,gesture.screenPos(),pixels);
         gesture.accept();return true;
     }
 private:
