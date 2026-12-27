@@ -1,3 +1,34 @@
+## December 27 four-finger drag follow-up, Mac candidate f11ca7ba
+
+The recorded Shift directions resolved correctly. The mapped press failed
+before movement. TrackpadGestureSession now owns the drag plan previously
+computed in TrackpadRuntime. TrackpadCommandRouter supplies the Mac native
+availability check. TrackpadDragMotion separates an outstanding key release
+from the starting axis of a new drag. TrackpadClipDragTarget identifies the
+specific clip and TrackpadMouseDrag checks the actual scene grabber when
+present. Passive graphics can ignore the press. A different grabber ends
+the drag before movement. No new polling or settings writers were added.
+
+The Qt drag fixture checked the old Move Clips assignment and the new
+shortcut, selected clip coordinates, an A1 to A2 move with horizontal
+scrolling, active and passive overlays, reversal, switching axes and a
+single press and release in Original Edit and scaled OpenGate. The editor
+fixture saved and reopened a copy of the profile with the cleared Shift
+directions, preserving Application and Audio Level. The assignment flow,
+paired first-open, Speed Editor command and native event checks passed.
+The viewport test had seven cursor failures and passed on rerun.
+
+The numbered entry contract was reread. The paired first-open fixture
+rechecked entry and visibility (1–5), panel and band behavior (6–10)
+and workspace return. The earlier assembled flow remains the baseline
+for the full restart sequence (11–12). These checks use Qt fixtures.
+Physical gestures on the actual Resolve clip, GPU painting, playback,
+page changes, hardware keys, Relay/Deliver and Windows remain unverified.
+
+The clean universal Mac build passed signature verification.
+SHA-256 `1e2994dc28bb2e52f35d2436c02539ffc6fffc09b01782541b7782567b76ab11`.
+Local installation remains 6670aae8. No user profiles were modified.
+
 ## December 27 recording review and Mac candidate b222e7b2
 
 The video upload timed out. The local 354.87-second recording, on-device

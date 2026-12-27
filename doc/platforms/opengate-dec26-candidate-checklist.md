@@ -71,6 +71,11 @@ the end. Times below are elapsed from the start of each recording.
 
 ## 6. Trackpad mapping and execution
 
+First test an existing profile with Drag Selected Clips and both Shift
+directions assigned. Confirm physical movement without editing the profile.
+The recording ends with both Shift directions cleared in Default. For that
+profile, restore the two directions or use the shortcut once and save.
+
 1:03:45 AM recording · 03:26–05:23. With the Default profile, select
 Four fingers, Combined and Edit. Check the Timeline diagram when Shift is
 selected. Use **Assign Drag Clips + Shift** once to set both motion axes.
@@ -125,6 +130,10 @@ assignment and show any failure without a movement count.
 - [ ] **8g** Narrow the Mixer to a single strip. Verify the bus returns on widening and on Native return. Verify the three-finger Split Clips mapping in Edit and the held dial zoom with focus on Gesture Monitor.
 
 ## Evidence log
+
+- Candidate `f11ca7ba` passed the two-layout drag fixture with both command
+  paths. The physical A1 test remains open. The local installation is
+  `6670aae8`. See the [drag audit](opengate-task-audit-20261020.md).
 
 - The 1:03:45 AM recording showed two overlapping hover previews, lost timing
   on opening the box, a native window title bar after unpinning and colliding
