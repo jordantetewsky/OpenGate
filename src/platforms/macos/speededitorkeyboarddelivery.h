@@ -2,17 +2,13 @@
 #pragma once
 #include "speededitornativedispatchcontext.h"
 #include "../../core/pagecontext.h"
+#include "../../core/speededitornativecommands.h"
 #include <QApplication>
 
 namespace Unbound::MacSpeedEditorKeyboardDelivery {
 // Discrete native Speed Editor commands use the original verified queue. Both
 // press and release are submitted in order, with native non-coalesced payloads.
-inline QString invoke(const QString &id) {
-    const QPair<QString,int> commands[]={{"smart-insert",308},{"append",309},{"ripple-overwrite",310},
-        {"close-up",311},{"place-on-top",312},{"source-overwrite",313}};
-    int selector=0;
-    for(const auto &command:commands)if(id==command.first){selector=command.second;break;}
-    if(!selector)return "Unknown Speed Editor editing command.";
+inline QString submitTap(int selector) {
     if(!qApp || qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget() ||
        QApplication::activePopupWidget() || QCoreApplication::closingDown())return "Resolve is not available for Speed Editor commands.";
     const auto page=currentWorkspacePage(resolveMainWindow());
@@ -28,5 +24,16 @@ inline QString invoke(const QString &id) {
         enqueue(receiver,selector,0,0);
     } catch(...) {return "Native Speed Editor queue submission failed.";}
     return {};
+}
+inline QString nativeTap(const QString &key) {
+    for(const auto &button:speedEditorPairedKeys)
+        if(key==QLatin1String(button.key))return submitTap(button.selector);
+    return "Unknown Speed Editor button.";
+}
+inline QString invoke(const QString &id) {
+    const auto *command=SpeedEditorNativeCommands::find("speed-editor.native."+id);
+    if(!command || command->lifecycle!=SpeedEditorNativeCommands::Lifecycle::PressRelease)
+        return "Unknown Speed Editor editing command.";
+    return nativeTap(command->key);
 }
 }

@@ -16,6 +16,7 @@ public:
         QString command;
         int steps=0;
         bool finish=false;
+        QString nativeTap{};
     };
     bool idle() const {return held.isEmpty() && pending.isEmpty() && mode=="dial";}
     QList<Action> press(const Bindings &bindings,const QString &key,const QStringList &contexts,double now) {
@@ -52,7 +53,7 @@ public:
                 actions.append({twice.commandId});
             } else if(decision.action==KeyboardDoubleTap::Action::Single)emitSingle(actions,key);
             button.deferred=true;
-        } else if(!canHold(button)) {
+        } else if(!canHold(button) && button.single.kind!=Bindings::Kind::Native) {
             if(button.single.kind==Bindings::Kind::Command)actions.append({button.single.commandId});
             button.used=true;
         }
@@ -70,7 +71,7 @@ public:
             pending.insert(key,button.single);
             const auto result=taps[key].release(1,now);
             if(result.decision.action==KeyboardDoubleTap::Action::Single)emitSingle(actions,key);
-        } else if(button.single.kind==Bindings::Kind::Command)actions.append({button.single.commandId});
+        } else appendSingle(actions,button.single);
         return actions;
     }
     QList<Action> tick(double now) {
@@ -129,9 +130,12 @@ private:
         for(const auto &key:held.keys())if(bindings.role(key)==Bindings::Role::Modifier)keys.append(key);
         return keys;
     }
-    void emitSingle(QList<Action> &actions,const QString &key) {
-        const auto binding=pending.take(key);
+    static void appendSingle(QList<Action> &actions,const Binding &binding) {
         if(binding.kind==Bindings::Kind::Command)actions.append({binding.commandId});
+        else if(binding.kind==Bindings::Kind::Native)actions.append({{},0,false,binding.key});
+    }
+    void emitSingle(QList<Action> &actions,const QString &key) {
+        appendSingle(actions,pending.take(key));
     }
 };
 }

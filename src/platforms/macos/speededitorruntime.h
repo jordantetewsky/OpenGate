@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitornativerouting.h"
+#include "speededitorkeyboarddelivery.h"
 #include "../../core/speededitorcommandruntime.h"
 #include "../../core/pagecontext.h"
 #include "trackpadresolvecontext.h"
@@ -38,6 +39,7 @@ public:
         port.capture=[](const QSet<QString> &ids) {return NativeCommandDescriptors{}.capture(ids);};
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
+        port.nativeTap=MacSpeedEditorKeyboardDelivery::nativeTap;
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(finish)zoomTarget=nullptr;

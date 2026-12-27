@@ -32,6 +32,7 @@ public:
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
         std::function<QStringList()> contexts;
         std::function<QString(const QString &,int,bool)> motion;
+        std::function<QString(const QString &)> nativeTap;
         std::function<QString()> blocked=PanelCommandContext::blocked;
         std::function<bool()> workspaceReady=[] {return true;};
     };
@@ -129,7 +130,11 @@ private:
     bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,quint64 generation) {
         QPointer<SpeedEditorCommandRuntime> guard(this);
         for(const auto &action:actions) {
-            if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
+            if(!action.nativeTap.isEmpty()) {
+                const auto error=port.nativeTap?port.nativeTap(action.nativeTap):QString("Native tap unavailable.");
+                if(!guard)return false;
+                logEvent("speed-editor.runtime.native-tap",{{"key",action.nativeTap},{"reason",error},{"delivered",error.isEmpty()}});
+            } else if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
                 if(port.motion) {
                     const auto failure=port.motion(action.command,action.steps,action.finish);
                     if(!failure.isEmpty()) {
@@ -201,7 +206,7 @@ private:
             result.supported=inspected.status==NativeCommandDispatch::Status::Supported ||
                 inspected.status==NativeCommandDispatch::Status::Disabled;
             result.reason=inspected.reason;return result;
-        },verified);
+        },verified,bool(port.nativeTap));
         QJsonArray rejected;
         for(const auto &entry:plan.controls())if(entry.status==SpeedEditorRuntimeAdmission::Status::Unsupported) {
             QJsonArray issues;for(const auto &issue:entry.issues)issues.append(issue.code);

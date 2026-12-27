@@ -19,7 +19,8 @@ public:
         QList<Issue> issues;
     };
     static SpeedEditorRuntimeAdmission prepare(const QJsonObject &committedProfile,
-            Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds) {
+            Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds,
+            bool nativeTapAvailable=false) {
         SpeedEditorRuntimeAdmission plan;
         Bindings bindings(committedProfile,eligibility);
         const auto references=speedEditorAssignmentReferences(committedProfile);
@@ -39,7 +40,7 @@ public:
             const auto role=bindings.role(key);
             if(role==Bindings::Role::Actions) {
                 entry.press=bindings.resolve(key,"press");
-                if(entry.press.kind==Bindings::Kind::Native)
+                if(entry.press.kind==Bindings::Kind::Native && !nativeTapAvailable)
                     reject("native-press-unavailable","This button still needs a native single press. Assign a single press or explicitly clear it.","press");
             }
             if(role!=Bindings::Role::Modifier)for(const auto &ref:references) {
