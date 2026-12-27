@@ -44,15 +44,15 @@ struct MarkerBoxContent {
         for(const auto &name:columns.keys())if(!result.contains(name))result.append(name);
         return result;
     }
-    QString display(const MarkerBoxFields &selection) const {
-        QStringList lines;
+    QString timeRow(const MarkerBoxFields &selection) const {
         const auto start=selection.includes("Start TC")?text.time:QString{};
         const auto end=selection.includes("End TC")?columns.value("End TC"):QString{};
-        if(!start.isEmpty() && !end.isEmpty())lines.append(start+"  –  "+end);
-        else if(!start.isEmpty() || !end.isEmpty())lines.append(start+end);
-        const MarkerText body{{},selection.includes("Name")?text.name:QString{},
-                               selection.includes("Notes")?text.notes:QString{}};
-        if(!body.combined().isEmpty())lines.append(body.combined());
+        return !start.isEmpty() && !end.isEmpty()?start+"  –  "+end:start+end;
+    }
+    QString display(const MarkerBoxFields &selection) const {
+        QStringList lines;
+        if(selection.includes("Name") && !text.name.isEmpty())lines.append(text.name);
+        if(selection.includes("Notes") && !text.notes.isEmpty())lines.append(text.notes);
         for(const auto &name:fields()) {
             if(name=="Start TC" || name=="End TC" || name=="Name" || name=="Notes")continue;
             if(selection.includes(name) && !columns.value(name).isEmpty())lines.append(name+"  "+columns.value(name));

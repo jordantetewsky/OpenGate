@@ -25,6 +25,7 @@ public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
         move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){boxes.relocated(from,to);};
+        boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
         previewOrder.changed=[this]{schedule(true);};
         if(auto *activity=NativeCommandActivity::shared())
             historyToken=activity->subscribeActions(this,[this](QAction *action) {
@@ -169,7 +170,10 @@ protected:
             schedule(true);
             QTimer::singleShot(120,this,[this,token]{move.expire(token);});
         }
-        if(type==QEvent::Hide && widget->objectName()=="UiTagNote" && layer)layer->preview({},nullptr);
+        if(type==QEvent::Hide && widget->objectName()=="UiTagNote" && layer) {
+            layer->preview({},nullptr);
+            if(boxes.active())schedule(true);
+        }
         if(type==QEvent::Show && widget->objectName()=="UiTagNote") {
             prepareDialog(*widget);
             return false;
@@ -248,6 +252,28 @@ private:
         if(!surface)return nullptr;
         const auto views=surface->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?views.first():nullptr;
+    }
+    void openBoxEditor(const MarkerAnchor &anchor) {
+        if(!layer || !activeView || !boxes.contains(anchor) || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+        auto *surface=NativeEditMarkerProjection(activeView).surface();
+        if(surface!=layer->parentWidget() || !surface->isVisible())return;
+        for(const auto &marker:layer->current().markers) {
+            if(marker.anchor.key()!=anchor.key())continue;
+            const auto local=(marker.head.isEmpty()?marker.visibleDuration:marker.head).center().toPoint();
+            const auto global=surface->mapToGlobal(local);
+            const auto target=layer->markerAt(global);
+            if(!target || target->anchor.key()!=anchor.key())return;
+            QPointer<QWidget> receiver=surface;
+            for(auto type:{QEvent::MouseButtonPress,QEvent::MouseButtonRelease,
+                           QEvent::MouseButtonDblClick,QEvent::MouseButtonRelease}) {
+                if(!receiver)return;
+                QMouseEvent event(type,local,receiver->mapTo(receiver->window(),local),global,Qt::LeftButton,
+                                  type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,
+                                  Qt::NoModifier,Qt::MouseEventSynthesizedByApplication);
+                QApplication::sendEvent(receiver,&event);
+            }
+            return;
+        }
     }
     void openEditor(const MarkerColorSelection &selection,const MarkerAnchor &anchor) {
         QTimer::singleShot(0,this,[this,selection,anchor]{
@@ -357,7 +383,10 @@ private:
             pending=false;
             const auto region=std::exchange(paintDamage,QRegion{});
             if(!dirty && layer && activeView && activeView->isVisible() && !move.active() &&
-               NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region))return;
+               NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region)) {
+                if(boxes.active())boxes.occlusion(layer->current());
+                return;
+            }
             refresh(std::exchange(dirty,false));
         });
     }
@@ -402,7 +431,13 @@ private:
         if(!surface)return;
         if(!layer) {
             layer=new MarkerPaintLayer(surface,records,&audit);
-            if(page=="edit")hover=new MarkerHover(*layer);
+            if(page=="edit") {
+                hover=new MarkerHover(*layer);
+                hover->alreadyOpen=[this](const MarkerAnchor &anchor){return boxes.contains(anchor);};
+                hover->grabbed=[this](const MarkerProjection &marker,QPoint position){
+                    if(layer)boxes.promote(*layer,marker,position);
+                };
+            }
         }
         if(previewTimeline!=timeline || (force && previewOrder.project().isNull())) {
             previewTimeline=timeline;

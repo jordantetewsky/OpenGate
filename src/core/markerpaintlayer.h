@@ -181,6 +181,10 @@ public:
             return;
         }
     }
+    ColorPreset boxPaint(const MarkerProjection &marker) {
+        const auto record=paintFor(marker);
+        return record?record->paint:MarkerColorCommands::unknown();
+    }
     QColor accent(const MarkerProjection &marker) {
         const auto record=paintFor(marker);
         if(!record)return QColor(140,144,152);

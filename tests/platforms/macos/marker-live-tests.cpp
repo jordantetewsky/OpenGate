@@ -41,6 +41,14 @@ static void markerFields() {
     frame.markers.append(item);
     assert(!NativeMarkerBoxes::resolve(row,frame,"timeline"));
     const auto clock=MarkerTimecode::parse("00:09:06:11",24);
+    auto timed=item;
+    timed.anchor.frame=13115;
+    timed.text.time=values[2];
+    timed.frameCount=206*24;
+    const auto inferred=NativeMarkerBoxes::fields(timed,0);
+    assert(inferred.columns["Duration"]=="00:03:26:00" && inferred.columns["End TC"]==values[3]);
+    timed.text.time.clear();
+    assert(NativeMarkerBoxes::fields(timed,0).text.time.isEmpty());
     assert(clock && clock->end("00:09:06:11",206*24)=="00:12:32:11");
     const auto drop=MarkerTimecode::parse("01:00:59;29",30);
     assert(drop && drop->end("01:00:59;29",2)=="01:01:00;03");

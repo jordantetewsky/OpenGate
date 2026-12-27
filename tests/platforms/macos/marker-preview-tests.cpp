@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/markerhover.h"
+#include "../../../src/core/markerboxsession.h"
 #include "../../../src/core/timelineinputrouter.h"
 #include <QTemporaryDir>
 #include <cassert>
@@ -104,5 +105,44 @@ int main(int argc,char **argv) {
     app.processEvents();
     assert(box->toPlainText()=="00:00:14:07\nScene marker /// Native help");
     assert(!QToolTip::isVisible());
+    point.text=MarkerText::fromTooltip("00:00:14:07\nScene marker\nNative help");
+    frame.markers={point};
+    layer.present(frame);
+    hover.refresh();
+    help({110,10});
+    QPoint dropped;
+    MarkerBoxSession session(temp.filePath("fields.json"));
+    MarkerFrameAxis axis;
+    axis.observe(1,112,101,200);
+    session.present(&surface,"timeline",frame.tracks,axis);
+    MarkerBox *pinned=nullptr;
+    hover.grabbed=[&](const MarkerProjection &marker,QPoint position){
+        assert(marker.anchor.key()==point.anchor.key() && marker.text.time=="00:00:14:07");
+        dropped=position;
+        pinned=session.open(marker.anchor,{marker.text,{}},layer.accent(marker));
+        pinned->setPaint(layer.boxPaint(marker));
+        pinned->dropped(position);
+    };
+    const auto origin=box->mapToGlobal({});
+    const QPoint delta(90,70);
+    QMouseEvent down(QEvent::MouseButtonPress,{5,5},origin+QPoint(5,5),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove,{5,5},origin+delta+QPoint(5,5),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent up(QEvent::MouseButtonRelease,{5,5},origin+delta+QPoint(5,5),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(box->viewport(),&down);
+    app.sendEvent(box->viewport(),&move);
+    app.sendEvent(box->viewport(),&up);
+    assert(dropped==origin+delta && !box->isVisible());
+    assert(pinned && pinned->isVisible() && pinned->pos()==QPoint(196,90));
+    axis.x+=32;
+    session.present(&surface,"timeline",frame.tracks,axis);
+    assert(pinned->pos()==QPoint(228,90));
+    MarkerAnchor edited;
+    session.edit=[&](MarkerAnchor owner){edited=owner;};
+    auto *body=pinned->findChild<QTextEdit *>("openGateMarkerBoxText");
+    QMouseEvent edit(QEvent::MouseButtonDblClick,{5,5},body->mapToGlobal({5,5}),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    app.sendEvent(body->viewport(),&edit);
+    assert(edited.key()==point.anchor.key());
+    session.remove(point.anchor.frame);
+    assert(session.empty() && !pinned->isVisible());
     std::puts("Marker preview passed: stock band, handles, point, range, wrapped notes, drag, clipped range and scroll.");
 }
