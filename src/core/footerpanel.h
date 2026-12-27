@@ -94,6 +94,8 @@ protected:
                 shown=!nativeFooter->isHidden();publish();
             }
             if(widget && widget->objectName()=="workspaceShowPanel")nativeCaller=qobject_cast<QMenu *>(widget);
+            if(widget && type==QEvent::Show && widget->objectName()=="buttonConformPanel" &&
+               nativeFooter && nativeFooter->isAncestorOf(widget))schedule();
             if(widget && (widget==nativeFooter || widget->objectName()=="m_PageSwitcherContainer" || widget->objectName()=="frameControlPanelMiddle" || widget->isWindow() || widget->objectName().startsWith("WStackPage_") || widget->objectName()=="workspaceShowPanel"))schedule();
         }
         return false;

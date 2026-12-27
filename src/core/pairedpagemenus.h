@@ -28,7 +28,7 @@ public:
            type!=QEvent::ActionChanged && type!=QEvent::Show)return;
         auto *menu=qobject_cast<QMenu *>(object);
         if(!menu && !qobject_cast<QMenuBar *>(object))return;
-        if(menu && menu!=show && menu!=change && !isPageMenu(label(menu->title())) &&
+        if(menu && menu!=show && menu!=change && !isPageMenu(menuName(*menu,menu->title())) &&
            label(menu->title())!="Workspace" && menu->objectName()!="workspace")return;
         pending=true;
         QTimer::singleShot(0,this,[this]{pending=false;refresh();});
@@ -43,17 +43,22 @@ private:
     static bool isPageMenu(const QString &name) {
         return name=="Show Page" || name=="Switch to Page";
     }
+    static QString menuName(const QMenu &menu,const QString &title) {
+        if(menu.objectName()=="workspaceShowPage" || menu.menuAction()->objectName()=="workspaceShowPage")
+            return "Show Page";
+        return label(title);
+    }
     void refresh() {
         if(!root || !insert)return;
         for(auto *bar:root->findChildren<QMenuBar *>()) {
             for(auto *action:bar->actions()) {
-                if(label(action->text())!="Workspace" || !action->menu())continue;
+                if(!action->menu() || (label(action->text())!="Workspace" && action->menu()->objectName()!="workspace"))continue;
                 for(auto *child:action->menu()->actions()) {
-                    if(child->menu())bind(child->menu(),label(child->text()));
+                    if(child->menu())bind(child->menu(),menuName(*child->menu(),child->text()));
                 }
             }
         }
-        if(!show || !change)for(auto *menu:root->findChildren<QMenu *>())bind(menu,label(menu->title()));
+        if(!show || !change)for(auto *menu:root->findChildren<QMenu *>())bind(menu,menuName(*menu,menu->title()));
     }
     void bind(QMenu *menu,const QString &name) {
         if(!isPageMenu(name))return;
@@ -71,7 +76,7 @@ private:
     void populate(QMenu &menu,bool visibility) {
         const auto actions=menu.actions();
         for(int i=0;i<actions.size();++i) {
-            if(label(actions[i]->text())!="Edit")continue;
+            if(label(actions[i]->text())!="Edit" && !(visibility && actions[i]->objectName()=="workspaceShowPageEdit"))continue;
             if(visibility && nativeVisibility)nativeVisibility(actions[i]);
             insert(menu,actions.value(i+1),visibility);
             return;

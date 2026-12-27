@@ -75,17 +75,19 @@ int main(int argc,char **argv){
  };
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=QString(id)=="buttonConformPanel" ? new PageButton(id,footer) : new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
  auto showPage=workspace->addMenu("Show Page");
+ showPage->setObjectName("workspaceShowPage");
  auto *showPageLink=showPage->menuAction();
  auto switchPage=workspace->addMenu("Switch to Page");
  switchPage->addAction("Edit");
  switchPage->addAction("Fusion");
  auto showEdit=showPage->addAction("Edit");
+ showEdit->setObjectName("workspaceShowPageEdit");
  showEdit->setCheckable(true);
- showEdit->setChecked(true);
+ // Simulate Resolve restoring its own Edit preference before OpenGate attaches.
+ showEdit->setChecked(!restart);
  showPage->addAction("Fusion");
  auto edit=footer->findChild<QPushButton *>("buttonConformPanel");
  edit->setCheckable(true);
- QObject::connect(showEdit,&QAction::toggled,edit,&QWidget::setVisible);
  QObject::connect(edit,&QPushButton::clicked,pageStack,[&]{pageStack->setCurrentWidget(page);});
  auto navigation=workspace->addAction("Show Page Navigation");navigation->setCheckable(true);navigation->setChecked(true);QObject::connect(navigation,&QAction::toggled,footer,&QWidget::setVisible);
  // Native Index can be visible only during its selector activation, then
@@ -123,8 +125,9 @@ int main(int argc,char **argv){
  if(restart && qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT")) {
   auto key=footer->findChild<QAbstractButton *>("openGatePage_edit");
   auto toggle=showPage->findChild<QAction *>("openGateShowEditPage");
-  check(key && key->isHidden() && toggle && !toggle->isChecked() && binding->active(),
-        "fresh process remembers hidden OpenGate separately from the working layout");
+  check(key && key->isHidden() && toggle && !toggle->isChecked() && binding->active() &&
+        edit->isHidden() && !showEdit->isChecked(),
+        "fresh process applies the restored native Edit choice and saved OpenGate choice independently");
   return failures?1:0;
  }
  if(restart){
@@ -176,9 +179,18 @@ int main(int argc,char **argv){
   showEdit->trigger();settle();
   check(edit->isHidden() && key->isVisible() && key->isChecked(),"OpenGate can be the only Edit button");
   edit->show();
-  component<Unbound::FooterPanel>(&controls)->refreshEditEntry();
+  settle();
   check(edit->isHidden() && key->isVisible(),"a native refresh does not revive a hidden Edit symbol");
+  toggle->trigger();settle();
+  check(edit->isHidden() && key->isHidden() && binding->active(),"both Edit symbols can be hidden without leaving the workspace");
   showEdit->trigger();settle();
+  check(edit->isVisible() && key->isHidden() && binding->active(),"restoring Edit alone preserves the hidden key");
+  navigation->trigger();settle();
+  check(!footer->isVisible() && showEdit->isChecked() && !toggle->isChecked(),"hiding the bar preserves individual page choices");
+  navigation->trigger();settle();
+  check(footer->isVisible() && edit->isVisible() && key->isHidden(),"showing the bar restores the chosen buttons");
+  toggle->trigger();settle();
+  check(edit->isVisible() && key->isVisible() && binding->active(),"both buttons can be restored independently");
   QPointer<QWidget> sharedMonitor;
   QRect managedFrame,nativeFrame;
   const auto monitorDoor=[&]{return main.findChild<QToolButton *>("openGateToolbarDoor_openGateGestureMonitor");};
@@ -347,11 +359,16 @@ int main(int argc,char **argv){
   auto *late=separate.findChild<QAction *>("openGateShowEditPage");
   check(late && separate.actions().value(1)==late && late->isChecked(),"late submenu linked by parent action");
   separate.clear();
-  separate.addAction("Edit")->setCheckable(true);
+  auto *rebuiltEdit=separate.addAction("Montage");
+  rebuiltEdit->setObjectName("workspaceShowPageEdit");
+  rebuiltEdit->setCheckable(true);
+  rebuiltEdit->setChecked(true);
   separate.addAction("Fusion");
   QMetaObject::invokeMethod(&separate,"aboutToShow");
   check(separate.actions().size()==3 && separate.actions()[1]->objectName()=="openGateShowEditPage",
         "a rebuilt submenu restores one checkbox before display");
+  rebuiltEdit->trigger();settle();
+  check(edit->isHidden() && key->isVisible(),"the native Edit action ID controls visibility after a menu rebuild");
   workspace->removeAction(link);
   workspace->addAction(showPageLink);
   settle();
@@ -408,6 +425,8 @@ int main(int argc,char **argv){
   settle(1800);
   check(page->isVisible() && binding->active() && key->isChecked(),"key enters Edit from another page");
   toggle->trigger();settle();
+  showEdit->trigger();settle();
+  check(edit->isHidden() && key->isHidden() && binding->active(),"both hidden before restart");
   QProcess child;
   child.setProgram(app.applicationFilePath());
   child.setArguments({"--restart-check"});
