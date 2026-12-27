@@ -1,3 +1,39 @@
+## December 26 integrated Mac helper bb2b499a
+
+The clean integration/dec26-candidate build used input customization and
+produced an arm64 and x86_64 helper. Codesign verification passed. SHA-256
+`7d3984bb3cd6cbe6c6d80b2e5a322ac38b07eea4e50c31a59c35ee4b89c242b8`.
+The installed build is a97fa313. See the [live checklist](opengate-dec26-candidate-checklist.md).
+
+The paired Edit fixture passed on the integration tree before the preview
+member rename. The earlier numbered entry results below remain the baseline.
+The timeline profile dropdown selected a saved profile, updated its label and
+restored Native. The Qt reference comparison checked the red playhead and
+old-pixel restoration on both Edit presentations. Live pointer gestures,
+GPU rendering, actual playback, Fairlight transitions and hardware are open.
+
+The change from 802820d4 covers 28 files. The Mac adapter follows the active
+timeline to the root media-pool folder. MarkerPreviewOrder owns the local
+project choice. The old global duration order reader and writer were removed.
+New projects start with Name /// Notes. Both wheels retain separate saved
+direction and Flick settings, with Flick on when unset. The shared painter
+uses the cached order and the existing marker store owns paint and overrides.
+The marker fixture passed two-project reload, root lookup, band rendering
+and movement of a custom marker. This lookup needs a live 21.1.1 project.
+
+ManagedPanelSession leases the Mixer minimum through MixerWidthAllowance.
+The headless fixture verified one track and one fixed bus at 135 points
+and restoration of native constraints. The native-window suite compiled
+and skipped execution while Resolve was running. Windows remains untested.
+
+The physical key inventory replaces the six-button list and the duplicate
+keyboard delivery table. The Mac routing adapter owns native event capture
+and the shared session resolves saved gestures. The fixture passed four runs
+for 40 controls, including 11 held operations and four single-only buttons.
+The command and admission fixtures passed. SHTL, JOG and SCRL change native
+mode without paired queue edges. Page-specific native actions and actual
+physical execution on Cut and Edit remain open. No live device pass is claimed.
+
 ## December 26 integrated Mac helper 27961b5b
 
 Built the clean integration/dec26-candidate revision with input customization

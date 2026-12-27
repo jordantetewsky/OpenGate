@@ -18,7 +18,7 @@ the end. Times below are elapsed from the start of each recording.
 - [ ] **1e** Open Marker Lines. **Show Marker Lines** is a separate switch. **Thickness** is one inline slider from 1–6 px, default 1, with a visible value. Toggle lines off and back on to verify the thickness survives.
 - [ ] **1f** Check **Style → Solid / Dashed / Dotted** and **Layer → Behind Clips / Above Clips / Above Playhead**. Each submenu contains only its own choices.
 - [ ] **1g** Check **Duration Tint** and **Tint Opacity**. Default opacity is 15% on fresh settings. Existing settings survive updates. Changing opacity visibly affects the timeline.
-- [ ] **1h** Check **Marker Lines → Duration Preview → Name then Notes / Notes then Name**. The two choices are exclusive. The preview changes immediately.
+- [ ] **1h** Check **Marker Lines → Duration Preview → Name /// Notes / Notes /// Name**. Switch the order in project A and open another timeline in A. Choose the opposite order in project B. Return to A, rename it and restart Resolve. Verify both projects retain their choices and that the wheel settings stay shared.
 
 ## 2. Marker Wheel and Clip Color Wheel
 
@@ -29,7 +29,7 @@ the end. Times below are elapsed from the start of each recording.
 - [ ] **2c** Playhead centers the wheel on the actual red line. Move the playhead off center, scroll, zoom and repeat. Check both clip selection paths. Test the fallback with the playhead offscreen.
 - [ ] **2d** Timeline Center uses the visible track area, excluding headers, toolbar and scrollbars. Compare normal, floating and backtick-expanded timelines. Restore and repeat at another panel scale.
 - [ ] **2e** Each wheel has **Mouse Scroll Direction → Normal / Reversed**. Test a physical mouse in both directions. Reversing the mouse leaves trackpad direction and the other wheel alone.
-- [ ] **2f** Each wheel has a **Flick** switch. Test mouse and trackpad with it on and off. Check that a quick flick advances the palette and that turning it off stops extra travel. Verify one confirmation on release.
+- [ ] **2f** Each wheel has a **Flick** switch. Fresh preferences default to on. Test mouse and trackpad with it on and off. Check that a quick flick advances the palette and that turning it off stops extra travel. Verify one confirmation on release.
 - [ ] **2g** **Marker Wheel → Open marker dialog after selection** is a checkbox. Proposed default is off. With it on, release after picking a color. Confirm the color first, then open the editor for that exact marker. Test adding and editing, including a duration marker. Escape or cancel opens no editor. Clip Color Wheel has no such option.
 - [ ] **2h** Both wheels appear in Gesture Monitor with matching swatch, category, name and direction. Check keyboard and trackpad activation, cancel, release and Keep last mapped tool visible.
 - [ ] **2i** Reopen Resolve and verify both sets of preferences. Check the wheel using a keyboard shortcut, a mapped gesture and any supported hardware entry point.
@@ -95,34 +95,48 @@ the end. Times below are elapsed from the start of each recording.
 - [ ] **7g** Under Speed Editor → OpenGate UI, assign **Timeline Zoom** to **Hold**. Set Press to an explicit command or Disabled. Keep the direction slots at Native. Hold the button and turn the dial right, left and right again. Verify release, reversed mappings with **Timeline Zoom In / Out**, and both Edit layouts. Check the supported buttons individually.
 - [ ] **7h** Transfer a saved Trackpad preset to a clean Mac. Check **Keyboard & Panels Customization → Trackpad Physics → Set up this Mac**. Import the preset, enable Trackpad Physics locally and check Gesture Monitor. Verify normal two-finger scrolling and any macOS desktop gestures separately.
 
+- [ ] **7i** In OpenGate at 100%, narrow the Mixer to one track plus the bus. Check the controls, horizontal scrolling and the gray margin with one and several tracks. Expand, restore, detach and return to Original Edit. Verify native widths return.
+
 ## Evidence log
 
-- Installed comparison build `a97fa313`. The integrated Mac helper `27961b5b` compiled with input customization enabled and passed signature verification. Installation and live acceptance remain pending.
+- Installed comparison build `a97fa313`. See the [candidate audit](opengate-task-audit-20261020.md) for build and fixture results. Installation and live acceptance remain pending.
 - The [native workspace acceptance flow](opengate-native-entry-flow-acceptance.md)
   remains the regression check for the assembled workspace, including direct title
   dragging, flat Panels, pinned bands, unsaved state, restart and Native return.
-- **Open design choices** include the default for opening the editor, the offscreen
-  playhead fallback and flick travel.
-- Marker menu and preview changes passed the macOS marker-paint fixture.
-  The integrated fixture measured 2.01, 4.47 and 5.14 ms p95 for 24 solid, dashed
-  and dotted gradients respectively. These are synthetic paint timings.
+- The marker editor option defaults to off. Both wheels default to Flick on and
+  preserve explicit saved settings. The wheel fixtures exercised independent
+  mouse reversal, momentum and contact samples.
+- The marker menu fixture checked both preview orders, two project IDs, a
+  reopened store, nested folders, expired links, a cycle and changed band pixels.
+  The Mac adapter uses the media-pool root UUID on Resolve 21.1.1. Verify the
+  lookup with live projects. An unavailable ID disables the menu.
+- The marker paint fixture measured 1.451, 2.245 and 3.941 ms p95 for 24 solid,
+  dashed and dotted gradients respectively. These are synthetic paint timings.
 - **1–4** Menu, wheel, keyboard context, marker paint and native field fixtures
   cover the new controls, saved preferences, field order, range edges and alignment.
   The Fairlight projection fixture covers a partially visible duration. Verify the
   actual page transition, marker dialog, rapid M, hover and native drag in Resolve.
-- **5** The 80-track, 9,600-clip fixture measured 40.50 ms cached versus 94.67 ms
-  for the previous path across 25 frames. Check actual input latency and playback
+- **5** The 80-track, 9,600-clip fixture measured 41.73 ms cached versus 96.25 ms
+  for the previous path across 25 frames. The Qt viewport fixture compared the
+  original scene with Original Edit pixel for pixel. Both Edit layouts drew the
+  playhead over a colored clip and cleared its old position. Check actual input latency and playback
   with the same project and settings. Native GPU rendering remains open.
 - **6** Mapped drag fixtures exercised scaled and Original Edit swipes, rotations,
   reversal, release and modifier transitions. Test the actual V1 drop, linked
   movement, independent audio and the Gesture Monitor on hardware.
 - **7** The paired workspace fixture exercised Switch to Page with the key hidden,
-  Native return and restoring an unsaved layout. The physical transport currently
-  admits Smart Insert, Append, Ripple Overwrite, Close Up, Place on Top and Source
-  Overwrite. The device fixture simulates button edges and jog steps. Full hardware
-  coverage, native single-press passthrough for mixed assignments and the live
-  keyboard catalog remain open. Existing track selectors stay in use pending
-  comparison with Fairlight hit targets.
+  Native return, restoring an unsaved layout and switching a saved Speed Editor
+  profile back to Native through the timeline dropdown. Existing track selectors
+  stay in use pending comparison with Fairlight hit targets.
+- The Speed Editor fixture exercised 25 paired controls, 11 held operations
+  and four single-press controls. The command fixture covered double press,
+  modifier chords, bidirectional zoom and native tap fallback for paired keys.
+  SHTL, JOG and SCRL still require a separate capture path. Video Only, Audio
+  Only, Ripple Delete and Stop/Play support single presses only. Verify physical
+  delivery and the live command catalog on Cut and Edit.
+- The headless Mixer fixture checked 67 points per strip, a one-point divider
+  and restoration of the 201-point native minimum. Resolve was open during the
+  native-window session check, so that suite compiled and skipped execution.
 - To move mappings between Macs, use **Export Saved Preset** and **Import Preset**
   in the corresponding profile menu. Select the imported preset. Enable Trackpad
   Physics locally. The receiving Mac keeps its own global switches. Its Resolve
