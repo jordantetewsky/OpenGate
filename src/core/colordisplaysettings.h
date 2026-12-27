@@ -65,6 +65,7 @@ class ColorDisplaySettings : public QObject {
         markerInput=Wheel::read(root["markerInput"].toObject());
         clipInput=Wheel::read(root["clipInput"].toObject());
         dialogAfterSelection=root["markerDialogAfterSelection"].toBool(false);
+        includeRulerMarkers=root["includeRulerMarkersInAllTracks"].toBool(true);
     }
     bool texturesEnabled() const {
         return textures;
@@ -82,6 +83,14 @@ class ColorDisplaySettings : public QObject {
     int clipWheel() const {return clipPlacement;}
     Wheel wheelInput(bool marker) const {return marker?markerInput:clipInput;}
     bool openMarkerDialog() const {return dialogAfterSelection;}
+    bool rulerMarkersInAllTracks() const {return includeRulerMarkers;}
+    QString setRulerMarkersInAllTracks(bool enabled) {
+        if(enabled==includeRulerMarkers)return {};
+        includeRulerMarkers=enabled;
+        const auto error=save(textures,line);
+        if(!error.isEmpty())includeRulerMarkers=!enabled;
+        return error;
+    }
     QString setWheelInput(bool marker,Wheel next) {
         auto &wheel=marker?markerInput:clipInput;
         const auto previous=wheel;
@@ -137,6 +146,7 @@ class ColorDisplaySettings : public QObject {
                                       {"markerInput",markerInput.json()},
                                       {"clipInput",clipInput.json()},
                                       {"markerDialogAfterSelection",dialogAfterSelection},
+                                      {"includeRulerMarkersInAllTracks",includeRulerMarkers},
                                       {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style,
                                                                          next.layer,next.tint,next.opacity}.json()}})
                 .toJson();
@@ -173,5 +183,6 @@ class ColorDisplaySettings : public QObject {
     int clipPlacement=-1;
     Wheel markerInput,clipInput;
     bool dialogAfterSelection=false;
+    bool includeRulerMarkers=true;
 };
 } // namespace Unbound

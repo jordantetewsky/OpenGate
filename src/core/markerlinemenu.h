@@ -5,6 +5,7 @@
 #include "markerprevieworder.h"
 #include "markercolorcommands.h"
 #include "markeroptionsmenu.h"
+#include "markerselectionmenu.h"
 #include <QActionGroup>
 #include <QMenu>
 #include <QSlider>
@@ -75,6 +76,7 @@ public:
     }
     static void wheels(QMenu &parent,ColorDisplaySettings &display) {
         QPointer<ColorDisplaySettings> settings=&display;
+        MarkerSelectionMenu::install(parent,display);
         auto *marker=wheelMenu(parent,"Marker Wheel");
         auto *clip=wheelMenu(parent,"Clip Color Wheel");
         choices(*marker,"Appear at",{"Playhead","Cursor","Timeline Center"},display.markerLine().placement,[settings](int i){

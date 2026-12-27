@@ -16,6 +16,21 @@ public:
     explicit NativeEditMarkerProjection(QGraphicsView *root)
         :root(root),viewport(dynamic_cast<TimelineContentViewport *>(root->parentWidget())) {}
     QWidget *surface() const {return viewport?viewport->presentation():root->viewport();}
+    QRectF clipBounds(const TimelineClipSelection::Clip &clip) const {
+        if(!clip.object || !clip.surface)return {};
+        const auto scene=TimelineClipSelection::rootBounds(root,clip.surface,clip.object->sceneBoundingRect());
+        return viewport?viewport->unclippedTrackBounds(scene):root->viewportTransform().mapRect(scene);
+    }
+    std::optional<qint64> rulerCursor(const QString &timeline) const {
+        MarkerFrameAxis axis;
+        const auto current=collect(timeline,&axis);
+        const auto cursor=current.playhead.intersected(current.tracks);
+        if(cursor.isEmpty() || !axis.valid)return {};
+        const auto x=cursor.boundingRect().center().x();
+        if(auto frame=axis.frame(x))return frame;
+        // A lone point marker needs only an ordering comparison.
+        return x<=axis.x+.5?axis.origin:axis.origin+1;
+    }
     QRegion playhead(const QList<QGraphicsItem *> &items) const {
         QRegion result;
         for(auto *item:items) {

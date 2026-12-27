@@ -24,24 +24,26 @@ inline std::uintptr_t weakTarget(std::uintptr_t handle, quint8 expiredMask = 1) 
 
 // Resolve's active timeline controller is shared by its pages. Follow the same
 // document sequence as the native Fairlight Change Track Color command.
-inline QPointer<QObject> sequence() {
-    if (!qApp || QThread::currentThread() != qApp->thread()) return {};
-    const auto types = MacNativeColorDocumentTypes::resolve();
-    if (!types) return {};
+inline std::uintptr_t sequenceHandle(const MacNativeColorDocumentTypes::Types &types) {
+    if (!qApp || QThread::currentThread() != qApp->thread()) return 0;
     static const auto exportedState = std::uintptr_t(dlsym(RTLD_MAIN_ONLY,
         "_ZZN11BtSingletonI9UiServiceE8GetStateEvE7s_State"));
-    const auto state = types->serviceState ? types->slide + types->serviceState : exportedState;
+    const auto state = types.serviceState ? types.slide + types.serviceState : exportedState;
     const auto service = state ? pointerAt(state + 8) : 0;
-    if (!service || pointerAt(service) != types->slide + types->serviceVtable) return {};
+    if (!service || pointerAt(service) != types.slide + types.serviceVtable) return 0;
     const auto controller = pointerAt(service + 0x48);
-    if (!controller) return {};
-    const auto timeline = weakTarget(pointerAt(controller + 0x28), types->expiredMask);
-    if (timeline && pointerAt(timeline) != types->slide + types->timelineVtable) return {};
-    const auto address = timeline ? weakTarget(pointerAt(timeline + 0x118), types->expiredMask)
-                                  : weakTarget(pointerAt(controller + 0x30), types->expiredMask);
-    if (!address || pointerAt(address) != types->slide + types->sequenceVtable)
-        return {};
-    return reinterpret_cast<QObject *>(address);
+    if (!controller) return 0;
+    const auto timeline = weakTarget(pointerAt(controller + 0x28), types.expiredMask);
+    if (timeline && pointerAt(timeline) != types.slide + types.timelineVtable) return 0;
+    const auto handle = pointerAt(timeline ? timeline + 0x118 : controller + 0x30);
+    const auto address = weakTarget(handle,types.expiredMask);
+    return address && pointerAt(address)==types.slide+types.sequenceVtable ? handle : 0;
+}
+
+inline QPointer<QObject> sequence() {
+    const auto types = MacNativeColorDocumentTypes::resolve();
+    if (!types) return {};
+    return reinterpret_cast<QObject *>(weakTarget(sequenceHandle(*types),types->expiredMask));
 }
 
 enum class TrackKind { Video, Audio, Subtitle };

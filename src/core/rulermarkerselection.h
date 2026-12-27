@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "markerpaintstore.h"
+#include <QSet>
+
+namespace Unbound {
+// The native commands can be invoked from a menu, a preset or a gesture.
+// Keep frame membership independent of the physical keys and of ripple mode.
+class RulerMarkerSelection {
+public:
+    enum class Direction {Forward,Backward};
+    static std::optional<Direction> direction(const QString &sources) {
+        for(const auto &source:sources.split(" | ")) {
+            if(source=="timelineSelectClipsForwardSelectAllAfter" || source=="editSelectClipsSelectAllAfter")
+                return Direction::Forward;
+            if(source=="timelineSelectClipsBackwardSelectAllBefore" || source=="editSelectClipsSelectAllBefore")
+                return Direction::Backward;
+        }
+        return {};
+    }
+    void select(const QString &sequence,Direction side,qint64 cursor,const QSet<qint64> &ruler) {
+        timeline=sequence;
+        frames.clear();
+        for(auto frame:ruler)
+            if((side==Direction::Forward)==(frame>=cursor))frames.insert(frame);
+    }
+    void clear() {timeline.clear();frames.clear();}
+    bool active(const QString &sequence) const {return !timeline.isEmpty() && sequence==timeline;}
+    bool contains(const MarkerAnchor &anchor) const {
+        return anchor.clip.isEmpty() && active(anchor.timeline) && frames.contains(anchor.frame);
+    }
+    bool toggle(const MarkerAnchor &anchor) {
+        if(!anchor.valid() || !anchor.clip.isEmpty())return false;
+        if(timeline.isEmpty())timeline=anchor.timeline;
+        if(!active(anchor.timeline))return false;
+        if(!frames.remove(anchor.frame))frames.insert(anchor.frame);
+        return true;
+    }
+    bool replace(const MarkerAnchor &anchor) {
+        if(!anchor.valid() || !anchor.clip.isEmpty())return false;
+        clear();
+        return toggle(anchor);
+    }
+    enum class Click {Unchanged,Changed,Consumed};
+    Click press(const MarkerAnchor *marker,Qt::KeyboardModifiers modifiers,bool inTracks,bool selectedClip) {
+        if(marker && marker->clip.isEmpty()) {
+            if(modifiers==Qt::ShiftModifier && toggle(*marker))return Click::Consumed;
+            if(modifiers==Qt::NoModifier && replace(*marker))return Click::Changed;
+        } else if(modifiers==Qt::NoModifier && inTracks && !selectedClip && !frames.isEmpty()) {
+            clear();
+            return Click::Changed;
+        }
+        return Click::Unchanged;
+    }
+    void relocate(const QString &sequence,const QSet<qint64> &from,qint64 delta) {
+        if(!active(sequence))return;
+        QSet<qint64> moved;
+        for(auto frame:from)if(frames.remove(frame))moved.insert(frame+delta);
+        frames.unite(moved);
+    }
+    static bool canMove(const QSet<qint64> &ruler,const QSet<qint64> &moving,qint64 delta) {
+        if(moving.isEmpty() || !delta || delta<INT32_MIN || delta>INT32_MAX)return false;
+        for(auto frame:moving) {
+            if(frame<0 || frame>INT32_MAX || !ruler.contains(frame))return false;
+            const auto destination=frame+delta;
+            if(destination<0 || destination>INT32_MAX ||
+               (ruler.contains(destination) && !moving.contains(destination)))return false;
+        }
+        return true;
+    }
+    const QSet<qint64> &selected() const {return frames;}
+private:
+    QString timeline;
+    QSet<qint64> frames;
+};
+}
