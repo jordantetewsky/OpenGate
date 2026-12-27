@@ -215,10 +215,12 @@ public:
         }
         menus.insert=[this](QMenu &menu,QAction *before,bool show){insertPage(menu,before,show);};
         menus.nativeVisibility=[this](QAction *action){
-            if(!action->isCheckable() || action==nativeVisibility)return;
+            if(!action->isCheckable())return;
+            if(action==nativeVisibility){sync();return;}
             if(nativeVisibility)disconnect(nativeVisibility,nullptr,this,nullptr);
             nativeVisibility=action;
             connect(action,&QAction::toggled,this,[this]{sync();});
+            sync();
         };
         menus.attach(main);
         if (pending && onEdit() && !managed() && !requested) {
