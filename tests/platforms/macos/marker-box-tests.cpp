@@ -115,6 +115,14 @@ int main(int argc,char **argv) {
     assert(box->isWindow() && box->pos()==floating);
     box->place(MarkerBox::Placement::Docked);
     assert(!box->isWindow() && box->x()==470);
+    session.clear();
+    session.present(&surface,"B",tracks,axis);
+    assert(session.savedFrames().isEmpty());
+    session.present(&surface,"A",tracks,axis);
+    assert(session.savedFrames()==QList<qint64>{100});
+    box=session.open(anchor,content,Qt::green);
+    assert(box->size()==QSize(530,115) && box->x()==470 && !box->isWindow());
+    text=box->findChild<QTextEdit *>("openGateMarkerBoxText");
     box->selectField("Notes",false);
     assert(!text->toPlainText().contains("WWW") && !MarkerBoxFields(path).includes("Notes"));
     box->close();
