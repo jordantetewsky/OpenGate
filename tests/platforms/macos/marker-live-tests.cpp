@@ -126,6 +126,10 @@ int main(int argc,char **argv) {
         MarkerPaintLayer layer(view.viewport(),store);
         auto initial=projection.collect("timeline");
         assert(!initial.playhead.isEmpty());
+        auto *guide=scene.addRect(500,50,2,350,Qt::NoPen,Qt::white);
+        guide->setZValue(10);
+        assert(projection.rulerPlayhead(QRect(80,40,720,380))==101);
+        delete guide;
         layer.present(initial);
         cursor->moveBy(30,0);
         const auto next=projection.playhead(scene.items());
@@ -231,6 +235,7 @@ int main(int argc,char **argv) {
         const auto forward=Selection::direction("native-shortcut:Z | timelineSelectClipsForwardSelectAllAfter");
         const auto backward=Selection::direction("editSelectClipsSelectAllBefore");
         assert(forward==Selection::Direction::Forward && backward==Selection::Direction::Backward);
+        assert(Selection::direction("editSelectClipsSelectAllAfter | editSelectClipsSelectAllBefore")==backward);
         assert(!Selection::direction("timelineVideoOptionsRippleTimelineMarkers"));
         assert(!Selection::direction("native-shortcut:Z"));
         Selection selection;
@@ -264,6 +269,25 @@ int main(int argc,char **argv) {
         assert(selection.press(nullptr,Qt::NoModifier,false,false)==Click::Unchanged);
         assert(selection.press(nullptr,Qt::NoModifier,true,false)==Click::Changed);
         assert(selection.selected().isEmpty());
+    }
+    {
+        QGraphicsScene scene;
+        auto *first=scene.addWidget(new QWidget);
+        auto *second=scene.addWidget(new QWidget);
+        MarkerFrameAxis before,after;
+        before.observe(100,120,101,200);
+        after.observe(100,80,101,200);
+        TimelineClipDisplacement motion({{first,{},QRectF(150.6,50,75,35)},
+                                          {second,{},QRectF(200.4,85,60,35)}},before);
+        TimelineClipDisplacement::Positions moved{{second,{},QRectF(180.4,85,60,35)},
+                                                   {first,{},QRectF(130.6,50,75,35)}};
+        assert(motion.measure(moved,after)==10);
+        moved[0].bounds.translate(-40,0);
+        assert(!motion.measure(moved,after));
+        moved[1].bounds.translate(-40,0);
+        assert(motion.measure(moved,after)==-10);
+        moved[1].bounds.setWidth(85);
+        assert(!motion.measure(moved,after));
     }
     std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover, native swatch spacing and ruler selection.");
 }

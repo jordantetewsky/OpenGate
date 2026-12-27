@@ -2,36 +2,12 @@
 #pragma once
 #include "markerbox.h"
 #include "markerpaintlayer.h"
+#include "markerframeaxis.h"
 #include <QPointer>
 #include <QHash>
 #include <utility>
 
 namespace Unbound {
-// Geometry comes from the same presentation as the marker heads. Use an
-// actual range or two distinct frames to measure the current zoom.
-struct MarkerFrameAxis {
-    qint64 origin=0;
-    qreal x=0,step=0;
-    bool valid=false;
-    void observe(qint64 frame,qreal position,int frames=1,qreal width=0) {
-        if(!valid) {
-            origin=frame;
-            x=position;
-            valid=true;
-        }
-        if(frames>1 && width>0)step=width/(frames-1);
-        else if(!step && frame!=origin)step=(position-x)/double(frame-origin);
-    }
-    std::optional<qreal> position(qint64 frame) const {
-        if(!valid || (frame!=origin && step<=0))return {};
-        return x+(frame-origin)*step;
-    }
-    std::optional<qint64> frame(qreal position) const {
-        if(step<=0 || !std::isfinite(position))return {};
-        return origin+qRound64((position-x)/step);
-    }
-};
-
 class MarkerBoxSession : public QObject {
 public:
     using Placement=MarkerBox::Placement;
