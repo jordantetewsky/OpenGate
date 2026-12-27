@@ -138,6 +138,7 @@ public:
         dragKey->changed=[=](int key) {
             draft->value.verticalDragKey=key;
             draft->changed();
+            assignments->reloadProfile();
             refreshDirty();
         };
         const auto edit=[=] {

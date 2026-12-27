@@ -92,6 +92,7 @@ private:
     ClipColorGesture picker;
     bool blockedUntilLift=false,continuousGesture=false;
     QString lastFailure,gesturePage,monitorAction,monitorDirection;
+    QString bindingSource,dragFailure;
     void cancel(bool stopPlayback=true){mouseDrag.finish(false);timer.stop();keyboardMode.finish();if(stopPlayback)playback.finish(false);playbackGesture=false;monitorCoasting=false;continuous.finish();pending=0;pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pendingCommand.clear();contactCount=0;gestureRouted=false;heldGesture=false;physics.stop();commands.end();contactEvidence.reset();}
     void prepareExtendEdit(){
         // A native Extend Edit must start with the current trim compound
@@ -216,6 +217,8 @@ private:
             }
             if(sample.fingers && !contactCount) {
                 frameSteps.reset();
+                bindingSource.clear();
+                dragFailure.clear();
                 gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;lastRouteJog=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
             const auto before=previousContact;previousContact=sample;
@@ -228,7 +231,8 @@ private:
             const bool navigationStep = delta && gestureRouted && !mouseDrag.active() &&
                 route(delta, sample.time);
             if(mouseDrag.active() && (sample.fingers!=dragContact.fingers || sample.identity!=dragContact.identity)) {
-                mouseDrag.finish();
+                const auto error=mouseDrag.finish();
+                if(!error.isEmpty())dragFailed(error);
                 physics.stop();
                 blockedUntilLift=sample.fingers!=0;
                 if(blockedUntilLift) {
@@ -247,8 +251,10 @@ private:
             if(TrackpadMonitorFeed::observed()){
                 if(sample.fingers)monitorCoasting=false;
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
-                TrackpadMonitorFeed::Frame frame{sample.x,sample.y,sample.fingers,ordinaryJog || blockedUntilLift?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection};
+                TrackpadMonitorFeed::Frame frame{sample.x,sample.y,sample.fingers,ordinaryJog || blockedUntilLift || !dragFailure.isEmpty()?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection};
                 frame.navigationStep = navigationStep;
+                frame.bindingSource=bindingSource;
+                frame.failure=dragFailure;
                 TrackpadMonitorFeed::publish(frame);
             }
             if(!contactCount && (playback.pausedForInput() || commands.usedCustom() || heldGesture || !lastRouteJog || keyboardMode.mode()!=TrackpadKeyboardMode::Mode::Jog))physics.stop();
@@ -272,7 +278,11 @@ private:
     void flush() {
         const auto now=TrackpadHardware::now();
         if(commands.page()!=gesturePage || QApplication::activeModalWidget()){blockedUntilLift=contactCount!=0;cancel();return;}
-        if(mouseDrag.active()){mouseDrag.flush(qApp->applicationState()==Qt::ApplicationActive);if(!mouseDrag.active())cancel();return;}
+        if(mouseDrag.active()){
+            const auto error=mouseDrag.flush(qApp->applicationState()==Qt::ApplicationActive);
+            if(!error.isEmpty())dragFailed(error);
+            return;
+        }
         const bool heldNow=heldEditActive && heldEditActive();
         if(pendingHeld!=heldNow){continuous.finish();pendingContinuous=0;continuousGesture=false;activeOperation=Operation::Invalid;pending=0;pendingCommand.clear();pendingHeld=heldNow;}
         // A quick lift can arrive before the first queued jog. Admit the
@@ -351,10 +361,11 @@ private:
         if(heldNow)return false;
         if(!assignmentsActive && !commands.hasNativeEdit()){lastRouteJog=keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();accumulate(pending,delta);return false;}
         const auto action=commands.resolve(gesture,now);
+        if(!routeLogged)bindingSource=commands.source(gesture);
         lastRouteJog=action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit" && keyboardMode.mode()==TrackpadKeyboardMode::Mode::Jog;
         if(!routeLogged) {
             routeLogged=true;
-            const QJsonObject decision{{"gesture",gesture},{"action",action.label},{"kind",int(action.kind)},{"selected_edit_points",commands.nativeEditPointCount()},{"delta",delta},{"context",commands.activeScope()},
+            const QJsonObject decision{{"gesture",gesture},{"action",action.label},{"kind",int(action.kind)},{"selected_edit_points",commands.nativeEditPointCount()},{"delta",delta},{"context",commands.activeScope()},{"source",bindingSource},
                 {"fingers",contactCount},{"first_route_ms",contactEvidence.admitted(now)},{"gui_handoff_ms",1000*std::max(0.,TrackpadHardware::now()-now)}};
             QTimer::singleShot(0,this,[decision]{logEvent("trackpad.gesture.route",decision);});
         }
@@ -372,19 +383,17 @@ private:
             if(action.kind==Route::ClipDrag || heldConversion)mode=Mode::Switchable;
             if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
             const int conversion=(mode==Mode::Switchable?heldConversion:action.horizontalToVertical)*(preferences->value().motion.invert?-1:1);
-            const auto error=mouseDrag.begin(mode,mode==Mode::Switchable || heldConversion?key:0,commands.clips(),conversion,delta);
-            if(mode==Mode::Vertical)
-                logEvent("trackpad.vertical-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
-                    {"clips",commands.clips().size()},{"reason",error}});
+            const bool canRelease=mode==Mode::Vertical && conversion && commands.releaseToHorizontal(key,gesture);
+            const auto error=mouseDrag.begin(mode,mode==Mode::Switchable || canRelease?key:0,commands.clips(),conversion,delta);
+            logEvent("trackpad.clip-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
+                {"source",bindingSource},{"clips",commands.clips().size()},{"reason",error}});
             if(!error.isEmpty()){
-                report(error);
-                monitorAction=error;
-                monitorDirection.clear();
-                blockedUntilLift=true;cancel();return false;
+                dragFailed(error);
+                return false;
             }
             recordDelivery(now,action.label,conversion?delta*conversion:delta);
             // Give the drag first refusal on its hold key before keyboard chords.
-            if(mode==Mode::Switchable || heldConversion)qApp->installEventFilter(this);
+            if(mode==Mode::Switchable || canRelease)qApp->installEventFilter(this);
             dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();
@@ -416,6 +425,19 @@ private:
             case Route::TrimOut:return Operation::TrimOut;
             default:return Operation::Invalid;
         }
+    }
+    void dragFailed(const QString &error) {
+        dragFailure=error;
+        monitorDirection.clear();
+        report(error);
+        if(TrackpadMonitorFeed::observed()) {
+            TrackpadMonitorFeed::Frame frame{0,0,contactCount,0,gesturePage,monitorAction};
+            frame.failure=error;
+            frame.bindingSource=bindingSource;
+            TrackpadMonitorFeed::publish(frame);
+        }
+        blockedUntilLift=contactCount!=0;
+        cancel();
     }
     void report(const QString &failure) {
         if(failure==lastFailure)return;

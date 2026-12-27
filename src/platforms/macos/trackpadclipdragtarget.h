@@ -17,8 +17,16 @@ public:
     static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection,
                                int direction=0) {
         auto *target=surface(widget,global,false);
-        if(!target || selection.isEmpty())return {};
-        if(target->objectName()=="frameTimelineTracksContainer") {
+        if(selection.isEmpty())return {};
+        if(!target)for(auto *parent=widget;parent;parent=parent->parentWidget()) {
+            if(parent->objectName()=="frameConformTimelines" || parent->objectName()=="frameEditTimelinesContainer") {
+                target=parent;
+                break;
+            }
+        }
+        if(!target)return {};
+        if(target->objectName()!="openGateTimelineContentLayer" &&
+           (!target->parentWidget() || target->parentWidget()->objectName()!="m_TiTimelineView")) {
             QWidget *candidate=nullptr;
             for(const auto &clip:selection) {
                 if(!clip.timeline || !clip.object || !clip.object->isVisible())continue;
@@ -50,9 +58,11 @@ public:
             const int dx=visible.width()/4,dy=visible.height()/4;
             // A playhead or a trim handle can cover a selected clip's center.
             // Probe only interior points, once at drag start.
-            const QPoint candidates[]{visible.contains(cursor)?cursor:center,center,
+            const auto interior=visible.adjusted(dx,dy,-dx,-dy);
+            const QPoint candidates[]{interior.contains(cursor)?cursor:center,center,
                                       center+QPoint(dx,0),center-QPoint(dx,0),
-                                      center+QPoint(0,dy),center-QPoint(0,dy)};
+                                      center+QPoint(0,dy),center-QPoint(0,dy),
+                                      interior.topLeft(),interior.topRight(),interior.bottomLeft(),interior.bottomRight()};
             QPoint at;
             bool found=false;
             for(const auto &point:candidates) {
@@ -65,7 +75,10 @@ public:
             video=isVideo;
             best={target,at};
             distance=delta;
-            best.destination=adjacent(*view,*target,host,at,direction,&best.rowHeight);
+        }
+        if(best.surface) {
+            auto *view=host?host->nativeView():qobject_cast<QGraphicsView *>(target->parentWidget());
+            if(view)best.destination=adjacent(*view,*target,host,best.global,direction,&best.rowHeight);
         }
         return best;
     }
@@ -130,7 +143,13 @@ private:
     static bool hit(QGraphicsView *view, QPoint point, const QVector<TimelineClipSelection::Clip> *selection) {
         for(int depth=0;view && depth<8;++depth) {
             if(!view->viewport()->rect().contains(point))return false;
-            auto *item=view->itemAt(point);
+            QGraphicsItem *item=nullptr;
+            for(auto *candidate:view->items(point)) {
+                if(candidate->acceptedMouseButtons()&Qt::LeftButton) {
+                    item=candidate;
+                    break;
+                }
+            }
             if(auto *clip=TimelineClipSelection::container(item)) {
                 if(!selection)return true;
                 for(const auto &selected:*selection)if(selected.object==clip)return true;

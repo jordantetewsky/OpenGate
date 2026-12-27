@@ -2,6 +2,7 @@
 #pragma once
 #include "trackpadprofiledraft.h"
 #include "trackpaddragkey.h"
+#include "trackpaddragsummary.h"
 #include "workspacepages.h"
 #include "nativecommandbrowser.h"
 #include "nativecommanddispatch.h"
@@ -32,6 +33,18 @@ public:
         auto *diagram=new QWidget(selector);diagram->setMaximumWidth(1250);diagram->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);diagram->setMinimumWidth(760);
         auto *diagramRow=new QHBoxLayout(diagram);diagramRow->setContentsMargins(0,0,0,0);diagramRow->setSpacing(18);
         auto *modifierColumn=new QVBoxLayout;modifierColumn->setSpacing(9);diagramRow->addLayout(modifierColumn);
+        plain=new QPushButton(tr("No modifier"),selector);
+        plain->setObjectName("trackpadModifier_none");
+        plain->setFixedSize(112,26);
+        plain->setStyleSheet("QPushButton { border: 1px solid #434952; border-radius: 13px; background: transparent; } QPushButton:checked { border: 1px solid #58aaf1; background: #293e53; color: #a7d6ff; }");
+        plain->setCheckable(true);
+        plain->setChecked(true);
+        plain->setFocusPolicy(Qt::NoFocus);
+        modifierColumn->addWidget(plain);
+        connect(plain,&QPushButton::clicked,this,[this]{
+            for(auto *button:modifiers)button->setChecked(false);
+            plain->setChecked(true);
+        });
         const QStringList modifierNames{tr("⇧ Shift"),tr("⌃ Control"),tr("⌥ Option"),tr("⌘ Cmd")};
         for(int i=0;i<modifierNames.size();++i){
             auto *button=new QPushButton(modifierNames[i],selector);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);button->setObjectName("trackpadModifier_"+QStringList{"shift","control","option","command"}.at(i));button->setFixedSize(112,26);button->setStyleSheet("QPushButton { border: 1px solid #434952; border-radius: 13px; background: transparent; } QPushButton:checked { border: 1px solid #58aaf1; background: #293e53; color: #a7d6ff; }");modifiers.append(button);modifierColumn->addWidget(button);
@@ -64,7 +77,7 @@ public:
         const QStringList panelLabels{tr("Application"),tr("Timeline"),tr("Viewer"),tr("Media Pool"),tr("Inspector"),tr("Mixer"),tr("Color wheels")};
         const auto panelIds=TrackpadGestureBindings::panels();for(int i=0;i<panelIds.size();++i)panel->addItem(panelLabels[i],panelIds[i]);
         context=new QComboBox(this);context->setObjectName("trackpadAssignmentContext");
-        context->addItem(tr("Default"),"default");context->addItem(tr("Audio clip selected"),"audio");context->addItem(tr("Video clip selected"),"video");context->addItem(tr("Any selected clips"),"selected");
+        context->addItem(tr("Any selection"),"default");context->addItem(tr("Audio clip selected"),"audio");context->addItem(tr("Video clip selected"),"video");context->addItem(tr("Any selected clips"),"selected");
         contextRow->addWidget(page);contextRow->addWidget(context);contextRow->addStretch();
         mouseDrag=new QPushButton(tr("Assign Mouse Drag"),this);mouseDrag->setObjectName("trackpadAssignMouseDrag");
         mouseDrag->setToolTip(tr("Assign this finger and modifier layer to a native timeline drag in every direction. Lift to release."));contextRow->addWidget(mouseDrag);
@@ -81,12 +94,14 @@ public:
         contextRow->addWidget(clipDrag);
         dragKey=new TrackpadDragKey(selector);
         dragKey->setToolTip(tr("During Drag Clips, hold this key to move between tracks. Release it to move left or right."));
-        fingerRow->addWidget(new QLabel(tr("Hold to switch an active drag to vertical"),selector));
+        fingerRow->addWidget(new QLabel(tr("Hold during a clip drag to change tracks"),selector));
         fingerRow->addWidget(dragKey);
         connect(clipDrag,&QPushButton::clicked,this,[this]{assignClipDrag();});
         layout->addLayout(contextRow);
+        dragSummary=new TrackpadDragSummary(this);
+        layout->addWidget(dragSummary);
         heading=new QLabel(this);heading->setStyleSheet("font-weight: 600;");layout->addWidget(heading);
-        table=new QTreeWidget(this);table->setObjectName("trackpadActiveGestureAssignments");table->setHeaderLabels({tr("Panel"),tr("Command"),tr("Source")});
+        table=new QTreeWidget(this);table->setObjectName("trackpadActiveGestureAssignments");table->setHeaderLabels({tr("Panel"),tr("Runs here"),tr("Assigned in")});
         table->header()->setSectionResizeMode(2,QHeaderView::Stretch);
         table->viewport()->installEventFilter(this);table->setRootIsDecorated(false);table->setAlternatingRowColors(true);table->header()->setSectionResizeMode(0,QHeaderView::Stretch);table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
         for(int i=0;i<panelIds.size();++i)new QTreeWidgetItem(table,{panelLabels[i],{}});
@@ -120,7 +135,9 @@ private:
     QWidget *selector;QGridLayout *directionGrid=nullptr;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table=nullptr;
     QList<QPushButton *> directions,modifiers;QPushButton *mouseDrag=nullptr;
     QPushButton *clipDrag=nullptr;
+    QPushButton *plain=nullptr;
     TrackpadDragKey *dragKey=nullptr;
+    TrackpadDragSummary *dragSummary=nullptr;
     int selected=-1;
     int count()const{return fingers->currentIndex()==0?3:4;}
     QString gesture()const{return selected<0?QString():TrackpadGestureBindings::gestures().at(selected); }
@@ -131,7 +148,8 @@ private:
     }
     QString layerLabel()const {
         QStringList labels;for(auto *button:modifiers)if(button->isChecked())labels.append(button->text());
-        if(labels.isEmpty() || context->currentData()!="default")labels.append(context->currentText());
+        if(labels.isEmpty())labels.append(tr("No modifier"));
+        labels.append(context->currentText());
         return labels.join(" · ");
     }
     QString scope(int index)const{return TrackpadGestureBindings::contextKey(page->currentData().toString(),panel->itemData(index).toString(),layer());}
@@ -258,6 +276,11 @@ protected:
 private:
     void refresh(){
         if(!table)return;
+        plain->setChecked(std::none_of(modifiers.begin(),modifiers.end(),[](auto *key){return key->isChecked();}));
+        if(draft && page->currentData()=="edit" && (panel->currentData()=="timeline" || panel->currentData()=="any"))
+            dragSummary->refresh(draft->value.bindings,count(),context->currentData().toString(),combined(),
+                                 draft->value.verticalDragKey,dragKey->text());
+        else dragSummary->hide();
         if(mouseDrag){mouseDrag->setEnabled(page->currentData()=="edit" && panel->currentData()=="timeline" && (combined() || mode()==TrackpadPhysics::Mode::Linear));mouseDrag->setText(mouseDragAssigned()?tr("Remove Mouse Drag"):tr("Assign Mouse Drag"));}
         if(clipDrag) {
             const bool vertical=gesture()=="up" || gesture()=="down";
@@ -270,13 +293,17 @@ private:
             for(int i=0;i<directions.size();++i)directions[i]->setChecked(i==selected);
         }
         directionLabels[0]=combined()?tr("←  ↺ Backward"):tr("← Left");directionLabels[1]=combined()?tr("Forward ↻  →"):tr("Right →");
-        heading->setText(selected<0?tr("Select a gesture"):tr("%1 · %2 · %3 · %4").arg(panel->currentText(),fingers->currentText(),layerLabel(),directionLabels[selected]));
+        heading->setText(selected<0?tr("Select a gesture"):tr("Editing %1 · %2 · %3 · %4").arg(panel->currentText(),fingers->currentText(),layerLabel(),directionLabels[selected]));
         for(int i=0;i<table->topLevelItemCount();++i){
             auto *row=table->topLevelItem(i);
             QString source;
-            row->setText(1,selected<0?QString():label(effective(i,gesture(),&source)));
+            const auto binding=selected<0?QJsonObject{}:effective(i,gesture(),&source);
+            auto command=selected<0?QString():label(binding);
+            if(binding["type"]=="move-clips" && i!=timelineIndex() && panel->itemData(i)!="any")
+                command=tr("Requires selected timeline clips");
+            row->setText(1,command);
             const bool inherited=!source.isEmpty() && source!=scope(i);
-            row->setText(2,selected<0?QString():inherited?sourceLabel(source):source.isEmpty()?tr("Native default"):tr("Assigned here"));
+            row->setText(2,selected<0?QString():sourceLabel(source));
             row->setData(2,Qt::UserRole,inherited?source:QString());
             row->setToolTip(2,inherited?tr("Double-click to edit %1").arg(sourceLabel(source)):row->text(2));
         }
@@ -329,7 +356,7 @@ private:
     }
     void arm(bool reveal=false){if(browser){if(selected<0){browser->cancelChoosing();browser->clearCommandSelection();}else {
         if(reveal){const auto id=bindingId(effective(panel->currentIndex(),gesture()));if(!id.isEmpty())browser->revealCommand(id);else browser->clearCommandSelection();}
-        browser->chooseFor(heading->text(),false);
+        browser->chooseFor(heading->text().mid(tr("Editing ").size()),false);
     }}}
     void assignSelected(){
         if(!browser || selected<0)return;

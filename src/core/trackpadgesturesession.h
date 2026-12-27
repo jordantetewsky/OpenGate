@@ -17,16 +17,22 @@ public:
         end();this->combined=combined;this->editPoint=editPoint;this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
         for(const auto &gesture:TrackpadGestureBindings::gestures()) {
             const auto direction=combined?TrackpadGestureBindings::horizontalDirection(gesture):gesture;
-            if(!resolved.contains(direction))resolved.insert(direction,TrackpadGestureBindings::resolve(bindings,fingers,this->scope,direction,combined));
+            if(!resolved.contains(direction)) {
+                QString source;
+                resolved.insert(direction,TrackpadGestureBindings::resolve(bindings,fingers,this->scope,direction,combined,&source));
+                sources.insert(direction,source);
+            }
         }
     }
-    void end(){resolved.clear();fingers=0;scope="default";invoked.clear();lastCommandTime=0;lastNavigation.clear();custom=false;editPoint=Route::None;}
+    void end(){sources.clear();resolved.clear();fingers=0;scope="default";invoked.clear();lastCommandTime=0;lastNavigation.clear();custom=false;editPoint=Route::None;}
+    QString source(const QString &gesture) const {
+        return sources.value(combined?TrackpadGestureBindings::horizontalDirection(gesture):gesture);
+    }
     bool usedCustom() const {return custom;}
     // Read only the current gesture's modifier layer. This is evaluated at
     // admission, never for every contact sample or for unrelated commands.
     int dragConversion(const QJsonObject &bindings,int key,const QString &gesture) const {
-        const QString modifier=key==Qt::Key_Shift?"shift":key==Qt::Key_Alt?"option":
-                               key==Qt::Key_Control?"control":key==Qt::Key_Meta?"command":"";
+        const auto modifier=modifierName(key);
         if(modifier.isEmpty())return 0;
         const auto layer=scope.section(':',-1);
         const auto modified=TrackpadGestureBindings::combinedLayer(modifier,selection);
@@ -34,6 +40,20 @@ public:
         const auto type=TrackpadGestureBindings::resolve(bindings,fingers,context,gesture,combined)["type"].toString();
         if(TrackpadGestureBindings::verticalDragLabel(type).isEmpty())return 0;
         return verticalConversion(gesture,type);
+    }
+    static QString modifierName(int key) {
+        if(key==Qt::Key_Shift)return "shift";
+        if(key==Qt::Key_Alt)return "option";
+        if(key==Qt::Key_Control)return "command";
+        if(key==Qt::Key_Meta)return "control";
+        return {};
+    }
+    bool releaseToHorizontal(const QJsonObject &bindings,int key,const QString &gesture) const {
+        const auto modifier=modifierName(key);
+        if(modifier.isEmpty() || scope.section(':',-1)!=TrackpadGestureBindings::combinedLayer(modifier,selection))return false;
+        const auto base=scope.contains(':')?scope.section(':',0,-2)+":"+selection:selection;
+        const auto type=TrackpadGestureBindings::resolve(bindings,fingers,base,gesture,combined)["type"].toString();
+        return type=="clip-drag" || type=="move-clips";
     }
     Route resolve(const QString &gesture,double now) {
         if(!fingers)return {};
@@ -92,6 +112,7 @@ public:
         return {Route::Command, id, label};
     }
 private:
+    QHash<QString,QString> sources;
     static int verticalConversion(const QString &gesture,const QString &type) {
         const bool forward=TrackpadGestureBindings::horizontalDirection(gesture)=="right";
         return forward==(type=="vertical-drag-up")?1:-1;

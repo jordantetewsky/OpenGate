@@ -45,6 +45,10 @@ protected:
             display->subscribe(this,[this](bool){if (isVisible() && arc.index >= 0) update();});
         }
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
+            if(!next.failure.isEmpty())lastFailure=next.failure;
+            else if(next.fingers>=3)lastFailure.clear();
+            if(!next.bindingSource.isEmpty())lastSource=next.bindingSource;
+            else if(next.fingers>=3)lastSource.clear();
             if(next.fingers>0 && frame.fingers==0){trails={};if(frame.coasting)clickPulse=false;}
             const auto actionName=next.action.toLower();
             const bool oneShot= actionName.contains("split") || actionName.contains("blade") || actionName.contains("undo") || actionName.contains("redo");
@@ -114,11 +118,27 @@ protected:
         }
         if(active && frame.fingers)TrackpadGestureArt::drawTouches(p,surface,trails,frame.pointCount);
         p.setPen(fg);p.drawText(QRect(10,4,width()-20,23),Qt::AlignLeft|Qt::AlignVCenter,frame.coasting?tr("Jog wheel · Flick"):active?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture.isEmpty()?tr("Recognizing gesture"):frame.gesture):tr("Waiting for gesture"));
-        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,action+(frame.delta?tr("  ·  %1 increments").arg(frame.delta):QString()));
+        const auto source=active?frame.bindingSource:sticky->isChecked()?lastSource:QString{};
+        const auto failure=active?frame.failure:sticky->isChecked()?lastFailure:QString{};
+        if(!failure.isEmpty()) {
+            p.setPen(QColor("#f6ad84"));
+            p.drawText(canvas.adjusted(12,12,-12,-12),Qt::AlignCenter|Qt::TextWordWrap,failure);
+        }
+        QString details=action;
+        if(!source.isEmpty()) {
+            auto layer=source.section(':',-1);
+            layer.replace("default",tr("No modifier")).replace("shift",tr("Shift")).replace("+"," + ");
+            details+="  ·  "+(source.contains(':')?source.section(':',1,1):tr("Application"))+" · "+layer;
+        }
+        if(frame.delta && failure.isEmpty())details+=tr("  ·  %1 increments").arg(frame.delta);
+        p.setPen(fg);
+        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,
+                   p.fontMetrics().elidedText(details,Qt::ElideRight,width()-20));
         if(clickPulse){clickPulse=false;if(!redraw.isActive())redraw.start();}
     }
 private:
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
+    QString lastSource,lastFailure;
     static bool colorAction(const QString &action) {
         return action=="Clip Color Selector" || action=="Add / Edit Marker Color" ||
                action=="Marker Color Selector";

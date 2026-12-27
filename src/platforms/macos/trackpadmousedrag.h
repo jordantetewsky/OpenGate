@@ -51,10 +51,11 @@ public:
         if(down || !conversion || !delta)return "Cannot start a clip drag.";
         const int direction=delta>0?-conversion:conversion;
         const auto start=TrackpadClipDragTarget::selectedStart(widget,cursor,selected,horizontal?0:direction);
-        if(!start.surface)return "Select a visible timeline clip for vertical drag.";
+        if(!start.surface)return selected.isEmpty()?"Select a clip to drag.":"No visible drag point on the selected clip.";
         if(!horizontal && start.destination.isNull())return "No adjacent visible track in that direction.";
         surface=start.surface;
         mapped=true;
+        rejected=false;
         firstSample=!horizontal;
         origin=last=position=start.global;
         firstTrack=horizontal?0:double(start.destination.y()-start.global.y());
@@ -110,13 +111,15 @@ public:
         position.setY(std::clamp(position.y()+offset.y(),double(bounds.top()+1),double(bounds.bottom()-1)));
         return offset;
     }
-    void flush(bool foreground) {
-        if(!down)return;
-        if(!surface || !surface->isVisible() || !foreground){finish(false);return;}
+    QString flush(bool foreground) {
+        if(!down)return {};
+        if(!surface || !surface->isVisible() || !foreground){finish(false);return "Timeline drag interrupted.";}
         move();
+        if(mapped && rejected){finish(false);return "Timeline rejected the drag movement.";}
+        return {};
     }
-    void finish(bool deliver=true) {
-        if(!down)return;
+    QString finish(bool deliver=true) {
+        if(!down)return {};
         if(deliver && surface && surface->isVisible())move();
         down=false;
         if(mapped)send(QEvent::MouseButtonRelease,last);
@@ -124,11 +127,12 @@ public:
         surface=nullptr;
         mapped=false;
         motion.finish();
+        return rejected?QString("Timeline rejected the drag movement."):QString{};
     }
     ~TrackpadMouseDrag(){finish(false);}
 private:
     TrackpadDragMotion motion;
-    bool mapped=false,firstSample=true;
+    bool mapped=false,firstSample=true,rejected=false;
     QPointF origin;
     double firstTrack=0;
     int trackHeight=0;
@@ -140,7 +144,10 @@ private:
             const auto travel=position.y()-origin.y();
             if(firstTrack && travel*firstTrack>=0 && qAbs(travel)<qAbs(firstTrack))return;
             firstTrack=0;
-            if(position!=last && send(QEvent::MouseMove,position))last=position;
+            if(position!=last) {
+                rejected=!send(QEvent::MouseMove,position);
+                if(!rejected)last=position;
+            }
             return;
         }
         if(position==last)return;

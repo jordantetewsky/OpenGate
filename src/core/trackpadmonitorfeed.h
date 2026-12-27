@@ -20,6 +20,7 @@ public:
         double magnification=0;
         bool coasting=false;
         bool navigationStep=false;
+        QString bindingSource{},failure{};
     };
     using Observer=std::function<void(const Frame &)>;
     static bool observed(){return enabled().load(std::memory_order_relaxed);}
