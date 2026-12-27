@@ -10,6 +10,9 @@ namespace Unbound {
 // Only actual visible boundaries receive a stroke.
 struct MarkerSpan {
     QRectF head, duration, visible;
+    QRectF tintBasis(const QRect &tracks) const {
+        return {duration.left(),qreal(tracks.top()),duration.width(),qreal(tracks.height())};
+    }
     QRectF tintBounds(const QRect &tracks) const {
         return QRectF(visible.left(),tracks.top(),visible.width(),tracks.height()).intersected(tracks);
     }
@@ -39,7 +42,7 @@ public:
         p.save();
         p.setClipRegion(QRegion(bounds.toAlignedRect()).subtracted(occluded),Qt::IntersectClip);
         p.setOpacity(p.opacity()*opacity/100.);
-        paint.fill(p,bounds,preset,QRectF(span.duration.left(),tracks.top(),span.duration.width(),tracks.height()),false);
+        paint.fill(p,bounds,preset,span.tintBasis(tracks),false);
         p.restore();
     }
     void strokes(QPainter &p,const ColorPreset &preset,const MarkerSpan &span,const QRect &tracks,
@@ -64,8 +67,12 @@ public:
             }
             if(preset.stops.isEmpty())p.fillRect(stem,preset.color);
             else if(end>=0) {
-                const auto &stop=end?preset.stops.last():preset.stops.first();
-                p.fillRect(stem,stop.color);
+                // Sample the same gradient as the tint at the actual boundary.
+                // Reversed and diagonal gradients can differ from stop order.
+                auto brush=paint.brush(preset,span.tintBasis(tracks));
+                const auto edge=end?span.duration.right():span.duration.left();
+                brush.setTransform(QTransform::fromTranslate(stem.center().x()-edge,0));
+                p.fillRect(stem,brush);
             } else {
                 auto stroke=preset;
                 stroke.angle=180;

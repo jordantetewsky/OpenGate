@@ -11,6 +11,7 @@
 #include <functional>
 #include "diagnostics.h"
 #include "uiworktiming.h"
+#include "nativeeditmenutarget.h"
 
 namespace Unbound {
 class PanelMenus : public QObject
@@ -62,6 +63,12 @@ private:
         if (managed && !managed()) {
             for (auto action:menu->actions())
                 if (action->objectName().startsWith("unbound")) action->setVisible(false);
+            return;
+        }
+        if(nativeTimelineOptionsMenu(menu)) {
+            for(auto *action:menu->actions())
+                if(action->objectName()=="unboundDockPanel" || action->objectName()=="unboundDockNativeWorkspace")
+                    action->setVisible(false);
             return;
         }
         const int index = ownerOf(menu,owners ? *owners : attachedOwners());

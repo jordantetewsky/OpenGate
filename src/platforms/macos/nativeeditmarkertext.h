@@ -2,6 +2,7 @@
 #pragma once
 #include "nativemarkeridentity.h"
 #include "../../core/markertext.h"
+#include "../../core/markertimecode.h"
 #include <cmath>
 
 namespace Unbound {
@@ -10,6 +11,7 @@ namespace Unbound {
 // same lookup read-only, with the verified sequence and blob types. Other
 // images can still supply the text through their native hover popup.
 class NativeEditMarkerText {
+    struct Position {qint32 frame;double fraction;};
 public:
     struct RulerMarker {
         qint64 frame=0;
@@ -23,26 +25,41 @@ public:
         if(!table)return;
         const auto sequence=MacNativeActiveTimeline::sequence();
         if(!sequence)return;
+        for(const auto name:{"FrameRate","TimelineFrameRate","frameRate"}) {
+            rate=MarkerTimecode::nominal(sequence->property(name).toDouble());
+            if(rate)break;
+        }
         const auto blob=MacNativeActiveTimeline::weakTarget(pointer(std::uintptr_t(sequence.data())+0x158));
         if(!blob || pointer(blob)!=types->slide+table)return;
         const auto map=pointer(blob+0x250);
-        if(map)root=pointer(map+0x10);
+        if(map)availableMap=copy(map+0x10,root);
     }
-    MarkerText read(QGraphicsObject &item) const {
+    int nominalRate() const {return rate;}
+    bool available() const {return availableMap;}
+    RulerMarker read(QGraphicsObject &item) const {
         if(!root)return {};
         Position key{};
         if(!copy(std::uintptr_t(&item)+0x60,key) || !std::isfinite(key.fraction))return {};
+        return lookup(key).value_or(RulerMarker{});
+    }
+    std::optional<RulerMarker> atFrame(qint64 frame) const {
+        if(frame<INT32_MIN || frame>INT32_MAX)return {};
+        return lookup({qint32(frame),0});
+    }
+private:
+    std::optional<RulerMarker> lookup(Position key) const {
         auto node=root;
         for(int depth=0;node && depth<48;++depth) {
             Position at{};
             if(!copy(node+0x18,at) || !std::isfinite(at.fraction))return {};
             if(key.frame==at.frame && key.fraction==at.fraction)
-                return fields(pointer(node+0x28)).text;
+                return fields(pointer(node+0x28));
             const bool left=key.frame<at.frame || (key.frame==at.frame && key.fraction<at.fraction);
             node=pointer(node+(left?0x8:0x10));
         }
         return {};
     }
+public:
     QVector<RulerMarker> rulerMarkers() const {
         QVector<RulerMarker> markers;
         QVector<std::uintptr_t> stack;
@@ -66,17 +83,18 @@ public:
         // parses the second list entry as a decimal frame count.
         const auto payload=pointer(marker+0x18);
         if(!payload)return {};
+        const auto color=MacNativeMarkerIdentity::pixmapColor(string(payload));
         const auto list=pointer(payload+0x60);
-        if(!list || list>64)return {};
+        if(!list || list>64)return {0,1,{},color};
         const auto first=pointer(payload+0x58);
-        if(!first)return {};
+        if(!first)return {0,1,{},color};
         const auto note=string(first+0x10);
         const auto second=list>=2?pointer(first+8):0;
         const auto third=second && list>=3?pointer(second+8):0;
         bool valid=false;
         const int frames=second?string(second+0x10).toInt(&valid):1;
         return {0,valid && frames>0?frames:1,{{},third?string(third+0x10):QString{},note},
-                MacNativeMarkerIdentity::pixmapColor(string(payload))};
+                color};
     }
 private:
     // Verified Sm2SequenceLockableBlob tables for the images sharing the
@@ -95,7 +113,8 @@ private:
         }
         return 0;
     }
-    struct Position {qint32 frame;double fraction;};
+    bool availableMap=false;
+    int rate=0;
     std::uintptr_t root=0;
     static std::uintptr_t pointer(std::uintptr_t address) {
         return MacNativeActiveTimeline::pointerAt(address);

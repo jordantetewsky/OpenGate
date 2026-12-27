@@ -3,6 +3,7 @@
 #include "keyboarddoubletap.h"
 #include "speededitordialcommands.h"
 #include "speededitorruntimebindings.h"
+#include "markercolorcommands.h"
 #include <QHash>
 
 namespace Unbound {
@@ -13,10 +14,13 @@ public:
     using Bindings=SpeedEditorRuntimeBindings;
     using Binding=Bindings::Binding;
     struct Action {
+        enum Wheel {None,Open,Confirm};
         QString command;
         int steps=0;
         bool finish=false;
         QString nativeTap{};
+        Wheel wheel=None;
+        QString owner{};
     };
     bool idle() const {return held.isEmpty() && pending.isEmpty() && mode=="dial";}
     QList<Action> press(const Bindings &bindings,const QString &key,const QStringList &contexts,double now) {
@@ -64,6 +68,7 @@ public:
         if(!held.contains(key))return actions;
         const auto button=held.take(key);
         if(mode==key)mode="dial";
+        if(button.markerWheel)actions.append({button.hold.commandId,0,false,{},Action::Confirm,key});
         if(button.turned)actions.append({{},0,true});
         if(button.used) {
             taps.remove(key);
@@ -82,7 +87,9 @@ public:
                continuous(button.hold))continue;
             button.used=true;
             taps.remove(it.key());
-            actions.append({button.hold.commandId});
+            button.markerWheel=MarkerColorCommands::isSelector(button.hold.commandId);
+            if(button.markerWheel)actions.append({button.hold.commandId,0,false,{},Action::Open,it.key()});
+            else actions.append({button.hold.commandId});
         }
         for(const auto &key:pending.keys())
             if(taps[key].tick(now).action==KeyboardDoubleTap::Action::Single)emitSingle(actions,key);
@@ -112,6 +119,7 @@ private:
         Binding single,hold,left,right;
         double started=0;
         bool used=false,deferred=false,turned=false;
+        bool markerWheel=false;
     };
     static constexpr double holdTime=.25;
     QHash<QString,Button> held;

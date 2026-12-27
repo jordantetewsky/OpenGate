@@ -41,6 +41,9 @@ public:
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
         port.nativeTap=MacSpeedEditorKeyboardDelivery::nativeTap;
+        port.openMarker=[this] {
+            return openMarker?openMarker():std::function<void(bool)>{};
+        };
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(finish)zoomTarget=nullptr;
@@ -72,6 +75,7 @@ public:
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
     QString prepareKeyboardJog() {const auto result=routing.acquire();return result.ok?QString():QString::fromLatin1(result.reason);}
+    std::function<std::function<void(bool)>()> openMarker;
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(!runtime->needsRefresh())return false;
@@ -87,13 +91,15 @@ private:
     QString zoom(const QString &id,int steps) {
         if(context.page()!="edit")return "Open the Edit timeline to zoom.";
         if(!zoomTarget) {
-            for(auto *view:context.timelineViews()) {
+            QWidget *candidate=nullptr;
+            for(auto *view:context.zoomViews()) {
                 if(!view->isVisible())continue;
                 auto *surface=TimelineContentViewport::displayFor(view);
                 if(!surface || !surface->isVisible())continue;
-                if(zoomTarget)return "Focus one timeline to zoom.";
-                zoomTarget=surface;
+                if(candidate)return "Focus one timeline to zoom.";
+                candidate=surface;
             }
+            zoomTarget=candidate;
         }
         if(!zoomTarget || !zoomTarget->isVisible())return "Focus the timeline to zoom.";
         const int magnitude=qAbs(qBound(-30,steps,30));

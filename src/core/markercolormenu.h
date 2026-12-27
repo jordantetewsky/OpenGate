@@ -98,7 +98,7 @@ public:
             if(!saved)return;
             const auto native=marker.native.isEmpty()?saved->native:marker.native;
             const auto paint=MarkerColorCommands::reference(native).value_or(MarkerColorCommands::unknown());
-            store.assign(marker.anchor,&paint,native);
+            store.recolor(marker.anchor,paint,native,native);
         });
     }
 private:

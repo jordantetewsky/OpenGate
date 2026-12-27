@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QPointer>
+#include <QEvent>
 #include <QSplitter>
 
 namespace Unbound {
 // The fixed bus provides the current strip width, including Resolve's UI scale.
 // Keep the native divider and any frame margins in the managed minimum.
-class MixerWidthAllowance {
+class MixerWidthAllowance : public QObject {
 public:
     ~MixerWidthAllowance() { restore(); }
     void apply(QWidget *surface) {
@@ -20,22 +21,54 @@ public:
         auto *bus = splitter->widget(1);
         if (tracks->objectName() != "mixerTracksView" || bus->objectName() != "mixerNonTracksView") return;
         const int strip = bus->minimumWidth();
-        const int reduction = tracks->minimumWidth() - strip;
-        if (strip <= 0 || strip != bus->maximumWidth() || reduction <= 0) return;
-        const int floor = 2 * strip + splitter->handleWidth();
-        resizeMinimum(tracks, strip);
+        if (strip <= 0 || strip != bus->maximumWidth() || tracks->minimumWidth()<strip) return;
+        const int nativeFloor=tracks->minimumWidth()+strip+splitter->handleWidth();
+        if(tracks->minimumWidth()>strip)resizeMinimum(tracks,strip);
         for (auto *widget : {frame, surface}) {
-            const int minimum = qMax(floor, widget->minimumWidth() - reduction);
+            const int minimum = strip+qMax(0,widget->minimumWidth()-nativeFloor);
             if (minimum < widget->minimumWidth()) resizeMinimum(widget, minimum);
         }
+        split=splitter;
+        stripWidth=strip;
+        split->installEventFilter(this);
+        updateBus();
     }
     void restore() {
+        if(split)split->removeEventFilter(this);
+        if(hiddenBus)hiddenBus->show();
+        hiddenBus=nullptr;
+        split=nullptr;
         for (const auto &entry : saved)
             if (entry.widget) entry.widget->setMinimumWidth(entry.width);
         saved.clear();
     }
-    void abandonForQuit() { saved.clear(); }
+    void abandonForQuit() {
+        if(split)split->removeEventFilter(this);
+        hiddenBus=nullptr;
+        split=nullptr;
+        saved.clear();
+    }
 private:
+    QPointer<QSplitter> split;
+    QPointer<QWidget> hiddenBus;
+    int stripWidth=0;
+    bool eventFilter(QObject *object,QEvent *event) override {
+        if(object==split && (event->type()==QEvent::Resize || event->type()==QEvent::Show))updateBus();
+        return false;
+    }
+    void updateBus() {
+        if(!split || split->count()!=2 || split->widget(0)->isHidden())return;
+        auto *bus=split->widget(1);
+        if(split->contentsRect().width()<2*stripWidth+split->handleWidth()) {
+            if(!bus->isHidden()) {
+                hiddenBus=bus;
+                bus->hide();
+            }
+        } else if(hiddenBus==bus) {
+            hiddenBus=nullptr;
+            bus->show();
+        }
+    }
     struct Minimum {
         QPointer<QWidget> widget;
         int width;

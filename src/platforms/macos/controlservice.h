@@ -110,6 +110,11 @@ public:
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
         keyboardInput->markers.picker=[this]{return controls?controls->colorSelector():nullptr;};
+        speedEditorRuntime->openMarker=[input=keyboardInput]() -> std::function<void(bool)> {
+            if(!input || !input->markers.openSelector())return {};
+            auto *picker=ClipColorSelector::active();
+            return picker?picker->markerCompletion():std::function<void(bool)>{};
+        };
         keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
         auto *markerPaint=new NativeMarkerPaint(this);
         markerPaint->palette=[this]() -> ColorPalette * {

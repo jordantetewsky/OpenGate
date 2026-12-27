@@ -16,6 +16,7 @@ struct Fixture {
     int consumed=0,nativeCalls=0,markerCalls=0,otherCalls=0,acquired=0,released=0,captured=0,executed=0;
     quint64 epoch=1;
     QString acquireError,block,inputFailure;
+    int wheels=0,commits=0,cancels=0;
     bool workspace=true;
     Dispatch dispatch;
     std::unique_ptr<Runtime> runtime;
@@ -45,6 +46,10 @@ struct Fixture {
         port.inspect=[this](const auto &command){return dispatch.inspect(command);};
         port.execute=[this](const auto &command){++executed;return dispatch.execute(command);};
         port.blocked=[this]{return block;};port.workspaceReady=[this]{return workspace;};
+        port.openMarker=[this]() -> std::function<void(bool)> {
+            ++wheels;
+            return [this](bool commit){if(commit)++commits;else ++cancels;};
+        };
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(finish)motion.clear();
             else motion.append(id+QString::number(steps));
@@ -72,6 +77,25 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
     const auto check=[&](bool pass,const char *message){if(!pass){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     using namespace Unbound;
+    {
+        Fixture f;
+        const QString marker="OpenGate - Add-Edit Marker Color";
+        check(f.profiles->create("Marker hold").isEmpty() &&
+              f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold",{{"command",marker}}).isEmpty() &&
+              f.profiles->assign("roll","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save a held marker wheel and an unrelated key");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time);f.press(7,0,time+.1);f.runtime->drain();
+        check(!f.wheels && !f.commits,"a short press does not place a marker");
+        f.press(7,1,time+.2);f.press(19,1,time+.5);f.press(19,0,time+.6);f.runtime->drain();
+        check(f.wheels==1 && !f.commits,"hold opens once and another key cannot confirm it");
+        f.press(7,0,time+.7);f.press(7,0,time+.8);f.runtime->drain();
+        check(f.commits==1 && !f.executed,"the opening button confirms once without invoking the workflow twice");
+        f.press(7,1,time+1);f.press(19,1,time+1.4);f.runtime->drain();
+        f.block="dialog-active";f.press(7,0,time+1.5);f.runtime->drain();
+        check(f.wheels==2 && f.commits==1 && f.cancels==1,"a blocked release cancels the owned wheel");
+    }
     {
         Fixture f;
         check(f.profiles->create("Saved command flow").isEmpty() && f.configure("cam_7").isEmpty(),"prepare arbitrary physical key through real profile owner");
@@ -145,6 +169,16 @@ int main(int argc,char **argv) {
               "hold delivers signed motion without a separate hold or press action");
         f.press(7,0,time+.5);f.runtime->drain();
         check(f.motion.isEmpty() && f.executed==0,"release stops the zoom");
+        check(f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold_left",{{"command","timeline-zoom-out"}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold_right",{{"command","timeline-zoom-in"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save the explicit left and right zoom configuration");
+        f.press(7,1,time+1);f.press(7,2,time+1.3,-3);f.press(7,2,time+1.4,2);f.runtime->drain();
+        check(f.motion==QStringList{"timeline-zoom-out-3","timeline-zoom-in2"} && f.executed==0,
+              "a reversal switches direction without a tap or a repeated hold");
+        f.press(7,0,time+1.5);f.runtime->drain();
+        check(f.motion.isEmpty() && f.executed==0,"release ends the explicit zoom gesture");
     }
     {
         Fixture f;

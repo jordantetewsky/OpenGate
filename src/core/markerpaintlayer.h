@@ -18,6 +18,8 @@ struct MarkerProjection {
     QRectF visibleDuration{};
     std::optional<MarkerAnchor> paintSource{};
     MarkerText text{};
+    int frameCount=1;
+    QString endTime{};
     QRectF labelBounds() const {
         if(duration.isEmpty() || (text.name.isEmpty() && text.notes.isEmpty()))return {};
         const auto inset=qMin(duration.height()*.8,duration.width()*.5);
@@ -42,7 +44,8 @@ struct MarkerProjection {
     bool operator==(const MarkerProjection &other) const {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
-               visibleDuration==other.visibleDuration && text==other.text && paintSource.has_value()==other.paintSource.has_value() &&
+               visibleDuration==other.visibleDuration && text==other.text && frameCount==other.frameCount &&
+               endTime==other.endTime && paintSource.has_value()==other.paintSource.has_value() &&
                (!paintSource || paintSource->key()==other.paintSource->key());
     }
 };
@@ -231,6 +234,11 @@ private:
     std::optional<Preview> temporary;
     QRegion coverage,damage,foreground;
     std::optional<MarkerPaintRecord> paintFor(const MarkerProjection &marker) {
+        auto result=basePaint(marker);
+        if(result)if(auto value=records.previewOpacity(marker.anchor))result->line.opacity=value;
+        return result;
+    }
+    std::optional<MarkerPaintRecord> basePaint(const MarkerProjection &marker) {
         if(marker.paintSource)
             if(const auto *record=records.find(*marker.paintSource))return *record;
         if(temporary && temporary->anchor.timeline==marker.anchor.timeline &&

@@ -34,9 +34,18 @@ int main(int argc, char **argv) {
     mixer->resize(135, 240);
     mixer->show();
     app.processEvents();
-    assert(mixer->minimumWidth()==135 && frame->minimumWidth()==135 && tracks->minimumWidth()==67);
+    assert(mixer->minimumWidth()==67 && frame->minimumWidth()==67 && tracks->minimumWidth()==67);
     assert(tracks->width()==67 && bus->width()==67 && bus->isVisible());
+    mixer->resize(67,240);
+    app.processEvents();
+    assert(mixer->width()==67 && tracks->width()==67 && tracks->isVisible() && bus->isHidden());
+    mixer->resize(135,240);
+    app.processEvents();
+    assert(tracks->width()==67 && bus->width()==67 && bus->isVisible());
+    mixer->resize(67,240);
+    app.processEvents();
     width.restore();
+    assert(bus->isVisible());
     assert(frame->minimumWidth()==201 && tracks->minimumWidth()==133 && mixer->minimumWidth()==201);
     delete mixer;
 }

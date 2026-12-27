@@ -58,6 +58,14 @@ static void run(bool scaled) {
     TrackpadGestureSession session;
     TrackpadMouseDrag drag;
     const auto pointer=surface->mapToGlobal({surface->width()-40,20});
+    const auto originalName=fixture.timeline.objectName();
+    fixture.timeline.setObjectName("frameTimelineTracksContainer");
+    const auto selected=TimelineClipSelection::selected(view);
+    assert(TrackpadClipDragTarget::selectedStart(&fixture.timeline,pointer,selected).surface==surface);
+    QWidget unrelated;
+    unrelated.setObjectName("frameTimelineTracksContainer");
+    assert(!TrackpadClipDragTarget::selectedStart(&unrelated,pointer,selected).surface);
+    fixture.timeline.setObjectName(originalName);
     for(const auto &gesture:QStringList{"right","left","clockwise","counterclockwise"}) {
         session.begin(bindings,4,scope,"selected");
         const auto route=session.resolve(gesture,1.);

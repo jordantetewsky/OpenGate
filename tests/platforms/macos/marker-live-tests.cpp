@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/nativeeditmarkertext.h"
+#include "../../../src/platforms/macos/nativemarkerboxes.h"
+#include <QStandardItemModel>
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "../../../src/platforms/macos/nativefairlightmarkerprojection.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
@@ -14,6 +16,28 @@
 using namespace Unbound;
 
 static void markerFields() {
+    QStandardItemModel index(1,5);
+    index.setHorizontalHeaderLabels({"#","Name","Start TC","End TC","Keywords"});
+    const QStringList values{"1","Flick on the Light","00:09:06:11","00:12:32:11","Music"};
+    for(int i=0;i<values.size();++i)index.setData(index.index(0,i),values[i]);
+    const auto row=NativeMarkerBoxes::columns(index.index(0,1));
+    MarkerPresentation frame;
+    MarkerProjection item{{"timeline",{},13115},{},"Green"};
+    item.text.name=values[1];
+    item.frameCount=206*24;
+    frame.markers.append(item);
+    const auto target=NativeMarkerBoxes::resolve(row,frame,"timeline");
+    assert(target && target->frame==13115);
+    const auto content=NativeMarkerBoxes::fields(item,24,row);
+    assert(content.text.time==values[2] && content.columns["End TC"]==values[3] &&
+           content.columns["Marker Number"]=="1" && content.columns["Keywords"]=="Music");
+    frame.markers.append(item);
+    assert(!NativeMarkerBoxes::resolve(row,frame,"timeline"));
+    const auto clock=MarkerTimecode::parse("00:09:06:11",24);
+    assert(clock && clock->end("00:09:06:11",206*24)=="00:12:32:11");
+    const auto drop=MarkerTimecode::parse("01:00:59;29",30);
+    assert(drop && drop->end("01:00:59;29",2)=="01:01:00;03");
+    assert(drop->end("01:09:59;29",2)=="01:10:00;01");
     for(const auto &entry:MarkerColorCommands::stock()) {
         for(const auto &suffix:QStringList{"","L","R","Small","SmallL","SmallR"})
             assert(MacNativeMarkerIdentity::pixmapColor("Marker"+entry.first+suffix)==entry.first);
@@ -34,9 +58,14 @@ static void markerFields() {
     second[1]=quintptr(third);
     tag[3]=quintptr(payload);
     tag[4]=1;
+    const QByteArray color="Green";
+    payload[0]=quintptr(color.constData());
+    const quint32 colorLength=color.size();
+    std::memcpy(reinterpret_cast<char *>(payload)+0x2c,&colorLength,sizeof(colorLength));
     payload[11]=quintptr(first);
     payload[12]=3;
     const auto marker=NativeEditMarkerText::fields(quintptr(tag));
+    assert(marker.color=="Green");
     assert(marker.duration==231 && marker.text.combined()=="testing 12 /// "+QString(296,'X'));
     const MacNativeMarkerIdentity::Range range{0,50,250,1};
     const auto durationMarker=NativeFairlightMarkerProjection::project(marker,"timeline",range,{0,40,800,400},12);
@@ -45,6 +74,18 @@ static void markerFields() {
     assert(durationMarker.span().tintBounds({0,40,800,400})==QRectF(0,40,720,400));
     payload[12]=1000;
     assert(NativeEditMarkerText::fields(quintptr(tag)).text==MarkerText{});
+    assert(NativeEditMarkerText::fields(quintptr(tag)).color=="Green");
+    for(const qreal scale:{.7,1.,2.,3.}) {
+        const QRectF full(100*scale,5*scale,220*scale,16*scale);
+        const QRect visible=full.toAlignedRect();
+        auto rangeMarker=MarkerProjection::fromBounds({"timeline",{},42},"Green",full,visible,scale);
+        NativeEditMarkerProjection::alignDuration(rangeMarker,full,visible);
+        assert(qAbs(rangeMarker.duration.left()-108*scale)<.001);
+        assert(qAbs(rangeMarker.duration.right()-312*scale)<.001);
+        assert(rangeMarker.head.center().x()==rangeMarker.duration.left());
+        NativeEditMarkerProjection::alignDuration(rangeMarker,full,full.adjusted(60*scale,0,0,0));
+        assert(rangeMarker.visibleDuration.left()==160*scale && rangeMarker.duration.left()<rangeMarker.visibleDuration.left());
+    }
 }
 
 int main(int argc,char **argv) {

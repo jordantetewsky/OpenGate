@@ -382,7 +382,7 @@ private:
                 monitorDirection.clear();
                 blockedUntilLift=true;cancel();return false;
             }
-            if(conversion)recordDelivery(now,action.label,delta*conversion);
+            recordDelivery(now,action.label,conversion?delta*conversion:delta);
             // Give the drag first refusal on its hold key before keyboard chords.
             if(mode==Mode::Switchable || heldConversion)qApp->installEventFilter(this);
             dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;

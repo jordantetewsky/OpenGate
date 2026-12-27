@@ -47,18 +47,22 @@ public:
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
     int dragConversion(int key,const QString &gesture) const {return session.dragConversion(bindings,key,gesture);}
+    static NativeCommandIdentity::Command commandTarget(NativeCommandIdentity::Command command,const QString &scope) {
+        // Resolve exposes the Cut and Edit split actions under the same label.
+        // Resolve Layout and OpenGate both use the Edit Timeline menu action.
+        const bool edit=!scope.isEmpty() && (!scope.contains(':') || scope.startsWith("edit:"));
+        if(edit && command.context.id.isEmpty() && command.nativeId=="editM2SplitClip")
+            command.nativeId="timelineSplitClip";
+        return command;
+    }
     QString execute(const QString &id) {
         if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget())return "Resolve is not ready for a trackpad command.";
-        if (!MacNativeImageVerification::supportedImage().valid) {
-            // Saved application IDs may resolve directly on a different build.
-            // Qualified contexts and aliases require the native catalog.
-            if (id.contains('.')) return "Trackpad command requires the native command catalog.";
-            const auto result=menuDispatch.execute({id,id,{}});
-            return result.status==NativeCommandDispatch::Status::Invoked?QString():result.reason;
-        }
-        const auto descriptor=descriptors.value(id);
+        const bool verified=MacNativeImageVerification::supportedImage().valid;
+        if(!verified && id.contains('.'))return "Trackpad command requires the native command catalog.";
+        auto descriptor=verified ? descriptors.value(id) : NativeCommandIdentity::Command{id,id,{}};
         if(!NativeCommandDispatch::supports(descriptor))return "Trackpad command is unavailable in this Resolve session.";
-        const auto result=dispatch.execute(descriptor);
+        descriptor=commandTarget(descriptor,gestureScope);
+        const auto result=(verified ? dispatch : menuDispatch).execute(descriptor);
         return result.status==NativeCommandDispatch::Status::Invoked?QString():result.reason;
     }
 private:

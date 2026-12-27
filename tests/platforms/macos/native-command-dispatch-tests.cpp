@@ -4,6 +4,7 @@
 #include <thread>
 #include "../../../src/core/nativecommanddispatch.h"
 #include "../../../src/platforms/macos/trackpadframejog.h"
+#include "../../../src/platforms/macos/trackpadcommandrouter.h"
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
@@ -81,6 +82,37 @@ int main(int argc,char **argv) {
     check(dispatch.execute({"EditTimeline.persistedMarkerAlias","markAddMarker",{"EditTimeline","Edit Timeline"}}).status==Status::Unsupported && markerCalls==2,
         "qualified alias cannot fall through to same underlying global action");
     check(dispatch.execute({}).reason=="unverified-native-command-descriptor","absent catalog descriptor cannot dispatch");
+    {
+        using Router=Unbound::TrackpadCommandRouter;
+        const QString saved="editM2SplitClip";
+        const QJsonObject binding{{"type","command"},{"id",saved},{"label","Split Clips"},{"repeat",false}};
+        const QJsonObject down{{"down",binding}};
+        const QJsonObject layers{{"edit:timeline:default",down},{"edit:timeline:selected",down}};
+        auto *split=menu.addAction("Split Clips");
+        split->setObjectName("timelineSplitClip");
+        candidates={{split,&menu}};
+        int splits=0;
+        QObject::connect(split,&QAction::triggered,[&]{++splits;});
+        for(const auto &scope:layers.keys()) {
+            Unbound::TrackpadGestureSession gesture;
+            gesture.begin({{"three",layers}},3,scope);
+            const auto route=gesture.resolve("down",1.);
+            const auto target=Router::commandTarget({route.id,route.id,{}},scope);
+            const int beforeSplit=splits;
+            check(route.kind==Router::Route::Command && target.id==saved &&
+                  dispatch.execute(target).status==Status::Invoked && splits==beforeSplit+1,
+                  "three-finger down invokes Edit Split Clips once with the saved ID");
+            check(gesture.resolve("down",1.2).kind==Router::Route::None,"continued motion does not repeat Split Clips");
+            split->setEnabled(false);
+            check(dispatch.execute(target).status==Status::Disabled && splits==beforeSplit+1,
+                  "disabled Split Clips stays disabled");
+            split->setEnabled(true);
+        }
+        check(Router::commandTarget({saved,saved,{}},"cut:timeline:default").nativeId==saved,
+              "Cut keeps its original command");
+        check(!Dispatch::supports(Router::commandTarget({saved,saved,{"EditTimeline","Edit"}},"edit:timeline:default")),
+              "qualified commands cannot escape their original context");
+    }
     auto forward=menu.addAction("Forward");
     auto reverse=menu.addAction("Reverse");
     forward->setObjectName("controlStepForward");
