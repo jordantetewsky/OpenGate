@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/trackpadmousedrag.h"
-#include "../../../src/core/trackpadgesturesession.h"
+#include "../../../src/core/trackpadclipdragassignment.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <QTemporaryDir>
 #include <cassert>
@@ -53,8 +53,11 @@ static void run(bool scaled) {
     TimelineViewportFixture::settle();
     QJsonObject bindings;
     const QString scope="edit:timeline:shift+selected";
-    TrackpadGestureBindings::assignPair(bindings,4,scope,"left",{{"type","vertical-drag-down"}});
-    TrackpadGestureBindings::assignPair(bindings,4,scope,"right",{{"type","vertical-drag-up"}});
+    for(const auto &direction:QStringList{"clockwise","counterclockwise"})
+        TrackpadGestureBindings::assign(bindings,4,"edit:timeline:default",direction,{{"type","move-clips"}});
+    TrackpadGestureBindings::assignPair(bindings,4,"edit:timeline:shift","left",{{"type","vertical-drag-down"}});
+    TrackpadGestureBindings::assignPair(bindings,4,"edit:timeline:shift","right",{{"type","vertical-drag-up"}});
+    TrackpadGestureBindings::assign(bindings,4,"edit:timeline:default","down",{{"type","audio-level"}});
     TrackpadGestureSession session;
     TrackpadMouseDrag drag;
     const auto pointer=surface->mapToGlobal({surface->width()-40,20});
@@ -69,8 +72,10 @@ static void run(bool scaled) {
     unrelated.setObjectName("frameTimelineTracksContainer");
     assert(!TrackpadClipDragTarget::selectedStart(&unrelated,pointer,selected).surface);
     fixture.timeline.setObjectName(originalName);
+    QKeyEvent shift(QEvent::KeyPress,Qt::Key_Shift,Qt::ShiftModifier);
+    QKeyEvent release(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
     for(const auto &gesture:QStringList{"right","left","clockwise","counterclockwise"}) {
-        session.begin(bindings,4,scope,"selected");
+        session.begin(bindings,4,scope,"selected",TrackpadGestureSession::Route::None,true);
         const auto route=session.resolve(gesture,1.);
         assert(route.kind==TrackpadGestureSession::Route::VerticalDrag);
         const int delta=TrackpadGestureBindings::horizontalDirection(gesture)=="right"?1:-1;
@@ -79,9 +84,12 @@ static void run(bool scaled) {
         const auto start=TrackpadClipDragTarget::selectedStart(surface,pointer,selection,direction);
         assert(start.surface==surface && start.destination.x()==start.global.x());
         const auto before=clip->pos();
-        assert(drag.beginMapped(surface,pointer,selection,route.horizontalToVertical,delta).isEmpty());
+        const auto plan=session.drag(bindings,route,gesture,Qt::Key_Shift,false,false);
+        assert(plan && plan->mode==TrackpadDragMotion::Mode::Vertical && plan->key==Qt::Key_Shift);
+        assert(drag.beginMapped(surface,pointer,selection,plan->conversion,delta,plan->key).isEmpty());
         drag.sample(.001*delta,0,delta,gesture.endsWith("wise"),180);
         drag.finish();
+        assert(drag.handleKey(release));
         TimelineViewportFixture::settle();
         assert(clip->pos().x()==before.x());
         assert(qAbs(clip->pos().y()-before.y()-direction*70)<2);
@@ -105,13 +113,21 @@ static void run(bool scaled) {
     const int presses=clip->presses,releases=clip->releases;
     auto *overlay=view->tracksScene->addRect(0,0,400,300);
     overlay->setZValue(2000);
-    assert(TrackpadClipDragTarget::selectedStart(surface,pointer,TimelineClipSelection::selected(view)).surface==surface);
+    const auto covered=TimelineClipSelection::selected(view);
+    assert(drag.beginMapped(surface,pointer,covered,1,1).isEmpty());
+    assert(drag.finish().isEmpty() && clip->pos().y()<before.y());
+    clip->setPos(before);
+    overlay->setFlag(QGraphicsItem::ItemIsMovable);
+    assert(!drag.beginMapped(surface,pointer,covered,1,1).isEmpty());
+    assert(!drag.active() && clip->pos()==before && !view->tracksScene->mouseGrabberItem());
     overlay->setAcceptedMouseButtons(Qt::NoButton);
     assert(TrackpadClipDragTarget::selectedStart(surface,pointer,TimelineClipSelection::selected(view)).surface==surface);
     delete overlay;
-    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1,Qt::Key_Shift,true).isEmpty());
-    QKeyEvent shift(QEvent::KeyPress,Qt::Key_Shift,Qt::ShiftModifier);
-    QKeyEvent release(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+    session.begin(bindings,4,"edit:timeline:selected","selected",TrackpadGestureSession::Route::None,true);
+    const auto action=session.resolve("right",1.);
+    const auto plan=session.drag(bindings,action,"right",Qt::Key_Shift,false,false);
+    assert(plan && plan->mode==TrackpadDragMotion::Mode::Switchable && plan->conversion==1);
+    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),plan->conversion,1,plan->key,true).isEmpty());
     assert(!drag.vertical());
     drag.sample(.01,0,1,false,180);
     assert(drag.flush(true).isEmpty() && clip->pos().x()>before.x());
@@ -128,13 +144,49 @@ static void run(bool scaled) {
     assert(drag.handleKey(shift));
     drag.sample(0,0,-20,true,180);
     drag.finish();
-    assert(clip->presses==presses+1 && clip->releases==releases+1);
+    assert(clip->presses==presses+2 && clip->releases==releases+2);
     clip->setPos(before);
     assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1,Qt::Key_Shift).isEmpty());
     assert(drag.vertical() && drag.handleKey(release) && !drag.vertical());
     drag.sample(-.01,0,-1,false,180);
     assert(drag.flush(true).isEmpty() && clip->pos().x()<before.x());
     drag.finish();
+    // The recording used an independent audio clip on A1. Its screen-down
+    // move must land on A2, even when the waveform is partially scrolled.
+    auto *tracks=qobject_cast<QGraphicsView *>(view->tracksProxy->widget());
+    tracks->setObjectName("AudioTracksView");
+    view->controlsProxy->widget()->setObjectName("AudioTrackControlsView");
+    clip->setPos(20,5);
+    tracks->horizontalScrollBar()->setValue(40);
+    TimelineViewportFixture::settle();
+    session.begin(bindings,4,"edit:timeline:shift+audio","audio",TrackpadGestureSession::Route::None,true);
+    const auto audio=session.drag(bindings,session.resolve("left",1.),"left",Qt::Key_Shift,false,false);
+    assert(audio && audio->key==Qt::Key_Shift);
+    const auto beforeAudio=clip->pos();
+    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),audio->conversion,-1,audio->key).isEmpty());
+    assert(drag.finish().isEmpty());
+    assert(clip->pos().x()==beforeAudio.x() && qAbs(clip->pos().y()-beforeAudio.y()-70)<2);
+    assert(session.resolve("down",1.).kind==TrackpadGestureSession::Route::AudioLevel);
+    // The shortcut writes a different horizontal command. Exercise it on the
+    // same selected clip and switch axes without another mouse press.
+    TrackpadClipDragAssignment(4,"default",Qt::Key_Shift).apply(bindings,false);
+    session.begin(bindings,4,"edit:timeline:audio","audio",TrackpadGestureSession::Route::None,true);
+    const auto shortcut=session.resolve("clockwise",1.);
+    assert(shortcut.kind==TrackpadGestureSession::Route::ClipDrag);
+    const auto paired=session.drag(bindings,shortcut,"clockwise",Qt::Key_Shift,false,false);
+    assert(paired && paired->mode==TrackpadDragMotion::Mode::Switchable && paired->conversion==1);
+    const int beforePresses=clip->presses,beforeReleases=clip->releases;
+    const auto beforeShortcut=clip->pos();
+    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),paired->conversion,1,paired->key,true).isEmpty());
+    drag.sample(0,0,2,true,180);
+    assert(drag.flush(true).isEmpty() && clip->pos().x()>beforeShortcut.x());
+    assert(drag.handleKey(shift));
+    drag.sample(0,0,20,true,180);
+    assert(drag.flush(true).isEmpty() && clip->pos().y()<beforeShortcut.y());
+    assert(drag.handleKey(release));
+    drag.sample(0,0,-2,true,180);
+    assert(drag.finish().isEmpty() && clip->pos().x()==beforeShortcut.x());
+    assert(clip->presses==beforePresses+1 && clip->releases==beforeReleases+1);
     std::printf("PASS: Shift + four fingers, up/down swipes and turns, %s, actual clip position and release.\n",
                 scaled?"scaled OpenGate":"Original Edit");
 }

@@ -47,8 +47,10 @@ public:
     bool nativeEditUnchanged() const{return !hasNativeEdit() || TrackpadNativeEditSelection::capture()==editSelection;}
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
-    int dragConversion(int key,const QString &gesture) const {return session.dragConversion(bindings,key,gesture);}
-    bool releaseToHorizontal(int key,const QString &gesture) const {return session.releaseToHorizontal(bindings,key,gesture);}
+    std::optional<TrackpadGestureSession::Drag> drag(const Route &action,const QString &gesture,int key,bool inverted) const {
+        const bool portable=action.kind==Route::MoveClips && !MacNativeImageVerification::supportedImage().valid;
+        return session.drag(bindings,action,gesture,key,inverted,portable);
+    }
     static NativeCommandIdentity::Command commandTarget(NativeCommandIdentity::Command command,const QString &scope) {
         // Resolve exposes the Cut and Edit split actions under the same label.
         // Resolve Layout and OpenGate both use the Edit Timeline menu action.

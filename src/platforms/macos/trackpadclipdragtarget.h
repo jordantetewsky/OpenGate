@@ -13,6 +13,8 @@ public:
         QPoint global;
         QPoint destination{};
         int rowHeight=0;
+        QPointer<QGraphicsView> track;
+        QPointer<QGraphicsObject> clip;
     };
     static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection,
                                int direction=0) {
@@ -75,13 +77,13 @@ public:
                 const auto rootPoint=view->viewportTransform().inverted().map(native);
                 const auto local=localBounds.topLeft()+rootPoint-bounds.topLeft();
                 if(!localBounds.contains(local))continue;
-                if(hit(clip.surface,local.toPoint(),&selection)){found=true;break;}
+                if(hit(clip.surface,local.toPoint(),&selection,clip.object)){found=true;break;}
             }
             if(!found)continue;
             const auto delta=(at-global).manhattanLength();
             if(isVideo==video && delta>=distance)continue;
             video=isVideo;
-            best={target,at};
+            best={target,at,{},0,clip.surface,clip.object};
             distance=delta;
         }
         if(best.surface) {
@@ -148,12 +150,14 @@ private:
         const QPoint drop(local.x(),qRound(next->viewportBounds.center().y()*scale));
         return tracks.contains(drop) && direction*(drop.y()-local.y())>0?target.mapToGlobal(drop):QPoint{};
     }
-    static bool hit(QGraphicsView *view, QPoint point, const QVector<TimelineClipSelection::Clip> *selection) {
+    static bool hit(QGraphicsView *view, QPoint point, const QVector<TimelineClipSelection::Clip> *selection,
+                    QGraphicsObject *expected=nullptr) {
         for(int depth=0;view && depth<8;++depth) {
             if(!view->viewport()->rect().contains(point))return false;
             QGraphicsItem *item=nullptr;
             for(auto *candidate:view->items(point)) {
                 if(auto *clip=TimelineClipSelection::container(candidate)) {
+                    if(expected)return clip==expected;
                     if(!selection)return true;
                     for(const auto &selected:*selection)if(selected.object==clip)return true;
                     return false;
@@ -162,6 +166,8 @@ private:
                     item=candidate;
                     break;
                 }
+                // A decorative item can advertise LeftButton and still ignore
+                // the press. Check the actual grabber after Qt dispatches it.
             }
             auto *proxy=qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
             if(!proxy)return false;

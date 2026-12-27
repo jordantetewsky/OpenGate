@@ -163,6 +163,35 @@ int main(int argc,char **argv) {
     B::assignPair(saved,4,"edit:timeline:shift","left",{{"type","none"}});
     B::assignPair(saved,4,"edit:timeline:shift","right",{{"type","none"}});
     assert(!assignment.replaces(saved) && !assignment.assigned(saved));
+    {
+        const auto path=directory.filePath("recorded-profile.json");
+        auto profile=std::make_shared<Unbound::TrackpadPreferences>(path);
+        auto value=profile->value();
+        value.motion.four=Unbound::TrackpadPhysics::Mode::Combined;
+        value.bindings=saved;
+        B::assign(value.bindings,4,"default","clockwise",{{"type","move-clips"}});
+        B::assign(value.bindings,4,"default","left",{{"type","none"}});
+        assert(profile->save(value).isEmpty());
+        Unbound::TrackpadPhysicsWidget editor(profile);
+        editor.setAttribute(Qt::WA_DontShowOnScreen);
+        editor.resize(1500,950);
+        editor.show();
+        editor.findChild<QComboBox *>("trackpadAssignmentFingers")->setCurrentIndex(1);
+        auto *rows=editor.findChild<QTreeWidget *>("trackpadActiveGestureAssignments");
+        assert(rows->currentItem()==rows->topLevelItem(1));
+        auto *button=editor.findChild<QPushButton *>("trackpadAssignClipDrag");
+        assert(button->text()=="Assign Drag Clips + Shift");
+        button->click();
+        assert(profile->value().bindings==value.bindings);
+        editor.findChild<QPushButton *>("trackpadSave")->click();
+        const auto result=Unbound::TrackpadPreferences(path).value().bindings;
+        assert(assignment.assigned(result));
+        assert(result["four"].toObject()["default"]==value.bindings["four"].toObject()["default"]);
+        assert(B::explicitBinding(result,4,"edit:timeline:default","down")["type"]=="audio-level");
+        editor.findChild<QPushButton *>("trackpadModifier_shift")->click();
+        assert(editor.findChild<QPushButton *>("trackpadAssignment_left")->text().contains("Vertical Drag Down"));
+        assert(editor.findChild<QPushButton *>("trackpadAssignment_right")->text().contains("Vertical Drag Up"));
+    }
     assignment.apply(saved,false);
     assert(assignment.assigned(saved) && B::valid(saved));
     assert(B::explicitBinding(saved,4,"edit:timeline:default","down")["type"]=="audio-level");
