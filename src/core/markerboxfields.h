@@ -8,8 +8,7 @@
 #include <QSet>
 
 namespace Unbound {
-// Only the chosen columns survive a restart. Marker content, position and
-// visibility belong to the open timeline.
+// Column preferences are shared across timelines. Box placement is stored separately.
 class MarkerBoxFields {
 public:
     explicit MarkerBoxFields(QString path=settingsProfilePath("MarkerBoxFields.json")):path(std::move(path)) {

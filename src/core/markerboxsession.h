@@ -3,6 +3,8 @@
 #include "markerbox.h"
 #include "markerpaintlayer.h"
 #include "markerframeaxis.h"
+#include "markerboxlayoutstore.h"
+#include <QTimer>
 #include <QPointer>
 #include <QHash>
 #include <utility>
@@ -13,12 +15,17 @@ public:
     using Placement=MarkerBox::Placement;
     std::function<void(MarkerAnchor)> edit;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
-    explicit MarkerBoxSession(QString path=settingsProfilePath("MarkerBoxFields.json")):fields(std::move(path)) {}
+    explicit MarkerBoxSession(QString path=settingsProfilePath("MarkerBoxFields.json"))
+        :fields(path),layouts(QFileInfo(path).dir().filePath("MarkerBoxLayouts.json")) {
+        saveTimer.setSingleShot(true);
+        connect(&saveTimer,&QTimer::timeout,this,[this]{save();});
+    }
     ~MarkerBoxSession() override {clear();}
     bool empty() const {return entries.isEmpty();}
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame);}
+    QList<qint64> savedFrames() const {return pending.keys();}
     bool dragging() const {
         for(const auto &entry:entries)if(entry.box && entry.box->moving())return true;
         return false;
@@ -31,13 +38,18 @@ public:
         surface=nullptr;
     }
     void clear() {
+        if(saveTimer.isActive())save();
+        pending.clear();
         const auto old=std::exchange(entries,{});
         for(const auto &entry:old)if(entry.box)delete entry.box.data();
         sequence.clear();
         surface=nullptr;
     }
     void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next) {
-        if(sequence!=timeline)clear();
+        if(sequence!=timeline) {
+            clear();
+            if(!timeline.isEmpty())pending=layouts.load(timeline);
+        }
         sequence=timeline;
         surface=parent;
         area=tracks;
@@ -70,7 +82,7 @@ public:
                 for(auto it=entries.cbegin();it!=entries.cend();++it)
                     if(it->box==box){commit({sequence,{},it.key()},before,next);return;}
             };
-            entry.box->resized=[this]{arrange();};
+            entry.box->resized=[this]{arrange();if(!arranging)saveTimer.start(180);};
             entry.box->edit=[this,box=entry.box]{
                 if(!edit)return;
                 for(auto it=entries.cbegin();it!=entries.cend();++it)
@@ -82,8 +94,24 @@ public:
             };
         }
         entry.box->showContent(content,accent);
-        if(destination)placeAt(entry,surface->mapFromGlobal(*destination));
+        if(destination)pending.remove(anchor.frame);
+        const auto restored=pending.contains(anchor.frame);
+        if(restored) {
+            const auto item=pending.take(anchor.frame);
+            entry.frame=item.frame;
+            entry.mode=Placement(item.placement);
+            entry.placed=true;
+            entry.floating=item.floating;
+            entry.x=qBound(area.left(),item.position.x(),qMax(area.left(),area.right()-24));
+            entry.y=qBound(area.top(),item.position.y(),qMax(area.top(),area.bottom()-24));
+            entry.box->resize(item.size);
+            if(entry.floating) {
+                entry.box->attach(surface,entry.mode,true);
+                if(QGuiApplication::screenAt(item.window))entry.box->move(item.window);
+            }
+        } else if(destination)placeAt(entry,surface->mapFromGlobal(*destination));
         if(!existing)arrange();
+        if(!restored)saveTimer.start(180);
         entry.box->raise();
         return entry.box;
     }
@@ -97,12 +125,14 @@ public:
     }
     QList<qint64> frames() const {return entries.keys();}
     void remove(qint64 frame) {
+        pending.remove(frame);
         const auto item=entries.take(frame);
         if(item.box) {
             item.box->hide();
             item.box->deleteLater();
         }
         arrange();
+        saveTimer.start(180);
     }
     void relocate(const MarkerAnchor &from,const MarkerAnchor &to) {
         if(from.timeline!=sequence || to.timeline!=sequence || !from.clip.isEmpty() ||
@@ -110,6 +140,7 @@ public:
         auto entry=entries.take(from.frame);
         if(!entry.placed)entry.frame=to.frame;
         entries.insert(to.frame,entry);
+        saveTimer.start(180);
     }
     void addManager(QMenu &parent) {
         if(empty())return;
@@ -130,6 +161,7 @@ private:
     struct Entry {
         QPointer<MarkerBox> box;
         Placement mode=Placement::Pinned;
+        bool floating=false;
         qint64 frame=0;
         int y=0;
         int x=0;
@@ -138,6 +170,9 @@ private:
         bool onScreen=true;
     };
     MarkerBoxFields fields;
+    MarkerBoxLayoutStore layouts;
+    MarkerBoxLayoutStore::Layouts pending;
+    QTimer saveTimer;
     QString sequence;
     QPointer<QWidget> surface;
     QRect area;
@@ -145,6 +180,17 @@ private:
     MarkerFrameAxis axis;
     QHash<qint64,Entry> entries;
     bool arranging=false;
+    void save() {
+        saveTimer.stop();
+        auto items=pending;
+        for(auto it=entries.cbegin();it!=entries.cend();++it) {
+            const auto &entry=it.value();
+            if(!entry.box)continue;
+            items.insert(it.key(),{entry.frame,{entry.x,entry.y},entry.box->pos(),entry.box->size(),
+                                  int(entry.mode),entry.floating});
+        }
+        layouts.save(sequence,items);
+    }
     void arrange() {
         if(!surface || arranging || entries.isEmpty())return;
         arranging=true;
@@ -157,10 +203,8 @@ private:
         for(auto frame:order) {
             auto &entry=entries[frame];
             position(entry,occupied);
-            if(entry.box && entry.onScreen && entry.mode!=Placement::Floating)
+            if(entry.box && entry.onScreen && !entry.floating)
                 occupied+=entry.box->geometry().adjusted(-4,-4,4,4);
-            if(entry.box && entry.onScreen && entry.box->keepAbove() && entry.mode!=Placement::Floating)
-                entry.box->raise();
         }
         arranging=false;
     }
@@ -175,11 +219,20 @@ private:
     void place(MarkerBox *box,Placement mode) {
         auto *entry=find(box);
         if(!entry || !surface)return;
-        const auto local=surface->mapFromGlobal(box->mapToGlobal({}));
-        entry->mode=mode;
-        placeAt(*entry,local);
+        if(mode==Placement::Floating) {
+            if(!entry->floating)placeAt(*entry,surface->mapFromGlobal(box->mapToGlobal({})));
+            entry->floating=true;
+        } else if(entry->floating) {
+            entry->mode=mode;
+            entry->floating=box->keepAbove() && mode!=Placement::Docked;
+            if(mode==Placement::Pinned && entry->floating)placeAt(*entry,{entry->x,entry->y});
+        } else {
+            entry->mode=mode;
+            placeAt(*entry,surface->mapFromGlobal(box->mapToGlobal({})));
+        }
         arrange();
         box->raise();
+        saveTimer.start(180);
     }
     void placeAt(Entry &entry,QPoint local) {
         entry.placed=true;
@@ -193,7 +246,9 @@ private:
     }
     void drop(MarkerBox *box,QPoint global) {
         auto *entry=find(box);
-        if(!entry || !surface || entry->mode==Placement::Floating)return;
+        if(!entry || !surface)return;
+        saveTimer.start(180);
+        if(entry->floating)return;
         if(entry->mode==Placement::Docked)entry->mode=Placement::Unpinned;
         placeAt(*entry,surface->mapFromGlobal(global));
         arrange();
@@ -201,8 +256,13 @@ private:
     void position(Entry &entry,const QRegion &occupied) {
         auto *box=entry.box.data();
         if(!box || !surface || box->moving())return;
-        box->attach(surface,entry.mode);
+        box->attach(surface,entry.mode,entry.floating);
         entry.onScreen=true;
+        if(entry.floating) {
+            box->clearMask();
+            if(box->isHidden())box->show();
+            return;
+        }
         if(entry.mode==Placement::Pinned) {
             if(entry.waitingForScale) {
                 if(auto frame=axis.frame(entry.x)) {
@@ -236,7 +296,7 @@ private:
         auto *box=entry.box.data();
         if(!box || !surface || box->moving() || !entry.onScreen)return;
         QRegion visible(box->geometry());
-        if(entry.mode!=Placement::Floating) {
+        if(!entry.floating) {
             visible&=area;
             visible-=playhead;
             if(box->behindClips)visible-=clips;

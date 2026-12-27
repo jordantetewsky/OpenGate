@@ -30,7 +30,7 @@ public:
         durations[anchor.frame]=values.last();
     }
     void occlusion(const MarkerPresentation &current) {session.occlusion(current.playhead,current.clips);}
-    bool active() const {return !session.empty();}
+    bool active() const {return !session.empty() || !session.savedFrames().isEmpty();}
     void suspend(const QString &timeline) {
         if(timeline!=session.timeline())switchTimeline(timeline);
         session.suspend();
@@ -45,10 +45,16 @@ public:
     void present(MarkerPaintLayer &layer,const QString &timeline,const MarkerFrameAxis &axis,bool moving) {
         if(session.timeline()!=timeline)switchTimeline(timeline);
         session.present(layer.parentWidget(),timeline,layer.current().tracks,axis);
-        if(session.empty())return;
+        if(!active())return;
+        const NativeEditMarkerText source;
+        if(!moving && source.available()) {
+            for(auto frame:session.savedFrames()) {
+                if(!source.atFrame(frame)) {session.remove(frame);continue;}
+                open(layer,{timeline,{},frame},{});
+            }
+        }
         occlusion(layer.current());
         if(moving)return;
-        const NativeEditMarkerText source;
         for(auto frame:session.frames()) {
             const auto marker=read(layer,frame,source);
             if(!marker) {
