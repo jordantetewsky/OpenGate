@@ -58,6 +58,11 @@ public:
         }
         return audio!=video?(audio?QStringLiteral("audio"):QStringLiteral("video")):(selected?QStringLiteral("selected"):QStringLiteral("default"));
     }
+    QList<QGraphicsView *> zoomViews() const {
+        const auto focused=timelineViews();
+        if(!focused.isEmpty() || pageId!="edit" || !visiblePage)return focused;
+        return visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView");
+    }
     QList<QGraphicsView *> timelineViews() const {
         if(pageId!="edit")return {};
         auto *widget=contextWidget();

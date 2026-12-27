@@ -125,6 +125,7 @@ private:
     }
     void resetGestures() {
         sessions.clear();
+        motionDirection.clear();
         if(port.motion)port.motion({},0,true);
     }
     bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,quint64 generation) {
@@ -137,10 +138,18 @@ private:
             } else if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
                 if(port.motion) {
                     const auto failure=port.motion(action.command,action.steps,action.finish);
+                    if(!guard || nextToken!=generation)return false;
                     if(!failure.isEmpty()) {
                         logEvent("speed-editor.runtime.motion",{{"reason",failure},{"command",action.command}});
                         resetGestures();
                         return false;
+                    }
+                    const int direction=action.finish?0:action.steps>0?1:-1;
+                    if(motionDirection.value(request.device)!=direction) {
+                        logEvent("speed-editor.runtime.motion",{{"key",binding.key},{"command",action.command},
+                            {"direction",direction},{"finished",action.finish}});
+                        if(direction)motionDirection.insert(request.device,direction);
+                        else motionDirection.remove(request.device);
                     }
                 }
             } else {
@@ -161,6 +170,7 @@ private:
     QTimer poll;
     SpeedEditorRuntimeAdmission plan;
     QHash<quint64,Binding> bindings;
+    QHash<quintptr,int> motionDirection;
     quint64 nextToken=0;
     QString failure="Waiting for the native command catalog.",lastInputFailure;
     bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false;

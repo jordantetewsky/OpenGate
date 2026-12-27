@@ -145,6 +145,16 @@ int main(int argc,char **argv) {
               "hold delivers signed motion without a separate hold or press action");
         f.press(7,0,time+.5);f.runtime->drain();
         check(f.motion.isEmpty() && f.executed==0,"release stops the zoom");
+        check(f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold_left",{{"command","timeline-zoom-out"}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold_right",{{"command","timeline-zoom-in"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save the explicit left and right zoom configuration");
+        f.press(7,1,time+1);f.press(7,2,time+1.3,-3);f.press(7,2,time+1.4,2);f.runtime->drain();
+        check(f.motion==QStringList{"timeline-zoom-out-3","timeline-zoom-in2"} && f.executed==0,
+              "a reversal switches direction without a tap or a repeated hold");
+        f.press(7,0,time+1.5);f.runtime->drain();
+        check(f.motion.isEmpty() && f.executed==0,"release ends the explicit zoom gesture");
     }
     {
         Fixture f;

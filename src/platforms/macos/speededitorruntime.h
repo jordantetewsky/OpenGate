@@ -87,13 +87,15 @@ private:
     QString zoom(const QString &id,int steps) {
         if(context.page()!="edit")return "Open the Edit timeline to zoom.";
         if(!zoomTarget) {
-            for(auto *view:context.timelineViews()) {
+            QWidget *candidate=nullptr;
+            for(auto *view:context.zoomViews()) {
                 if(!view->isVisible())continue;
                 auto *surface=TimelineContentViewport::displayFor(view);
                 if(!surface || !surface->isVisible())continue;
-                if(zoomTarget)return "Focus one timeline to zoom.";
-                zoomTarget=surface;
+                if(candidate)return "Focus one timeline to zoom.";
+                candidate=surface;
             }
+            zoomTarget=candidate;
         }
         if(!zoomTarget || !zoomTarget->isVisible())return "Focus the timeline to zoom.";
         const int magnitude=qAbs(qBound(-30,steps,30));
