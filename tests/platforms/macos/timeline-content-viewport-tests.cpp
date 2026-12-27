@@ -14,6 +14,7 @@
 #include "../../core/workspace-callers/timelinescaledinputchecks.h"
 #include "../../core/workspace-callers/timelinerendercachechecks.h"
 #include "../../core/workspace-callers/timelinecursorchecks.h"
+#include "../../core/workspace-callers/timelinenativeparitychecks.h"
 #include "../../core/workspace-callers/timelinecommandpresentationchecks.h"
 #include "../../core/workspace-callers/timelineheadersizingchecks.h"
 #include "../../core/workspace-callers/timelineeditpointchecks.h"
@@ -234,6 +235,7 @@ int main(int argc, char **argv) {
     timelineFollowupChecks(check);
     timelineEditPointChecks(check);
     timelineCaptureDamageChecks(check);
+    timelineNativeParityChecks(check);
     std::printf("timeline content viewport failures=%d\n", failures);
     return failures ? 1 : 0;
 }

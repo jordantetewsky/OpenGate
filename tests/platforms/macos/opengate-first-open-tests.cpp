@@ -110,7 +110,8 @@ int main(int argc,char **argv){
  if(!bootstrap.controller())return 1;
  auto &controls=*bootstrap.controller();
 #else
- PanelControls controls;
+ auto deviceProfiles=std::make_shared<Unbound::SpeedEditorProfiles>(files.filePath("SpeedEditor.json"));
+ PanelControls controls(Unbound::NativeKeyboardEditor::create,deviceProfiles);
 #endif
  settle(qEnvironmentVariableIntValue("OPENGATE_TEST_DELAYED_INDEX")?4500:2500);const auto frame=main.geometry();auto binding=component<Unbound::NativeWorkspaceBinding>(&controls);auto menu=bar->findChild<QMenu *>("unboundWorkspaceUI");
  if(qEnvironmentVariableIntValue("OPENGATE_TEST_RETAINED_CLOSE")) {
@@ -246,6 +247,27 @@ int main(int argc,char **argv){
      auto button=profile->findChild<QToolButton *>("openGateTimelineProfile"+QString::number(i));
      check(button && button->isVisible() && button->menu(),"each profile opens a dedicated menu");
     }
+#ifndef OPENGATE_TEST_PRODUCTION_BOOTSTRAP
+    auto *speed=profile->findChild<QToolButton *>("openGateTimelineProfile1");
+    if(speed && speed->menu()) {
+     check(deviceProfiles->create("Timeline test").isEmpty() &&
+           deviceProfiles->assign("in","press",{{"command","markOut"}}).isEmpty() &&
+           deviceProfiles->save().isEmpty(),"save a Speed Editor mapping for the timeline switcher");
+     const auto custom=deviceProfiles->activeId();
+     check(deviceProfiles->select(Unbound::SpeedEditorProfile::nativeId()).isEmpty(),"start with native dial profile");
+     const auto use=[&](const QString &name) {
+      auto *menu=speed->menu();
+      QMetaObject::invokeMethod(menu,"aboutToShow");
+      for(auto *action:menu->actions())if(action->text()==name){action->trigger();return true;}
+      return false;
+     };
+     check(use("Timeline test") && deviceProfiles->committedProfile()["id"]==custom &&
+           speed->toolTip().contains("Timeline test"),"timeline selects the saved profile and updates its label");
+     check(use(Unbound::SpeedEditorProfile::nativeName()) &&
+           deviceProfiles->committedProfile()==Unbound::SpeedEditorProfile::native(),
+           "timeline restores the native profile");
+    }
+#endif
     profile->setFixedWidth(200);
     settle();
     int visible=0;
