@@ -18,6 +18,18 @@ public:
                                int direction=0) {
         auto *target=surface(widget,global,false);
         if(!target || selection.isEmpty())return {};
+        if(target->objectName()=="frameTimelineTracksContainer") {
+            QWidget *candidate=nullptr;
+            for(const auto &clip:selection) {
+                if(!clip.timeline || !clip.object || !clip.object->isVisible())continue;
+                auto *display=TimelineContentViewport::displayFor(clip.timeline);
+                if(!display || !display->isVisible() || !target->isAncestorOf(display))continue;
+                if(candidate && candidate!=display)return {};
+                candidate=display;
+            }
+            if(!candidate)return {};
+            target=candidate;
+        }
         const auto *host=dynamic_cast<TimelineContentViewport *>(target->parentWidget());
         Start best;
         int distance=std::numeric_limits<int>::max();
