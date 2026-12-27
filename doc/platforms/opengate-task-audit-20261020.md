@@ -1,3 +1,53 @@
+## December 27 · 10:06:21 AM recording · Mac candidate 62f8480b
+
+The recording shows Backward at 00:01 and Forward at 00:04 highlighting
+markers. Clips move without those markers. At 00:25 and 00:30 the clips
+highlight without the earlier ruler outlines. The log still records both
+commands. The teal marker alone moves between frames 2147 and 2143.
+At 00:33–00:43, presses reach the presentation layer and graphics viewport.
+There is no mixed move event or marker box press in that interval.
+
+The saved four-finger profile has four Move Clips directions and four
+empty Shift slots. TrackpadGestureBindings resolves that complete legacy
+pattern using the configured vertical drag key. The Mac router, gesture
+session, assignment widget and drag summary share that resolution. The
+fixture checks both directions, rotations, selection context, modifier
+release and an explicit override in Original Edit and scaled OpenGate.
+
+MarkerBoxInput sends a surface press to the hit child and retains the
+recipient through release. MarkerHover keeps the existing preview through
+updates to its text or selection. The preview fixture sends the initial
+press, drag, release and clock click to the timeline surface. It verifies
+the same widget, unchanged header geometry, timecode pin and pan.
+
+RulerMarkerSelection uses the last directional command in a batch.
+NativeEditMarkerProjection prefers the foreground cursor crossing the ruler.
+TimelineClipDisplacement replaces mandatory color IDs and independently
+rounded endpoints with live item matching and a common displacement after
+accounting for pan. MarkerFrameAxis moved out of MarkerBoxSession. The
+existing native compound remains the only mixed move writer. The live-data
+fixture checks a competing guide, both directions, pan, clips without color
+IDs and rejection of a trim or mismatched movement. The native sequence
+move and grouped history still need a disposable Resolve project. A lone
+point can lack a measurable scale. The native binding is 21.1.1 ARM64 only.
+
+The clean integration build passed signature verification for arm64 and
+x86_64. Helper SHA-256
+`882a82367ff56ca34d7546964e2ed0061a89dec33c69b882e8879d5d459f4416`.
+Installed build remains 1b563f57. No changes to the saved profile.
+
+The paired Edit and assembled first-open fixtures passed against the numbered
+entry contract. Checks 1–3 exercised first launch, Resolve Layout, Save as
+New, Update protection, Native return and workspace re-entry. Checks 4–6
+exercised temporary expansion, native title drag, independent Show Page
+choices, hidden-key entry, header and monitor placement. Checks 7–9 exercised
+band visibility, managed title drag, vacancy reclaim and flat Panels.
+Checks 10–12 covered viewport sizing, page return, unsupported pages and
+restart with unsaved state. Live panel navigation, native GPU rendering,
+playback, actual hotkeys, Relay/Deliver, hardware gestures, marker history
+and Windows remain open. The 100% synthetic timeline p95 was 3.199 ms for
+the playhead loop, 18.604 ms for drag repaint and 30.625 ms for resize.
+
 ## December 27 local installation 1b563f57
 
 The signed Mac helper and bootstrap passed verification. The package SHA-256

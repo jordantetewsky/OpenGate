@@ -143,6 +143,16 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 
 ## Evidence log
 
+- Candidate `62f8480b` is signed locally. The installed build is `1b563f57`.
+  Repeat 6d with the saved four-finger profile and Shift held before contact.
+  For the box, drag the header and body straight from hover, then click the
+  clock on a fresh preview and pan. Repeat 9a–9d after zoom and undo, using
+  the 10:06:21 AM recording as the comparison. The fixtures passed for the
+  surface grab, pin, gesture routing, ruler selection and displacement.
+  Live mixed movement, snap, grouped undo and redo remain open. The new
+  marker-selection events distinguish selection, missing scale and release.
+  Full first-open, paired Edit, marker paint and timeline performance passed.
+
 - Candidate `1b563f57` passed paired Edit and surface navigation fixtures.
   The test removed the simulated native checkbox-to-button connection.
   It exercised a native re-show, all four visibility combinations, the
