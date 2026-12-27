@@ -13,6 +13,13 @@ namespace Unbound {
 // metadata or native editing-history writes occur here.
 class ColorDisplaySettings : public QObject {
   public:
+    struct Wheel {
+        bool reversed=false,flick=false;
+        QJsonObject json() const {return {{"reversed",reversed},{"flick",flick}};}
+        static Wheel read(const QJsonObject &object) {
+            return {object["reversed"].toBool(false),object["flick"].toBool(false)};
+        }
+    };
     static ColorDisplaySettings *shared() {
         static QPointer<ColorDisplaySettings> instance;
         if (!instance && qApp && !QCoreApplication::closingDown())
@@ -56,12 +63,32 @@ class ColorDisplaySettings : public QObject {
             line.placement=MarkerLine::Placement(placement);
         const auto clip=root["clipWheel"].toInt(-1);
         if(clip>=MarkerLine::Playhead && clip<=MarkerLine::Center)clipPlacement=clip;
+        markerInput=Wheel::read(root["markerInput"].toObject());
+        clipInput=Wheel::read(root["clipInput"].toObject());
+        dialogAfterSelection=root["markerDialogAfterSelection"].toBool(false);
     }
     bool texturesEnabled() const {
         return textures;
     }
     MarkerLine markerLine() const {return line;}
     int clipWheel() const {return clipPlacement;}
+    Wheel wheelInput(bool marker) const {return marker?markerInput:clipInput;}
+    bool openMarkerDialog() const {return dialogAfterSelection;}
+    QString setWheelInput(bool marker,Wheel next) {
+        auto &wheel=marker?markerInput:clipInput;
+        const auto previous=wheel;
+        wheel=next;
+        const auto error=save(textures,line);
+        if(!error.isEmpty())wheel=previous;
+        return error;
+    }
+    QString setOpenMarkerDialog(bool enabled) {
+        const auto previous=dialogAfterSelection;
+        dialogAfterSelection=enabled;
+        const auto error=save(textures,line);
+        if(!error.isEmpty())dialogAfterSelection=previous;
+        return error;
+    }
     QString setClipWheel(int value) {
         if(value < -1 || value > MarkerLine::Center)return "Invalid clip wheel placement.";
         return save(textures,line,value);
@@ -98,6 +125,9 @@ class ColorDisplaySettings : public QObject {
                                       {"textures", value},
                                       {"markerWheel",int(next.placement)},
                                       {"clipWheel",clip},
+                                      {"markerInput",markerInput.json()},
+                                      {"clipInput",clipInput.json()},
+                                      {"markerDialogAfterSelection",dialogAfterSelection},
                                       {"durationNotesFirst",next.notesFirst},
                                       {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style,
                                                                          next.layer,next.tint,next.opacity}.json()}})
@@ -127,5 +157,7 @@ class ColorDisplaySettings : public QObject {
     bool textures = true;
     MarkerLine line;
     int clipPlacement=-1;
+    Wheel markerInput,clipInput;
+    bool dialogAfterSelection=false;
 };
 } // namespace Unbound

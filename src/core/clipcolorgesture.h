@@ -9,17 +9,25 @@ class ClipColorGesture {
 public:
     enum class Action { Browse, Apply, Cancel };
     struct Result { Action action = Action::Browse; int steps = 0; };
-    void begin(TrackpadPhysics::Settings settings) {
+    void begin(TrackpadPhysics::Settings settings,bool flick=false) {
         invert = settings.invert;
         settings.three = settings.four = TrackpadPhysics::Mode::Combined;
         settings.threeVertical = settings.fourVertical = true;
         settings.threeLockAxis = settings.fourLockAxis = true;
-        settings.flickHalfLife = 0;
+        if(!flick)settings.flickHalfLife = 0;
         physics.configure(settings);
         reset();
     }
     Result sample(TrackpadPhysics::Sample next) {
-        if (!next.fingers) { reset(); return {}; }
+        if (!next.fingers) {
+            int extra=0;
+            if(browsing && direction) {
+                physics.sample(next);
+                if(physics.moving())extra=direction*std::min(3,int(physics.frameRate()/40));
+            }
+            reset();
+            return {Action::Browse,extra};
+        }
         if (next.fingers < 2 || next.fingers > 4) {
             physics.stop();
             fingers = 0;

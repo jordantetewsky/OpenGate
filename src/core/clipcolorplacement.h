@@ -13,15 +13,13 @@ namespace Unbound {
 class ClipColorPlacement {
 public:
     static QRect wheel(QRect area,MarkerLine::Placement mode,QPoint cursor,
-                       std::optional<int> playhead,const QRegion &clips={}) {
+                       std::optional<int> playhead) {
         auto point=area.center();
-        if(mode==MarkerLine::Cursor && area.contains(cursor))point=cursor;
+        if(mode==MarkerLine::Cursor && area.contains(cursor))point=cursor+QPoint(0,24);
         if(mode==MarkerLine::Playhead && playhead && *playhead>=area.left() && *playhead<=area.right()) {
             point.setX(*playhead);
-            const int offset=qMin(292,qMin(area.width(),area.height()))/2+10;
-            point.rx()+=point.x()<area.center().x()?offset:-offset;
         }
-        return place(area,point,clips);
+        return place(area,point,{});
     }
     static QRect place(QRect area, QPoint anchor, const QRegion &clips) {
         const int inset = qMin(8, qMin(area.width(), area.height()) / 12);

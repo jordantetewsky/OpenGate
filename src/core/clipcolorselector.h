@@ -57,6 +57,7 @@ public:
     static void setInputPort(InputPort value) { inputPort() = std::move(value); }
     static bool inputActive(){return active()!=nullptr;}
     bool pickingMarker() const {return marker.has_value();}
+    bool flickEnabled() const {return wheelInput.flick;}
     ColorPalette &colorPalette() const {return palette;}
     static bool canOpen(TimelineClipColorPreview *target){return target && target->persistent() && target->hasSelection();}
     bool openMarker(MarkerColorSelection selection) {
@@ -114,6 +115,9 @@ private:
         heldKey=requestedKey();gestureOpened=requestedGesture();gestureBrowsed=false;
         anchor=parent->mapFromGlobal(QCursor::pos());
         browsed=false;wheelRemainder=0;opened.start();
+        previousNotch=0;
+        previousScroll=-1;
+        wheelInput=ColorDisplaySettings::shared()->wheelInput(marker.has_value());
         overlay=new ClipColorSelectorView(parent);overlay->setPalette(swatches,index);
         if(marker)overlay->setObjectName("openGateMarkerColorSelector");
         overlay->chosen=[this](int selected){choose(selected);};
@@ -151,6 +155,7 @@ public:
         bool committed=false;
         const bool isMarker=marker.has_value();
         if (isMarker) {
+            marker->editAfterCommit=ColorDisplaySettings::shared()->openMarkerDialog();
             const auto name=swatches[index].markerColor;
             committed=marker->commit ? marker->commit(*marker,swatches[index])
                                      : marker->commands.apply(MarkerColorCommands::id(name));
@@ -220,20 +225,30 @@ protected:
         if (type == QEvent::Wheel) {
             auto *wheel = static_cast<QWheelEvent *>(event);
             event->accept();
-            if (wheel->phase() == Qt::ScrollMomentum ||
+            if ((!wheelInput.flick && wheel->phase() == Qt::ScrollMomentum) ||
                 (inputPort().suppress && inputPort().suppress(*wheel))) return true;
             const auto angle = wheel->angleDelta();
             const auto pixels = wheel->pixelDelta();
-            const bool notch = wheel->source() == Qt::MouseEventNotSynthesized && !angle.isNull();
+            const bool notch = wheel->source() == Qt::MouseEventNotSynthesized && !angle.isNull() &&
+                               wheel->phase()==Qt::NoScrollPhase;
             const auto delta = notch || pixels.isNull() ? angle : pixels;
-            const int value = std::abs(delta.x()) > std::abs(delta.y()) ? delta.x() : delta.y();
+            const int direction = std::abs(delta.x()) > std::abs(delta.y()) ? delta.x() : delta.y();
+            const int value = notch && wheelInput.reversed ? -direction : direction;
             const int quantum = notch || pixels.isNull() ? 120 : 32;
             if (quantum != wheelQuantum || value * wheelRemainder < 0) wheelRemainder = 0;
             wheelQuantum = quantum;
             wheelRemainder += value;
             const int whole = wheelRemainder / quantum;
             wheelRemainder %= quantum;
-            advance(whole);
+            int steps=whole;
+            if(notch && wheelInput.flick && whole) {
+                const auto time=opened.elapsed();
+                if(previousScroll>=0 && time-previousScroll<55 && previousNotch*whole>0)
+                    steps+=whole>0?1:-1;
+                previousScroll=time;
+                previousNotch=whole;
+            }
+            advance(steps);
             return true;
         }
         if (type == QEvent::NativeGesture || type == QEvent::Shortcut ||
@@ -263,6 +278,9 @@ protected:
 private:
     ClipColorAssignmentBackend::Selection document;
     std::optional<MarkerColorSelection> marker;
+    ColorDisplaySettings::Wheel wheelInput;
+    qint64 previousScroll=-1;
+    int previousNotch=0;
     ColorPalette &palette;QString path,last,lastMarker;
     QPointer<ClipColorSelectorView> overlay;QPointer<TimelineClipColorPreview> target;QPointer<TimelineClipColorBindings> bindings;
     QVector<TimelineClipSelection::Clip> targets;QVector<ClipColorSelectorView::Swatch> swatches;
@@ -340,7 +358,7 @@ private:
                            : QRegion(view->viewportTransform().mapRect(bounds).toAlignedRect());
         };
         QRegion clips;
-        for (const auto &bounds:bindings->temporaryBounds()) clips+=project(bounds);
+        if(clipMode<0)for (const auto &bounds:bindings->temporaryBounds()) clips+=project(bounds);
         QPoint center=anchor;
         std::optional<int> playhead;
         if (clipMode==MarkerLine::Playhead || (clipMode<0 && (heldKey || gestureOpened || !area.contains(anchor)))) {
@@ -359,7 +377,7 @@ private:
             }
         }
         overlay->setGeometry(clipMode<0?ClipColorPlacement::place(area,center,clips):
-                             ClipColorPlacement::wheel(area,MarkerLine::Placement(clipMode),anchor,playhead,clips));
+                             ClipColorPlacement::wheel(area,MarkerLine::Placement(clipMode),anchor,playhead));
     }
 };
 }

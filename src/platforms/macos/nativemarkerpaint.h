@@ -82,14 +82,16 @@ public:
         const auto action=MarkerColorCommands::id(swatch.markerColor);
         if(existing) {
             activeView=view;
-            return records.recolor(existing->anchor,swatch.paint,existing->native,swatch.markerColor);
+            const bool saved=records.recolor(existing->anchor,swatch.paint,existing->native,swatch.markerColor);
+            if(saved && selection.editAfterCommit)openEditor(selection,existing->anchor);
+            return saved;
         }
         if(!selection.commands.apply(action))return false;
         if(timeline.isEmpty())return true;
         // Resolve can add the graphics item at the end of its command turn.
         QPointer<QGraphicsView> root=view;
         const auto page=selection.page;
-        QTimer::singleShot(0,this,[this,timeline,root,page,before,swatch] {
+        QTimer::singleShot(0,this,[this,timeline,root,page,before,swatch,selection] {
             if(timeline!=MacNativeMarkerIdentity::timeline() || currentWorkspacePage(resolveMainWindow())!=page)return;
             auto target=before;
             if(page=="edit") {
@@ -103,6 +105,7 @@ public:
                 return;
             }
             const bool saved=records.assign(*target,&swatch.paint,swatch.markerColor);
+            if(saved && selection.editAfterCommit)openEditor(selection,*target);
             logEvent("marker-color.paint",{{"saved",saved},{"page",page},{"clip",!target->clip.isEmpty()}});
         });
         return true;
@@ -210,6 +213,23 @@ private:
         if(!surface)return nullptr;
         const auto views=surface->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?views.first():nullptr;
+    }
+    void openEditor(const MarkerColorSelection &selection,const MarkerAnchor &anchor) {
+        QTimer::singleShot(0,this,[this,selection,anchor]{
+            if(!selection.valid() || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+            if(auto *view=editView(selection.surface)) {
+                const auto target=NativeEditMarkerProjection(view).target(anchor.timeline);
+                if(!target || target->anchor.key()!=anchor.key())return;
+                activeView=view;
+                clicked=*target;
+                clickAge.start();
+            } else {
+                const auto target=NativeFairlightMarkerProjection::target(selection.surface,anchor.timeline);
+                if(!target || target->key()!=anchor.key())return;
+            }
+            const bool invoked=selection.commands.apply("markAddMarkerCurrentSelected");
+            logEvent("marker-color.dialog-after-selection",{{"invoked",invoked}});
+        });
     }
     void prepareDialog(QWidget &dialog) {
         auto *source=palette?palette():nullptr;

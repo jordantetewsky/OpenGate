@@ -61,7 +61,13 @@ int main(int argc,char **argv) {
     assert(menus.size()==3 && menus[1]->text()=="Marker Wheel" && menus[2]->text()=="Clip Color Wheel");
     menus[1]->menu()->actions().first()->menu()->actions()[1]->trigger();
     menus[2]->menu()->actions().first()->menu()->actions()[3]->trigger();
+    menus[1]->menu()->actions()[1]->menu()->actions()[1]->trigger();
+    menus[2]->menu()->actions()[2]->trigger();
+    menus[1]->menu()->actions()[3]->trigger();
     ColorDisplaySettings reloaded(nullptr,path);
+    assert(reloaded.wheelInput(true).reversed && !reloaded.wheelInput(false).reversed);
+    assert(reloaded.wheelInput(false).flick && !reloaded.wheelInput(true).flick);
+    assert(reloaded.openMarkerDialog());
     const auto defaults=reloaded.markerLine();
     assert(defaults.notesFirst);
     assert(defaults.visible && defaults.thickness==3 && defaults.style==MarkerLine::Dashed);

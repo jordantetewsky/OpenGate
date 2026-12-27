@@ -47,7 +47,8 @@ public:
         cancel(!paused);
         blockedUntilLift = existingContact;
         hardware.capturePicker(true);
-        picker.begin(preferences->value().motion);
+        const auto selector=ClipColorSelector::active();
+        picker.begin(preferences->value().motion,selector && selector->flickEnabled());
         playback.discover();
         playback.begin();
     }

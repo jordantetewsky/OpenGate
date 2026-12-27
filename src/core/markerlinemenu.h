@@ -81,6 +81,14 @@ public:
         });
         choices(*clip,"Appear at",{"Automatic","Playhead","Cursor","Timeline Center"},display.clipWheel()+1,
                 [settings](int i){if(settings)settings->setClipWheel(i-1);});
+        wheelInput(*marker,settings,true);
+        wheelInput(*clip,settings,false);
+        auto *dialog=marker->addAction("Open marker dialog after selection");
+        dialog->setCheckable(true);
+        dialog->setChecked(display.openMarkerDialog());
+        QObject::connect(dialog,&QAction::triggered,marker,[settings](bool enabled){
+            if(settings)settings->setOpenMarkerDialog(enabled);
+        });
     }
     static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,
                            const QString &native={},bool duration=false) {
@@ -131,6 +139,24 @@ public:
                          [edit]{edit([](auto &next){next={};});});
     }
 private:
+    static void wheelInput(QMenu &menu,QPointer<ColorDisplaySettings> settings,bool marker) {
+        const auto input=settings->wheelInput(marker);
+        choices(menu,"Mouse Scroll Direction",{"Normal","Reversed"},input.reversed,[settings,marker](int index){
+            if(!settings)return;
+            auto next=settings->wheelInput(marker);
+            next.reversed=index==1;
+            settings->setWheelInput(marker,next);
+        });
+        auto *flick=menu.addAction("Flick");
+        flick->setCheckable(true);
+        flick->setChecked(input.flick);
+        QObject::connect(flick,&QAction::triggered,&menu,[settings,marker](bool enabled){
+            if(!settings)return;
+            auto next=settings->wheelInput(marker);
+            next.flick=enabled;
+            settings->setWheelInput(marker,next);
+        });
+    }
     static QMenu *wheelMenu(QMenu &parent,const QString &name) {
         auto *wheel=parent.addMenu(name);
         wheel->setProperty("unboundOwnMenu",true);

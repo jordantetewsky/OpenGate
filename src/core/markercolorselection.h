@@ -20,6 +20,7 @@ struct MarkerColorSelection {
     std::function<void(const MarkerColorSelection &,const ColorPreset *)> preview{};
     std::function<std::optional<int>(QWidget *)> playhead{};
     std::function<std::optional<ColorPreset>(QWidget *)> currentPaint{};
+    bool editAfterCommit=false;
     static QWidget *timeline(QWidget *focus, const QString &page) {
         if(page!="edit" && page!="fairlight")return nullptr;
         const auto target=PanelCommandContext::capture(focus,page=="edit"
