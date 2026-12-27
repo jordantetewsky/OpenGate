@@ -1,3 +1,44 @@
+## December 27 integrated Mac helper 5bbdd995
+
+The clean `integration/dec26-candidate` build includes the isolated input,
+marker, menu and Mixer branches. The universal arm64 and x86_64 helper passed
+signature verification. SHA-256
+`8c90dc382d73a372b192ac53cfbb6fe8903883909594ddce02c42025fe2b76ad`.
+The installed session remains on `bb2b499a`. See the [live checklist](opengate-dec26-candidate-checklist.md).
+
+The assembled native entry fixture passed with Qt painter warnings. For the
+numbered contract, the fixture covers menu and workspace entry, title dragging,
+vacancy, visibility, pinned bands, maximize, saved restore and Native return
+through PanelControls and WorkspaceHeaders. The project preset fixture covers
+restore. The viewport fixture covers the reference playhead and cursor damage.
+This run did not establish live launch, the full restart and hidden-key sequence,
+GPU painting, all page transitions, Relay, Deliver or hardware acceptance.
+
+The shared selector now supplies an opening-specific completion callback for
+Speed Editor Hold. Other command releases retain their previous handling.
+MarkerBox owns wrapping and sizing. MarkerBoxSession owns the open boxes and
+pin positions. NativeMarkerBoxes binds ruler and index context menus and checks
+the marker map when boxes are open. The box manager clears on timeline change.
+Fields persist locally. The box docks at the timeline edge. The pin uses two
+measured ruler positions or a known range. Without a measurable scale it can
+only locate a known frame. Timecode depends on native timing data.
+
+The color history adapter now owns native compound submission for lanes and
+marker edits. The lane-specific duplicate submission was removed. Existing
+marker recolor and line overrides use a guarded record swap. The first line
+override no longer writes a separate stock record. Native marker moves follow
+observed history transitions. Native creation and subsequent paint assignment
+are separate paths. A single compound for marker creation and a custom swatch
+has not been verified. The marker and lane fixtures exercised the record model,
+not the live Resolve Undo stack. The macOS adapter changed. Windows was not built.
+
+The slider preview refreshes cached paint separately from display preference
+notifications. Synthetic p95 for 24 gradients was 1.519 ms solid, 2.308 ms
+dashed and 4.009 ms dotted. These measure paint only. The one-strip Mixer
+fixture verified narrowing, widening and restoration. The input fixtures
+covered Split Clips, four-finger drag, held zoom, marker release and keyboard
+contexts. Live playback and latency remain unmeasured for this build.
+
 ## December 26 local installation bb2b499a
 
 Installed the combined Mac candidate with Resolve closed. All 86 payload

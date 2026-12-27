@@ -97,7 +97,21 @@ the end. Times below are elapsed from the start of each recording.
 
 - [ ] **7i** In OpenGate at 100%, narrow the Mixer to one track plus the bus. Check the controls, horizontal scrolling and the gray margin with one and several tracks. Expand, restore, detach and return to Original Edit. Verify native widths return.
 
+## December 27 candidate 5bbdd995
+
+- [ ] **8a** In Speed Editor Customization, choose a paired button such as SRC O/WR. Save **Hold → Add / Edit Marker Color** and select JOG. Hold, turn both directions and release. Confirm one marker with the final swatch. Repeat with Escape, a different button release, the optional editor enabled and an existing marker. Compare M and a standalone Single press.
+- [ ] **8b** Right-click a ruler marker and choose **Open Marker Box**. Repeat from Index → Markers. Verify duplicate names, a duration and an offscreen marker. Drag the box by its title. With **Pin to Timecode** on, pan away and back and change zoom. Verify the same frame at the drop point. Unpin, float and dock at the timeline edge. Resize the lower-right grip in both dimensions and check wrapping and scrolling.
+- [ ] **8c** Use **Marker fields** to hide and restore a field. Close the box with X and reopen it from the ruler or index. Verify the chosen fields survive restarting Resolve. Verify open boxes clear on changing timelines and on restart. Delete the owning marker. Check **Timeline View Options → Marker Boxes → Close All Marker Boxes**.
+- [ ] **8d** Compare the start and end boundary against the index at 24 fps, at a nonzero start and at a drop-frame minute. For unavailable timecode data check the frame-number fallback. Compare the tint edges with the strokes at native and scaled widths.
+- [ ] **8e** Change a custom color on an existing marker and a per-marker line override. Undo and redo each from Edit. Move the marker, undo a cut, undo the move and redo both. Check the box and paint follow only the correct marker. Test deleting and recreating a marker at the same frame.
+- [ ] **8f** Adjust thickness and opacity without releasing the slider. Make multiple choices, then dismiss with Escape or an outside click. Check the options menu omits duplicate docking entries and that header docking works. Compare playback and cursor response with the menu closed and with several pinned boxes.
+- [ ] **8g** Narrow the Mixer to a single strip. Verify the bus returns on widening and on Native return. Verify the three-finger Split Clips mapping in Edit and the held dial zoom with focus on Gesture Monitor.
+
 ## Evidence log
+
+- Candidate `5bbdd995` compiled and passed signature verification. The local installed version remains `bb2b499a`. The new tests use Qt fixtures and leave the live checks open.
+- The marker box fixture exercised dragging, pinning, wrapping, resizing, panning, zooming, floating, edge docking, closing, reopening, field reload and timeline isolation. The native marker fixture exercised index row matching, duplicate rejection and exact 24 fps and drop-frame boundaries.
+- The Speed Editor fixture checked one held confirmation, unrelated button release, cancellation and repeated release. The marker paint fixture exercised compare-and-replace on Undo and Redo. Actual hardware and Resolve history callbacks await live verification.
 
 - Installed `bb2b499a` and verified launch, controls and the workspace menu. The comparison build `a97fa313` is available for rollback. See the [candidate audit](opengate-task-audit-20261020.md) for build and fixture results. Live interaction checks remain open.
 - The [native workspace acceptance flow](opengate-native-entry-flow-acceptance.md)
