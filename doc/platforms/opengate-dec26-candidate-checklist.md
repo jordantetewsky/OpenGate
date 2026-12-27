@@ -97,14 +97,34 @@ the end. Times below are elapsed from the start of each recording.
 
 ## Evidence log
 
-- Installed comparison build `a97fa313`. Candidate implementation, build, fixtures,
-  installation and live acceptance will be recorded separately.
+- Installed comparison build `a97fa313`. The integrated Mac helper `27961b5b` compiled with input customization enabled and passed signature verification. Installation and live acceptance remain pending.
 - The [native workspace acceptance flow](opengate-native-entry-flow-acceptance.md)
   remains the regression check for the assembled workspace, including direct title
   dragging, flat Panels, pinned bands, unsaved state, restart and Native return.
 - **Open design choices** include the default for opening the editor, the offscreen
   playhead fallback and flick travel.
 - Marker menu and preview changes passed the macOS marker-paint fixture.
-  The fixture measured 1.39, 2.14 and 3.55 ms p95 for 24 solid, dashed
+  The integrated fixture measured 2.01, 4.47 and 5.14 ms p95 for 24 solid, dashed
   and dotted gradients respectively. These are synthetic paint timings.
-
+- **1–4** Menu, wheel, keyboard context, marker paint and native field fixtures
+  cover the new controls, saved preferences, field order, range edges and alignment.
+  The Fairlight projection fixture covers a partially visible duration. Verify the
+  actual page transition, marker dialog, rapid M, hover and native drag in Resolve.
+- **5** The 80-track, 9,600-clip fixture measured 40.50 ms cached versus 94.67 ms
+  for the previous path across 25 frames. Check actual input latency and playback
+  with the same project and settings. Native GPU rendering remains open.
+- **6** Mapped drag fixtures exercised scaled and Original Edit swipes, rotations,
+  reversal, release and modifier transitions. Test the actual V1 drop, linked
+  movement, independent audio and the Gesture Monitor on hardware.
+- **7** The paired workspace fixture exercised Switch to Page with the key hidden,
+  Native return and restoring an unsaved layout. The physical transport currently
+  admits Smart Insert, Append, Ripple Overwrite, Close Up, Place on Top and Source
+  Overwrite. The device fixture simulates button edges and jog steps. Full hardware
+  coverage, native single-press passthrough for mixed assignments and the live
+  keyboard catalog remain open. Existing track selectors stay in use pending
+  comparison with Fairlight hit targets.
+- To move mappings between Macs, use **Export Saved Preset** and **Import Preset**
+  in the corresponding profile menu. Select the imported preset. Enable Trackpad
+  Physics locally. The receiving Mac keeps its own global switches. Its Resolve
+  preset supplies its native keyboard bindings. Test a gesture in Gesture Monitor
+  before checking the resulting timeline change.

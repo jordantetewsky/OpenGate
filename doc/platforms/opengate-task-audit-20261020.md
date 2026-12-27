@@ -1,3 +1,50 @@
+## December 26 integrated Mac helper 27961b5b
+
+Built the clean integration/dec26-candidate revision with input customization
+enabled. The universal Qt helper passed codesign verification. SHA-256
+`0554fcd9da88da0f614448d79bb77018a834c69775566ba308fdb69e9edd6d61`.
+The live installation is a97fa313. See the [recording review](opengate-dec26-candidate-checklist.md).
+
+The paired first-open fixture passed on the integrated tree. The native entry
+fixture passed on the earlier integration revision 936199a6 with inactive
+QPainter warnings. Evidence against the numbered entry flow follows.
+
+1. First launch selected OpenGate and the key beside Edit. The restart fixture
+   restored the hidden key and working view.
+2. Workspace menu and repeated Resolve Layout restore exercised the built-in
+   entry. Recheck new workspace creation and protection in the live menu.
+3. Original Edit restored native viewer ownership. Switch to Page restored the
+   unsaved OpenGate arrangement with the key hidden.
+4. Native expansion and restoration have fixture coverage. Verify physical
+   backtick and remapped shortcuts in Resolve.
+5. Footer tests covered independent visibility, Fusion return and hidden-key
+   restart. Direct native title dragging needs live verification.
+6. The shared monitor floated in Original Edit and restored its separate
+   placement. Inspect live header spacing, overflow and viewer controls.
+7. The native entry fixture toggled both bands through Panels and checked
+   workspace bounds. Check all combinations on the live workspace.
+8. The fixture invoked the title drag callback and checked floating ownership.
+   Actual pointer dragging, vacancy reclaim and retained group recall remain open.
+9. The fixture used flat Panels actions. Check the hidden-toolbar entry, Mixer
+   groups and the native navigation and Stabilize commands in Resolve.
+10. Expansion fixtures checked host bounds. Native GPU painting, wide zoom,
+    stacked timelines and resize thresholds need a live project.
+11. The paired fixture switched through Fusion. Edit to Fairlight tint continuity,
+    other supported pages and Windows remain open.
+12. The fixtures cover portions of the sequence. Full live acceptance, physical
+    Speed Editor buttons, V1 drops, Relay and Deliver remain open.
+
+The shared marker menu now owns the two wheel menus and the inline thickness
+control. The panel options size entry and its callbacks were removed. The
+existing marker and lane records remain authoritative. Edit no longer forces
+full repaint for tinted lanes. Fairlight uses cached row geometry and projects
+the native marker map into visible ranges, reusing them during cursor motion.
+The shared empty-track hit region has Mac and Windows callers. Only the Mac
+fixture ran. Both native and scaled pinch now share Option-wheel delivery with
+Speed Editor zoom. The new per-device gesture session replaced press-only
+dispatch. Existing input admission still limits physical buttons and native
+press fallback. The setup guide uses the existing profile owner and monitor.
+
 ## December 26 local candidate a97fa313
 
 The installed Mac release includes 36a8b992 (marker text, native color
