@@ -118,6 +118,10 @@ assignment and show any failure without a movement count.
 
 ## Evidence log
 
+- December 27 · Installed `6670aae8` locally with verified rollback to `5bbdd995`.
+  Resolve loaded the candidate and all 69 settings hashes matched after launch.
+  See the [installation and test audit](opengate-task-audit-20261020.md).
+
 - Candidate `5bbdd995` compiled and passed signature verification. The local installed version remains `bb2b499a`. The new tests use Qt fixtures and leave the live checks open.
 - The marker box fixture exercised dragging, pinning, wrapping, resizing, panning, zooming, floating, edge docking, closing, reopening, field reload and timeline isolation. The native marker fixture exercised index row matching, duplicate rejection and exact 24 fps and drop-frame boundaries.
 - The Speed Editor fixture checked one held confirmation, unrelated button release, cancellation and repeated release. The marker paint fixture exercised compare-and-replace on Undo and Redo. Actual hardware and Resolve history callbacks await live verification.

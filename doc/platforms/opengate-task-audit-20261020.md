@@ -1,3 +1,17 @@
+## December 27 local installation 6670aae8
+
+The bootstrap test passed. The local package contained 86 verified files.
+Resolve exited before the installer ran. All 86 installed files and all 86
+files in the 5bbdd995 rollback matched their inventories. The installed app,
+bootstrap and runtime passed signature checks. The installer recorded backup
+transaction `27E1705C-8D7F-4D63-BC3A-58F5D9945558`.
+
+All 69 settings hashes matched after installation and after relaunch. Resolve
+PID 91385 loaded 6670aae8, reported controls ready, loaded the keyboard preset
+and registered the workspace menu and workflow bridge. The Speed Editor
+profile reported three mapped buttons. These startup events leave actual
+hotkeys, submenu interaction, physical gestures and playback open for testing.
+
 ## December 27 integrated Mac helper 6670aae8
 
 The clean integration build passed signature verification for arm64 and x86_64.
