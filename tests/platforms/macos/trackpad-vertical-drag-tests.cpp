@@ -86,12 +86,16 @@ static void run(bool scaled) {
         assert(route.kind==TrackpadGestureSession::Route::VerticalDrag);
         const auto plan=session.drag(saved,route,gesture,Qt::Key_Shift,false,false);
         assert(plan && plan->conversion==1 && plan->key==Qt::Key_Shift);
+        assert(plan->returnToNative);
         assert(session.releaseToHorizontal(saved,Qt::Key_Shift,gesture));
         session.begin(saved,4,"edit:timeline:audio","audio",TrackpadGestureSession::Route::None,true,Qt::Key_Shift);
         const auto base=session.resolve(gesture,1.);
         assert(base.kind==TrackpadGestureSession::Route::MoveClips);
         const auto horizontal=session.drag(saved,base,gesture,Qt::Key_Shift,false,false);
         assert(horizontal && horizontal->mode==TrackpadDragMotion::Mode::Switchable);
+        assert(horizontal->nativeHorizontal);
+        const auto portable=session.drag(saved,base,gesture,Qt::Key_Shift,false,true);
+        assert(portable && !portable->nativeHorizontal);
         assert(session.dragConversion(saved,Qt::Key_Shift,gesture)==1);
     }
     session.begin(saved,4,scope,"selected",TrackpadGestureSession::Route::None,true,Qt::Key_Alt);
@@ -200,6 +204,7 @@ static void run(bool scaled) {
     assert(shortcut.kind==TrackpadGestureSession::Route::ClipDrag);
     const auto paired=session.drag(bindings,shortcut,"clockwise",Qt::Key_Shift,false,false);
     assert(paired && paired->mode==TrackpadDragMotion::Mode::Switchable && paired->conversion==1);
+    assert(!paired->nativeHorizontal);
     const int beforePresses=clip->presses,beforeReleases=clip->releases;
     const auto beforeShortcut=clip->pos();
     assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),paired->conversion,1,paired->key,true).isEmpty());
