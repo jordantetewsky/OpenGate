@@ -40,6 +40,20 @@ public:
         layout->addWidget(flickEnabled,0,Qt::AlignLeft);
         auto *overview=new QLabel(tr("Swipe or rotate to move backward and forward. Up and Down can be assigned independently."),this);
         overview->setWordWrap(true);layout->addWidget(overview);
+#ifdef Q_OS_MAC
+        auto *setup=new QToolButton(this);
+        setup->setObjectName("trackpadSetupHelp");
+        setup->setText(tr("Set up this Mac"));
+        setup->setCheckable(true);
+        setup->setAutoRaise(true);
+        layout->addWidget(setup,0,Qt::AlignLeft);
+        auto *guide=new QLabel(tr("To copy your mappings, use the profile menu’s Export Saved Preset on the other Mac and Import Preset here. Enable Trackpad Physics in Resolve on this Mac.\n\n"
+            "Open Gesture Monitor and try the gesture over the timeline. If fingers appear but the action is missing, check the active preset, panel and modifiers. If macOS switches desktops or opens Mission Control, check the matching gesture in System Settings → Trackpad → More Gestures. OpenGate only handles input inside Resolve."),this);
+        guide->setWordWrap(true);
+        guide->hide();
+        layout->addWidget(guide);
+        connect(setup,&QToolButton::toggled,guide,&QWidget::setVisible);
+#endif
         auto *settingsToggle=new QToolButton(this);settingsToggle->setObjectName("trackpadAdvancedToggle");
         settingsToggle->setText(tr("Advanced Trackpad Physics Controls"));settingsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         settingsToggle->setAutoRaise(true);settingsToggle->setArrowType(Qt::NoArrow);settingsToggle->setIconSize(QSize(12,12));settingsToggle->setCheckable(true);settingsToggle->setFixedHeight(24);
