@@ -3,6 +3,7 @@
 #include "nativeeditmarkerprojection.h"
 #include "nativefairlightmarkerprojection.h"
 #include "nativemarkerdialog.h"
+#include "nativemarkerproject.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
@@ -19,6 +20,7 @@ namespace Unbound {
 class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
+        preview.changed=[this]{schedule(true);};
         records.changed=[this](const MarkerAnchor &anchor){
             audit.request(anchor);
             schedule(true);
@@ -194,6 +196,8 @@ protected:
 private:
     MarkerPaintStore records;
     NativeFairlightMarkerProjection fairlight;
+    MarkerPreviewOrder preview;
+    QString previewTimeline;
     MarkerMove move{records};
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
@@ -267,7 +271,10 @@ private:
     void prepareMenu(QMenu &menu) {
         if(menu.property("unboundOwnMenu").toBool() || currentWorkspacePage(resolveMainWindow())!="edit")return;
         if(nativeTimelineOptionsMenu(&menu)) {
-            if(auto *display=ColorDisplaySettings::shared())MarkerLineMenu::global(menu,*display);
+            if(auto *display=ColorDisplaySettings::shared()) {
+                preview.select(MacNativeMarkerProject::current());
+                MarkerLineMenu::global(menu,*display,preview);
+            }
         } else if(context && contextAge.isValid() && contextAge.elapsed()<500 && layer &&
                   context->anchor.timeline==MacNativeMarkerIdentity::timeline()) {
             const auto marker=*context;
@@ -355,6 +362,12 @@ private:
             layer=new MarkerPaintLayer(surface,records,&audit);
             if(page=="edit")hover=new MarkerHover(*layer);
         }
+        if(previewTimeline!=timeline || (force && preview.project().isNull())) {
+            previewTimeline=timeline;
+            preview.select(MacNativeMarkerProject::current());
+            force=true;
+        }
+        layer->setPreviewOrder(preview.notesFirst());
         layer->present(std::move(projection),force);
         if(hover)hover->refresh();
     }

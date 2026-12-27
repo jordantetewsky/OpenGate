@@ -23,6 +23,7 @@ protected:
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir directory;assert(directory.isValid());
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",directory.filePath("ColorDisplay.json").toUtf8());
     QWidget main;main.setObjectName("UiMainWindow");main.resize(600,500);
     QWidget edit(&main);edit.setObjectName("WStackPage_Conform");edit.setGeometry(main.rect());
     QWidget pool(&edit);pool.setObjectName("frameEditPageMediaPool");pool.setGeometry(0,0,300,250);

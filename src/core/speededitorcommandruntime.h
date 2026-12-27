@@ -18,8 +18,8 @@ namespace Unbound {
 class SpeedEditorCommandRuntime : public QObject {
 public:
     using Command=NativeCommandIdentity::Command;
-    struct Control {QString key;int logicalKey=0,selector=0;};
-    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool jog=false;};
+    struct Control {QString key;int logicalKey=0,selector=0;bool supportsTap=true,pressOnly=false;};
+    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false;};
     struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;int value=1;double time=0;int steps=0;};
     struct Port {
         QList<Control> controls;
@@ -32,6 +32,7 @@ public:
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
         std::function<QStringList()> contexts;
         std::function<QString(const QString &,int,bool)> motion;
+        std::function<QString(const QString &)> nativeTap;
         std::function<QString()> blocked=PanelCommandContext::blocked;
         std::function<bool()> workspaceReady=[] {return true;};
     };
@@ -129,7 +130,11 @@ private:
     bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,quint64 generation) {
         QPointer<SpeedEditorCommandRuntime> guard(this);
         for(const auto &action:actions) {
-            if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
+            if(!action.nativeTap.isEmpty()) {
+                const auto error=port.nativeTap?port.nativeTap(action.nativeTap):QString("Native tap unavailable.");
+                if(!guard)return false;
+                logEvent("speed-editor.runtime.native-tap",{{"key",action.nativeTap},{"reason",error},{"delivered",error.isEmpty()}});
+            } else if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
                 if(port.motion) {
                     const auto failure=port.motion(action.command,action.steps,action.finish);
                     if(!failure.isEmpty()) {
@@ -167,8 +172,12 @@ private:
             failure="The physical input adapter is unavailable.";return;
         }
         const auto profile=profiles->committedProfile();
-        QSet<QString> ids,verified;
-        for(const auto &control:port.controls)verified.insert(control.key);
+        QSet<QString> ids,verified,nativeTaps,pressOnly;
+        for(const auto &control:port.controls) {
+            verified.insert(control.key);
+            if(control.supportsTap && port.nativeTap)nativeTaps.insert(control.key);
+            if(control.pressOnly)pressOnly.insert(control.key);
+        }
         const auto references=speedEditorAssignmentReferences(profile);
         for(const auto &reference:references)
             if(!isMotion(reference.command))ids.insert(reference.command);
@@ -201,7 +210,7 @@ private:
             result.supported=inspected.status==NativeCommandDispatch::Status::Supported ||
                 inspected.status==NativeCommandDispatch::Status::Disabled;
             result.reason=inspected.reason;return result;
-        },verified);
+        },verified,nativeTaps,pressOnly);
         QJsonArray rejected;
         for(const auto &entry:plan.controls())if(entry.status==SpeedEditorRuntimeAdmission::Status::Unsupported) {
             QJsonArray issues;for(const auto &issue:entry.issues)issues.append(issue.code);
@@ -216,12 +225,14 @@ private:
                 for(const auto &entry:eligible)for(const auto &control:port.controls)if(control.key==entry.key) {
                     const auto token=++nextToken;
                     bindings.insert(token,{entry.key,profile.value("id").toString(),control.logicalKey,catalog.commands.value(entry.press.commandId)});
-                    bool jog=resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Mode;
+                    bool left=false,right=false;
                     for(const auto &ref:references) {
-                        if(ref.key==entry.key && (ref.gesture.startsWith("hold_") || isMotion(ref.command)))jog=true;
-                        if(ref.modifier==entry.key && ref.key=="dial")jog=true;
+                        if(ref.key==entry.key && ref.gesture=="hold" && isMotion(ref.command))left=right=true;
+                        if(ref.key!=entry.key && !(ref.modifier==entry.key && ref.key=="dial"))continue;
+                        left|=ref.gesture=="hold_left" || ref.gesture=="left";
+                        right|=ref.gesture=="hold_right" || ref.gesture=="right";
                     }
-                    mappings.append({control.logicalKey,control.selector,token,jog});break;
+                    mappings.append({control.logicalKey,control.selector,token,left,right});break;
                 }
                 port.publish(mappings);active=!mappings.isEmpty();
                 if(active)poll.start();

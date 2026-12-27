@@ -30,6 +30,7 @@ struct Fixture {
         port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
         port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
         port.release=[this]{++released;return true;};
+        port.nativeTap=[this](const QString &key){nativeTaps.append(key);return QString{};};
         port.inputFailure=[this]{return inputFailure;};
         port.capture=[this](const QSet<QString> &ids){
             ++captured;Unbound::NativeCommandDescriptors::Snapshot out;
@@ -58,7 +59,7 @@ struct Fixture {
         }
         return {};
     }
-    QStringList motion;
+    QStringList motion,nativeTaps;
     void press(int logicalKey,int value=1,double time=0,int steps=0) {
         for(const auto &mapping:mappings)if(mapping.logicalKey==logicalKey) {
             ++consumed;ready.append({mapping.token,logicalKey,1,epoch,value,time,steps});return;
@@ -137,13 +138,27 @@ int main(int argc,char **argv) {
               f.profiles->assign("cam_7","press",{{"disabled",true}}).isEmpty() &&
               f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
               f.profiles->save().isEmpty(),"save a single bidirectional Zoom assignment");
-        check(f.mappings.size()==1 && f.mappings.first().jog,"hold captures the dial");
+        check(f.mappings.size()==1 && f.mappings.first().left && f.mappings.first().right,"hold captures the dial");
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         f.press(7,1,time);f.press(7,2,time+.3,3);f.press(7,2,time+.4,-2);f.runtime->drain();
         check(f.motion==QStringList{"timeline-zoom3","timeline-zoom-2"} && f.executed==0,
               "hold delivers signed motion without a separate hold or press action");
         f.press(7,0,time+.5);f.runtime->drain();
         check(f.motion.isEmpty() && f.executed==0,"release stops the zoom");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Native tap and custom gestures").isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"native tap with custom hold and double press");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time-1);f.press(7,0,time-.99);f.runtime->drain();
+        check(f.nativeTaps==QStringList{"cam_7"} && f.markerCalls==0,"lone tap reaches native queue once");
+        f.press(7,1,time);f.press(7,0,time+.01);f.press(7,1,time+.04);f.press(7,0,time+.05);f.runtime->drain();
+        check(f.nativeTaps.size()==1 && f.markerCalls==1,"double suppresses the native tap");
+        f.press(7,1,time+.4);f.press(7,2,time+.7,1);f.press(7,0,time+.8);f.runtime->drain();
+        check(f.nativeTaps.size()==1 && f.markerCalls==1,"dial suppresses the native tap");
     }
     {
         Fixture f;check(f.profiles->create("Reentrant flow").isEmpty() && f.configure("roll").isEmpty() && f.profiles->save().isEmpty(),"independent physical key admits same command");

@@ -42,7 +42,8 @@ class SpeedEditorNativeRoutingTests {
     static void check(bool value,const char *message) {if(!value){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}}
     static void reset() {
         auto &s=R::state();s.down.clear();s.ready.clear();s.tags={};s.mappings.clear();s.accepting=true;s.claimed=false;s.failure="";++s.epoch;
-        s.slide=reinterpret_cast<std::uintptr_t>(&managerAddress)-0x1009b04f4ULL;
+        s.slide=0x1000;
+        s.managerAddress=&managerAddress;
         s.originalEnqueue=reinterpret_cast<std::uintptr_t>(&push);s.originalDequeue=reinterpret_cast<std::uintptr_t>(&pop);
         receiver={};device={};manager={};nodes.clear();calls=0;corruptNext=false;
         put(receiver.data(),s.slide+0x11d3281d0ULL);put(manager.data()+0xa8,CFRunLoopGetCurrent());
@@ -50,22 +51,34 @@ class SpeedEditorNativeRoutingTests {
     }
     static void edge(int key,bool press) {
         MacSpeedEditorEvents::Frame f{};auto &s=R::state();
-        f.arguments[0]=address();f.arguments[1]=307+key;f.arguments[2]=press?1:0;
-        f.preserved[press?0:1]=reinterpret_cast<std::uintptr_t>(device.data());f.preserved[2]=key;f.preserved[3]=307+key;
-        f.link=s.slide+(press?0x1009b399cULL:0x1009b0e48ULL);R::enqueue(f);
+        const auto &keys=speedEditorPhysicalKeys;
+        const auto match=std::find_if(keys.begin(),keys.end(),[key](const auto &item){return item.logicalKey==key;});
+        const int selector=match==keys.end()?0:match->selector;
+        f.arguments[0]=address();f.arguments[1]=selector;f.arguments[2]=press?1:0;
+        f.preserved[press?0:1]=reinterpret_cast<std::uintptr_t>(device.data());f.preserved[2]=key;f.preserved[3]=selector;
+        f.link=s.slide+(press?0x1009b399cULL:0x1009b0e48ULL);
+        if(match!=keys.end() && match->operation) {
+            f.arguments[1]=press?selector:306;
+            f.arguments[2]=match->operation;
+            f.link=s.slide+(press?0x1009b3e28ULL:0x1009b0ee0ULL);
+            put(device.data()+0xa0,press?match->operation:0);
+            put(device.data()+0xa4,press?key:0);
+        }
+        R::enqueue(f);
     }
     static void drain(int &selector,int &value) {R::dequeue(receiver.data(),&selector,&value,R::state().slide+0x1010cbfbcULL);}
 public:
     static int run() {
         R routing;int selector=0,value=0;
         reset();check(R::speedEditorDevice(R::state(),reinterpret_cast<std::uintptr_t>(device.data())),"fixture physical device matches guarded subtype");routing.publish({{4,311,41},{5,312,42}});
-        edge(4,true);edge(4,true);edge(4,false);push(nullptr,999,17,0);drain(selector,value);
+        edge(4,true);
+        edge(4,true);edge(4,false);push(nullptr,999,17,0);drain(selector,value);
         check(selector==999 && value==17,"owned pairs/repeats consumed; unrelated native node forwarded unchanged");
         check(calls==4 && R::state().down.empty() && R::tagCount(R::state())==0,"native enqueue called once per edge and metadata drained");
         check(routing.takeReady().empty(),"command waits for physical source callback completion");
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
         const auto ready=routing.takeReady();check(ready.size()==2 && ready[0].token==41 && ready[0].value==1 && ready[1].value==0,"repeat press queues one down and one release");
-        reset();routing.publish({{4,311,43,true}});
+        reset();routing.publish({{4,311,43,true,true}});
         put(device.data()+0x90,1);
         edge(4,true);
         MacSpeedEditorEvents::Frame turn{};
@@ -79,6 +92,39 @@ public:
         const auto jog=routing.takeReady();
         check(jog.size()==4 && jog[0].value==1 && jog[1].steps==3 && jog[2].steps==-2 && jog[3].value==0,
               "held jog deltas and reversal remain between the originating press and release");
+        reset();routing.publish({{7,294,44,false,true}});
+        put(device.data()+0x90,1);
+        edge(7,true);turn.arguments[2]=-1;R::enqueue(turn);
+        drain(selector,value);
+        check(selector==557 && value==-1,"unassigned direction passes through native jog");
+        edge(7,false);drain(selector,value);
+        for(const auto &key:speedEditorPhysicalKeys) {
+            reset();routing.publish({{key.logicalKey,key.selector,45,true,true}});
+            edge(key.logicalKey,true);
+            if(key.operation) {
+                turn.link=R::state().slide+0x1009b0c08ULL;
+                turn.arguments[1]=307;
+                turn.arguments[2]=2;
+                turn.arguments[3]=0;
+                R::enqueue(turn);
+            }
+            if(!key.pressOnly)edge(key.logicalKey,false);
+            drain(selector,value);
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+            const auto pair=routing.takeReady();
+            check(selector==0 && pair.size()==(key.operation?3:2) && pair.front().value==1 &&
+                  pair.back().value==0 && (!key.operation || pair[1].steps==2) && R::state().down.empty(),
+                  "physical button owns both edges exactly once");
+        }
+        reset();routing.publish({{11,298,47,true,true}});
+        edge(11,true);
+        turn.link=R::state().slide+0x1009b0c08ULL;
+        turn.arguments[1]=307;turn.arguments[2]=-5;turn.arguments[3]=0;R::enqueue(turn);
+        edge(11,false);drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto held=routing.takeReady();
+        check(held.size()==3 && held[0].value==1 && held[1].steps==-5 && held[2].value==0 &&
+              selector==0 && R::state().down.empty(),"Roll owns the transaction and preserves signed dial motion");
         reset();routing.publish({{5,312,51}});edge(5,true);drain(selector,value);routing.publish({{5,312,52}});edge(5,false);drain(selector,value);
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
         check(routing.takeReady().empty() && R::state().down.empty(),"profile switch drops old command while suppressing old release");

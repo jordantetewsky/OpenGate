@@ -38,6 +38,15 @@ int main() {
         assert(drag.sample(sample)<0 && drag.axis()==Physics::Axis::Horizontal);
     }
     using Picker = Unbound::ClipColorGesture;
+    for(int contacts:{2,3,4}) {
+        const auto flick=[contacts](bool enabled) {
+            Picker picker;
+            picker.begin({},enabled);
+            for(int i=0;i<9;++i)picker.sample({1.+i*.01,.3+i*.02,.5,contacts,1});
+            return picker.sample({1.09,0,0,0}).steps;
+        };
+        assert(flick(false)==0 && flick(true)>0);
+    }
     auto circle = [](int contacts) {
         Picker picker;
         picker.begin({});

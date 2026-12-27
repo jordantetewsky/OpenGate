@@ -93,6 +93,7 @@ public:
         if(isHidden()){show();raise();}
         if(!exposed.isEmpty())update(exposed);
     }
+    void setPreviewOrder(bool notesFirst) { previewNotesFirst=notesFirst; }
     void present(MarkerPresentation next,bool changed=false) {
         if(geometry()!=parentWidget()->rect())setGeometry(parentWidget()->rect());
         if(!changed && next.tracks==presentation.tracks && next.clips==presentation.clips &&
@@ -212,18 +213,17 @@ protected:
                 renderer.strokes(painter,record->paint,marker.span(),presentation.tracks,line,blocked);
             }
         }
-        const auto *display=ColorDisplaySettings::shared();
-        const bool notesFirst=display && display->markerLine().notesFirst;
         for(const auto &marker:presentation.markers) {
             painter.setClipRegion(marker.duration.isEmpty()?event->region():event->region().subtracted(presentation.playhead));
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
-            if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),notesFirst);
+            if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),previewNotesFirst);
         }
         if(audit)audit->painted(event->region());
     }
 private:
     MarkerPaintStore &records;
+    bool previewNotesFirst=false;
     MarkerPaintAudit *audit;
     MarkerPresentation presentation;
     MarkerPaint renderer;

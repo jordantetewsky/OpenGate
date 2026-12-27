@@ -14,10 +14,10 @@ namespace Unbound {
 class ColorDisplaySettings : public QObject {
   public:
     struct Wheel {
-        bool reversed=false,flick=false;
+        bool reversed=false,flick=true;
         QJsonObject json() const {return {{"reversed",reversed},{"flick",flick}};}
         static Wheel read(const QJsonObject &object) {
-            return {object["reversed"].toBool(false),object["flick"].toBool(false)};
+            return {object["reversed"].toBool(false),object["flick"].toBool(true)};
         }
     };
     static ColorDisplaySettings *shared() {
@@ -57,7 +57,6 @@ class ColorDisplaySettings : public QObject {
             return;
         }
         line=setting->resolve({});
-        line.notesFirst=root["durationNotesFirst"].toBool(false);
         const auto placement=root["markerWheel"].toInt(MarkerLine::Playhead);
         if(placement>=MarkerLine::Playhead && placement<=MarkerLine::Center)
             line.placement=MarkerLine::Placement(placement);
@@ -128,7 +127,6 @@ class ColorDisplaySettings : public QObject {
                                       {"markerInput",markerInput.json()},
                                       {"clipInput",clipInput.json()},
                                       {"markerDialogAfterSelection",dialogAfterSelection},
-                                      {"durationNotesFirst",next.notesFirst},
                                       {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style,
                                                                          next.layer,next.tint,next.opacity}.json()}})
                 .toJson();

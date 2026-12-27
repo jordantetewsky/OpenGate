@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitornativerouting.h"
+#include "speededitorkeyboarddelivery.h"
 #include "../../core/speededitorcommandruntime.h"
 #include "../../core/pagecontext.h"
 #include "trackpadresolvecontext.h"
@@ -15,8 +16,9 @@ public:
     explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr)
         :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}) {
         SpeedEditorCommandRuntime::Port port;
-        for(const auto &control:SpeedEditorNativeRouting::descriptors())
-            port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector});
+        for(const auto &control:speedEditorPhysicalKeys)
+            port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector,
+                                  !control.operation && !control.pressOnly,control.pressOnly});
         port.acquire=[this] {
             const auto result=routing.acquire();
             return result.ok?QString():QString::fromLatin1(result.reason);
@@ -24,7 +26,7 @@ public:
         port.publish=[this](const QList<SpeedEditorCommandRuntime::Mapping> &mappings) {
             std::vector<SpeedEditorNativeRouting::Mapping> native;
             native.reserve(std::size_t(mappings.size()));
-            for(const auto &mapping:mappings)native.push_back({mapping.logicalKey,mapping.selector,mapping.token,mapping.jog});
+            for(const auto &mapping:mappings)native.push_back({mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right});
             routing.publish(std::move(native));
         };
         port.takeReady=[this] {
@@ -38,6 +40,7 @@ public:
         port.capture=[](const QSet<QString> &ids) {return NativeCommandDescriptors{}.capture(ids);};
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
+        port.nativeTap=MacSpeedEditorKeyboardDelivery::nativeTap;
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(finish)zoomTarget=nullptr;
