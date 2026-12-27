@@ -18,6 +18,7 @@ namespace Unbound {
 class MarkerHover : public QObject {
 public:
     std::function<void(const MarkerProjection &,QPoint)> grabbed;
+    std::function<void(const MarkerAnchor &,const QString &)> timestamp;
     std::function<bool(const MarkerAnchor &)> alreadyOpen;
     explicit MarkerHover(MarkerPaintLayer &layer):QObject(&layer),layer(layer) {
         timer.setSingleShot(true);
@@ -72,7 +73,7 @@ protected:
         // before Qt sends a ToolTip event. A reused label can just resize.
         if((type==QEvent::Show || type==QEvent::Resize) && widget->windowType()==Qt::ToolTip) {
             if(!target && surface()->isVisible())track(surface()->mapFromGlobal(QCursor::pos()));
-            if(target)replaceNative(*widget);
+            if(target && replaceNative(*widget))return true;
         }
         if(box && (widget==box || box->isAncestorOf(widget))) {
             if(type==QEvent::Leave && widget==box)deferLeave();
@@ -145,17 +146,19 @@ private:
         target=marker;
         if(!(target->text==MarkerText{}))timer.start();
     }
-    void replaceNative(QWidget &widget) {
+    bool replaceNative(QWidget &widget) {
         const auto *label=qobject_cast<QLabel *>(&widget);
         const auto text=MarkerText::fromTooltip(label?label->text():QToolTip::text());
-        if(text==MarkerText{})return;
-        if(!target->text.name.isEmpty() && target->text.name!=text.name && target->text.notes!=text.notes)return;
+        if(text==MarkerText{})return false;
+        if(!target->text.name.isEmpty() && target->text.name!=text.name && target->text.notes!=text.notes)return false;
         target->text=text;
+        if(timestamp)timestamp(target->anchor,text.time);
         QPointer<QWidget> native=&widget;
         const auto anchor=target->anchor;
         const auto at=point;
         QTimer::singleShot(0,this,[this,native,anchor,text,at]{
             if(native)native->hide();
+            QToolTip::hideText();
             if(!target && surface()->isVisible())track(at);
             if(!target || target->anchor.timeline!=anchor.timeline || target->anchor.key()!=anchor.key())return;
             layer.helpText(anchor,text);
@@ -163,6 +166,7 @@ private:
             if(box && box->isVisible())box->hide();
             showPreview();
         });
+        return true;
     }
     void showPreview() {
         if(!target || !surface()->isVisible() || (box && box->isVisible()))return;
@@ -193,6 +197,7 @@ private:
         auto *doc=box->document();
         doc->clear();
         auto text=target->text;
+        if(timestamp && !text.time.isEmpty())timestamp(target->anchor,text.time);
         if(!text.time.isEmpty() && !target->endTime.isEmpty())text.time+="  –  "+target->endTime;
         text.write(*doc,surface()->font());
         doc->setTextWidth(width-26);

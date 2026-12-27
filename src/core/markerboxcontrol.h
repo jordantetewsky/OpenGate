@@ -23,7 +23,7 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         painter.translate(width()*.5,height()*.5);
         QColor color=kind==Close?QColor("#ee605a"):kind==Timecode?QColor("#d88948"):QColor("#59a6c7");
-        if(kind!=Close && !isChecked())color=QColor("#888a90");
+        if(kind!=Close && !isChecked())color=color.darker(135);
         if(underMouse())color=color.lighter(115);
         if(isDown())color=color.darker(125);
         painter.setPen(Qt::NoPen);

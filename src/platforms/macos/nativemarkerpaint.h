@@ -5,6 +5,7 @@
 #include "nativemarkerdialog.h"
 #include "nativemarkerproject.h"
 #include "nativemarkerboxes.h"
+#include "nativemarkerboxedit.h"
 #include "nativemarkerhistory.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
@@ -26,6 +27,11 @@ public:
         MacNativeMarkerHistory::attach(this,records);
         move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){boxes.relocated(from,to);};
         boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
+        boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
+            pendingEdit=InlineEdit{anchor,before,next};
+            openBoxEditor(anchor);
+            pendingEdit.reset();
+        };
         previewOrder.changed=[this]{schedule(true);};
         if(auto *activity=NativeCommandActivity::shared())
             historyToken=activity->subscribeActions(this,[this](QAction *action) {
@@ -231,6 +237,8 @@ private:
     QString previewTimeline;
     MarkerMove move{records};
     NativeMarkerBoxes boxes;
+    struct InlineEdit {MarkerAnchor anchor;MarkerText before,next;};
+    std::optional<InlineEdit> pendingEdit;
     NativeMarkerSwatches swatches;
     quint64 historyToken=0;
     MarkerPaintAudit audit{this};
@@ -303,6 +311,18 @@ private:
         if(!target || target->anchor.timeline!=timeline) {
             logEvent("marker-color.dialog-target-unavailable",{});
             return;
+        }
+        if(boxes.contains(target->anchor))boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
+        if(pendingEdit && pendingEdit->anchor.timeline==timeline && pendingEdit->anchor.key()==target->anchor.key()) {
+            const auto draft=*pendingEdit;
+            pendingEdit.reset();
+            QTimer::singleShot(0,this,[this,window=QPointer<QWidget>(&dialog),draft]{
+                if(!window || !window->isVisible() || !boxes.contains(draft.anchor) ||
+                   MacNativeMarkerIdentity::timeline()!=draft.anchor.timeline)return;
+                const bool applied=NativeMarkerBoxEdit::apply(*window,draft.before,draft.next);
+                logEvent("marker-box.inline-edit",{{"applied",applied}});
+                schedule(true);
+            });
         }
         const auto *record=records.find(target->anchor,target->native);
         NativeMarkerDialog::attach(dialog,*source,record?record->paint.id:QString{},
@@ -433,6 +453,7 @@ private:
             layer=new MarkerPaintLayer(surface,records,&audit);
             if(page=="edit") {
                 hover=new MarkerHover(*layer);
+                hover->timestamp=[this](const MarkerAnchor &anchor,const QString &time){boxes.timestamp(anchor,time);};
                 hover->alreadyOpen=[this](const MarkerAnchor &anchor){return boxes.contains(anchor);};
                 hover->grabbed=[this](const MarkerProjection &marker,QPoint position){
                     if(layer)boxes.promote(*layer,marker,position);
