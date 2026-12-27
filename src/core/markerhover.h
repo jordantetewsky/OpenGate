@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markerpaintlayer.h"
+#include "markerboxcontrol.h"
 #include <QApplication>
 #include <QCursor>
 #include <QHelpEvent>
@@ -39,27 +40,31 @@ protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
         if(grabbed && target && target->anchor.clip.isEmpty() && box &&
-           (object==box || object==box->viewport()) &&
+           (press || object==box || object==box->viewport() || object==pin) &&
            (type==QEvent::MouseButtonPress || type==QEvent::MouseButtonRelease || type==QEvent::MouseMove)) {
             auto *mouse=static_cast<QMouseEvent *>(event);
-            if(type==QEvent::MouseButtonPress && mouse->button()==Qt::LeftButton) {
+            if(!press && type==QEvent::MouseButtonPress && mouse->button()==Qt::LeftButton) {
                 press=mouse->globalPos();
                 offset=*press-box->mapToGlobal({});
+                box->viewport()->setCursor(Qt::ClosedHandCursor);
+                box->viewport()->grabMouse();
                 return true;
             }
             if(press) {
+                if(type==QEvent::MouseButtonRelease && mouse->button()!=Qt::LeftButton)return false;
                 const auto position=mouse->globalPos()-offset;
                 if((mouse->globalPos()-*press).manhattanLength()>=QApplication::startDragDistance())dragging=true;
                 if(type==QEvent::MouseButtonRelease) {
-                    if(dragging) {
-                        const auto marker=*target;
-                        dismiss();
-                        grabbed(marker,position);
-                    } else press.reset();
+                    const auto marker=*target;
+                    const auto destination=dragging?position:box->mapToGlobal({});
+                    dismiss();
+                    grabbed(marker,destination);
                 } else if(dragging)box->move(surface()->mapFromGlobal(position));
                 return true;
             }
         }
+        if(press && type==QEvent::ToolTip && (object==surface() || object==box ||
+           object==box->viewport() || object==pin))return true;
         if(type==QEvent::ApplicationDeactivate || type==QEvent::MouseButtonPress ||
            type==QEvent::MouseButtonDblClick || type==QEvent::KeyPress || type==QEvent::DragEnter) {
             if(target)dismiss();
@@ -106,6 +111,7 @@ protected:
 private:
     MarkerPaintLayer &layer;
     QPointer<QTextEdit> box;
+    QPointer<MarkerBoxControl> pin;
     QTimer timer;
     std::optional<MarkerProjection> target;
     QPoint point;
@@ -119,7 +125,9 @@ private:
         return marker==*target;
     }
     void dismiss() {
+        const bool captured=press.has_value();
         press.reset();
+        if(captured && box && QWidget::mouseGrabber()==box->viewport())box->viewport()->releaseMouse();
         dragging=false;
         target.reset();
         timer.stop();
@@ -150,7 +158,8 @@ private:
         const auto *label=qobject_cast<QLabel *>(&widget);
         const auto text=MarkerText::fromTooltip(label?label->text():QToolTip::text());
         if(text==MarkerText{})return false;
-        if(!target->text.name.isEmpty() && target->text.name!=text.name && target->text.notes!=text.notes)return false;
+        if(!target->text.name.isEmpty() && target->text.name!=text.name)return false;
+        if(!target->text.time.isEmpty() && target->text.time!=text.time)return false;
         target->text=text;
         if(timestamp)timestamp(target->anchor,text.time);
         QPointer<QWidget> native=&widget;
@@ -160,7 +169,7 @@ private:
             if(native)native->hide();
             QToolTip::hideText();
             if(!target && surface()->isVisible())track(at);
-            if(!target || target->anchor.timeline!=anchor.timeline || target->anchor.key()!=anchor.key())return;
+            if(!target || press || target->anchor.timeline!=anchor.timeline || target->anchor.key()!=anchor.key())return;
             layer.helpText(anchor,text);
             target->text=text;
             if(box && box->isVisible())box->hide();
@@ -169,7 +178,7 @@ private:
         return true;
     }
     void showPreview() {
-        if(!target || !surface()->isVisible() || (box && box->isVisible()))return;
+        if(!target || press || !surface()->isVisible() || (box && box->isVisible()))return;
         timer.stop();
         auto area=surface()->rect();
         const auto tracks=layer.current().tracks;
@@ -190,9 +199,16 @@ private:
             box->setTextInteractionFlags(Qt::NoTextInteraction);
             box->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             box->setFrameShape(QFrame::NoFrame);
+            pin=new MarkerBoxControl(box,MarkerBoxControl::Timecode,"Pin marker box");
+            pin->setCursor(Qt::OpenHandCursor);
+            pin->setChecked(true);
         }
-        box->viewport()->setCursor(grabbed && target->anchor.clip.isEmpty()?Qt::OpenHandCursor:Qt::ArrowCursor);
-        box->setStyleSheet("QTextEdit { background: #191a1f; padding: 9px 10px 9px 12px; border-left: 3px solid "+
+        const bool movable=grabbed && target->anchor.clip.isEmpty();
+        pin->setVisible(movable);
+        box->viewport()->setCursor(movable?Qt::OpenHandCursor:Qt::ArrowCursor);
+        box->setAccessibleDescription(movable?"Click to open or drag onto the timeline":QString{});
+        const auto right=movable?32:10;
+        box->setStyleSheet("QTextEdit { background: #191a1f; padding: 9px "+QString::number(right)+"px 9px 12px; border-left: 3px solid "+
                            layer.accent(*target).name()+"; }");
         auto *doc=box->document();
         doc->clear();
@@ -200,12 +216,16 @@ private:
         if(timestamp && !text.time.isEmpty())timestamp(target->anchor,text.time);
         if(!text.time.isEmpty() && !target->endTime.isEmpty())text.time+="  –  "+target->endTime;
         text.write(*doc,surface()->font());
-        doc->setTextWidth(width-26);
+        doc->setTextWidth(width-16-right);
         const auto height=qMin(available,qCeil(doc->size().height())+20);
         int left=target->duration.isEmpty()?qRound(bounds.left()):point.x();
         if(left+width>area.right()+1)left-=width;
         left=qBound(area.left(),left,area.right()+1-width);
         box->setGeometry(left,top,width,height);
+        if(movable) {
+            pin->move(width-28,5);
+            pin->raise();
+        }
         box->show();
         box->raise();
         box->verticalScrollBar()->setValue(0);

@@ -119,9 +119,8 @@ int main(int argc,char **argv) {
     hover.grabbed=[&](const MarkerProjection &marker,QPoint position){
         assert(marker.anchor.key()==point.anchor.key() && marker.text.time=="00:00:14:07");
         dropped=position;
-        pinned=session.open(marker.anchor,{marker.text,{}},layer.accent(marker));
+        pinned=session.open(marker.anchor,{marker.text,{}},layer.accent(marker),position);
         pinned->setPaint(layer.boxPaint(marker));
-        pinned->dropped(position);
     };
     const auto origin=box->mapToGlobal({});
     const QPoint delta(90,70);
@@ -129,8 +128,12 @@ int main(int argc,char **argv) {
     QMouseEvent move(QEvent::MouseMove,{5,5},origin+delta+QPoint(5,5),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent up(QEvent::MouseButtonRelease,{5,5},origin+delta+QPoint(5,5),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
     app.sendEvent(box->viewport(),&down);
-    app.sendEvent(box->viewport(),&move);
-    app.sendEvent(box->viewport(),&up);
+    app.sendEvent(&surface,&move);
+    QToolTip::showText(origin,"00:00:14:07\nScene marker\nNative help");
+    app.processEvents();
+    assert(box->isVisible() && !QToolTip::isVisible());
+    hover.refresh();
+    app.sendEvent(&surface,&up);
     assert(dropped==origin+delta && !box->isVisible());
     assert(pinned && pinned->isVisible() && pinned->pos()==QPoint(196,90));
     axis.x+=32;
@@ -144,5 +147,17 @@ int main(int argc,char **argv) {
     assert(edited.key()==point.anchor.key());
     session.remove(point.anchor.frame);
     assert(session.empty() && !pinned->isVisible());
+    // A click through the actual preview is also a direct entry point.
+    help({110,10});
+    const auto clickAt=box->viewport()->mapToGlobal({5,5});
+    QMouseEvent click(QEvent::MouseButtonPress,{5,5},clickAt,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent lift(QEvent::MouseButtonRelease,{5,5},clickAt,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    auto *clock=box->findChild<MarkerBoxControl *>();
+    assert(clock && clock->isVisible() && clock->isChecked());
+    app.sendEvent(clock,&click);
+    app.sendEvent(clock,&lift);
+    assert(session.count()==1 && pinned->isVisible() && !box->isVisible());
+    assert(pinned->findChild<QLabel *>("openGateMarkerBoxHandle")->text()=="00:00:14:07");
+    session.remove(point.anchor.frame);
     std::puts("Marker preview passed: stock band, handles, point, range, wrapped notes, drag, clipped range and scroll.");
 }

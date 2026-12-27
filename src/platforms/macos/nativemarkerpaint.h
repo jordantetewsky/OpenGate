@@ -28,9 +28,13 @@ public:
         move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){boxes.relocated(from,to);};
         boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
         boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
+            const auto token=++draftToken;
             pendingEdit=InlineEdit{anchor,before,next};
             openBoxEditor(anchor);
-            pendingEdit.reset();
+            // Resolve can show the editor after the double click returns.
+            if(pendingEdit)QTimer::singleShot(500,this,[this,token]{
+                if(token==draftToken)pendingEdit.reset();
+            });
         };
         previewOrder.changed=[this]{schedule(true);};
         if(auto *activity=NativeCommandActivity::shared())
@@ -239,6 +243,7 @@ private:
     NativeMarkerBoxes boxes;
     struct InlineEdit {MarkerAnchor anchor;MarkerText before,next;};
     std::optional<InlineEdit> pendingEdit;
+    quint64 draftToken=0;
     NativeMarkerSwatches swatches;
     quint64 historyToken=0;
     MarkerPaintAudit audit{this};
