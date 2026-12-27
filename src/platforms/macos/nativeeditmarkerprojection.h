@@ -2,6 +2,7 @@
 #pragma once
 #include "nativemarkeridentity.h"
 #include "nativeeditmarkertext.h"
+#include "nativemarkerswatches.h"
 #include "../../core/markerpaintlayer.h"
 #include "../../core/markerboxsession.h"
 #include "../../core/timelinecontentviewport.h"
@@ -40,7 +41,8 @@ public:
         layer.movePlayhead(current);
         return true;
     }
-    MarkerPresentation collect(const QString &timeline,MarkerFrameAxis *axis=nullptr) const {
+    MarkerPresentation collect(const QString &timeline,MarkerFrameAxis *axis=nullptr,
+                               NativeMarkerSwatches *swatches=nullptr) const {
         MarkerPresentation result;
         if(!root->scene() || timeline.isEmpty())return result;
         const auto items=root->scene()->items();
@@ -71,12 +73,14 @@ public:
                     clipId=MacNativeMarkerIdentity::clipId(container);
                     if(clipId.isEmpty())continue;
                 } else if(view!=root)continue;
-                const auto visible=bounds.boundingRect().intersected(surface()->rect());
+                auto visible=bounds.boundingRect().intersected(surface()->rect());
+                if(clipId.isEmpty() && !result.tracks.isEmpty())
+                    visible=visible.intersected(QRect(result.tracks.left(),0,result.tracks.width(),surface()->height()));
                 if(visible.isEmpty() && (!axis || !clipId.isEmpty()))continue;
                 // Keep the full range for both boundaries and the gradient.
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):
                                          root->viewportTransform().mapRect(scene);
-                if(axis && clipId.isEmpty()) {
+                if(axis && clipId.isEmpty() && visible.isEmpty()) {
                     if(!text)text.emplace();
                     const auto fields=text->read(*object);
                     const auto inset=qMin(full.height()*.5,full.width()*.25);
@@ -100,6 +104,12 @@ public:
                         marker.endTime=clock->end(marker.text.time,fields.duration);
                 }
                 alignDuration(marker,full,visible);
+                if(clipId.isEmpty() && swatches && marker.native.isEmpty())
+                    marker.swatch=swatches->color(*object,view->viewport(),marker.anchor.frame);
+                if(axis && clipId.isEmpty()) {
+                    const qreal x=marker.duration.isEmpty()?full.center().x():marker.duration.left();
+                    axis->observe(marker.anchor.frame,x,marker.frameCount,marker.duration.width());
+                }
                 result.markers.append(std::move(marker));
             }
         };

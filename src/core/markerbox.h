@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markerboxfields.h"
+#include "markerboxcontrol.h"
+#include "colorpresetpaint.h"
 #include <QFrame>
 #include <QCloseEvent>
 #include <QHBoxLayout>
@@ -50,43 +52,66 @@ public:
     std::function<void(Placement)> place;
     std::function<void(QPoint)> dropped;
     std::function<void()> dismissed;
+    std::function<void()> edit;
+    std::function<void()> resized;
+    bool behindClips=false;
     std::function<void(QString,bool)> selectField;
     explicit MarkerBox(QWidget *parent,MarkerBoxFields &fields):QFrame(parent),fields(fields) {
         setObjectName("openGateMarkerBox");
         setMinimumSize(156,76);
-        resize(330,148);
-        setFrameShape(QFrame::StyledPanel);
-        setAutoFillBackground(true);
+        resize(330,126);
+        setFrameShape(QFrame::NoFrame);
+        setAttribute(Qt::WA_OpaquePaintEvent);
         setFocusPolicy(Qt::NoFocus);
         auto *layout=new QVBoxLayout(this);
-        layout->setContentsMargins(5,3,5,3);
-        layout->setSpacing(2);
+        layout->setContentsMargins(10,5,7,4);
+        layout->setSpacing(0);
         auto *bar=new QHBoxLayout;
-        bar->setSpacing(2);
+        bar->setSpacing(1);
         layout->addLayout(bar);
         title=new QLabel(this);
         title->setObjectName("openGateMarkerBoxHandle");
+        title->setTextFormat(Qt::PlainText);
+        title->setStyleSheet("color:#e4e5e8; background:transparent;");
         title->setMinimumWidth(12);
         title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
         title->setCursor(Qt::OpenHandCursor);
         title->installEventFilter(this);
         bar->addWidget(title,1);
-        pin=button(*bar,"Pin to Timecode","⌖");
-        pin->setCheckable(true);
+        auto *close=new MarkerBoxControl(this,MarkerBoxControl::Close,"Close Marker Box");
+        pin=new MarkerBoxControl(this,MarkerBoxControl::Timecode,"Pin to Timecode");
+        above=new MarkerBoxControl(this,MarkerBoxControl::KeepAbove,"Keep on Top");
+        bar->addWidget(close);
+        bar->addWidget(pin);
+        bar->addWidget(above);
+        connect(close,&QToolButton::clicked,this,[this]{dismissed();});
         connect(pin,&QToolButton::clicked,this,[this](bool checked){
             place(checked?Placement::Pinned:Placement::Floating);
         });
-        auto *dock=button(*bar,"Dock at timeline edge","▣");
-        connect(dock,&QToolButton::clicked,this,[this]{
-            place(mode==Placement::Docked?Placement::Floating:Placement::Docked);
+        connect(above,&QToolButton::clicked,this,[this](bool checked){
+            if(checked && mode!=Placement::Floating)place(Placement::Floating);
+            if(mode==Placement::Floating) {
+                setWindowFlag(Qt::WindowStaysOnTopHint,checked);
+                show();
+            }
         });
-        auto *settings=button(*bar,"Marker fields","⋯");
-        auto *menu=new QMenu(settings);
+        auto *menu=new QMenu(this);
         menu->setProperty("unboundOwnMenu",true);
-        settings->setMenu(menu);
-        settings->setPopupMode(QToolButton::InstantPopup);
+        setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(this,&QWidget::customContextMenuRequested,this,[this,menu](QPoint at){menu->popup(mapToGlobal(at));});
         connect(menu,&QMenu::aboutToShow,this,[this,menu]{
             menu->clear();
+            connect(menu->addAction("Edit Marker"),&QAction::triggered,this,[this]{if(edit)edit();});
+            connect(menu->addAction("Dock at Timeline Edge"),&QAction::triggered,this,[this]{place(Placement::Docked);});
+            connect(menu->addAction("Float"),&QAction::triggered,this,[this]{place(Placement::Floating);});
+            auto *behind=menu->addAction("Behind Clips");
+            behind->setCheckable(true);
+            behind->setChecked(behindClips);
+            connect(behind,&QAction::triggered,this,[this](bool enabled){
+                behindClips=enabled;
+                if(resized)resized();
+            });
+            menu->addSeparator();
             for(const auto &name:content.fields()) {
                 auto *choice=menu->addAction(name);
                 choice->setCheckable(true);
@@ -94,11 +119,17 @@ public:
                 connect(choice,&QAction::triggered,this,[this,name](bool on){selectField(name,on);});
             }
         });
-        auto *close=button(*bar,"Close Marker Box","×");
-        connect(close,&QToolButton::clicked,this,[this]{dismissed();});
         body=new QTextEdit(this);
         body->setObjectName("openGateMarkerBoxText");
         body->setReadOnly(true);
+        body->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(body,&QWidget::customContextMenuRequested,this,[this,menu](QPoint at){
+            menu->popup(body->viewport()->mapToGlobal(at));
+        });
+        body->viewport()->installEventFilter(this);
+        body->viewport()->setCursor(Qt::OpenHandCursor);
+        body->setStyleSheet("QTextEdit { background:transparent; color:#f5f5f6; border:0; }");
+        body->viewport()->setAutoFillBackground(false);
         body->setFocusPolicy(Qt::NoFocus);
         body->setAcceptRichText(false);
         body->setFrameShape(QFrame::NoFrame);
@@ -114,18 +145,26 @@ public:
     void showContent(const MarkerBoxContent &next,const QColor &accent) {
         if(color==accent && content.text==next.text && content.columns==next.columns)return;
         content=next;
-        const auto text=content.display(fields);
-        if(body->toPlainText()!=text)body->setPlainText(text);
+        refreshFields();
         if(color!=accent) {
             color=accent;
-            setStyleSheet("QFrame#openGateMarkerBox { background:#1b1c21; border-left:3px solid "+
-                          accent.name()+"; } QTextEdit {background:#1b1c21; color:#f2f2f3;}");
+            update();
         }
         const auto label=content.text.name.isEmpty()?QString("Marker"):content.text.name;
-        if(title->text()!=label)title->setText(label);
         setWindowTitle(label);
     }
-    void refreshFields(){body->setPlainText(content.display(fields));}
+    void refreshFields(){
+        const auto text=content.display(fields);
+        if(body->toPlainText()!=text)body->setPlainText(text);
+        const auto time=content.timeRow(fields);
+        if(title->text()!=time)title->setText(time);
+        title->setToolTip(time);
+    }
+    void setPaint(const ColorPreset &paint) {
+        if(swatch && *swatch==paint)return;
+        swatch=paint;
+        update();
+    }
     void attach(QWidget *surface,Placement next) {
         const auto size=this->size();
         const auto global=mapToGlobal({});
@@ -138,27 +177,47 @@ public:
         }
         mode=next;
         pin->setChecked(next==Placement::Pinned);
+        if(next!=Placement::Floating)above->setChecked(false);
     }
     bool moving() const {return dragging;}
 protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.fillRect(rect(),QColor("#1f2025"));
+        const auto brush=swatch?ColorPresetPaint{}.brush(*swatch,rect()):QBrush(color);
+        painter.setOpacity(.14);
+        painter.fillRect(rect(),brush);
+        painter.setOpacity(1.);
+        painter.fillRect(QRect(0,0,2,height()),brush);
+    }
+    void resizeEvent(QResizeEvent *event) override {
+        QFrame::resizeEvent(event);
+        if(resized)resized();
+    }
     void closeEvent(QCloseEvent *event) override {
         event->accept();
         if(dismissed)dismissed();
     }
     bool eventFilter(QObject *object,QEvent *event) override {
-        if(object!=title)return false;
+        if(object!=title && (!body || object!=body->viewport()))return false;
         const auto type=event->type();
+        if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
+            dragging=false;
+            if(edit)edit();
+            return true;
+        }
         if(type!=QEvent::MouseButtonPress && type!=QEvent::MouseMove && type!=QEvent::MouseButtonRelease)return false;
         auto *mouse=static_cast<QMouseEvent *>(event);
         if(type==QEvent::MouseButtonPress && mouse->button()==Qt::LeftButton) {
             dragging=true;
+            clearMask();
             offset=mouse->globalPos()-mapToGlobal({});
             raise();
             return true;
         }
         if(!dragging)return false;
         const auto global=mouse->globalPos()-offset;
-        move(isWindow()?global:parentWidget()->mapFromGlobal(global));
+        moveTo(isWindow()?global:parentWidget()->mapFromGlobal(global));
         if(type==QEvent::MouseButtonRelease) {
             dragging=false;
             dropped(global);
@@ -169,22 +228,22 @@ private:
     MarkerBoxFields &fields;
     MarkerBoxContent content;
     QColor color;
+    std::optional<ColorPreset> swatch;
     QLabel *title=nullptr;
     QTextEdit *body=nullptr;
     QToolButton *pin=nullptr;
+    QToolButton *above=nullptr;
     Placement mode=Placement::Pinned;
     QPoint offset;
     bool dragging=false;
-    QToolButton *button(QHBoxLayout &bar,const QString &name,const QString &symbol) {
-        auto *result=new QToolButton(this);
-        result->setAutoRaise(true);
-        result->setFixedSize(23,23);
-        result->setAccessibleName(name);
-        result->setToolTip(name);
-        result->setText(symbol);
-        result->setFocusPolicy(Qt::NoFocus);
-        bar.addWidget(result);
-        return result;
+public:
+    void moveTo(QPoint next) {
+        if(pos()==next)return;
+        const auto old=geometry();
+        move(next);
+        if(!isWindow() && parentWidget())parentWidget()->update(QRegion(old).subtracted(geometry()));
+        update();
+        body->viewport()->update();
     }
 };
 }

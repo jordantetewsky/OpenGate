@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <QToolButton>
+#include <QPainter>
+
+namespace Unbound {
+// Compact inline controls. The glyphs remain distinct when the active
+// colors are unavailable or when a marker itself has a similar hue.
+class MarkerBoxControl final : public QToolButton {
+public:
+    enum Kind {Close,Timecode,KeepAbove};
+    MarkerBoxControl(QWidget *parent,Kind kind,const QString &label):QToolButton(parent),kind(kind) {
+        setFixedSize(22,22);
+        setAutoRaise(true);
+        setFocusPolicy(Qt::NoFocus);
+        setToolTip(label);
+        setAccessibleName(label);
+        setCheckable(kind!=Close);
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.translate(width()*.5,height()*.5);
+        QColor color=kind==Close?QColor("#ee605a"):kind==Timecode?QColor("#d88948"):QColor("#59a6c7");
+        if(kind!=Close && !isChecked())color=QColor("#888a90");
+        if(underMouse())color=color.lighter(115);
+        if(isDown())color=color.darker(125);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(),6.5,6.5);
+        painter.setPen(QPen(QColor("#202126"),1.4,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        if(kind==Close) {
+            painter.drawLine(QPointF(-2.5,-2.5),QPointF(2.5,2.5));
+            painter.drawLine(QPointF(-2.5,2.5),QPointF(2.5,-2.5));
+        } else if(kind==Timecode) {
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(QPointF(),4,4);
+            painter.drawLine(QPointF(),QPointF(0,-2.5));
+            painter.drawLine(QPointF(),QPointF(2,1));
+        } else {
+            painter.drawLine(QPointF(-2.5,-3),QPointF(2.5,-3));
+            painter.drawLine(QPointF(-1.5,-3),QPointF(-1.5,0));
+            painter.drawLine(QPointF(1.5,-3),QPointF(1.5,0));
+            painter.drawLine(QPointF(-3,0),QPointF(3,0));
+            painter.drawLine(QPointF(),QPointF(0,4));
+        }
+    }
+private:
+    Kind kind;
+};
+}

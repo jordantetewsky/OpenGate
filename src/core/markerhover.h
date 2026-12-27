@@ -17,6 +17,8 @@ namespace Unbound {
 // when the sequence is scaled or detached. Only the preview accepts scrolling.
 class MarkerHover : public QObject {
 public:
+    std::function<void(const MarkerProjection &,QPoint)> grabbed;
+    std::function<bool(const MarkerAnchor &)> alreadyOpen;
     explicit MarkerHover(MarkerPaintLayer &layer):QObject(&layer),layer(layer) {
         timer.setSingleShot(true);
         timer.setInterval(180);
@@ -28,13 +30,35 @@ public:
         delete box.data();
     }
     void refresh() {
-        if(!target)return;
+        if(!target || press)return;
         const auto current=layer.markerAt(surface()->mapToGlobal(point));
         if(!current || !sameMarker(*current))dismiss();
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if(grabbed && target && target->anchor.clip.isEmpty() && box &&
+           (object==box || object==box->viewport()) &&
+           (type==QEvent::MouseButtonPress || type==QEvent::MouseButtonRelease || type==QEvent::MouseMove)) {
+            auto *mouse=static_cast<QMouseEvent *>(event);
+            if(type==QEvent::MouseButtonPress && mouse->button()==Qt::LeftButton) {
+                press=mouse->globalPos();
+                offset=*press-box->mapToGlobal({});
+                return true;
+            }
+            if(press) {
+                const auto position=mouse->globalPos()-offset;
+                if((mouse->globalPos()-*press).manhattanLength()>=QApplication::startDragDistance())dragging=true;
+                if(type==QEvent::MouseButtonRelease) {
+                    if(dragging) {
+                        const auto marker=*target;
+                        dismiss();
+                        grabbed(marker,position);
+                    } else press.reset();
+                } else if(dragging)box->move(surface()->mapFromGlobal(position));
+                return true;
+            }
+        }
         if(type==QEvent::ApplicationDeactivate || type==QEvent::MouseButtonPress ||
            type==QEvent::MouseButtonDblClick || type==QEvent::KeyPress || type==QEvent::DragEnter) {
             if(target)dismiss();
@@ -84,6 +108,9 @@ private:
     QTimer timer;
     std::optional<MarkerProjection> target;
     QPoint point;
+    std::optional<QPoint> press;
+    QPoint offset;
+    bool dragging=false;
     QWidget *surface() const {return layer.parentWidget();}
     bool sameMarker(MarkerProjection marker) const {
         if(marker.text.time.isEmpty())marker.text.time=target->text.time;
@@ -91,6 +118,8 @@ private:
         return marker==*target;
     }
     void dismiss() {
+        press.reset();
+        dragging=false;
         target.reset();
         timer.stop();
         if(box)box->hide();
@@ -98,7 +127,7 @@ private:
     void deferLeave() {
         if(!target)return;
         QTimer::singleShot(0,this,[this]{
-            if(!target)return;
+            if(!target || press)return;
             const auto at=surface()->mapFromGlobal(QCursor::pos());
             if(box && box->isVisible() && box->geometry().contains(at))return;
             if(!target->head.contains(at) && !target->visibleDuration.contains(at))dismiss();
@@ -106,7 +135,7 @@ private:
     }
     void track(QPoint at) {
         const auto marker=layer.markerAt(surface()->mapToGlobal(at));
-        if(!marker) {
+        if(!marker || (alreadyOpen && alreadyOpen(marker->anchor))) {
             if(target)dismiss();
             return;
         }
@@ -158,6 +187,7 @@ private:
             box->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             box->setFrameShape(QFrame::NoFrame);
         }
+        box->viewport()->setCursor(grabbed && target->anchor.clip.isEmpty()?Qt::OpenHandCursor:Qt::ArrowCursor);
         box->setStyleSheet("QTextEdit { background: #191a1f; padding: 9px 10px 9px 12px; border-left: 3px solid "+
                            layer.accent(*target).name()+"; }");
         auto *doc=box->document();

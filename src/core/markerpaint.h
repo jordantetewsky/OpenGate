@@ -10,6 +10,14 @@ namespace Unbound {
 // Only actual visible boundaries receive a stroke.
 struct MarkerSpan {
     QRectF head, duration, visible;
+    qreal handleWidth() const {
+        return qMin(duration.height()*.5,duration.width()*.25);
+    }
+    QRectF handle(int side) const {
+        const auto width=handleWidth();
+        const auto x=side?duration.right():duration.left()-width;
+        return {x,duration.top(),width,duration.height()};
+    }
     QRectF tintBasis(const QRect &tracks) const {
         return {duration.left(),qreal(tracks.top()),duration.width(),qreal(tracks.height())};
     }
@@ -89,12 +97,37 @@ public:
         const auto basis=duration.isEmpty()?head:duration;
         p.save();
         if(!visibleDuration.isEmpty()) {
-            const auto band=duration.adjusted(1,1,-1,-1).intersected(visibleDuration);
+            // The two native handles extend outwards from the time range.
+            // Their inner edges meet the tint and the vertical strokes.
+            const auto margin=duration.height()*.17;
+            const auto band=duration.adjusted(0,margin,0,-margin).intersected(visibleDuration);
             p.save();
             p.setClipRect(band,Qt::IntersectClip);
             p.setOpacity(p.opacity()*.55);
             paint.fill(p,band,preset,basis,textures);
             p.restore();
+            for(int side=0;side<2;++side) {
+                const qreal x=side?duration.right():duration.left();
+                if(x<visibleDuration.left()-.5 || x>visibleDuration.right()+.5)continue;
+                const auto bounds=span.handle(side);
+                const qreal outer=side?bounds.right():bounds.left();
+                const qreal inner=x;
+                const auto top=bounds.top();
+                const auto bottom=bounds.bottom();
+                QPainterPath cap;
+                cap.moveTo(outer,top);
+                cap.lineTo(inner,top);
+                cap.lineTo(inner,bottom);
+                cap.lineTo(outer,top+(bottom-top)*.72);
+                cap.closeSubpath();
+                p.save();
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setClipPath(cap,Qt::IntersectClip);
+                p.fillRect(bounds,paint.brush(preset,basis));
+                p.restore();
+            }
+            p.restore();
+            return;
         }
         if(head.isEmpty()){p.restore();return;}
         // Leave the native border visible and preserve the pointed marker tip.

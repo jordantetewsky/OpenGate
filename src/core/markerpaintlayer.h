@@ -20,6 +20,7 @@ struct MarkerProjection {
     MarkerText text{};
     int frameCount=1;
     QString endTime{};
+    QColor swatch{};
     QRectF labelBounds() const {
         if(duration.isEmpty() || (text.name.isEmpty() && text.notes.isEmpty()))return {};
         const auto inset=qMin(duration.height()*.8,duration.width()*.5);
@@ -45,7 +46,7 @@ struct MarkerProjection {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
                visibleDuration==other.visibleDuration && text==other.text && frameCount==other.frameCount &&
-               endTime==other.endTime && paintSource.has_value()==other.paintSource.has_value() &&
+               endTime==other.endTime && swatch==other.swatch && paintSource.has_value()==other.paintSource.has_value() &&
                (!paintSource || paintSource->key()==other.paintSource->key());
     }
 };
@@ -117,6 +118,12 @@ public:
             if(!record->usesNativeHead()) {
                 foreground+=marker.head.toAlignedRect();
                 foreground+=marker.visibleDuration.toAlignedRect();
+                if(!marker.visibleDuration.isEmpty()) {
+                    if(marker.visibleDuration.left()<=marker.duration.left()+.5)
+                        foreground+=span.handle(0).toAlignedRect();
+                    if(marker.visibleDuration.right()>=marker.duration.right()-.5)
+                        foreground+=span.handle(1).toAlignedRect();
+                }
             }
             if(!marker.anchor.clip.isEmpty())continue;
             const auto line=style(*record);
@@ -128,6 +135,8 @@ public:
                 else damage+=rect;
             });
         }
+        const QRect rulerClip(presentation.tracks.left(),0,presentation.tracks.width(),height());
+        if(!presentation.tracks.isEmpty())foreground&=rulerClip;
         damage &= rect();
         coverage=damage;
         damage-=presentation.playhead;
@@ -153,6 +162,8 @@ public:
     }
     std::optional<MarkerProjection> markerAt(QPoint global) const {
         const auto at=mapFromGlobal(global);
+        if(!presentation.tracks.isEmpty() &&
+           (at.x()<presentation.tracks.left() || at.x()>presentation.tracks.right()))return {};
         for(const auto &marker:presentation.markers)
             if(marker.head.contains(at))return marker;
         for(const auto &marker:presentation.markers)
@@ -169,6 +180,10 @@ public:
             if(!band.isEmpty())present(presentation,true);
             return;
         }
+    }
+    ColorPreset boxPaint(const MarkerProjection &marker) {
+        const auto record=paintFor(marker);
+        return record?record->paint:MarkerColorCommands::unknown();
     }
     QColor accent(const MarkerProjection &marker) {
         const auto record=paintFor(marker);
@@ -218,6 +233,8 @@ protected:
         }
         for(const auto &marker:presentation.markers) {
             painter.setClipRegion(marker.duration.isEmpty()?event->region():event->region().subtracted(presentation.playhead));
+            if(!presentation.tracks.isEmpty())
+                painter.setClipRect(QRect(presentation.tracks.left(),0,presentation.tracks.width(),height()),Qt::IntersectClip);
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
             if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),previewNotesFirst);
@@ -247,6 +264,8 @@ private:
             return MarkerPaintRecord{temporary->paint,marker.native,saved?saved->line:MarkerLineOverrides{}};
         }
         if(const auto *record=records.find(marker.anchor,marker.native))return *record;
+        if(marker.swatch.isValid())return MarkerPaintRecord{
+            MarkerColorCommands::stockPreset("Native",marker.swatch),"Native",{}};
         if(!marker.anchor.clip.isEmpty() || (presentation.fairlight && marker.native.isEmpty()))return {};
         if(const auto stock=MarkerColorCommands::reference(marker.native))
             return MarkerPaintRecord{*stock,marker.native,{}};

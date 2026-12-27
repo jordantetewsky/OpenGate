@@ -35,6 +35,7 @@ struct MarkerFrameAxis {
 class MarkerBoxSession : public QObject {
 public:
     using Placement=MarkerBox::Placement;
+    std::function<void(MarkerAnchor)> edit;
     explicit MarkerBoxSession(QString path=settingsProfilePath("MarkerBoxFields.json")):fields(std::move(path)) {}
     ~MarkerBoxSession() override {clear();}
     bool empty() const {return entries.isEmpty();}
@@ -63,6 +64,12 @@ public:
         for(auto &entry:entries)position(entry);
     }
     void setAxis(const MarkerFrameAxis &next){axis=next;}
+    void occlusion(const QRegion &cursor,const QRegion &items) {
+        if(entries.isEmpty() || (cursor==playhead && items==clips))return;
+        playhead=cursor;
+        clips=items;
+        for(auto &entry:entries)if(entry.onScreen)clip(entry);
+    }
     MarkerBox *open(const MarkerAnchor &anchor,const MarkerBoxContent &content,const QColor &accent) {
         if(!surface || anchor.timeline!=sequence || !anchor.clip.isEmpty())return nullptr;
         auto &entry=entries[anchor.frame];
@@ -73,6 +80,12 @@ public:
             entry.box->place=[this,box=entry.box](Placement mode){place(box,mode);};
             entry.box->dropped=[this,box=entry.box](QPoint global){drop(box,global);};
             entry.box->dismissed=[this,box=entry.box]{close(box);};
+            entry.box->resized=[this,box=entry.box]{if(auto *item=find(box))clip(*item);};
+            entry.box->edit=[this,box=entry.box]{
+                if(!edit)return;
+                for(auto it=entries.cbegin();it!=entries.cend();++it)
+                    if(it->box==box){edit({sequence,{},it.key()});return;}
+            };
             entry.box->selectField=[this](QString field,bool checked) {
                 if(fields.set(field,checked))
                     for(auto &item:entries)if(item.box)item.box->refreshFields();
@@ -86,6 +99,10 @@ public:
     void update(qint64 frame,const MarkerBoxContent &content,const QColor &accent) {
         auto it=entries.find(frame);
         if(it!=entries.end() && it->box)it->box->showContent(content,accent);
+    }
+    void setPaint(qint64 frame,const ColorPreset &paint) {
+        auto it=entries.find(frame);
+        if(it!=entries.end() && it->box)it->box->setPaint(paint);
     }
     QList<qint64> frames() const {return entries.keys();}
     void remove(qint64 frame) {
@@ -123,11 +140,13 @@ private:
         Placement mode=Placement::Pinned;
         qint64 frame=0;
         int y=0;
+        bool onScreen=true;
     };
     MarkerBoxFields fields;
     QString sequence;
     QPointer<QWidget> surface;
     QRect area;
+    QRegion playhead,clips;
     MarkerFrameAxis axis;
     QHash<qint64,Entry> entries;
     Entry *find(MarkerBox *box) {
@@ -164,16 +183,33 @@ private:
         auto *box=entry.box.data();
         if(!box || !surface || box->moving())return;
         box->attach(surface,entry.mode);
+        entry.onScreen=true;
         if(entry.mode==Placement::Pinned) {
             const auto x=axis.position(entry.frame);
             if(!x || *x>area.right() || *x+box->width()<=area.left()) {
+                entry.onScreen=false;
                 box->hide();
                 return;
             }
-            box->move(qRound(*x),entry.y);
+            box->moveTo({qRound(*x),entry.y});
         } else if(entry.mode==Placement::Docked) {
-            box->move(qMax(area.left(),area.right()+1-box->width()),entry.y);
+            box->moveTo({qMax(area.left(),area.right()+1-box->width()),entry.y});
         }
+        clip(entry);
+    }
+    void clip(Entry &entry) {
+        auto *box=entry.box.data();
+        if(!box || !surface || box->moving() || !entry.onScreen)return;
+        QRegion visible(box->geometry());
+        if(entry.mode!=Placement::Floating) {
+            visible&=area;
+            visible-=playhead;
+            if(box->behindClips)visible-=clips;
+        }
+        if(visible.isEmpty()){box->hide();return;}
+        visible.translate(-box->pos());
+        if(visible==QRegion(box->rect()))visible={};
+        if(box->mask()!=visible)box->setMask(visible);
         if(box->isHidden())box->show();
     }
 };

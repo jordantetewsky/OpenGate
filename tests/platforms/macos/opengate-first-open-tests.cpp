@@ -75,6 +75,7 @@ int main(int argc,char **argv){
  };
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=QString(id)=="buttonConformPanel" ? new PageButton(id,footer) : new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
  auto showPage=workspace->addMenu("Show Page");
+ auto *showPageLink=showPage->menuAction();
  auto switchPage=workspace->addMenu("Switch to Page");
  switchPage->addAction("Edit");
  switchPage->addAction("Fusion");
@@ -160,6 +161,7 @@ int main(int argc,char **argv){
   check(key && key->isChecked() && footrow->indexOf(key)==footrow->indexOf(edit)+1 &&
         toggle && toggle->isChecked() && showPage->actions().value(1)==toggle,
         "first launch selects the key next to Edit and exposes Show Page");
+  check(toggle && toggle->text()=="Edit OpenGate","the native visibility row names the OpenGate Edit page");
   if(!key || !toggle)return 1;
   const auto underline=[&](QWidget *button) {
    const auto frame=footer->grab().toImage();
@@ -332,6 +334,27 @@ int main(int argc,char **argv){
   }
   auto destination=switchPage->findChild<QAction *>("openGateSwitchToPage");
   check(destination && switchPage->actions().value(1)==destination,"OpenGate sits beside Edit in Switch to Page");
+  QMenu separate;
+  auto *link=workspace->insertMenu(showPageLink,&separate);
+  link->setText("&Show Page");
+  workspace->removeAction(showPageLink);
+  separate.addAction("&Edit")->setCheckable(true);
+  separate.addAction("Fusion");
+  settle();
+  auto *late=separate.findChild<QAction *>("openGateShowEditPage");
+  check(late && separate.actions().value(1)==late && late->isChecked(),"late submenu linked by parent action");
+  separate.clear();
+  separate.addAction("Edit")->setCheckable(true);
+  separate.addAction("Fusion");
+  QMetaObject::invokeMethod(&separate,"aboutToShow");
+  check(separate.actions().size()==3 && separate.actions()[1]->objectName()=="openGateShowEditPage",
+        "a rebuilt submenu restores one checkbox before display");
+  workspace->removeAction(link);
+  workspace->addAction(showPageLink);
+  settle();
+  toggle=showPage->findChild<QAction *>("openGateShowEditPage");
+  check(toggle && showPage->actions().value(1)==toggle,"restored menu has the current visibility action");
+  if(!toggle)return 1;
   toggle->trigger();
   if(destination)destination->trigger();
   settle(1600);
