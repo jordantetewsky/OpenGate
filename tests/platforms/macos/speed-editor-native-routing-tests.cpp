@@ -99,13 +99,21 @@ public:
         check(selector==557 && value==-1,"unassigned direction passes through native jog");
         edge(7,false);drain(selector,value);
         for(const auto &key:speedEditorPhysicalKeys) {
-            reset();routing.publish({{key.logicalKey,key.selector,45}});
+            reset();routing.publish({{key.logicalKey,key.selector,45,true,true}});
             edge(key.logicalKey,true);
+            if(key.operation) {
+                turn.link=R::state().slide+0x1009b0c08ULL;
+                turn.arguments[1]=307;
+                turn.arguments[2]=2;
+                turn.arguments[3]=0;
+                R::enqueue(turn);
+            }
             if(!key.pressOnly)edge(key.logicalKey,false);
             drain(selector,value);
             CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
             const auto pair=routing.takeReady();
-            check(selector==0 && pair.size()==2 && pair[0].value==1 && pair[1].value==0 && R::state().down.empty(),
+            check(selector==0 && pair.size()==(key.operation?3:2) && pair.front().value==1 &&
+                  pair.back().value==0 && (!key.operation || pair[1].steps==2) && R::state().down.empty(),
                   "physical button owns both edges exactly once");
         }
         reset();routing.publish({{11,298,47,true,true}});
