@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markerboxsession.h"
+#include "markerboxinput.h"
 #include <QApplication>
 #include <QCursor>
 #include <QHelpEvent>
@@ -40,12 +41,24 @@ public:
     void refresh() {
         if(!target)return;
         const auto current=layer.markerAt(surface()->mapToGlobal(point));
-        if(!current || !sameMarker(*current))dismiss();
+        if(!current || current->anchor.timeline!=target->anchor.timeline ||
+           current->anchor.key()!=target->anchor.key())dismiss();
+        else if(!sameMarker(*current)) {
+            const auto oldText=target->text;
+            if(!current->text.time.isEmpty())target->text.time=current->text.time;
+            if(!current->text.name.isEmpty() || !current->text.notes.isEmpty()) {
+                target->text.name=current->text.name;
+                target->text.notes=current->text.notes;
+            }
+            if(box && !(oldText==target->text))display();
+            target->selected=current->selected;
+        }
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
         auto *widget=qobject_cast<QWidget *>(object);
+        if(widget && (box || !session.empty()) && input.deliver(surface(),widget,event))return true;
         if(box && widget && (widget==box || box->isAncestorOf(widget))) {
             if(type==QEvent::Leave && widget==box)deferLeave();
             if(type==QEvent::Enter || type==QEvent::MouseMove)leave.stop();
@@ -102,6 +115,7 @@ protected:
 private:
     MarkerPaintLayer &layer;
     MarkerBoxSession &session;
+    MarkerBoxInput input;
     QPointer<MarkerBox> box;
     QTimer timer;
     QTimer leave;
@@ -140,7 +154,8 @@ private:
             return;
         }
         leave.stop();
-        if(target && sameMarker(*marker))return;
+        if(target && marker->anchor.timeline==target->anchor.timeline &&
+           marker->anchor.key()==target->anchor.key())return;
         dismiss();
         point=at;
         target=marker;
