@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <QEvent>
 #include <QSplitter>
+#include <QLayout>
 
 namespace Unbound {
 // The fixed bus provides the current strip width, including Resolve's UI scale.
@@ -21,7 +22,8 @@ public:
         auto *bus = splitter->widget(1);
         if (tracks->objectName() != "mixerTracksView" || bus->objectName() != "mixerNonTracksView") return;
         const int strip = bus->minimumWidth();
-        if (strip <= 0 || strip != bus->maximumWidth() || tracks->minimumWidth()<strip) return;
+        if (strip <= 0 || tracks->minimumWidth()<strip ||
+            (strip!=bus->maximumWidth() && bus->width()!=strip)) return;
         const int nativeFloor=tracks->minimumWidth()+strip+splitter->handleWidth();
         if(tracks->minimumWidth()>strip)resizeMinimum(tracks,strip);
         for (auto *widget : {frame, surface}) {
@@ -32,6 +34,10 @@ public:
         stripWidth=strip;
         split->installEventFilter(this);
         updateBus();
+    }
+    int minimumWidth() const {
+        if(!split)return 240;
+        return stripWidth+split->contentsMargins().left()+split->contentsMargins().right();
     }
     void restore() {
         if(split)split->removeEventFilter(this);
@@ -53,11 +59,14 @@ private:
     QPointer<QWidget> hiddenBus;
     int stripWidth=0;
     bool eventFilter(QObject *object,QEvent *event) override {
-        if(object==split && (event->type()==QEvent::Resize || event->type()==QEvent::Show))updateBus();
+        if(object==split && (event->type()==QEvent::Resize || event->type()==QEvent::Show ||
+                             event->type()==QEvent::LayoutRequest))updateBus();
         return false;
     }
     void updateBus() {
         if(!split || split->count()!=2 || split->widget(0)->isHidden())return;
+        auto *tracks=split->widget(0);
+        if(tracks->minimumWidth()>stripWidth)tracks->setMinimumWidth(stripWidth);
         auto *bus=split->widget(1);
         if(split->contentsRect().width()<2*stripWidth+split->handleWidth()) {
             if(!bus->isHidden()) {

@@ -143,7 +143,7 @@ public:
         }
         if (host->layout() || !container->layout()) return QStringLiteral("Could not transfer panel layout into group.");
         groupContainer = container;
-        if (relaxedWidth) groupWidth.apply(container);
+        if (relaxedWidth) groupWidth.apply(container,mixerWidth.minimumWidth());
         groupContainer->installEventFilter(this);
         if (!deferHostHide) {
             UiWorkTiming hide("panel.group.hide-old-host",host);
