@@ -37,7 +37,7 @@ public:
         nativeView->setParent(this);
         nativeView->show();
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
-            return geometry.toNative(point / factor, presentationSlices);
+            return nativePoint(point);
         }, [this] { return factor; });
         dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
@@ -124,6 +124,22 @@ public:
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
     QWidget *presentation() const { return layer; }
+    double contentScale() const {return factor;}
+    QPointF nativePoint(QPointF point) const {
+        return geometry.toNative(point / factor, presentationSlices);
+    }
+    static QWidget *displayFor(QGraphicsView *view) {
+        if(!view)return nullptr;
+        if(auto *host=dynamic_cast<TimelineContentViewport *>(view->parentWidget()))
+            return host->presentation();
+        return view->viewport();
+    }
+    QRect visibleTracks() const {
+        const int left=qRound(geometry.width*factor);
+        const int bottom=qRound(geometry.footer.top()*factor);
+        const int top=geometry.sectionTops.isEmpty()?0:qRound(geometry.firstTrackTop*factor);
+        return layer->rect().intersected(QRect(left,top,layer->width()-left,bottom-top));
+    }
     QRect laneTrackBounds(QGraphicsObject *header) const {
         return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);
     }
