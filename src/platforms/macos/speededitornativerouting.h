@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorinputlease.h"
+#include "speededitorphysicalkeys.h"
 #include "keyboardheldjogcapture.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <execinfo.h>
@@ -16,19 +17,10 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Descriptor {const char *key;int logicalKey,selector;};
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool jog=false;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;};
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
-    static const std::array<Descriptor,6> &descriptors() {
-        // Both switch tables select a direct common enqueue, without a mode or
-        // held-operation helper. Additional families require the same evidence.
-        static const std::array<Descriptor,6> result{{
-            {"smart_insrt",1,308},{"appnd",2,309},{"ripl_owr",3,310},
-            {"close_up",4,311},{"place_on_top",5,312},{"src_owr",6,313}}};
-        return result;
-    }
     Admission acquire();
     static bool acceptsQueueEntry(std::uintptr_t slide,std::uintptr_t entry);
     void publish(std::vector<Mapping> mappings) {
@@ -36,7 +28,7 @@ public:
         ++s.epoch;s.mappings.clear();s.ready.clear();
         if(s.claimed && !s.accepting)return;
         for(const auto &mapping:mappings) {
-            const auto &inventory=descriptors();
+            const auto &inventory=speedEditorPairedKeys;
             const auto found=std::find_if(inventory.begin(),inventory.end(),[&](const auto &d){
                 return d.logicalKey==mapping.logicalKey && d.selector==mapping.selector;
             });
@@ -312,7 +304,9 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const auto receiver=frame.arguments[0];const auto selector=int(frame.arguments[1]);
         const auto value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
         const bool clearsQueue=selector==0x70010000 && (std::uint32_t(value)&0x70010200U)==0x70010200U;
-        const bool trackedSelector=selector>=308 && selector<=313;
+        const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
+        const bool trackedSelector=origin==MacSpeedEditorEvents::Origin::Press ||
+                                   origin==MacSpeedEditorEvents::Origin::Release;
         if(s.accepting && selector==557 && coalesce==1 && MacSpeedEditorEvents::origin(frame.link,s.slide)==MacSpeedEditorEvents::Origin::Dial) {
             const auto device=frame.preserved[2];int mode=0;
             if(speedEditorDevice(s,device) && read(device+0x90,mode) && mode==1) {
@@ -320,18 +314,18 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 for(const auto &held:s.down) {
                     if(held.first.first!=device || held.second->request.epoch!=s.epoch)continue;
                     const auto mapping=s.mappings.find(held.second->request.logicalKey);
-                    if(mapping==s.mappings.end() || !mapping->second.jog)continue;
+                    if(mapping==s.mappings.end() || !value ||
+                       !(value<0?mapping->second.left:mapping->second.right))continue;
                     queue(s,held.second,2,now(),value);
                     return;
                 }
             }
         }
-        if(!trackedSelector && !clearsQueue) {
+        if(!trackedSelector && !clearsQueue && !(coalesce && tagCount(s))) {
             forwarded=true;
             reinterpret_cast<void (*)(void *,int,int,int)>(s.originalEnqueue)(reinterpret_cast<void *>(receiver),selector,value,coalesce);
             return;
         }
-        const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
         const bool press=origin==MacSpeedEditorEvents::Origin::Press && value==1;
         const bool release=origin==MacSpeedEditorEvents::Origin::Release && value==0;
         const auto device=frame.preserved[press?0:1];const auto key=int(frame.preserved[2]);

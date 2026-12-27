@@ -137,7 +137,7 @@ int main(int argc,char **argv) {
               f.profiles->assign("cam_7","press",{{"disabled",true}}).isEmpty() &&
               f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
               f.profiles->save().isEmpty(),"save a single bidirectional Zoom assignment");
-        check(f.mappings.size()==1 && f.mappings.first().jog,"hold captures the dial");
+        check(f.mappings.size()==1 && f.mappings.first().left && f.mappings.first().right,"hold captures the dial");
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         f.press(7,1,time);f.press(7,2,time+.3,3);f.press(7,2,time+.4,-2);f.runtime->drain();
         check(f.motion==QStringList{"timeline-zoom3","timeline-zoom-2"} && f.executed==0,

@@ -15,7 +15,7 @@ public:
     explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr)
         :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}) {
         SpeedEditorCommandRuntime::Port port;
-        for(const auto &control:SpeedEditorNativeRouting::descriptors())
+        for(const auto &control:speedEditorPairedKeys)
             port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector});
         port.acquire=[this] {
             const auto result=routing.acquire();
@@ -24,7 +24,7 @@ public:
         port.publish=[this](const QList<SpeedEditorCommandRuntime::Mapping> &mappings) {
             std::vector<SpeedEditorNativeRouting::Mapping> native;
             native.reserve(std::size_t(mappings.size()));
-            for(const auto &mapping:mappings)native.push_back({mapping.logicalKey,mapping.selector,mapping.token,mapping.jog});
+            for(const auto &mapping:mappings)native.push_back({mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right});
             routing.publish(std::move(native));
         };
         port.takeReady=[this] {
