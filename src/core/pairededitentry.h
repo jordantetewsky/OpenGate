@@ -130,6 +130,20 @@ public:
     std::function<bool()> onEdit, managed;
     std::function<void()> original, resume;
     ~PairedEditEntry() override { detach(); }
+    bool available() const { return edit && key && edit->isEnabled(); }
+    void enter() {
+        if (!available() || pending || (onEdit() && managed())) return;
+        pending=true;
+        sync();
+        if (onEdit()) {
+            requested=true;
+            resume();
+        } else {
+            edit->click();
+        }
+        QTimer::singleShot(1500,this,[this]{pending=false;sync();});
+        sync();
+    }
     void loadPreference() {
         const auto workspace=qEnvironmentVariable("UNBOUND_WORKSPACE_FILE");
         preference=workspace.isEmpty() ? settingsProfilePath("PageNavigation.json")
@@ -143,6 +157,8 @@ public:
         appearance=nullptr;
         if (key) disconnect(key,nullptr,this,nullptr);
         if (visibility) disconnect(visibility,nullptr,this,nullptr);
+        if (destination) disconnect(destination,nullptr,this,nullptr);
+        destination=nullptr;
         edit=nullptr;
         key=nullptr;
         visibility=nullptr;
@@ -159,6 +175,7 @@ public:
         }
         delete key.data();
         delete visibility.data();
+        delete destination.data();
         edit=nullptr;
         pending=false;
         searched=false;
@@ -183,32 +200,32 @@ public:
             });
             key=new OpenGateEditButton(edit);
             row->insertWidget(row->indexOf(edit)+1,key);
-            connect(key,&QAbstractButton::clicked,this,[this] {
-                if(pending || (onEdit() && managed()))return;
-                pending=true;
-                sync();
-                if(onEdit()) {
-                    requested=true;
-                    resume();
-                }
-                else edit->click();
-                QTimer::singleShot(1500,this,[this]{pending=false;sync();});
-                sync();
-            });
+            connect(key,&QAbstractButton::clicked,this,&PairedEditEntry::enter);
             connect(edit,&QAbstractButton::clicked,this,[this] {
                 if (!pending && onEdit() && managed()) original();
                 sync();
             });
         }
-        if (!visibility && !searched) {
+        if ((!visibility || !destination) && !searched) {
             searched=true;
             for (auto *menu:main->findChildren<QMenu *>()) {
                 auto title=menu->title();
-                if (title.remove('&')!="Show Page") continue;
+                title.remove('&');
+                if (title!="Show Page" && title!="Switch to Page") continue;
                 const auto actions=menu->actions();
                 for (int i=0;i<actions.size();++i) {
                     auto name=actions[i]->text();
                     if (name.remove('&').section('\t',0,0).trimmed()!="Edit") continue;
+                    if (title=="Switch to Page") {
+                        if (!destination) {
+                            destination=new QAction("OpenGate",menu);
+                            destination->setObjectName("openGateSwitchToPage");
+                            menu->insertAction(actions.value(i+1),destination);
+                            connect(destination,&QAction::triggered,this,&PairedEditEntry::enter);
+                        }
+                        break;
+                    }
+                    if (visibility) break;
                     visibility=new QAction("OpenGate",menu);
                     visibility->setObjectName("openGateShowEditPage");
                     visibility->setCheckable(true);
@@ -225,7 +242,7 @@ public:
                     });
                     break;
                 }
-                if (visibility) break;
+                if (visibility && destination) break;
             }
         }
         if (pending && onEdit() && !managed() && !requested) {
@@ -258,7 +275,7 @@ private:
     QPointer<InactiveEditAppearance> appearance;
     QPointer<QAbstractButton> edit;
     QPointer<OpenGateEditButton> key;
-    QPointer<QAction> visibility;
+    QPointer<QAction> visibility, destination;
     bool visible=true, pending=false, requested=false, searched=false;
 };
 }

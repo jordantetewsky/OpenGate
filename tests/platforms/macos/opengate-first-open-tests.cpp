@@ -75,6 +75,9 @@ int main(int argc,char **argv){
  };
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=QString(id)=="buttonConformPanel" ? new PageButton(id,footer) : new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
  auto showPage=workspace->addMenu("Show Page");
+ auto switchPage=workspace->addMenu("Switch to Page");
+ switchPage->addAction("Edit");
+ switchPage->addAction("Fusion");
  auto showEdit=showPage->addAction("Edit");
  showEdit->setCheckable(true);
  showEdit->setChecked(true);
@@ -305,7 +308,14 @@ int main(int argc,char **argv){
    check(panel->parentWidget()==owner && panel->window()==&main && panel->isVisible() &&
          mixerContent->maximumWidth()==864,"original native slot, visibility and Mixer cap restored");
   }
-  key->click();settle(1600);
+  auto destination=switchPage->findChild<QAction *>("openGateSwitchToPage");
+  check(destination && switchPage->actions().value(1)==destination,"OpenGate sits beside Edit in Switch to Page");
+  toggle->trigger();
+  if(destination)destination->trigger();
+  settle(1600);
+  check(key->isHidden() && binding->active(),"Switch to Page restores OpenGate with the key hidden");
+  toggle->trigger();
+  settle();
   check(binding->active() && key->isChecked() && !edit->isChecked() &&
         binding->contains("widgetEditSourcePlayer") && binding->contains("widgetEditTimelinePlayer") &&
         !binding->contains("frameEditPageMediaPool"),"key resumes unsaved workspace and managed viewers");
