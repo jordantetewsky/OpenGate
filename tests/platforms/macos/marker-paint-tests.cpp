@@ -164,7 +164,20 @@ int main(int argc,char **argv) {
     assert(reopened.notesFirst());
     reopened.select(second);
     assert(!reopened.notesFirst());
-    const auto menus=options.actions();
+    QMenu timeline("Timeline");
+    timeline.addMenu("Select Clips");
+    MarkerSelectionMenu::install(timeline,*display);
+    MarkerSelectionMenu::install(timeline,*display);
+    const auto optionRows=options.actions();
+    assert(optionRows.size()==4 && optionRows[0]->text()=="Marker Lines");
+    auto *include=optionRows[1];
+    assert(include->objectName()=="openGateRulerMarkersInAllTracks" && include->isChecked());
+    assert(timeline.actions().size()==2 && timeline.actions().first()->isChecked());
+    include->trigger();
+    assert(!timeline.actions().first()->isChecked() && !ColorDisplaySettings(nullptr,path).rulerMarkersInAllTracks());
+    timeline.actions().first()->trigger();
+    assert(include->isChecked() && ColorDisplaySettings(nullptr,path).rulerMarkersInAllTracks());
+    const auto menus=QList<QAction *>{optionRows[0],optionRows[2],optionRows[3]};
     assert(menus.size()==3 && menus[1]->text()=="Marker Wheel" && menus[2]->text()=="Clip Color Wheel");
     menus[1]->menu()->actions().first()->menu()->actions()[1]->trigger();
     menus[2]->menu()->actions().first()->menu()->actions()[3]->trigger();
@@ -544,6 +557,15 @@ int main(int argc,char **argv) {
     for(auto *action:add.actions())
         if(action->property("openGateCommandId")=="marker-color.preset.sunset")action->trigger();
     assert(placements==1);
+    QMenu markers("Markers");
+    QMenu flags("Flags");
+    for(const auto &entry:MarkerColorCommands::stock()) {
+        markers.addAction(entry.first);
+        flags.addAction(entry.first);
+    }
+    colors.prepareAdd(markers,palette,place);
+    colors.prepareAdd(flags,palette,place);
+    assert(markers.actions().size()>16 && flags.actions().size()==16);
     QMenu unrelated("Clip Color");
     unrelated.addAction("Blue");
     unrelated.addAction("Green");

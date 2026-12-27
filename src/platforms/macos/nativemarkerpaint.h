@@ -16,6 +16,7 @@
 #include "../../core/nativecommandactivity.h"
 #include <QContextMenuEvent>
 #include <QElapsedTimer>
+#include <QMenuBar>
 #include <QTimer>
 
 namespace Unbound {
@@ -51,6 +52,12 @@ public:
         };
         records.previewChanged=[this]{refreshStyle();};
         if(auto *display=ColorDisplaySettings::shared()) {
+            if(auto *window=resolveMainWindow()) {
+                for(auto *bar:window->findChildren<QMenuBar *>())
+                    for(auto *action:bar->actions())
+                        if(action->menu() && nativeEditActionLabel(action,"Timeline"))
+                            MarkerSelectionMenu::install(*action->menu(),*display);
+            }
             display->subscribeMarkerPreview(this,[this]{refreshStyle();});
             display->subscribe(this,[this](bool){schedule(true);});
         }
@@ -351,6 +358,7 @@ private:
     }
     void prepareMenu(QMenu &menu) {
         if(menu.property("unboundOwnMenu").toBool() || currentWorkspacePage(resolveMainWindow())!="edit")return;
+        if(auto *display=ColorDisplaySettings::shared())MarkerSelectionMenu::install(menu,*display);
         if(nativeTimelineOptionsMenu(&menu)) {
             boxes.manager(menu);
             if(auto *display=ColorDisplaySettings::shared()) {

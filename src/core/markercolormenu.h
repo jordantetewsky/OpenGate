@@ -24,11 +24,11 @@ public:
         const auto title=menu.menuAction()->text().section('\t',0,0).remove('&').trimmed();
         const auto items=menu.actions();
         if(items.size()<2)return;
-        bool identified=title=="Add Marker";
+        bool identified=title=="Add Marker" || title=="Markers";
         for(auto *action:items)
             if(action->objectName().startsWith("markAddMarker") ||
                action->objectName().startsWith("Context_markerColor"))identified=true;
-        if(!identified && items.size()<int(MarkerColorCommands::stock().size()))return;
+        if(!identified)return;
         QHash<QString,QPointer<QAction>> actions;
         MarkerColorCommands::References references;
         for(const auto &entry:MarkerColorCommands::stock()) {
@@ -45,8 +45,7 @@ public:
                 break;
             }
         }
-        if(actions.size()<2 || (!identified && actions.size()!=MarkerColorCommands::stock().size()) ||
-           palette.state().presets.isEmpty()) {
+        if(actions.size()<2 || palette.state().presets.isEmpty()) {
             rows.hide(&menu);
             return;
         }
