@@ -1,3 +1,42 @@
+## December 27 direct selection, Mac candidate 755f0fd0
+
+The 8:39:48 AM recording shows a marker on the split at 00:24, the forward
+selection at 00:29 and the clip drag at 00:33. The request at 00:36–00:48
+is to toggle individual ruler markers with Shift while keeping clips selected.
+At 02:55 the existing ripple checkbox controls trim behavior. The 8:44:37 AM
+recording shows the A2 to A1 sweep at 00:26 and Lane Color at 00:29.
+
+TimelineEditHeaderInput now owns native hit testing and drag selection.
+NativeEditLaneColors removed the Mac selector widgets and routes the existing
+lane model into highlights, Index and Lane Color. The header fixture passed
+in Original Edit and scaled OpenGate. Fairlight artwork and lane menu passed.
+
+MarkerSelectionMenu shares a default-on preference between Timeline and
+Timeline View Options. MarkerColorMenu recognizes Markers and retains the
+native placement action. RulerMarkerSelection handles command IDs, clicks
+and frame membership. NativeEditMarkerText shares the existing sequence
+map traversal. NativeRulerMarkerDrag measures clip displacement at the
+release and uses the native compound for the marker move and paint transfer.
+The separate marker-only drag remains available.
+
+The native marker, preview, box and paint fixtures passed. Tests cover
+direction, the exact cut, manual toggles, empty space, clip isolation,
+overlap, collision rejection and paint restoration. Synthetic paint p95
+was 1.418, 2.194 and 4.009 ms for solid, dashed and dotted lines.
+The native call at 0x1053cacc4 is limited to the verified 21.1.1 ARM64
+image. A lone point marker may lack a measurable frame axis. Test actual
+clip identities, native release, snapping, move, rollback and one-step
+undo/redo in a disposable project before installation.
+
+The numbered native entry contract was reread. The paired Edit fixture
+passed with first-open, saved workspace entry, hidden key, paired page
+switching, Native return and unsaved layout restoration. The prior
+assembled run remains the baseline for panel drag, vacancy reclaim,
+bands, maximize, Save/Update and restart. Live menu and hotkey dispatch,
+GPU drawing, playback, physical gestures, Relay/Deliver and Windows
+remain open. The signed universal helper built from clean source.
+The installed build remains 6670aae8. The new candidate is local.
+
 ## December 27 shared marker box, Mac candidate 88f4e639
 
 The 1:03:45 AM recording shows the preview disappearing at 00:10, the

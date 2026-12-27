@@ -14,6 +14,7 @@ the end. Times below are elapsed from the start of each recording.
 - [ ] **1a** Open Timeline View Options. Hide **Panel Interface Size (Experimental)** here. Check other panel options and nested menus for stray copies, including inside Style.
 - [ ] **1b** Use the percentage in the panel header to change scale, return to 100% and reopen the menu. Keep this control, its location and its existing options. Check docked, floating and expanded panels.
 - [ ] **1c** In Timeline View Options, find **Marker Lines**, **Marker Wheel** and **Clip Color Wheel** side by side. Neither wheel is buried in Marker Lines. Check the native Edit and OpenGate timelines.
+- [ ] **1c.1** Find **Include Ruler Markers in All-Track Selection** directly below **Marker Lines** and above **Marker Wheel**. Toggle it and check the matching Timeline entry. Reopen both menus and restart. Check the preference independently of **Ripple Timeline Markers**.
 - [ ] **1d** Open Color Manager → Wheel Placement. Both wheels expose the same settings as Timeline View Options. Change one here and verify the other entry point reflects it.
 - [ ] **1e** Open Marker Lines. **Show Marker Lines** is a separate switch. **Thickness** is one inline slider from 1–6 px, default 1, with a visible value. Toggle lines off and back on to verify the thickness survives.
 - [ ] **1f** Check **Style → Solid / Dashed / Dotted** and **Layer → Behind Clips / Above Clips / Above Playhead**. Each submenu contains only its own choices.
@@ -111,6 +112,7 @@ assignment and show any failure without a movement count.
 - [ ] **7b** **Shift+4** returns to the last Edit mode. Test both Original Edit and OpenGate with unsaved panel arrangements. The original Edit button, gold key and Use Original Resolve UI each reach the intended workspace.
 - [ ] **7c** Workspace → **Show Page → Edit** and **Show Page → OpenGate** independently control the two footer symbols. Check both visible, each alone and both hidden. Verify restart, navigation commands with a hidden button, and unrelated pages such as Fusion.
 - [ ] **7d** Compare Fairlight’s track selection control with Edit. Select via the header, deselect by clicking away, and test multiple tracks, Clear Track Selection and Lane Color. Button targets must never select a track. Remove the extra selection widgets only after the native controls and Fairlight interaction match.
+- [ ] **7d.1** Repeat the 8:44:37 AM recording in Original Edit and OpenGate. Start in blank A2 header space and drag across the controls to A1. Apply Lane Color to both. Click Mute, Solo, Record, the track name and its editor individually. Check that the control receives the click and the selection stays intact.
 - [ ] **7e** Resume physical Speed Editor work. Check the device, active profile, assignment, save/reload, actual button events and execution in Resolve. Cover single press, hold, double press and combinations, including conflicts on Close Up. Check In/Out customization latency separately. The recording raised the unfinished feature and did not demonstrate a physical button test.
 - [ ] **7f** Use the keyboard-style assignment flow for any physical button. Map single and double presses independently, a held modifier plus another key, and a held button plus left/right jog. Keep hands on the device while switching between horizontal and vertical movement. Check release, reversal, profile changes and native pass-through. Verify the mapped action runs once without a duplicate native action.
 
@@ -129,7 +131,23 @@ assignment and show any failure without a movement count.
 - [ ] **8f** Adjust thickness and opacity without releasing the slider. Make multiple choices, then dismiss with Escape or an outside click. Check the options menu omits duplicate docking entries and that header docking works. Compare playback and cursor response with the menu closed and with several pinned boxes.
 - [ ] **8g** Narrow the Mixer to a single strip. Verify the bus returns on widening and on Native return. Verify the three-finger Split Clips mapping in Edit and the held dial zoom with focus on Gesture Monitor.
 
+## 9. Ruler markers and clips together
+
+December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
+
+- [ ] **9a** On a disposable timeline, place a red marker at the cut, blue before and green after. Invoke Forward on All Tracks with the playhead at the cut. Expect red and green. Move the playhead just past the cut and repeat. Expect green. Invoke Backward on All Tracks and expect blue and red. Repeat with both ripple settings and a remapped shortcut.
+- [ ] **9b** Shift-click the red ruler marker out and back in while keeping the clips selected. Add a marker to a manual clip selection with Shift. Check that a plain click on empty gray space clears both selections and that a control click preserves them. Check that clip markers remain attached to their clips.
+- [ ] **9c** Drag a selected clip in either direction. Compare exact frame offsets for every selected ruler marker and clip. Verify the omitted marker stays put. Test a snapped drop, a duration, a pinned box, an offscreen marker, a stationary marker at the destination and a canceled drag. Check a single point marker at several zoom levels.
+- [ ] **9d** Undo once and redo once. Check clips, marker starts, lengths, notes, colors and boxes together. Repeat with two markers moving through each other's previous frames. Reopen the project and check the colors. Verify a ripple trim separately.
+- [ ] **9e** Open the native Markers color menu. Choose a custom swatch and verify the new marker. Check Flags separately. Repeat with the checkbox disabled and verify native all-track behavior.
+
 ## Evidence log
+
+- Candidate `755f0fd0` passed the direct header, Fairlight artwork, Lane Color,
+  marker live-data, paint, preview, box and paired Edit fixtures. The mixed
+  drag uses a verified 21.1.1 ARM64 binding. It needs a measurable frame axis
+  and stable selected clip identities. Live native movement and grouped history
+  remain open. The installed build is `6670aae8`.
 
 - Candidate `88f4e639` passed the timed hover, direct drag and pin tests.
   Move slowly from the ruler into the box and check that the header,
