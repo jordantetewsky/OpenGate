@@ -48,6 +48,8 @@ static void run(bool scaled) {
     auto *clip=new MovableClip;
     view->tracksScene->addItem(clip);
     clip->setSelected(true);
+    auto *playhead=view->tracksScene->addRect(68,0,4,400);
+    playhead->setZValue(1000);
     TimelineViewportFixture::settle();
     QJsonObject bindings;
     const QString scope="edit:timeline:shift+selected";
@@ -89,6 +91,22 @@ static void run(bool scaled) {
     drag.sample(-distance,0,-1,false,180);
     drag.finish();
     assert(clip->pos()==before && !drag.active());
+    const int presses=clip->presses,releases=clip->releases;
+    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1,Qt::Key_Shift,true).isEmpty());
+    QKeyEvent shift(QEvent::KeyPress,Qt::Key_Shift,Qt::ShiftModifier);
+    QKeyEvent release(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+    assert(drag.handleKey(shift) && drag.vertical());
+    drag.sample(distance,0,1,false,180);
+    drag.flush(true);
+    assert(clip->pos().y()<before.y()-70);
+    assert(drag.handleKey(release) && !drag.vertical());
+    drag.sample(.01,0,1,false,180);
+    drag.flush(true);
+    assert(clip->pos().x()>before.x());
+    assert(drag.handleKey(shift));
+    drag.sample(0,0,-20,true,180);
+    drag.finish();
+    assert(clip->presses==presses+1 && clip->releases==releases+1);
     std::printf("PASS: Shift + four fingers, up/down swipes and turns, %s, actual clip position and release.\n",
                 scaled?"scaled OpenGate":"Original Edit");
 }

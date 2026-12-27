@@ -46,6 +46,7 @@ public:
     bool nativeEditUnchanged() const{return !hasNativeEdit() || TrackpadNativeEditSelection::capture()==editSelection;}
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
+    int dragConversion(int key,const QString &gesture) const {return session.dragConversion(bindings,key,gesture);}
     QString execute(const QString &id) {
         if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget())return "Resolve is not ready for a trackpad command.";
         if (!MacNativeImageVerification::supportedImage().valid) {

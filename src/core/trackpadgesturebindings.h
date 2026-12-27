@@ -97,7 +97,9 @@ public:
         }
         return false;
     }
-    static QJsonObject resolve(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,bool combined=false) {
+    static QJsonObject resolve(const QJsonObject &bindings,int fingers,const QString &scope,const QString &gesture,
+                               bool combined=false,QString *source=nullptr) {
+        if(source)source->clear();
         const auto parts=scope.split(':');
         const auto page=parts.size()==3?parts[0]:QString("edit");
         const auto panel=parts.size()==3?parts[1]:QString("any");
@@ -118,7 +120,10 @@ public:
         append("default");
         for(const auto &candidate:candidates) {
             const auto value=combined?pairedBinding(bindings,fingers,candidate,gesture):explicitBinding(bindings,fingers,candidate,gesture);
-            if(!value.isEmpty())return value;
+            if(!value.isEmpty()) {
+                if(source)*source=candidate;
+                return value;
+            }
         }
         return page=="edit"?nativeDefault(gesture):QJsonObject{{"type","none"}};
     }

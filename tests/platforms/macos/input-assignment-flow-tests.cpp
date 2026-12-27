@@ -70,13 +70,16 @@ int main(int argc,char **argv){
     trackpadFilter->setCurrentIndex(1);settle();assert(find(trackpadResults->model(),"Split Clips").isValid());
     trackpadFilter->setCurrentIndex(2);settle();assert(!find(trackpadResults->model(),"Split Clips").isValid());
     trackpadFilter->setCurrentIndex(0);settle();
-    removeChip(trackpadResults,find(trackpadResults->model(),"Split Clips"),"3 fingers · down");assert(save->isEnabled());save->click();
+    removeChip(trackpadResults,find(trackpadResults->model(),"Split Clips"),"Application · 3 fingers · ↓");assert(save->isEnabled());save->click();
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","down")["type"]=="none");
     choose(browser,"split","Split Clips");save->click();
     trackpad.findChild<QPushButton *>("trackpadAssignment_left")->click();choose(browser,"drag","Drag Selected Clips");assert(save->isEnabled());save->click();
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","left")["type"]=="move-clips");
     trackpad.findChild<QPushButton *>("trackpadAssignment_clockwise")->click();choose(browser,"roll","Roll");assert(save->isEnabled());
-    trackpad.findChild<QPushButton *>("trackpadClose")->click();assert(!save->isEnabled());assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","clockwise").isEmpty());
+    // The stand-alone widget has no host close callback. Use its explicit
+    // discard action to return to the saved profile before testing layers.
+    for(auto *button:trackpad.findChildren<QPushButton *>())if(button->text()=="Discard Changes")button->click();
+    assert(!save->isEnabled());assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"default","clockwise").isEmpty());
     auto *shift=trackpad.findChild<QPushButton *>("trackpadModifier_shift");auto *option=trackpad.findChild<QPushButton *>("trackpadModifier_option");
     assert(shift && option);shift->click();option->click();assert(shift->isChecked() && option->isChecked());
     auto *up=trackpad.findChild<QPushButton *>("trackpadAssignment_up");up->click();assert(up->isChecked());choose(browser,"split","Split Clips");save->click();
@@ -100,6 +103,12 @@ int main(int argc,char **argv){
     assert(table->currentItem()==table->topLevelItem(0) && !up->text().contains("Audio Level"));
     table->setCurrentItem(table->topLevelItem(1));settle();
     assert(up->text().contains("Audio Level") && browser->selectedCommand()=="speed-editor.native.audio-level");
+    assert(table->currentItem()->text(2)=="Assigned here");
+    auto *left=trackpad.findChild<QPushButton *>("trackpadAssignment_left");
+    left->click();
+    assert(table->currentItem()->text(2)=="Application · No modifier");
+    table->itemDoubleClicked(table->currentItem(),2);
+    assert(table->currentItem()==table->topLevelItem(0) && !shift->isChecked());
     auto *motionPreview=trackpad.findChild<QWidget *>("trackpadMotionPreview");
     auto *leftMovement=trackpad.findChild<QPushButton *>("trackpadAssignment_left");
     auto *rightMovement=trackpad.findChild<QPushButton *>("trackpadAssignment_right");
