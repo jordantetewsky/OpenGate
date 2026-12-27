@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "markerbox.h"
+#include "markerpaintlayer.h"
+#include <QPointer>
+#include <QHash>
+#include <utility>
+
+namespace Unbound {
+// Geometry comes from the same presentation as the marker heads. Use an
+// actual range or two distinct frames to measure the current zoom.
+struct MarkerFrameAxis {
+    qint64 origin=0;
+    qreal x=0,step=0;
+    bool valid=false;
+    void observe(qint64 frame,qreal position,int frames=1,qreal width=0) {
+        if(!valid) {
+            origin=frame;
+            x=position;
+            valid=true;
+        }
+        if(frames>1 && width>0)step=width/(frames-1);
+        else if(!step && frame!=origin)step=(position-x)/double(frame-origin);
+    }
+    std::optional<qreal> position(qint64 frame) const {
+        if(!valid || (frame!=origin && step<=0))return {};
+        return x+(frame-origin)*step;
+    }
+    std::optional<qint64> frame(qreal position) const {
+        if(step<=0 || !std::isfinite(position))return {};
+        return origin+qRound64((position-x)/step);
+    }
+};
+
+class MarkerBoxSession : public QObject {
+public:
+    using Placement=MarkerBox::Placement;
+    explicit MarkerBoxSession(QString path=settingsProfilePath("MarkerBoxFields.json")):fields(std::move(path)) {}
+    ~MarkerBoxSession() override {clear();}
+    bool empty() const {return entries.isEmpty();}
+    int count() const {return entries.size();}
+    QString timeline() const {return sequence;}
+    void suspend() {
+        for(auto &entry:entries)if(entry.box)entry.box->hide();
+        surface=nullptr;
+    }
+    void clear() {
+        const auto old=std::exchange(entries,{});
+        for(const auto &entry:old)if(entry.box)delete entry.box.data();
+        sequence.clear();
+        surface=nullptr;
+    }
+    void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next) {
+        if(sequence!=timeline)clear();
+        sequence=timeline;
+        surface=parent;
+        area=tracks;
+        axis=next;
+        for(auto &entry:entries)position(entry);
+    }
+    MarkerBox *open(const MarkerAnchor &anchor,const MarkerBoxContent &content,const QColor &accent) {
+        if(!surface || anchor.timeline!=sequence || !anchor.clip.isEmpty())return nullptr;
+        auto &entry=entries[anchor.frame];
+        if(!entry.box) {
+            entry.box=new MarkerBox(surface,fields);
+            entry.frame=anchor.frame;
+            entry.y=area.top()+8;
+            entry.box->place=[this,box=entry.box](Placement mode){place(box,mode);};
+            entry.box->dropped=[this,box=entry.box](QPoint global){drop(box,global);};
+            entry.box->dismissed=[this,box=entry.box]{close(box);};
+            entry.box->selectField=[this](QString field,bool checked) {
+                if(fields.set(field,checked))
+                    for(auto &item:entries)if(item.box)item.box->refreshFields();
+            };
+        }
+        entry.box->showContent(content,accent);
+        position(entry);
+        entry.box->raise();
+        return entry.box;
+    }
+    void update(qint64 frame,const MarkerBoxContent &content,const QColor &accent) {
+        auto it=entries.find(frame);
+        if(it!=entries.end() && it->box)it->box->showContent(content,accent);
+    }
+    QList<qint64> frames() const {return entries.keys();}
+    void remove(qint64 frame) {
+        const auto item=entries.take(frame);
+        if(item.box) {
+            item.box->hide();
+            item.box->deleteLater();
+        }
+    }
+    void relocate(const MarkerAnchor &from,const MarkerAnchor &to) {
+        if(from.timeline!=sequence || to.timeline!=sequence || !from.clip.isEmpty() ||
+           !entries.contains(from.frame) || entries.contains(to.frame))return;
+        auto entry=entries.take(from.frame);
+        if(entry.frame==from.frame)entry.frame=to.frame;
+        entries.insert(to.frame,entry);
+    }
+    void addManager(QMenu &parent) {
+        if(empty())return;
+        auto *manager=parent.addMenu("Marker Boxes");
+        manager->setProperty("unboundOwnMenu",true);
+        for(auto it=entries.cbegin();it!=entries.cend();++it) {
+            if(!it->box)continue;
+            auto *action=manager->addAction(it->box->windowTitle());
+            connect(action,&QAction::triggered,this,[box=it->box]{if(box)box->raise();});
+        }
+        manager->addSeparator();
+        connect(manager->addAction("Close All Marker Boxes"),&QAction::triggered,this,[this]{
+            for(auto frame:frames())remove(frame);
+        });
+        connect(&parent,&QMenu::aboutToHide,manager,&QObject::deleteLater);
+    }
+private:
+    struct Entry {
+        QPointer<MarkerBox> box;
+        Placement mode=Placement::Pinned;
+        qint64 frame=0;
+        int y=0;
+    };
+    MarkerBoxFields fields;
+    QString sequence;
+    QPointer<QWidget> surface;
+    QRect area;
+    MarkerFrameAxis axis;
+    QHash<qint64,Entry> entries;
+    Entry *find(MarkerBox *box) {
+        for(auto &entry:entries)if(entry.box==box)return &entry;
+        return nullptr;
+    }
+    void close(MarkerBox *box) {
+        for(auto it=entries.begin();it!=entries.end();++it)
+            if(it->box==box){remove(it.key());return;}
+    }
+    void place(MarkerBox *box,Placement mode) {
+        auto *entry=find(box);
+        if(!entry || !surface)return;
+        const auto local=surface->mapFromGlobal(box->mapToGlobal({}));
+        if(mode==Placement::Pinned) {
+            if(auto frame=axis.frame(local.x()))entry->frame=*frame;
+        }
+        entry->y=local.y();
+        entry->mode=mode;
+        position(*entry);
+        box->raise();
+    }
+    void drop(MarkerBox *box,QPoint global) {
+        auto *entry=find(box);
+        if(!entry || !surface || entry->mode==Placement::Floating)return;
+        const auto local=surface->mapFromGlobal(global);
+        entry->y=qBound(area.top(),local.y(),qMax(area.top(),area.bottom()-24));
+        if(entry->mode==Placement::Pinned) {
+            if(auto frame=axis.frame(local.x()))entry->frame=*frame;
+        }
+        position(*entry);
+    }
+    void position(Entry &entry) {
+        auto *box=entry.box.data();
+        if(!box || !surface || box->moving())return;
+        box->attach(surface,entry.mode);
+        if(entry.mode==Placement::Pinned) {
+            const auto x=axis.position(entry.frame);
+            if(!x || *x>area.right() || *x+box->width()<=area.left()) {
+                box->hide();
+                return;
+            }
+            box->move(qRound(*x),entry.y);
+        } else if(entry.mode==Placement::Docked) {
+            box->move(qMax(area.left(),area.right()+1-box->width()),entry.y);
+        }
+        if(box->isHidden())box->show();
+    }
+};
+}
