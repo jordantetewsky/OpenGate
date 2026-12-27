@@ -370,30 +370,19 @@ private:
             QTimer::singleShot(0,this,[decision]{logEvent("trackpad.gesture.route",decision);});
         }
         if(TrackpadMonitorFeed::observed() && (!action.label.isEmpty() || action.kind==TrackpadCommandRouter::Route::None))monitorAction=action.label.isEmpty()?QString("Unassigned"):action.label;
-        using Route=TrackpadCommandRouter::Route;
-        const bool portableMove=action.kind==Route::MoveClips && !MacNativeImageVerification::supportedImage().valid;
-        const auto key=preferences->value().verticalDragKey;
-        const bool canSwitch=action.kind==Route::MoveClips || action.kind==Route::ClipDrag || action.kind==Route::VerticalDrag;
-        const int heldConversion=canSwitch?commands.dragConversion(key,gesture):0;
-        if(gesturePage=="edit" && (action.kind==Route::MouseDrag || action.kind==Route::ClipDrag ||
-                                 action.kind==Route::VerticalDrag || portableMove || heldConversion)) {
-            using Mode=TrackpadMouseDrag::Mode;
-            auto mode=Mode::Free;
-            if(portableMove)mode=Mode::Horizontal;
-            if(action.kind==Route::ClipDrag || heldConversion)mode=Mode::Switchable;
-            if(action.kind==Route::VerticalDrag)mode=Mode::Vertical;
-            const int conversion=(mode==Mode::Switchable?heldConversion:action.horizontalToVertical)*(preferences->value().motion.invert?-1:1);
-            const bool canRelease=mode==Mode::Vertical && conversion && commands.releaseToHorizontal(key,gesture);
-            const auto error=mouseDrag.begin(mode,mode==Mode::Switchable || canRelease?key:0,commands.clips(),conversion,delta);
+        const auto drag=gesturePage=="edit"?commands.drag(action,gesture,preferences->value().verticalDragKey,
+                                                          preferences->value().motion.invert):std::nullopt;
+        if(drag) {
+            const auto error=mouseDrag.begin(drag->mode,drag->key,commands.clips(),drag->conversion,delta);
             logEvent("trackpad.clip-drag.begin",{{"action",action.label},{"started",error.isEmpty()},
                 {"source",bindingSource},{"clips",commands.clips().size()},{"reason",error}});
             if(!error.isEmpty()){
                 dragFailed(error);
                 return false;
             }
-            recordDelivery(now,action.label,conversion?delta*conversion:delta);
+            recordDelivery(now,action.label,drag->conversion?delta*drag->conversion:delta);
             // Give the drag first refusal on its hold key before keyboard chords.
-            if(mode==Mode::Switchable || canRelease)qApp->installEventFilter(this);
+            if(drag->key)qApp->installEventFilter(this);
             dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();

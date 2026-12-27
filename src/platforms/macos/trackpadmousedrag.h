@@ -66,6 +66,15 @@ public:
             finish(false);
             return "The timeline did not accept the drag press.";
         }
+        if(!start.track || !start.track->scene() || !start.clip) {
+            finish(false);
+            return "The selected clip changed during the drag press.";
+        }
+        const auto grabber=start.track->scene()->mouseGrabberItem();
+        if(grabber && TimelineClipSelection::container(grabber)!=start.clip) {
+            finish(false);
+            return "Another timeline control captured the drag press.";
+        }
         if(horizontal)return {};
         last=start.destination;
         if(!send(QEvent::MouseMove,last) || !down || !surface) {

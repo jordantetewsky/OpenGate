@@ -16,7 +16,9 @@ public:
         conversion=mode==Mode::Vertical || mode==Mode::Switchable?horizontalToVertical:0;
         holdKey=mode==Mode::Switchable ? key : 0;
         if(holdKey && startVertical)claimedKey=holdKey;
-        vertical=mode==Mode::Vertical || (holdKey && holdKey==claimedKey);
+        // A previous gesture may still own the key-up event. Only the new
+        // gesture's admission state determines which axis starts moving.
+        vertical=mode==Mode::Vertical || (holdKey && startVertical);
     }
     void finish() {
         conversion=0;

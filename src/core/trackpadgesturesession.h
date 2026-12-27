@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadgesturebindings.h"
+#include "trackpaddragmotion.h"
+#include <optional>
 #include <QHash>
 
 namespace Unbound {
@@ -13,6 +15,27 @@ public:
         QString id,label;
         int horizontalToVertical=0;
     };
+    struct Drag {
+        TrackpadDragMotion::Mode mode;
+        int key=0;
+        int conversion=0;
+    };
+    // A paired move and its held direction share a press whichever starts first.
+    std::optional<Drag> drag(const QJsonObject &bindings,const Route &action,const QString &gesture,
+                            int key,bool inverted,bool portable) const {
+        using Mode=TrackpadDragMotion::Mode;
+        if(action.kind==Route::MouseDrag)return Drag{Mode::Free};
+        if(action.kind==Route::VerticalDrag) {
+            const int conversion=action.horizontalToVertical*(inverted?-1:1);
+            const bool switchable=conversion && releaseToHorizontal(bindings,key,gesture);
+            return Drag{Mode::Vertical,switchable?key:0,conversion};
+        }
+        if(action.kind!=Route::MoveClips && action.kind!=Route::ClipDrag)return {};
+        const int conversion=dragConversion(bindings,key,gesture)*(inverted?-1:1);
+        if(conversion || action.kind==Route::ClipDrag)return Drag{Mode::Switchable,key,conversion};
+        if(portable)return Drag{Mode::Horizontal};
+        return {};
+    }
     void begin(QJsonObject bindings,int fingers,QString scope,QString selection={},Route::Kind editPoint=Route::None,bool combined=false) {
         end();this->combined=combined;this->editPoint=editPoint;this->fingers=fingers;this->scope=std::move(scope);this->selection=selection.isEmpty()?this->scope.split(':').last().split('+').last():selection;
         for(const auto &gesture:TrackpadGestureBindings::gestures()) {
