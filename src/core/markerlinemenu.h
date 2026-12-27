@@ -97,18 +97,15 @@ public:
     static void individual(QMenu &parent,MarkerPaintStore &store,const MarkerAnchor &anchor,
                            const QString &native={},bool duration=false) {
         const auto *record=store.find(anchor,native);
-        const auto stock=MarkerColorCommands::reference(native).value_or(MarkerColorCommands::unknown());
         if(!anchor.clip.isEmpty())return;
         auto *menu=create(parent,"Marker Line");
         if(!menu)return;
         const auto line=record?record->line:MarkerLineOverrides{};
-        const auto edit=[&store,anchor,native,stock](auto change){
+        const auto edit=[&store,anchor,native](auto change){
             const auto *current=store.find(anchor,native);
-            if(!current && store.assign(anchor,&stock,native.isEmpty()?"Unknown":native))current=store.find(anchor,native);
-            if(!current)return;
-            auto next=current->line;
+            auto next=current?current->line:MarkerLineOverrides{};
             change(next);
-            store.overrideLine(anchor,next);
+            store.overrideLine(anchor,next,native.isEmpty()?"Unknown":native);
         };
         choices(*menu,"Visibility",{"Use Global Setting","Always Show","Always Hide"},
                 line.visible ? (*line.visible?1:2) : 0,[edit](int i){

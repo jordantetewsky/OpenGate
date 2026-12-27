@@ -2,6 +2,7 @@
 #pragma once
 #include "nativehistory.h"
 #include "nativecolordocumenttypes.h"
+#include <memory>
 
 namespace Unbound {
 // Clip and track metadata changes share Resolve's native Undo stack.
@@ -46,4 +47,28 @@ inline std::optional<MacNativeHistory::Binding> colorHistoryBinding() {
     return {};
 }
 
+// A synchronous native compound owns the callback for its entire Undo/Redo
+// lifetime. Both lane and marker edits use the same verified submission path.
+class MacNativeColorHistory {
+public:
+    using Prepare=std::function<bool(void *)>;
+    static bool submit(const QString &id,const QString &label,std::function<bool()> swap,
+                       const Prepare &prepare={}) {
+        if(!swap || !qApp || QThread::currentThread()!=qApp->thread())return false;
+        const auto bindings=colorHistoryBinding();
+        if(!bindings)return false;
+        MacNativeHistory::HistoryCompound scope(*bindings);
+        if(!scope.begin(id,label) || (prepare && !prepare(scope.nativeStack())))return false;
+        auto swaps=std::make_shared<int>(0);
+        MacNativeHistory::HistoryAction action(*bindings);
+        if(!action.create(id,label,[swap=std::move(swap),swaps](MacNativeHistory::UiActUpdates &) noexcept {
+            try {
+                if(swap())++*swaps;
+            } catch(...) {}
+        }))return false;
+        const bool committed=action.submit(scope.nativeStack()) && *swaps==1 && scope.commit();
+        scope.finish();
+        return committed && !scope.failed;
+    }
+};
 } // namespace Unbound

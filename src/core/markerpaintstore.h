@@ -25,9 +25,16 @@ struct MarkerPaintRecord {
     MarkerLineOverrides line;
     bool verifiedNative=true;
     bool usesNativeHead() const {return paint.id=="resolve-marker-"+native.toLower();}
+    bool operator==(const MarkerPaintRecord &other) const {
+        return paint==other.paint && native==other.native && line.json()==other.line.json() &&
+               verifiedNative==other.verifiedNative;
+    }
 };
 class MarkerPaintStore {
 public:
+    using Snapshot=std::optional<MarkerPaintRecord>;
+    using History=std::function<bool(const MarkerAnchor &,Snapshot,Snapshot,const QString &)>;
+    History history;
     explicit MarkerPaintStore(QString directory=settingsProfilePath("MarkerPaint"))
         :directory(std::move(directory)) {}
     const MarkerPaintRecord *find(const MarkerAnchor &anchor,const QString &native={}) {
@@ -53,10 +60,23 @@ public:
         return save(anchor,document,next);
     }
     bool recolor(const MarkerAnchor &anchor,const ColorPreset &paint,const QString &native,const QString &fallback) {
+        if(!anchor.valid() || !paint.opaque())return false;
         const auto *existing=find(anchor,native);
         const auto original=native.isEmpty() && existing?existing->native:native;
-        return assign(anchor,&paint,original.isEmpty()?fallback:original,
-                      !native.isEmpty() || (existing && existing->verifiedNative));
+        const auto color=original.isEmpty()?fallback:original;
+        if(color.isEmpty())return false;
+        const MarkerPaintRecord next{paint,color,existing?existing->line:MarkerLineOverrides{},
+                                     !native.isEmpty() || (existing && existing->verifiedNative)};
+        return edit(anchor,next,"Marker Color");
+    }
+    bool replace(const MarkerAnchor &anchor,const Snapshot &expected,const Snapshot &next) {
+        if(!anchor.valid() || (next && (!next->paint.opaque() || next->native.isEmpty())))return false;
+        auto &document=load(anchor.timeline);
+        if(!document.valid || !(snapshot(anchor)==expected))return false;
+        auto rows=document.rows;
+        if(next)rows[anchor.key()]=*next;
+        else rows.remove(anchor.key());
+        return save(anchor,document,rows);
     }
     bool relocate(const MarkerAnchor &from,const MarkerAnchor &to) {
         if(!from.valid() || !to.valid() || from.timeline!=to.timeline || from.clip!=to.clip)return false;
@@ -69,13 +89,13 @@ public:
         next.insert(to.key(),paint);
         return save(to,document,next);
     }
-    bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value) {
+    bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value,const QString &native={}) {
         const auto *record=find(anchor);
-        if(!record || !anchor.clip.isEmpty() || !MarkerLineOverrides::read(value.json()))return false;
-        auto &document=load(anchor.timeline);
-        auto next=document.rows;
-        next[anchor.key()].line=value;
-        return save(anchor,document,next);
+        if((!record && native.isEmpty()) || !anchor.clip.isEmpty() || !MarkerLineOverrides::read(value.json()))return false;
+        MarkerPaintRecord next=record?*record:MarkerPaintRecord{
+            MarkerColorCommands::reference(native).value_or(MarkerColorCommands::unknown()),native,{}};
+        next.line=value;
+        return edit(anchor,next,"Marker Line");
     }
     bool empty(const QString &timeline) {return timeline.isEmpty() || load(timeline).rows.isEmpty();}
     QVector<MarkerAnchor> anchors(const QString &timeline) {
@@ -101,6 +121,17 @@ public:
         return {};
     }
 private:
+    Snapshot snapshot(const MarkerAnchor &anchor) {
+        const auto *record=find(anchor);
+        if(record)return *record;
+        return {};
+    }
+    bool edit(const MarkerAnchor &anchor,const MarkerPaintRecord &next,const QString &label) {
+        const auto before=snapshot(anchor);
+        if(before && *before==next)return true;
+        if(history)return history(anchor,before,next,label);
+        return replace(anchor,before,next);
+    }
     MarkerAnchor previewAnchor;
     std::optional<int> opacity;
     using Rows=QHash<QString,MarkerPaintRecord>;

@@ -5,6 +5,7 @@
 #include "nativemarkerdialog.h"
 #include "nativemarkerproject.h"
 #include "nativemarkerboxes.h"
+#include "nativemarkerhistory.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
@@ -22,6 +23,7 @@ namespace Unbound {
 class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
+        MacNativeMarkerHistory::attach(this,records);
         move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){boxes.relocated(from,to);};
         previewOrder.changed=[this]{schedule(true);};
         if(auto *activity=NativeCommandActivity::shared())

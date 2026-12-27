@@ -75,6 +75,34 @@ int main(int argc,char **argv) {
     assert(temp.isValid());
     qputenv("UNBOUND_DIAGNOSTICS_DIR",temp.path().toUtf8());
     const auto path=temp.filePath("display.json");
+    {
+        MarkerPaintStore history(temp.filePath("history"));
+        const MarkerAnchor anchor{"history-timeline",{},321};
+        const auto blue=MarkerColorCommands::reference("Blue");
+        const auto red=MarkerColorCommands::reference("Red");
+        assert(blue && red);
+        using Snapshot=MarkerPaintStore::Snapshot;
+        QVector<std::function<bool()>> swaps;
+        history.history=[&](const MarkerAnchor &at,Snapshot before,Snapshot after,const QString &label) {
+            assert(label=="Marker Line" || label=="Marker Color");
+            swaps.append([&,at,before,after]() mutable {
+                if(!history.replace(at,before,after))return false;
+                std::swap(before,after);
+                return true;
+            });
+            return swaps.last()();
+        };
+        MarkerLineOverrides line;
+        line.opacity=24;
+        assert(history.overrideLine(anchor,line,"Blue") && swaps.size()==1);
+        assert(history.recolor(anchor,*red,"Blue","Blue") && swaps.size()==2);
+        assert(history.find(anchor)->paint==*red && history.find(anchor)->line.opacity==24);
+        assert(swaps.last()() && history.find(anchor)->paint==*blue);
+        assert(swaps.first()() && !history.find(anchor));
+        assert(swaps.first()() && swaps.last()());
+        assert(MarkerPaintStore(temp.filePath("history")).find(anchor)->paint==*red);
+        assert(!swaps.first()() && history.find(anchor)->paint==*red);
+    }
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",path.toUtf8());
     auto *display=ColorDisplaySettings::shared();
     assert(!display->markerLine().visible);
