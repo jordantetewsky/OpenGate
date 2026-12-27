@@ -143,7 +143,7 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 
 ## Evidence log
 
-- Candidate `62f8480b` is signed locally. The installed build is `1b563f57`.
+- Candidate `62f8480b` is installed and loaded in Resolve. Rollback is `1b563f57`.
   Repeat 6d with the saved four-finger profile and Shift held before contact.
   For the box, drag the header and body straight from hover, then click the
   clock on a fresh preview and pan. Repeat 9a–9d after zoom and undo, using

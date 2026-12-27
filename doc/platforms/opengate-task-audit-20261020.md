@@ -1,3 +1,20 @@
+## December 27 local installation 62f8480b
+
+The native bootstrap passed. The local package SHA-256 was
+`03c408e1d5d364c73987ec92dbad772b1c7da296c0f9d2a59787d1fc429af9dd`.
+Resolve was closed for the upgrade. All 86 expanded and installed files
+matched their inventory. The app, loader bundle and widget helper passed
+signature verification. Transaction `C4D31A07-5B22-41E4-8794-2DB0DA7BEF7A`
+preserved all 86 files of 1b563f57. All 109 tracked settings files matched
+before installation, after installation and after startup.
+
+Resolve PID 5764 loaded 62f8480b. Startup recorded controls ready, workspace
+menu attachment, native keyboard menu routing, command menu discovery, the
+workflow bridge, 66 preset commands and three mapped Speed Editor buttons.
+Live shortcut dispatch, command submenu use, marker box grabs, physical
+gestures and the mixed move with one-step undo and redo still need testing.
+The candidate was integrated and installed locally. Publication remains open.
+
 ## December 27 · 10:06:21 AM recording · Mac candidate 62f8480b
 
 The recording shows Backward at 00:01 and Forward at 00:04 highlighting
@@ -34,7 +51,7 @@ point can lack a measurable scale. The native binding is 21.1.1 ARM64 only.
 The clean integration build passed signature verification for arm64 and
 x86_64. Helper SHA-256
 `882a82367ff56ca34d7546964e2ed0061a89dec33c69b882e8879d5d459f4416`.
-Installed build remains 1b563f57. No changes to the saved profile.
+The prior installation was 1b563f57. No changes to the saved profile.
 
 The paired Edit and assembled first-open fixtures passed against the numbered
 entry contract. Checks 1–3 exercised first launch, Resolve Layout, Save as
