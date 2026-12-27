@@ -34,9 +34,14 @@ static void markerFields() {
     second[1]=quintptr(third);
     tag[3]=quintptr(payload);
     tag[4]=1;
+    const QByteArray color="Green";
+    payload[0]=quintptr(color.constData());
+    const quint32 colorLength=color.size();
+    std::memcpy(reinterpret_cast<char *>(payload)+0x2c,&colorLength,sizeof(colorLength));
     payload[11]=quintptr(first);
     payload[12]=3;
     const auto marker=NativeEditMarkerText::fields(quintptr(tag));
+    assert(marker.color=="Green");
     assert(marker.duration==231 && marker.text.combined()=="testing 12 /// "+QString(296,'X'));
     const MacNativeMarkerIdentity::Range range{0,50,250,1};
     const auto durationMarker=NativeFairlightMarkerProjection::project(marker,"timeline",range,{0,40,800,400},12);
@@ -45,6 +50,18 @@ static void markerFields() {
     assert(durationMarker.span().tintBounds({0,40,800,400})==QRectF(0,40,720,400));
     payload[12]=1000;
     assert(NativeEditMarkerText::fields(quintptr(tag)).text==MarkerText{});
+    assert(NativeEditMarkerText::fields(quintptr(tag)).color=="Green");
+    for(const qreal scale:{.7,1.,2.,3.}) {
+        const QRectF full(100*scale,5*scale,220*scale,16*scale);
+        const QRect visible=full.toAlignedRect();
+        auto rangeMarker=MarkerProjection::fromBounds({"timeline",{},42},"Green",full,visible,scale);
+        NativeEditMarkerProjection::alignDuration(rangeMarker,full,visible);
+        assert(qAbs(rangeMarker.duration.left()-108*scale)<.001);
+        assert(qAbs(rangeMarker.duration.right()-312*scale)<.001);
+        assert(rangeMarker.head.center().x()==rangeMarker.duration.left());
+        NativeEditMarkerProjection::alignDuration(rangeMarker,full,full.adjusted(60*scale,0,0,0));
+        assert(rangeMarker.visibleDuration.left()==160*scale && rangeMarker.duration.left()<rangeMarker.visibleDuration.left());
+    }
 }
 
 int main(int argc,char **argv) {

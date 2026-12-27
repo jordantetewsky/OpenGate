@@ -78,10 +78,13 @@ public:
                 auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
                     native->color,full,visible,viewport?viewport->contentScale():1.);
                 marker.text=MarkerText::fromTooltip(item->toolTip());
-                if(marker.text==MarkerText{} && clipId.isEmpty()) {
+                if(clipId.isEmpty() && (marker.text==MarkerText{} || marker.native.isEmpty())) {
                     if(!text)text.emplace();
-                    marker.text=text->read(*object);
+                    const auto fields=text->read(*object);
+                    if(marker.text==MarkerText{})marker.text=fields.text;
+                    if(marker.native.isEmpty())marker.native=fields.color;
                 }
+                alignDuration(marker,full,visible);
                 result.markers.append(std::move(marker));
             }
         };
@@ -89,6 +92,15 @@ public:
         for(auto *nested:TimelineClipSelection::views(root))
             if(nested!=root && nested->scene())visit(nested,nested->items(nested->viewport()->rect()));
         return result;
+    }
+    // The item's outer bounds include both handle margins. The time span
+    // runs between the handle centers, even when one end is offscreen.
+    static void alignDuration(MarkerProjection &marker,const QRectF &full,const QRectF &visible) {
+        if(marker.duration.isEmpty())return;
+        const qreal inset=qMin(full.height()*.5,full.width()*.25);
+        marker.duration=full.adjusted(inset,0,-inset,0);
+        marker.visibleDuration=marker.duration.intersected(visible);
+        if(!marker.head.isEmpty())marker.head.moveCenter({marker.duration.left(),marker.head.center().y()});
     }
     std::optional<MarkerProjection> target(const QString &timeline) const {
         if(!root->scene())return {};

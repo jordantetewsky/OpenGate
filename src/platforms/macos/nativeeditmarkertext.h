@@ -28,7 +28,7 @@ public:
         const auto map=pointer(blob+0x250);
         if(map)root=pointer(map+0x10);
     }
-    MarkerText read(QGraphicsObject &item) const {
+    RulerMarker read(QGraphicsObject &item) const {
         if(!root)return {};
         Position key{};
         if(!copy(std::uintptr_t(&item)+0x60,key) || !std::isfinite(key.fraction))return {};
@@ -37,7 +37,7 @@ public:
             Position at{};
             if(!copy(node+0x18,at) || !std::isfinite(at.fraction))return {};
             if(key.frame==at.frame && key.fraction==at.fraction)
-                return fields(pointer(node+0x28)).text;
+                return fields(pointer(node+0x28));
             const bool left=key.frame<at.frame || (key.frame==at.frame && key.fraction<at.fraction);
             node=pointer(node+(left?0x8:0x10));
         }
@@ -66,17 +66,18 @@ public:
         // parses the second list entry as a decimal frame count.
         const auto payload=pointer(marker+0x18);
         if(!payload)return {};
+        const auto color=MacNativeMarkerIdentity::pixmapColor(string(payload));
         const auto list=pointer(payload+0x60);
-        if(!list || list>64)return {};
+        if(!list || list>64)return {0,1,{},color};
         const auto first=pointer(payload+0x58);
-        if(!first)return {};
+        if(!first)return {0,1,{},color};
         const auto note=string(first+0x10);
         const auto second=list>=2?pointer(first+8):0;
         const auto third=second && list>=3?pointer(second+8):0;
         bool valid=false;
         const int frames=second?string(second+0x10).toInt(&valid):1;
         return {0,valid && frames>0?frames:1,{{},third?string(third+0x10):QString{},note},
-                MacNativeMarkerIdentity::pixmapColor(string(payload))};
+                color};
     }
 private:
     // Verified Sm2SequenceLockableBlob tables for the images sharing the
