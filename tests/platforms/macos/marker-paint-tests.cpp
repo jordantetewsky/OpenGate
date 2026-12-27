@@ -301,6 +301,14 @@ int main(int argc,char **argv) {
     layer.present(frame,true);
     draw();
     assert(qAbs(image.pixelColor(244,80).alpha()-38)<=1);
+    auto reverse=horizontal;
+    reverse.angle=270;
+    layer.preview(ruler,&reverse);
+    draw();
+    assert(image.pixelColor(44,80).blue()>230 && image.pixelColor(45,80).blue()>230);
+    assert(image.pixelColor(444,80).red()>230 && image.pixelColor(443,80).red()>230);
+    layer.preview(ruler,&horizontal);
+    draw();
     assert(image.pixelColor(60,210).alpha()==0 && image.pixelColor(68,80).alpha()==0);
     assert(image.pixelColor(44,210).alpha()==255);
     frame.playhead=QRect(42,0,5,850);
