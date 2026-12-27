@@ -43,6 +43,10 @@ public:
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame);}
+    bool dragging() const {
+        for(const auto &entry:entries)if(entry.box && entry.box->moving())return true;
+        return false;
+    }
     void suspend() {
         for(auto &entry:entries)if(entry.box) {
             entry.box->hide();
@@ -65,6 +69,9 @@ public:
         arrange();
     }
     void setAxis(const MarkerFrameAxis &next){axis=next;}
+    MarkerBox *createBox(QWidget *parent) {
+        return new MarkerBox(parent,fields);
+    }
     void occlusion(const QRegion &cursor,const QRegion &items) {
         if(entries.isEmpty() || (cursor==playhead && items==clips))return;
         playhead=cursor;
@@ -72,11 +79,12 @@ public:
         for(auto &entry:entries)if(entry.onScreen)clip(entry);
     }
     MarkerBox *open(const MarkerAnchor &anchor,const MarkerBoxContent &content,const QColor &accent,
-                    std::optional<QPoint> destination={}) {
+                    std::optional<QPoint> destination={},MarkerBox *existing=nullptr) {
         if(!surface || anchor.timeline!=sequence || !anchor.clip.isEmpty())return nullptr;
         auto &entry=entries[anchor.frame];
         if(!entry.box) {
-            entry.box=new MarkerBox(surface,fields);
+            entry.box=existing?existing:createBox(surface);
+            entry.box->engaged={};
             entry.frame=anchor.frame;
             entry.y=area.top()+8;
             entry.box->place=[this,box=entry.box](Placement mode){place(box,mode);};
@@ -99,7 +107,7 @@ public:
         }
         entry.box->showContent(content,accent);
         if(destination)placeAt(entry,surface->mapFromGlobal(*destination));
-        arrange();
+        if(!existing)arrange();
         entry.box->raise();
         return entry.box;
     }
