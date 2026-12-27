@@ -73,6 +73,7 @@ public:
             clipPaint.renderProjected(view, p, native, laneBackground, lanes, area);
         };
         updates=new TimelineSceneUpdates(view,this);
+        updates->trackGeometryChanged=[this]{if(lanes)lanes->invalidateGeometry();};
         if (lanes)
             lanes->subscribe(this, [this](const QList<QRectF> &damage) {
                 if (updates->damaged) updates->damaged(damage);
@@ -82,8 +83,12 @@ public:
         updates->capturing=[this]{return rendering;};
         updates->headerMovesWithTime=[this]{return !pinned;};
         updates->commandObserved=[this](const QString &source){evidence.requested(source,renderer.revision());};
-        updates->layoutChanged=[this]{if(!arranging && !rendering)arrange();};
+        updates->layoutChanged=[this]{
+            if(lanes)lanes->invalidateGeometry();
+            if(!arranging && !rendering)arrange();
+        };
         updates->damaged=[this](const QList<QRectF> &rects) {
+            if(rects.isEmpty() && lanes)lanes->invalidateGeometry();
             if(rects.isEmpty()){renderer.invalidateAll();updates->schedulePaint(QRegion(layer->rect()));return;}
             QRegion visible;
             for(const auto &rect:rects) {

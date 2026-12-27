@@ -36,7 +36,7 @@ public:
         connect(view->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{requestLayout();});
     }
     ~TimelineSceneUpdates() override { stop(); }
-    std::function<void()> layoutChanged,repaint,suspended;
+    std::function<void()> layoutChanged,repaint,suspended,trackGeometryChanged;
     std::function<bool()> headerMovesWithTime;
     std::function<bool()> capturing;
     bool observeViewportPaint = true;
@@ -212,6 +212,7 @@ private:
                 mappedDamage(alive,surface,region);
             }));
         auto scrolled=[this,alive,surface,header] {
+            if(trackGeometryChanged)trackGeometryChanged();
             if(header || (headerMovesWithTime && headerMovesWithTime()))requestLayout();
             mappedDamage(alive,surface,{});
         };

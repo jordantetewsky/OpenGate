@@ -38,7 +38,7 @@ inline auto bind(QGraphicsView &root, VisibleLanes visibleLanes) {
                         ? laneSurfaceTint(paint.value(), LaneTintSurface::TrackHeader) : paint.value()});
             }
             TimelineLanePresentation::ensure(view)->publish(scene, std::move(underlays));
-        });
+        },true);
         presentation->refreshProjection();
     };
 }

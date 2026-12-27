@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativemarkeridentity.h"
+#include "nativeeditmarkertext.h"
 #include "nativefairlightpixmap.h"
 #include "../../core/markerpaintlayer.h"
 #include <QStyle>
@@ -32,7 +33,22 @@ public:
         const auto id=selected->isEmpty()?QString{}:selected->first().id;
         return MarkerAnchor{timeline,id,range->frame};
     }
-    static MarkerPresentation collect(QWidget *canvas,const QString &timeline,MarkerPaintStore &store) {
+    static MarkerProjection project(const NativeEditMarkerText::RulerMarker &marker,const QString &timeline,
+                                    const MacNativeMarkerIdentity::Range &range,QRect tracks,qreal height) {
+        const auto x=range.x(marker.frame,tracks.width());
+        const auto width=height*.8;
+        MarkerProjection result{{timeline,{},marker.frame},{},marker.color};
+        const auto y=tracks.top()-height;
+        if(marker.duration>1) {
+            const auto end=range.x(marker.frame+marker.duration-1,tracks.width());
+            result.duration=QRectF(x,y,qMax(1.,end-x),height);
+            result.visibleDuration=result.duration.intersected(QRectF(0,y,tracks.width(),height));
+        }
+        if(x>=0 && x<tracks.width())result.head=QRectF(x-width*.5,y,width,height);
+        result.text=marker.text;
+        return result;
+    }
+    MarkerPresentation collect(QWidget *canvas,const QString &timeline,MarkerPaintStore &store,bool changed) {
         MarkerPresentation result;
         result.fairlight=true;
         const auto range=MacNativeMarkerIdentity::fairlight(canvas);
@@ -51,16 +67,21 @@ public:
         if(current().canvas==canvas)result.clips=current().clips;
         const auto extent=canvas->style()->pixelMetric(QStyle::PM_SmallIconSize,nullptr,canvas);
         const qreal height=qMin(qreal(top),extent*.82);
-        const qreal width=height*.8;
-        for(const auto &anchor:store.anchors(timeline)) {
-            if(!anchor.clip.isEmpty())continue;
-            const auto x=range->x(anchor.frame,canvas->width());
-            if(x<0 || x>canvas->width())continue;
-            result.markers.append({anchor,QRectF(x-width*.5,top-height,width,height),{}});
+        if(changed || timeline!=sequence) {
+            sequence=timeline;
+            markers=NativeEditMarkerText{}.rulerMarkers();
+            if(markers.isEmpty())for(const auto &anchor:store.anchors(timeline))
+                if(anchor.clip.isEmpty())markers.append({anchor.frame,1,{}});
+        }
+        for(const auto &entry:markers) {
+            auto marker=project(entry,timeline,*range,result.tracks,height);
+            if(!marker.head.isEmpty() || !marker.visibleDuration.isEmpty())result.markers.append(std::move(marker));
         }
         return result;
     }
 private:
+    QString sequence;
+    QVector<NativeEditMarkerText::RulerMarker> markers;
     struct Frame {QPointer<QWidget> canvas;QRegion clips;};
     static Frame &current(){static Frame value;return value;}
 };

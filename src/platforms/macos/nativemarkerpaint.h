@@ -190,6 +190,7 @@ protected:
     }
 private:
     MarkerPaintStore records;
+    NativeFairlightMarkerProjection fairlight;
     MarkerMove move{records};
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
@@ -325,7 +326,7 @@ private:
                 }
             } else if(page=="fairlight") {
                 surface=main->findChild<QWidget *>("FL Timeline");
-                if(surface && surface->isVisible())projection=NativeFairlightMarkerProjection::collect(surface,timeline,records);
+                if(surface && surface->isVisible())projection=fairlight.collect(surface,timeline,records,force);
             }
         }
         if(layer && layer->parentWidget()!=surface)delete layer.data();

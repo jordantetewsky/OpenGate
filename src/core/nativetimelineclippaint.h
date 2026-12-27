@@ -25,6 +25,7 @@ class NativeTimelineClipPaint : public QWidget {
         updates = new TimelineSceneUpdates(view, this);
         updates->observeViewportPaint = false;
         updates->observeNativeCursor = true;
+        updates->trackGeometryChanged = [this]{if(lanes)lanes->invalidateGeometry();};
         updates->capturing = [this] { return capturing; };
         updates->damaged = [this](const QList<QRectF> &damage) {
             if (damage.isEmpty()) {
@@ -38,6 +39,7 @@ class NativeTimelineClipPaint : public QWidget {
             schedule();
         };
         updates->layoutChanged = [this] {
+            if(lanes)lanes->invalidateGeometry();
             updates->geometryObserved();
             renderer.invalidateAll();
             schedule();
@@ -46,8 +48,8 @@ class NativeTimelineClipPaint : public QWidget {
         if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(this,[this](const QList<QRectF> &){
             if(usesOriginalViewport(this->view))updates->commandCompleted();
         });
-        if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &) {
-            if (usesOriginalViewport(this->view)) updates->commandCompleted();
+        if (lanes) lanes->subscribe(this, [this](const QList<QRectF> &damage) {
+            if (usesOriginalViewport(this->view) && updates->damaged) updates->damaged(damage);
         });
         updates->refresh();
         schedule();
@@ -125,8 +127,6 @@ class NativeTimelineClipPaint : public QWidget {
             clearPresentation();
             return;
         }
-        // Lane verification depends on the entire native background primitive.
-        if (lanes && !lanes->current().isEmpty()) renderer.invalidateAll();
         const auto damage = std::exchange(dirty, QRegion{});
         const bool partial = !renderer.fullDamage() && !damage.isEmpty() &&
                              source == viewport.inverted().mapRect(QRectF(area));

@@ -77,18 +77,26 @@ class TimelineLanePresentation : public QObject {
         }
     }
 
-    void setProjection(QGraphicsScene *expected, std::function<void()> next) {
+    void setProjection(QGraphicsScene *expected, std::function<void()> next, bool reuseGeometry=false) {
         projectionScene = expected;
         project = std::move(next);
+        cachedGeometry = reuseGeometry;
+        geometryDirty = true;
     }
     bool hasProjection() const {
         return project && view && projectionScene && view->scene() == projectionScene;
     }
     bool refreshProjection() {
         if (!hasProjection()) return false;
+        geometryDirty = false;
         project();
         return true;
     }
+    bool preparePaint() {
+        if(cachedGeometry && !geometryDirty)return hasProjection();
+        return refreshProjection();
+    }
+    void invalidateGeometry() { geometryDirty = true; }
 
     void subscribe(QObject *owner, Changed changed) {
         if (owner && changed) listeners.append({owner, std::move(changed)});
@@ -117,6 +125,8 @@ class TimelineLanePresentation : public QObject {
     };
     explicit TimelineLanePresentation(QGraphicsView *view) : QObject(view), view(view) {
         setObjectName("openGateLanePresentation");
+        view->installEventFilter(this);
+        view->viewport()->installEventFilter(this);
         if (auto display = ColorDisplaySettings::shared())
             display->subscribe(this, [this](bool) {
                 QList<QRectF> damage;
@@ -129,6 +139,11 @@ class TimelineLanePresentation : public QObject {
             });
     }
 
+    bool eventFilter(QObject *,QEvent *event) override {
+        if(event->type()==QEvent::Resize || event->type()==QEvent::Show || event->type()==QEvent::LayoutRequest ||
+           event->type()==QEvent::DynamicPropertyChange)invalidateGeometry();
+        return false;
+    }
     QPointer<QGraphicsView> view;
     QPointer<QGraphicsScene> scene;
     LaneBackgroundReplay::Underlays underlays;
@@ -136,5 +151,6 @@ class TimelineLanePresentation : public QObject {
     quint64 paintRevision = 0;
     QPointer<QGraphicsScene> projectionScene;
     std::function<void()> project;
+    bool cachedGeometry = false, geometryDirty = true;
 };
 } // namespace Unbound

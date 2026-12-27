@@ -141,7 +141,7 @@ class MacNativeFairlightLanePaint : public QObject {
     unsigned clipSamples = 0;
     quint64 activityToken = 0;
     bool reportedUnavailable = false;
-    bool invalidateOnRefresh = false, redrawPending = false, headerRefreshPending = false;
+    bool invalidateOnRefresh = false, redrawPending = false;
     bool rowGeometryReady = false, controlsPaintPending = false;
     QElapsedTimer changeToDraw;
 
@@ -304,15 +304,6 @@ class MacNativeFairlightLanePaint : public QObject {
         });
     }
 
-    void refreshHeaderAfterDraw() {
-        if (headerRefreshPending) return;
-        headerRefreshPending = true;
-        QTimer::singleShot(0, this, [this] {
-            headerRefreshPending = false;
-            headerTint.present(controls, tiles.headers());
-        });
-    }
-
     void paintClip(void *renderer, const Rect &rect, int radius, std::uintptr_t frame) {
         NativeFairlightMarkerProjection::clip(rect);
         const auto current = [this] { return canvas && canvas->isVisible() && sequence; };
@@ -380,11 +371,9 @@ class MacNativeFairlightLanePaint : public QObject {
         if (!canvas || !canvas->isVisible() || base.left != 0 || base.top != 0 ||
             base.right <= 0 || base.bottom <= 0 || color.alpha != 1 || paints.isEmpty() ||
             sequence != MacNativeActiveTimeline::sequence()) return;
-        // Resize and scrolling can update the row model after the Qt input
-        // event. Use the layout for this native background pass.
-        const auto changed = syncGeometry();
-        if (!changed) return;
-        if (*changed) refreshHeaderAfterDraw();
+        // Layout and track-control events publish tiles outside the native
+        // draw callback. Playback must not reread every track on each fill.
+        if (!rowGeometryReady || canvas->size()!=canvasSize) return;
         if (changeToDraw.isValid()) {
             logEvent("lane-color.fairlight.change-to-draw",
                 {{"elapsed_ms", changeToDraw.nsecsElapsed() / 1000000.0}});
