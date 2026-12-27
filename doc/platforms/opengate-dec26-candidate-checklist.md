@@ -71,6 +71,14 @@ the end. Times below are elapsed from the start of each recording.
 
 ## 6. Trackpad mapping and execution
 
+1:03:45 AM recording · 03:26–05:23. With the Default profile, select
+Four fingers, Combined and Edit. Check the Timeline diagram when Shift is
+selected. Use **Assign Drag Clips + Shift** once to set both motion axes.
+Confirm the two Timeline layers in the draft and after saving. Keep the
+separate Up and Down Audio Level bindings. Try the selected A1 clip in the
+recording, with the cursor on the waveform, over the playhead and elsewhere
+in the Timeline. Confirm real movement and a single release.
+
 December 27 · Select Four fingers, Combined, Edit and Timeline. Compare
 **Runs here** with **Assigned in** for the Application and Timeline rows.
 The Timeline preview shows both key states for selected clips. Check the
@@ -118,6 +126,11 @@ assignment and show any failure without a movement count.
 
 ## Evidence log
 
+- The 1:03:45 AM recording showed two overlapping hover previews, lost timing
+  on opening the box, a native window title bar after unpinning and colliding
+  boxes on zoom. Verify the clock, inline text, Done, Escape and timestamps
+  from the hover preview and the right-click entry. Compare the Edit checkbox
+  with the actual native icon and fit the restored Mixer beside the timeline.
 - December 27 · Installed `6670aae8` locally with verified rollback to `5bbdd995`.
   Resolve loaded the candidate and all 69 settings hashes matched after launch.
   See the [installation and test audit](opengate-task-audit-20261020.md).

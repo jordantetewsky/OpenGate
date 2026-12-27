@@ -1,3 +1,40 @@
+## December 27 recording review and Mac candidate b222e7b2
+
+The video upload timed out. The local 354.87-second recording, on-device
+speech transcript and Resolve log supplied the evidence. Between 03:26 and
+04:54 the mapped mouse transport reported ten failed starts on a selected
+audio clip. At 03:52 Application showed Drag Selected Clips while Timeline
+already showed Vertical Drag Down. At 05:14 both Timeline Shift directions
+were cleared. At 05:18 the unmodified native Move path delivered a gesture.
+
+TrackpadClipDragAssignment writes both directional layers in one draft.
+The editor exposes Timeline assignments beside their Application fallback.
+The Mac hit test now uses the selected track view and its clipped bounds.
+Trackpad physics, assignment, profile and drag fixtures passed. The viewport
+cursor test failed once and passed on rerun. Physical movement on the
+recorded audio clip still needs verification.
+
+MarkerBoxEditor owns text drafts. NativeMarkerBoxEdit validates original
+fields and invokes the native Done action. MarkerHover records observed
+timestamps. The clock now unpins inside the timeline. Box position and
+occlusion remain in MarkerBoxSession. Marker box, preview and native field
+fixtures passed. Live tooltip suppression and native timing, edit and undo
+are open. A box needs a native time source to display an absolute timecode.
+
+PairedPageMenus forwards the native Edit visibility action. PairedEditEntry
+applies its checked state independently of the gold key. DockedMixerFit
+returns partial strip width to the sibling panel after layout or resize.
+The paired first-open and Mixer fixtures passed. For contract items 1–5 the
+fixture exercised first-open, paired navigation and saved visibility.
+Items 6–10 include panel ownership, band combinations, native return and
+Mixer sizing. The prior assembled native entry run remains the baseline.
+Items 11–12 still require live navigation, playback, GPU painting, hardware
+input and Relay/Deliver. Windows remains unverified.
+
+The clean Mac helper passed arm64 and x86_64 signature verification.
+SHA-256 `1f4db5766a0e2f23f8ee4c277db86bc1e382adef62daa2ddd5531392d34f9008`.
+The local installation is 6670aae8.
+
 ## December 27 local installation 6670aae8
 
 The bootstrap test passed. The local package contained 86 verified files.
