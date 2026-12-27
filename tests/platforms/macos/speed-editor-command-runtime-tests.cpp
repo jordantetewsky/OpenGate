@@ -44,6 +44,11 @@ struct Fixture {
         port.inspect=[this](const auto &command){return dispatch.inspect(command);};
         port.execute=[this](const auto &command){++executed;return dispatch.execute(command);};
         port.blocked=[this]{return block;};port.workspaceReady=[this]{return workspace;};
+        port.motion=[this](const QString &id,int steps,bool finish) {
+            if(finish)motion.clear();
+            else motion.append(id+QString::number(steps));
+            return QString{};
+        };
         runtime=std::make_unique<Runtime>(profiles,std::move(port));runtime->refresh();
     }
     QString configure(const QString &key,const QString &command="savedMarkerAlias") {
@@ -53,9 +58,10 @@ struct Fixture {
         }
         return {};
     }
-    void press(int logicalKey,int value=1,double time=0) {
+    QStringList motion;
+    void press(int logicalKey,int value=1,double time=0,int steps=0) {
         for(const auto &mapping:mappings)if(mapping.logicalKey==logicalKey) {
-            ++consumed;ready.append({mapping.token,logicalKey,1,epoch,value,time});return;
+            ++consumed;ready.append({mapping.token,logicalKey,1,epoch,value,time,steps});return;
         }
         if(value==1)++nativeCalls;
     }
@@ -118,6 +124,12 @@ int main(int argc,char **argv) {
         check(f.otherCalls==1 && f.markerCalls==0,"held button changes the second button's assignment");
         f.press(7,1,time+.1);f.press(7,0,time+.45);f.runtime->drain();
         check(f.otherCalls==2 && f.markerCalls==0,"hold fires once and suppresses the single");
+        check(f.profiles->assign("dial","left",{{"command","vertical-drag-down"}},"roll").isEmpty() &&
+              f.profiles->assign("dial","right",{{"command","vertical-drag-up"}},"roll").isEmpty() &&
+              f.profiles->save().isEmpty(),"save modifier plus jog assignment");
+        f.press(19,1,time+.5);f.press(19,2,time+.51,2);f.press(19,2,time+.52,-1);f.runtime->drain();
+        check(f.motion==QStringList{"vertical-drag-up2","vertical-drag-down-1"},"jog follows saved modifier directions while held");
+        f.press(19,0,time+.53);f.runtime->drain();check(f.motion.isEmpty(),"release finishes mapped motion");
     }
     {
         Fixture f;check(f.profiles->create("Reentrant flow").isEmpty() && f.configure("roll").isEmpty() && f.profiles->save().isEmpty(),"independent physical key admits same command");

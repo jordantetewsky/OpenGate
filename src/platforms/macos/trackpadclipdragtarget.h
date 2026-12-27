@@ -12,6 +12,7 @@ public:
         QWidget *surface=nullptr;
         QPoint global;
         QPoint destination{};
+        int rowHeight=0;
     };
     static Start selectedStart(QWidget *widget,QPoint global,const QVector<TimelineClipSelection::Clip> &selection,
                                int direction=0) {
@@ -52,7 +53,7 @@ public:
             video=isVideo;
             best={target,at};
             distance=delta;
-            if(direction)best.destination=adjacent(*view,*target,host,at,direction);
+            best.destination=adjacent(*view,*target,host,at,direction,&best.rowHeight);
         }
         return best;
     }
@@ -79,7 +80,7 @@ private:
     // Use the actual row heights, including unequal heights and a scaled
     // presentation. A video drag must never cross into the audio section.
     static QPoint adjacent(QGraphicsView &view,QWidget &target,const TimelineContentViewport *host,
-                           QPoint global,int direction) {
+                           QPoint global,int direction,int *rowHeight) {
         const auto layout=TimelineTrackHeaderLayout::discover(&view);
         const auto local=target.mapFromGlobal(global);
         const double y=host?host->nativePoint(local).y():local.y();
@@ -98,6 +99,8 @@ private:
             if(distance>0 && distance<nearest){next=&row;nearest=distance;}
         }
         const auto scale=host?host->contentScale():1.;
+        *rowHeight=qRound(source->viewportBounds.height()*scale);
+        if(!direction)return {};
         const auto tracks=host?host->visibleTracks():target.rect();
         if(!next) {
             // Let Resolve create a track through its normal drop into the

@@ -15,6 +15,7 @@ namespace Unbound {
 class TrackpadMouseDrag {
 public:
     bool active() const{return down;}
+    int rowHeight() const{return trackHeight;}
     using Mode=TrackpadDragMotion::Mode;
     bool vertical() const {return motion.isVertical();}
     bool usesVerticalInput() const {return motion.usesVerticalInput();}
@@ -29,6 +30,20 @@ public:
         return true;
     }
     void deactivate() {motion.deactivate();}
+    // A physical dial supplies incremental motion in presentation pixels.
+    // Keep the same captured surface and press when a modifier changes axes.
+    bool moveBy(QPointF delta) {
+        if(!mapped || !down || !surface || !surface->isVisible())return false;
+        const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size()).adjusted(1,1,-1,-1);
+        if(bounds.isEmpty())return false;
+        position=last+delta;
+        position.setX(std::clamp(position.x(),double(bounds.left()),double(bounds.right())));
+        position.setY(std::clamp(position.y(),double(bounds.top()),double(bounds.bottom())));
+        firstTrack=0;
+        firstSample=false;
+        move();
+        return down && surface && position==last;
+    }
     // A mapped swipe or turn must cross a track boundary on admission,
     // even if the next contact frame is already a lift.
     QString beginMapped(QWidget *widget,QPoint cursor,const QVector<TimelineClipSelection::Clip> &selected,
@@ -43,6 +58,7 @@ public:
         firstSample=!horizontal;
         origin=last=position=start.global;
         firstTrack=horizontal?0:double(start.destination.y()-start.global.y());
+        trackHeight=start.rowHeight;
         motion.begin(key?Mode::Switchable:Mode::Vertical,key,conversion,!horizontal);
         down=true;
         if(!send(QEvent::MouseButtonPress,position) || !down || !surface) {
@@ -115,6 +131,7 @@ private:
     bool mapped=false,firstSample=true;
     QPointF origin;
     double firstTrack=0;
+    int trackHeight=0;
     QPointer<QWidget> surface;QPointF position,last;bool down=false;
     void move() {
         if(mapped) {

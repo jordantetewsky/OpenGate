@@ -65,6 +65,20 @@ public:
         check(routing.takeReady().empty(),"command waits for physical source callback completion");
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
         const auto ready=routing.takeReady();check(ready.size()==2 && ready[0].token==41 && ready[0].value==1 && ready[1].value==0,"repeat press queues one down and one release");
+        reset();routing.publish({{4,311,43,true}});
+        put(device.data()+0x90,1);
+        edge(4,true);
+        MacSpeedEditorEvents::Frame turn{};
+        turn.arguments[0]=address();turn.arguments[1]=557;turn.arguments[2]=3;turn.arguments[3]=1;
+        turn.preserved[2]=reinterpret_cast<std::uintptr_t>(device.data());
+        turn.link=R::state().slide+0x1009b0bd4ULL;
+        R::enqueue(turn);
+        turn.arguments[2]=-2;R::enqueue(turn);
+        edge(4,false);drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto jog=routing.takeReady();
+        check(jog.size()==4 && jog[0].value==1 && jog[1].steps==3 && jog[2].steps==-2 && jog[3].value==0,
+              "held jog deltas and reversal remain between the originating press and release");
         reset();routing.publish({{5,312,51}});edge(5,true);drain(selector,value);routing.publish({{5,312,52}});edge(5,false);drain(selector,value);
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
         check(routing.takeReady().empty() && R::state().down.empty(),"profile switch drops old command while suppressing old release");

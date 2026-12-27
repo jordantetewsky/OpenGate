@@ -218,7 +218,7 @@ private:
                     bindings.insert(token,{entry.key,profile.value("id").toString(),control.logicalKey,catalog.commands.value(entry.press.commandId)});
                     bool jog=resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Mode;
                     for(const auto &ref:references) {
-                        if(ref.key==entry.key && ref.gesture.startsWith("hold_"))jog=true;
+                        if(ref.key==entry.key && (ref.gesture.startsWith("hold_") || ref.command=="speed-editor.native.move"))jog=true;
                         if(ref.modifier==entry.key && ref.key=="dial")jog=true;
                     }
                     mappings.append({control.logicalKey,control.selector,token,jog});break;

@@ -60,7 +60,7 @@ public:
         QList<Action> actions;
         if(!held.contains(key))return actions;
         const auto button=held.take(key);
-        if(button.turned || (button.single.key.isEmpty() && mode=="dial"))actions.append({{},0,true});
+        if(button.turned)actions.append({{},0,true});
         if(button.used) {
             taps.remove(key);
         } else if(button.deferred) {
@@ -74,7 +74,8 @@ public:
         QList<Action> actions;
         for(auto it=held.begin();it!=held.end();++it) {
             auto &button=it.value();
-            if(button.used || now-button.started<holdTime || button.hold.kind!=Bindings::Kind::Command)continue;
+            if(button.used || now-button.started<holdTime || button.hold.kind!=Bindings::Kind::Command ||
+               button.hold.commandId=="speed-editor.native.move")continue;
             button.used=true;
             taps.remove(it.key());
             actions.append({button.hold.commandId});
@@ -87,7 +88,9 @@ public:
         if(!delta)return {};
         for(auto it=held.begin();it!=held.end();++it) {
             auto &button=it.value();
-            const auto &direction=delta<0?button.left:button.right;
+            const auto &specific=delta<0?button.left:button.right;
+            const auto &direction=specific.kind==Bindings::Kind::Native && button.hold.commandId=="speed-editor.native.move"
+                                  ?button.hold:specific;
             if(direction.kind!=Bindings::Kind::Command)continue;
             button.used=button.turned=true;
             taps.remove(it.key());
@@ -96,6 +99,7 @@ public:
         const auto modifiers=heldModifiers(bindings);
         const auto direction=bindings.resolve(mode,delta<0?"left":"right",contexts,modifiers);
         if(direction.kind!=Bindings::Kind::Command)return {};
+        if(!direction.modifier.isEmpty())held[direction.modifier].turned=true;
         return {{direction.commandId,delta}};
     }
 private:

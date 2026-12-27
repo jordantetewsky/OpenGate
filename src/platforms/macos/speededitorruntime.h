@@ -4,6 +4,7 @@
 #include "../../core/speededitorcommandruntime.h"
 #include "../../core/pagecontext.h"
 #include "trackpadresolvecontext.h"
+#include "speededitorclipmotion.h"
 
 namespace Unbound {
 // Supplies macOS native input/identity ports to the shared runtime coordinator.
@@ -37,6 +38,7 @@ public:
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
+        port.motion=[this](const QString &id,int steps,bool finish){return clipMotion.apply(id,steps,finish);};
         port.contexts=[this] {
             const auto page=context.page();
             const auto panel=context.panel();
@@ -75,6 +77,7 @@ protected:
 private:
     SpeedEditorNativeRouting routing;
     TrackpadResolveContext context;
+    SpeedEditorClipMotion clipMotion;
     NativeCommandDispatch dispatch;
     SpeedEditorCommandRuntime *runtime=nullptr;
     QTimer readiness;
