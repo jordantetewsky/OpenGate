@@ -4,6 +4,7 @@
 #include "../../../src/platforms/macos/nativemarkerboxedit.h"
 #include <QStandardItemModel>
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
+#include "../../../src/platforms/macos/nativerulermarkerselection.h"
 #include "../../../src/platforms/macos/nativefairlightmarkerprojection.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include "../../../src/core/markerhover.h"
@@ -224,5 +225,29 @@ int main(int argc,char **argv) {
     assert(NativeMarkerBoxEdit::apply(dialog,before,next));
     assert(name.text()==next.name && notes.toPlainText()==next.notes);
     assert(!NativeMarkerBoxEdit::apply(dialog,before,next));
-    std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover and native swatch spacing.");
+    {
+        using Selection=RulerMarkerSelection;
+        const auto forward=Selection::direction("native-shortcut:Z | timelineSelectClipsForwardSelectAllAfter");
+        const auto backward=Selection::direction("editSelectClipsSelectAllBefore");
+        assert(forward==Selection::Direction::Forward && backward==Selection::Direction::Backward);
+        assert(!Selection::direction("timelineVideoOptionsRippleTimelineMarkers"));
+        assert(!Selection::direction("native-shortcut:Z"));
+        Selection selection;
+        const MarkerAnchor cut{"sequence",{},100};
+        const MarkerAnchor clip{"sequence","clip",100};
+        const QSet<qint64> ruler{50,100,160,8000};
+        selection.select(cut.timeline,*forward,100,ruler);
+        assert((selection.selected()==QSet<qint64>{100,160,8000}));
+        assert(selection.contains(cut) && !selection.contains(clip) && !selection.toggle(clip));
+        assert(selection.toggle(cut) && !selection.contains(cut));
+        assert(selection.toggle({"sequence",{},50}) && selection.contains({"sequence",{},50}));
+        assert(!selection.toggle({"other",{},100}));
+        selection.select(cut.timeline,*backward,100,ruler);
+        assert((selection.selected()==QSet<qint64>{50}));
+        selection.select(cut.timeline,*backward,101,ruler);
+        assert((selection.selected()==QSet<qint64>{50,100}));
+        selection.clear();
+        assert(!selection.contains(cut) && !selection.toggle(cut));
+    }
+    std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover, native swatch spacing and ruler selection.");
 }

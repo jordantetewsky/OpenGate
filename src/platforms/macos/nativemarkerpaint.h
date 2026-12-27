@@ -7,6 +7,7 @@
 #include "nativemarkerboxes.h"
 #include "nativemarkerboxedit.h"
 #include "nativemarkerhistory.h"
+#include "nativerulermarkerselection.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
@@ -59,7 +60,10 @@ public:
                             MarkerSelectionMenu::install(*action->menu(),*display);
             }
             display->subscribeMarkerPreview(this,[this]{refreshStyle();});
-            display->subscribe(this,[this](bool){schedule(true);});
+            display->subscribe(this,[this,display](bool){
+                if(!display->rulerMarkersInAllTracks())rulerSelection.clear();
+                schedule(true);
+            });
         }
         qApp->installEventFilter(this);
         schedule(true);
@@ -175,7 +179,9 @@ protected:
             if(auto *view=editView(widget)) {
                 const auto surface=NativeEditMarkerProjection(view).surface();
                 if(layer && layer->parentWidget()==surface) {
-                    const auto marker=layer->markerAt(static_cast<QMouseEvent *>(event)->globalPos());
+                    const auto *press=static_cast<QMouseEvent *>(event);
+                    const auto marker=layer->markerAt(press->globalPos());
+                    if(rulerSelection.press(*press,marker))return true;
                     if(marker)move.begin(layer->current(),*marker,layer->mapFromGlobal(
                         static_cast<QMouseEvent *>(event)->globalPos()).x());
                 }
@@ -257,6 +263,7 @@ private:
     QPointer<MarkerPaintLayer> layer;
     QPointer<MarkerHover> hover;
     QPointer<QGraphicsView> activeView;
+    NativeRulerMarkerSelection rulerSelection{activeView,[this]{schedule(true);}};
     QElapsedTimer contextAge;
     QElapsedTimer clickAge;
     std::optional<MarkerProjection> clicked;
@@ -448,6 +455,7 @@ private:
                     swatches.select(timeline);
                     projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches);
                     move.project(projection);
+                    rulerSelection.project(projection,timeline);
                 }
             } else if(page=="fairlight") {
                 surface=main->findChild<QWidget *>("FL Timeline");
@@ -459,6 +467,7 @@ private:
                 }
             }
         }
+        if(page!="edit" || !surface)rulerSelection.clear();
         if(page!="edit" || !surface || (layer && layer->parentWidget()!=surface))boxes.suspend(timeline);
         if(layer && layer->parentWidget()!=surface)delete layer.data();
         if(!surface)return;

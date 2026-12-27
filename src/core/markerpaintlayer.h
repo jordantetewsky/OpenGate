@@ -21,6 +21,7 @@ struct MarkerProjection {
     int frameCount=1;
     QString endTime{};
     QColor swatch{};
+    bool selected=false;
     QRectF labelBounds() const {
         if(duration.isEmpty() || (text.name.isEmpty() && text.notes.isEmpty()))return {};
         const auto inset=qMin(duration.height()*.8,duration.width()*.5);
@@ -46,7 +47,8 @@ struct MarkerProjection {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&
                head==other.head && native==other.native && duration==other.duration &&
                visibleDuration==other.visibleDuration && text==other.text && frameCount==other.frameCount &&
-               endTime==other.endTime && swatch==other.swatch && paintSource.has_value()==other.paintSource.has_value() &&
+               endTime==other.endTime && swatch==other.swatch && selected==other.selected &&
+               paintSource.has_value()==other.paintSource.has_value() &&
                (!paintSource || paintSource->key()==other.paintSource->key());
     }
 };
@@ -112,6 +114,7 @@ public:
         presentation=std::move(next);
         for(const auto &marker:presentation.markers) {
             foreground+=marker.labelBounds().toAlignedRect();
+            if(marker.selected)foreground+=selectionBounds(marker).toAlignedRect();
             const auto record=paintFor(marker);
             if(!record)continue;
             const auto span=marker.span();
@@ -238,10 +241,19 @@ protected:
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
             if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),previewNotesFirst);
+            if(marker.selected) {
+                painter.save();
+                painter.setPen(QPen(Qt::white,1.5));
+                painter.drawRect(selectionBounds(marker).adjusted(1,1,-1,-1));
+                painter.restore();
+            }
         }
         if(audit)audit->painted(event->region());
     }
 private:
+    static QRectF selectionBounds(const MarkerProjection &marker) {
+        return marker.duration.isEmpty()?marker.head:marker.visibleDuration;
+    }
     MarkerPaintStore &records;
     bool previewNotesFirst=false;
     MarkerPaintAudit *audit;
