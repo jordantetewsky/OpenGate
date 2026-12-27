@@ -5,12 +5,18 @@
 #include <cmath>
 
 namespace Unbound {
-// Resolve builds its ruler tooltip from the sequence's marker map.
+// Resolve builds its ruler tooltip and marker range from the sequence's marker map.
 // The graphics item only carries the time and the pixmap name. Follow the
 // same lookup read-only, with the verified sequence and blob types. Other
 // images can still supply the text through their native hover popup.
 class NativeEditMarkerText {
 public:
+    struct RulerMarker {
+        qint64 frame=0;
+        int duration=1;
+        MarkerText text;
+        QString color{};
+    };
     NativeEditMarkerText() {
         const auto types=MacNativeColorDocumentTypes::resolve();
         const auto table=types?blobTable(types->layout):0;
@@ -31,22 +37,46 @@ public:
             Position at{};
             if(!copy(node+0x18,at) || !std::isfinite(at.fraction))return {};
             if(key.frame==at.frame && key.fraction==at.fraction)
-                return fields(pointer(node+0x28));
+                return fields(pointer(node+0x28)).text;
             const bool left=key.frame<at.frame || (key.frame==at.frame && key.fraction<at.fraction);
             node=pointer(node+(left?0x8:0x10));
         }
         return {};
     }
-    static MarkerText fields(std::uintptr_t marker) {
+    QVector<RulerMarker> rulerMarkers() const {
+        QVector<RulerMarker> markers;
+        QVector<std::uintptr_t> stack;
+        if(root)stack.append(root);
+        while(!stack.isEmpty()) {
+            if(markers.size()>=65536 || stack.size()>64)return {};
+            const auto node=stack.takeLast();
+            Position key{};
+            if(!copy(node+0x18,key) || !std::isfinite(key.fraction))return {};
+            auto record=fields(pointer(node+0x28));
+            record.frame=key.frame;
+            markers.append(std::move(record));
+            if(const auto left=pointer(node+0x8))stack.append(left);
+            if(const auto right=pointer(node+0x10))stack.append(right);
+        }
+        return markers;
+    }
+    static RulerMarker fields(std::uintptr_t marker) {
         if(!marker || !pointer(marker+0x20))return {};
-        const auto list=pointer(marker+0x50);
+        // Resolve 21.1.1's ruler reads the tag payload at +0x18, then
+        // parses the second list entry as a decimal frame count.
+        const auto payload=pointer(marker+0x18);
+        if(!payload)return {};
+        const auto list=pointer(payload+0x60);
         if(!list || list>64)return {};
-        const auto first=pointer(marker+0x48);
+        const auto first=pointer(payload+0x58);
         if(!first)return {};
         const auto note=string(first+0x10);
-        const auto second=list>=3?pointer(first+8):0;
-        const auto name=second?string(second+0x10):QString{};
-        return {{},name,note};
+        const auto second=list>=2?pointer(first+8):0;
+        const auto third=second && list>=3?pointer(second+8):0;
+        bool valid=false;
+        const int frames=second?string(second+0x10).toInt(&valid):1;
+        return {0,valid && frames>0?frames:1,{{},third?string(third+0x10):QString{},note},
+                MacNativeMarkerIdentity::pixmapColor(string(payload))};
     }
 private:
     // Verified Sm2SequenceLockableBlob tables for the images sharing the

@@ -146,12 +146,22 @@ static bool replayChecks() {
         QPainter painter(&image);
         paint.renderProjected(&view, &painter, [&](QPainter *p) { ++captures; p->fillRect(right, native); }, replay, presentation, right);
     }
-    return captures == 2 && image.pixelColor(50, 150).red() > image.pixelColor(50, 50).red();
+    if(captures!=2 || image.pixelColor(50,150).red()<=image.pixelColor(50,50).red())return false;
+    projections=0;
+    presentation->setProjection(&scene,[&]{++projections;presentation->publish(&scene,updated);},true);
+    for(int i=0;i<100;++i) {
+        QPainter painter(&image);
+        paint.renderProjected(&view,&painter,[&](QPainter *p){p->fillRect(left,native);},replay,presentation,left);
+    }
+    if(projections!=1)return false;
+    presentation->invalidateGeometry();
+    return presentation->refreshProjection() && projections==2;
 }
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir logs; qputenv("UNBOUND_DIAGNOSTICS_DIR", logs.path().toUtf8());
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",logs.filePath("display.json").toUtf8());
     if (!materialChecks() || !sectionAndClipChecks() || !replayChecks()) return 1;
     std::puts("PASS: pixel-equivalent cached material and damage-specific scene replay");
 }

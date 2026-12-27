@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/nativeeditmarkertext.h"
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
+#include "../../../src/platforms/macos/nativefairlightmarkerprojection.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include "../../../src/core/markerhover.h"
 #include "../../../src/core/markermove.h"
@@ -19,22 +20,31 @@ static void markerFields() {
     }
     assert(MacNativeMarkerIdentity::pixmapColor("MarkerBlueUnknown").isEmpty());
     const QByteArray name="testing 12",notes(296,'X');
-    quint64 first[10]{},second[10]{},tag[12]{};
+    quint64 first[10]{},second[10]{},third[10]{},tag[12]{},payload[14]{};
+    const QByteArray duration="231";
     const auto put=[](quint64 *field,const QByteArray &data) {
         field[2]=quintptr(data.constData());
         const quint32 length=data.size();
         std::memcpy(reinterpret_cast<char *>(field)+0x3c,&length,sizeof(length));
     };
     put(first,notes);
-    put(second,name);
+    put(second,duration);
+    put(third,name);
     first[1]=quintptr(second);
+    second[1]=quintptr(third);
+    tag[3]=quintptr(payload);
     tag[4]=1;
-    tag[9]=quintptr(first);
-    tag[10]=3;
-    const auto text=NativeEditMarkerText::fields(quintptr(tag));
-    assert(text.combined()=="testing 12 /// "+QString(296,'X'));
-    tag[10]=1000;
-    assert(NativeEditMarkerText::fields(quintptr(tag))==MarkerText{});
+    payload[11]=quintptr(first);
+    payload[12]=3;
+    const auto marker=NativeEditMarkerText::fields(quintptr(tag));
+    assert(marker.duration==231 && marker.text.combined()=="testing 12 /// "+QString(296,'X'));
+    const MacNativeMarkerIdentity::Range range{0,50,250,1};
+    const auto durationMarker=NativeFairlightMarkerProjection::project(marker,"timeline",range,{0,40,800,400},12);
+    assert(durationMarker.head.isEmpty() && durationMarker.duration.left()==-200);
+    assert(durationMarker.visibleDuration==QRectF(0,28,720,12));
+    assert(durationMarker.span().tintBounds({0,40,800,400})==QRectF(0,40,720,400));
+    payload[12]=1000;
+    assert(NativeEditMarkerText::fields(quintptr(tag)).text==MarkerText{});
 }
 
 int main(int argc,char **argv) {

@@ -56,9 +56,12 @@ class LaneBackgroundReplay {
         bool invertible = false;
         const auto localFromScene = sceneFromLocal.inverted(&invertible);
         if (!invertible) return;
+        const auto clip=target.hasClipping()?target.clipBoundingRect().intersected(rect):rect;
         for (const int match : matches) {
             const auto &entry = underlays.at(match);
-            paint.draw(target, localFromScene.mapRect(entry.laneBounds), rect, entry.lane);
+            const auto lane=localFromScene.mapRect(entry.laneBounds);
+            if(!clip.intersects(lane))continue;
+            paint.draw(target, lane, clip, entry.lane);
             painted = true;
         }
     }

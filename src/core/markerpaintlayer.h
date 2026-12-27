@@ -239,7 +239,7 @@ private:
             return MarkerPaintRecord{temporary->paint,marker.native,saved?saved->line:MarkerLineOverrides{}};
         }
         if(const auto *record=records.find(marker.anchor,marker.native))return *record;
-        if(presentation.fairlight || !marker.anchor.clip.isEmpty())return {};
+        if(!marker.anchor.clip.isEmpty() || (presentation.fairlight && marker.native.isEmpty()))return {};
         if(const auto stock=MarkerColorCommands::reference(marker.native))
             return MarkerPaintRecord{*stock,marker.native,{}};
         return MarkerPaintRecord{MarkerColorCommands::unknown(),"Unknown",{}};
