@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "markerpaintstore.h"
+#include "markerpaintlayer.h"
 #include <QSet>
 
 namespace Unbound {
@@ -27,6 +27,15 @@ public:
             if((side==Direction::Forward)==(frame>=cursor))frames.insert(frame);
     }
     void clear() {timeline.clear();frames.clear();}
+    void marquee(const QString &sequence,const MarkerPresentation &current,const QRectF &rectangle,bool extend) {
+        if(!extend || !active(sequence))frames.clear();
+        timeline=sequence;
+        for(const auto &marker:current.markers) {
+            if(!marker.anchor.clip.isEmpty() || marker.anchor.timeline!=sequence)continue;
+            if(rectangle.intersects(marker.head) || rectangle.intersects(marker.visibleDuration))
+                frames.insert(marker.anchor.frame);
+        }
+    }
     bool active(const QString &sequence) const {return !timeline.isEmpty() && sequence==timeline;}
     bool contains(const MarkerAnchor &anchor) const {
         return anchor.clip.isEmpty() && active(anchor.timeline) && frames.contains(anchor.frame);

@@ -22,6 +22,7 @@ public:
         if(auto *activity=NativeCommandActivity::existing())activity->unsubscribe(token);
     }
     void clear() {
+        band.reset();
         if(selection.selected().isEmpty()){selection.clear();return;}
         selection.clear();
         changed();
@@ -30,14 +31,19 @@ public:
         if(!selection.active(timeline)){selection.clear();return;}
         for(auto &marker:current.markers)marker.selected=selection.contains(marker.anchor);
     }
-    bool press(const QMouseEvent &event,const std::optional<MarkerProjection> &hit,const QRect &tracks) {
+    bool press(const QMouseEvent &event,const std::optional<MarkerProjection> &hit,const MarkerPresentation &current) {
+        band.reset();
         const auto *display=ColorDisplaySettings::shared();
         if(!display || !display->rulerMarkersInAllTracks())return false;
-        if(!view || (selection.selected().isEmpty() && !hit))return false;
+        if(!view)return false;
         if(hit && hit->anchor.timeline!=MacNativeMarkerIdentity::timeline())return false;
         const NativeEditMarkerProjection edit(view);
         const auto at=edit.surface()->mapFromGlobal(event.globalPos());
-        const bool inTracks=tracks.contains(at);
+        const bool inTracks=current.tracks.contains(at);
+        if(inTracks && !hit && !current.clips.contains(at) &&
+           (event.modifiers()==Qt::NoModifier || event.modifiers()==Qt::ShiftModifier)) {
+            band=Band{edit.surface(),at,event.modifiers()==Qt::ShiftModifier};
+        }
         bool selectedClip=false;
         if(inTracks && event.modifiers()==Qt::NoModifier && !selection.selected().isEmpty())
             for(const auto &clip:TimelineClipSelection::selected(view))
@@ -46,6 +52,18 @@ public:
         if(result!=RulerMarkerSelection::Click::Unchanged)changed();
         return result==RulerMarkerSelection::Click::Consumed;
     }
+    void release(QWidget *receiver,const QMouseEvent &event,const MarkerPresentation &current) {
+        if(!band || receiver!=band->surface || event.button()!=Qt::LeftButton)return;
+        const auto start=std::exchange(band,{});
+        const auto at=receiver->mapFromGlobal(event.globalPos());
+        if((at-start->point).manhattanLength()<QApplication::startDragDistance())return;
+        const auto timeline=MacNativeMarkerIdentity::timeline();
+        if(timeline.isEmpty())return;
+        const QRectF rectangle=QRect(start->point,at).normalized();
+        selection.marquee(timeline,current,rectangle,start->extend);
+        changed();
+    }
+    bool contains(const MarkerAnchor &anchor) const {return selection.contains(anchor);}
     const QSet<qint64> &selected() const {return selection.selected();}
     void relocate(const QString &timeline,const QSet<qint64> &frames,qint64 delta) {
         if(selection.active(timeline)) {
@@ -54,6 +72,8 @@ public:
         }
     }
 private:
+    struct Band {QPointer<QWidget> surface;QPoint point;bool extend;};
+    std::optional<Band> band;
     const QPointer<QGraphicsView> &view;
     Changed changed;
     quint64 token=0;

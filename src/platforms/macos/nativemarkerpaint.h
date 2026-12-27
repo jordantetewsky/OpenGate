@@ -157,7 +157,10 @@ public:
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
+        if(rulerDrag.forwarding())return false;
         const auto type=event->type();
+        if(type==QEvent::MouseMove && layer && object==layer->parentWidget() &&
+           rulerDrag.motion(layer->parentWidget(),*static_cast<QMouseEvent *>(event)))return true;
         if(type==QEvent::MouseMove && move.active() && layer && object==layer->parentWidget()) {
             auto *mouse=static_cast<QMouseEvent *>(event);
             if(mouse->buttons()&Qt::LeftButton) {
@@ -186,13 +189,17 @@ protected:
                 if(layer && layer->parentWidget()==surface) {
                     const auto *press=static_cast<QMouseEvent *>(event);
                     const auto marker=layer->markerAt(press->globalPos());
-                    if(rulerSelection.press(*press,marker,layer->current().tracks))return true;
+                    if(marker && rulerSelection.contains(marker->anchor) &&
+                       rulerDrag.press(view,widget,*press,true))return true;
+                    if(rulerSelection.press(*press,marker,layer->current()))return true;
                     if(!marker)rulerDrag.press(view,widget,*press);
                     if(marker)move.begin(layer->current(),*marker,layer->mapFromGlobal(
                         static_cast<QMouseEvent *>(event)->globalPos()).x());
                 }
             }
         }
+        if(type==QEvent::MouseButtonRelease && layer && widget==layer->parentWidget())
+            rulerSelection.release(widget,*static_cast<QMouseEvent *>(event),layer->current());
         if(type==QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton &&
            rulerDrag.release(widget,*static_cast<QMouseEvent *>(event)))return true;
         if(type==QEvent::MouseButtonRelease && move.active() &&
