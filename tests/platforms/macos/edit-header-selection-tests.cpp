@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/timelineeditheaderinput.h"
+#include "../../../src/core/nativetimelineclippaint.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <cassert>
 #include <cstdio>
@@ -54,6 +55,29 @@ static void exercise(bool scaled) {
         return targets[row].bounds.topLeft()+QPoint(qRound(x*scale),qRound(y*scale));
     };
     const auto first=point(0,155,45),last=point(2,155,45);
+    // Keep a painted lane, a native clip and the cursor visible during
+    // every step of the Original Edit sweep, including its reversal.
+    QPointer<NativeTimelineClipPaint> overlay;
+    QImage baseline;
+    const QRect body(260,40,480,206);
+    if(!scaled) {
+        const QColor background(35,35,38);
+        const QRectF lane(260,40,480,206);
+        auto *fill=view->scene()->addRect(lane,Qt::NoPen,background);
+        fill->setZValue(-10);
+        view->tracksScene->addRect(50,10,100,40,Qt::NoPen,Qt::green);
+        view->scene()->addRect(520,40,3,206,Qt::NoPen,Qt::red)->setZValue(100);
+        ColorPreset yellow;
+        yellow.color=Qt::yellow;
+        auto *paint=TimelineLanePresentation::ensure(view);
+        paint->publish(view->scene(),{{lane,lane,background,{yellow,21,{}}}});
+        overlay=new NativeTimelineClipPaint(view);
+        TimelineViewportFixture::settle();
+        baseline=surface->grab(body).toImage();
+        assert(!baseline.isNull() && overlay->isVisible() && overlay->mask().contains(body.center()));
+        const auto sample=[&](QPoint at){return baseline.pixelColor((QPointF(at)*baseline.devicePixelRatio()).toPoint());};
+        assert(sample({100,25})==QColor(Qt::green) && sample({261,50})==QColor(Qt::red));
+    }
     click(first);
     assert(selection.keys()==QStringList{"V3"});
     click(point(0,232,12));
@@ -75,6 +99,20 @@ static void exercise(bool scaled) {
     assert(selection.keys()==keys);
     pointer(QEvent::MouseButtonRelease,last);
     assert(!band->isVisible() && selection.context("V1").keys()==keys);
+    if(!scaled) {
+        pointer(QEvent::MouseButtonPress,last);
+        for(int row:{1,0,1,2,1,0}) {
+            pointer(QEvent::MouseMove,point(row,155,45));
+            TimelineViewportFixture::settle();
+            assert(overlay && surface->isVisible() && surface->grab(body).toImage()==baseline);
+        }
+        pointer(QEvent::MouseButtonRelease,first);
+        TimelineViewportFixture::settle();
+        assert(surface->grab(body).toImage()==baseline);
+        assert(!band->isVisible());
+        click(first);
+        click(last,Qt::ShiftModifier);
+    }
     pointer(QEvent::MouseButtonPress,point(1,65,12));
     pointer(QEvent::MouseMove,last);
     pointer(QEvent::MouseButtonRelease,last);
