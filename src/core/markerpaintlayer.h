@@ -118,6 +118,12 @@ public:
             if(!record->usesNativeHead()) {
                 foreground+=marker.head.toAlignedRect();
                 foreground+=marker.visibleDuration.toAlignedRect();
+                if(!marker.visibleDuration.isEmpty()) {
+                    if(marker.visibleDuration.left()<=marker.duration.left()+.5)
+                        foreground+=span.handle(0).toAlignedRect();
+                    if(marker.visibleDuration.right()>=marker.duration.right()-.5)
+                        foreground+=span.handle(1).toAlignedRect();
+                }
             }
             if(!marker.anchor.clip.isEmpty())continue;
             const auto line=style(*record);
@@ -129,6 +135,8 @@ public:
                 else damage+=rect;
             });
         }
+        const QRect rulerClip(presentation.tracks.left(),0,presentation.tracks.width(),height());
+        if(!presentation.tracks.isEmpty())foreground&=rulerClip;
         damage &= rect();
         coverage=damage;
         damage-=presentation.playhead;
@@ -154,6 +162,8 @@ public:
     }
     std::optional<MarkerProjection> markerAt(QPoint global) const {
         const auto at=mapFromGlobal(global);
+        if(!presentation.tracks.isEmpty() &&
+           (at.x()<presentation.tracks.left() || at.x()>presentation.tracks.right()))return {};
         for(const auto &marker:presentation.markers)
             if(marker.head.contains(at))return marker;
         for(const auto &marker:presentation.markers)
@@ -219,6 +229,8 @@ protected:
         }
         for(const auto &marker:presentation.markers) {
             painter.setClipRegion(marker.duration.isEmpty()?event->region():event->region().subtracted(presentation.playhead));
+            if(!presentation.tracks.isEmpty())
+                painter.setClipRect(QRect(presentation.tracks.left(),0,presentation.tracks.width(),height()),Qt::IntersectClip);
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
             if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),previewNotesFirst);

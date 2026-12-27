@@ -73,7 +73,9 @@ public:
                     clipId=MacNativeMarkerIdentity::clipId(container);
                     if(clipId.isEmpty())continue;
                 } else if(view!=root)continue;
-                const auto visible=bounds.boundingRect().intersected(surface()->rect());
+                auto visible=bounds.boundingRect().intersected(surface()->rect());
+                if(clipId.isEmpty() && !result.tracks.isEmpty())
+                    visible=visible.intersected(QRect(result.tracks.left(),0,result.tracks.width(),surface()->height()));
                 if(visible.isEmpty() && (!axis || !clipId.isEmpty()))continue;
                 // Keep the full range for both boundaries and the gradient.
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):

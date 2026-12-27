@@ -10,6 +10,14 @@ namespace Unbound {
 // Only actual visible boundaries receive a stroke.
 struct MarkerSpan {
     QRectF head, duration, visible;
+    qreal handleWidth() const {
+        return qMin(duration.height()*.5,duration.width()*.25);
+    }
+    QRectF handle(int side) const {
+        const auto width=handleWidth();
+        const auto x=side?duration.right():duration.left()-width;
+        return {x,duration.top(),width,duration.height()};
+    }
     QRectF tintBasis(const QRect &tracks) const {
         return {duration.left(),qreal(tracks.top()),duration.width(),qreal(tracks.height())};
     }
@@ -89,11 +97,10 @@ public:
         const auto basis=duration.isEmpty()?head:duration;
         p.save();
         if(!visibleDuration.isEmpty()) {
-            // The native range has two inward-facing handles and a thinner
-            // central strip. The time boundaries are at the handle centers.
-            const auto half=qMin(duration.height()*.5,duration.width()*.25);
+            // The two native handles extend outwards from the time range.
+            // Their inner edges meet the tint and the vertical strokes.
             const auto margin=duration.height()*.17;
-            const auto band=duration.adjusted(half,margin,-half,-margin).intersected(visibleDuration);
+            const auto band=duration.adjusted(0,margin,0,-margin).intersected(visibleDuration);
             p.save();
             p.setClipRect(band,Qt::IntersectClip);
             p.setOpacity(p.opacity()*.55);
@@ -102,10 +109,11 @@ public:
             for(int side=0;side<2;++side) {
                 const qreal x=side?duration.right():duration.left();
                 if(x<visibleDuration.left()-.5 || x>visibleDuration.right()+.5)continue;
-                const qreal outer=x+(side?half:-half);
-                const qreal inner=x+(side?-half:half);
-                const auto top=duration.top()+1;
-                const auto bottom=duration.bottom()-1;
+                const auto bounds=span.handle(side);
+                const qreal outer=side?bounds.right():bounds.left();
+                const qreal inner=x;
+                const auto top=bounds.top();
+                const auto bottom=bounds.bottom();
                 QPainterPath cap;
                 cap.moveTo(outer,top);
                 cap.lineTo(inner,top);
@@ -115,7 +123,7 @@ public:
                 p.save();
                 p.setRenderHint(QPainter::Antialiasing);
                 p.setClipPath(cap,Qt::IntersectClip);
-                p.fillRect(cap.boundingRect(),paint.brush(preset,basis));
+                p.fillRect(bounds,paint.brush(preset,basis));
                 p.restore();
             }
             p.restore();

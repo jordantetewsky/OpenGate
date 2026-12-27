@@ -350,7 +350,7 @@ int main(int argc,char **argv) {
         MarkerPaint renderer;
         renderer.glyph(p,gradient,old.span(),false);
         p.end();
-        assert(range.pixelColor(110,5).alpha()>200 && range.pixelColor(340,5).alpha()>200);
+        assert(range.pixelColor(106,5).alpha()>200 && range.pixelColor(344,5).alpha()>200);
         assert(range.pixelColor(200,2).alpha()==0 && range.pixelColor(200,8).alpha()>0);
         assert(range.pixelColor(103,16).alpha()==0 && range.pixelColor(347,16).alpha()==0);
         frame=original;
@@ -367,6 +367,11 @@ int main(int argc,char **argv) {
     assert(image.pixelColor(44,20).red()>230 && image.pixelColor(444,810).blue()>230);
     assert(image.pixelColor(244,80).alpha()==0);
     frame.markers[0].text={"00:00:10:00","Name","Notes"};
+    frame.tracks.setLeft(150);
+    layer.present(frame,true);
+    assert(!layer.mask().contains(QPoint(80,7)));
+    assert(!layer.markerAt(layer.mapToGlobal({80,7})));
+    frame.tracks=original.tracks;
     layer.present(frame,true);
     draw();
     const auto nameFirst=image.copy(frame.markers[0].labelBounds().toAlignedRect());
