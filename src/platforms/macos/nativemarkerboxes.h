@@ -66,8 +66,12 @@ public:
         }
     }
     void manager(QMenu &menu) {session.addManager(menu);}
-    void promote(MarkerPaintLayer &layer,const MarkerProjection &marker,QPoint position) {
-        open(layer,marker.anchor,{},marker.text.time,position);
+    MarkerBoxSession &placement() {return session;}
+    void promote(MarkerPaintLayer &layer,const MarkerProjection &marker,MarkerBox *box) {
+        if(!open(layer,marker.anchor,{},marker.text.time,box)) {
+            box->hide();
+            box->deleteLater();
+        }
     }
     void rulerMenu(QMenu &menu,MarkerPaintLayer &layer,const MarkerProjection &marker) {
         if(!marker.anchor.clip.isEmpty())return;
@@ -232,7 +236,7 @@ private:
         return marker;
     }
     MarkerBox *open(MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row,
-                    const QString &time={},std::optional<QPoint> destination={}) {
+                    const QString &time={},MarkerBox *existing=nullptr) {
         if(session.timeline()!=anchor.timeline || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return nullptr;
         const NativeEditMarkerText source;
         const auto marker=read(layer,anchor.frame,source);
@@ -250,7 +254,8 @@ private:
         bindIndex(*marker,source);
         if(!time.isEmpty())observed[anchor.frame]=time;
         const auto frame=anchor.frame;
-        auto *box=session.open(anchor,content(*marker,source.nominalRate()),layer.accent(*marker),destination);
+        auto *box=session.open(anchor,content(*marker,source.nominalRate()),layer.accent(*marker),
+                               existing?std::optional<QPoint>(existing->mapToGlobal({})):std::nullopt,existing);
         occlusion(layer.current());
         session.setPaint(frame,layer.boxPaint(*marker));
         return box;

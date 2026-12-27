@@ -457,11 +457,14 @@ private:
         if(!layer) {
             layer=new MarkerPaintLayer(surface,records,&audit);
             if(page=="edit") {
-                hover=new MarkerHover(*layer);
+                hover=new MarkerHover(*layer,boxes.placement());
+                hover->content=[](const MarkerProjection &marker){
+                    return NativeMarkerBoxes::fields(marker,NativeEditMarkerText{}.nominalRate());
+                };
                 hover->timestamp=[this](const MarkerAnchor &anchor,const QString &time){boxes.timestamp(anchor,time);};
                 hover->alreadyOpen=[this](const MarkerAnchor &anchor){return boxes.contains(anchor);};
-                hover->grabbed=[this](const MarkerProjection &marker,QPoint position){
-                    if(layer)boxes.promote(*layer,marker,position);
+                hover->grabbed=[this](const MarkerProjection &marker,MarkerBox *box){
+                    if(layer)boxes.promote(*layer,marker,box);
                 };
             }
         }

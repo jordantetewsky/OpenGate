@@ -15,6 +15,8 @@
 #include <QTextEdit>
 #include <QToolButton>
 #include <functional>
+#include <utility>
+#include <QtMath>
 
 namespace Unbound {
 // A standard QSizeGrip resizes the enclosing window. A pinned box must
@@ -50,6 +52,7 @@ public:
     std::function<void(Placement)> place;
     std::function<void(QPoint)> dropped;
     std::function<void()> dismissed;
+    std::function<void()> engaged;
     std::function<void()> edit;
     std::function<void(const MarkerText &,const MarkerText &)> commit;
     std::function<void()> resized;
@@ -84,11 +87,13 @@ public:
         bar->addWidget(pin);
         bar->addWidget(above);
         bar->addWidget(title,1);
-        connect(close,&QToolButton::clicked,this,[this]{dismissed();});
+        connect(close,&QToolButton::clicked,this,[this]{if(dismissed)dismissed();});
         connect(pin,&QToolButton::clicked,this,[this](bool checked){
-            place(checked?Placement::Pinned:Placement::Unpinned);
+            engage();
+            if(place)place(checked?Placement::Pinned:Placement::Unpinned);
         });
         connect(above,&QToolButton::clicked,this,[this](bool checked){
+            engage();
             if(mode==Placement::Floating) {
                 setWindowFlag(Qt::WindowStaysOnTopHint,checked);
                 show();
@@ -100,7 +105,9 @@ public:
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this,&QWidget::customContextMenuRequested,this,[this,menu](QPoint at){menu->popup(mapToGlobal(at));});
         connect(menu,&QMenu::aboutToShow,this,[this,menu]{
+            engage();
             menu->clear();
+            if(!place)return;
             connect(menu->addAction("Edit Marker"),&QAction::triggered,this,[this]{if(edit)edit();});
             connect(menu->addAction("Dock at Timeline Edge"),&QAction::triggered,this,[this]{place(Placement::Docked);});
             connect(menu->addAction("Float"),&QAction::triggered,this,[this]{place(Placement::Floating);});
@@ -116,7 +123,7 @@ public:
                 auto *choice=menu->addAction(name);
                 choice->setCheckable(true);
                 choice->setChecked(this->fields.includes(name));
-                connect(choice,&QAction::triggered,this,[this,name](bool on){selectField(name,on);});
+                connect(choice,&QAction::triggered,this,[this,name](bool on){if(selectField)selectField(name,on);});
             }
         });
         body=new QTextEdit(this);
@@ -170,10 +177,26 @@ public:
         swatch=paint;
         update();
     }
+    void fitToText(int width,int maximumHeight) {
+        // Measure with the actual body font, margins and available width.
+        // This is done once, before the box is first shown.
+        resize(width,maximumHeight);
+        layout()->activate();
+        body->document()->setTextWidth(body->viewport()->width());
+        const int chrome=height()-body->viewport()->height();
+        resize(width,qMin(maximumHeight,chrome+qCeil(body->document()->size().height())));
+    }
+    void readOnlyPreview() {
+        for(auto *control:findChildren<MarkerBoxControl *>())control->hide();
+        setCursor(Qt::ArrowCursor);
+        title->unsetCursor();
+        body->viewport()->unsetCursor();
+        findChild<QWidget *>("openGateMarkerBoxSize")->hide();
+    }
     void attach(QWidget *surface,Placement next) {
         const auto size=this->size();
         const auto global=mapToGlobal({});
-        auto flags=next==Placement::Floating?Qt::WindowFlags(Qt::Tool):Qt::WindowFlags(Qt::Widget);
+        auto flags=next==Placement::Floating?Qt::WindowFlags(Qt::Tool|Qt::FramelessWindowHint):Qt::WindowFlags(Qt::Widget);
         if(next==Placement::Floating && above->isChecked())flags|=Qt::WindowStaysOnTopHint;
         auto *parent=next==Placement::Floating?surface->window():surface;
         if(parentWidget()!=parent || isWindow()!=(next==Placement::Floating)) {
@@ -207,8 +230,10 @@ protected:
     }
     bool eventFilter(QObject *object,QEvent *event) override {
         if(object!=title && (!body || object!=body->viewport()))return false;
+        if(!place && !engaged)return false;
         const auto type=event->type();
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
+            engage();
             press.reset();
             dragging=false;
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
@@ -222,6 +247,7 @@ protected:
         if(type!=QEvent::MouseButtonPress && type!=QEvent::MouseMove && type!=QEvent::MouseButtonRelease)return false;
         auto *mouse=static_cast<QMouseEvent *>(event);
         if(type==QEvent::MouseButtonPress && mouse->button()==Qt::LeftButton) {
+            engage();
             press=mouse->globalPos();
             static_cast<QWidget *>(object)->setCursor(Qt::ClosedHandCursor);
             offset=*press-mapToGlobal({});
@@ -240,11 +266,14 @@ protected:
             const bool moved=dragging;
             dragging=false;
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
-            if(moved)dropped(global);
+            if(moved && dropped)dropped(global);
         }
         return true;
     }
 private:
+    void engage() {
+        if(auto first=std::exchange(engaged,{}))first();
+    }
     MarkerBoxFields &fields;
     MarkerBoxContent content;
     QColor color;

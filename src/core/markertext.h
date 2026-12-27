@@ -3,7 +3,6 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTextDocument>
-#include <QTextCursor>
 
 namespace Unbound {
 // Resolve's marker tooltip starts with the timecode, then the name and notes.
@@ -32,25 +31,6 @@ struct MarkerText {
         if(name.isEmpty())return notes;
         if(notes.isEmpty())return name;
         return name+" /// "+notes;
-    }
-    void write(QTextDocument &doc,const QFont &font) const {
-        doc.setDefaultFont(font);
-        doc.setDocumentMargin(0);
-        auto option=doc.defaultTextOption();
-        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        doc.setDefaultTextOption(option);
-        QTextCursor cursor(&doc);
-        QTextCharFormat style;
-        if(!time.isEmpty()) {
-            style.setForeground(QColor(175,179,189));
-            cursor.insertText(time+"\n",style);
-        }
-        style.setForeground(Qt::white);
-        style.setFontWeight(QFont::DemiBold);
-        cursor.insertText(name,style);
-        style.setFontWeight(QFont::Normal);
-        if(!name.isEmpty() && !notes.isEmpty())cursor.insertText(" /// ",style);
-        cursor.insertText(notes,style);
     }
     void drawBand(QPainter &p,const QRectF &bounds,bool notesFirst=false) const {
         if(bounds.height()<10 || bounds.width()<12 || (name.isEmpty() && notes.isEmpty()))return;
