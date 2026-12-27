@@ -53,11 +53,11 @@ struct Fixture {
         }
         return {};
     }
-    void press(int logicalKey) {
+    void press(int logicalKey,int value=1,double time=0) {
         for(const auto &mapping:mappings)if(mapping.logicalKey==logicalKey) {
-            ++consumed;ready.append({mapping.token,logicalKey,1,epoch});return;
+            ++consumed;ready.append({mapping.token,logicalKey,1,epoch,value,time});return;
         }
-        ++nativeCalls;
+        if(value==1)++nativeCalls;
     }
 };
 }
@@ -78,9 +78,11 @@ int main(int argc,char **argv) {
             "physical request dispatches exact saved alias through native QAction once without native fallback");
         const auto original=f.mappings.first();
         check(f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty(),"clear assignment as draft");
-        f.press(7);f.runtime->drain();
+        f.press(7,0);f.press(7);f.runtime->drain();
         check(f.markerCalls==2,"draft clear keeps committed command active");
-        check(f.profiles->save().isEmpty() && f.mappings.isEmpty(),"saved clear removes physical ownership");
+        check(f.profiles->save().isEmpty() && f.mappings.size()==1,"saved clear consumes the physical button without running the old action");
+        f.press(7);f.press(7,0);f.runtime->drain();
+        check(f.markerCalls==2 && f.nativeCalls==1,"cleared gesture does not fall back to native");
         check(f.configure("cam_7","someOtherAction").isEmpty() && f.profiles->save().isEmpty(),"reassign immediately without reopening editor");
         // Old request has the current physical epoch but an obsolete profile token.
         f.ready.append({original.token,original.logicalKey,1,f.epoch});f.runtime->drain();
@@ -94,9 +96,28 @@ int main(int argc,char **argv) {
         check(f.profiles->select(SpeedEditorProfile::nativeId()).isEmpty() && f.mappings.isEmpty(),"select Native profile immediately stops remapping");
         f.press(7);f.runtime->drain();check(f.nativeCalls==nativeBefore+1 && f.otherCalls==1,"Native profile delivers original physical action");
         check(f.profiles->select(custom).isEmpty() && f.mappings.size()==1,"select custom profile restores saved mapping");
-        check(f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}}).isEmpty() && f.profiles->save().isEmpty(),"persist unsupported custom double gesture");
-        check(f.mappings.isEmpty() && f.runtime->describe("cam_7").contains("Double press") &&
-            f.runtime->describe("cam_7").contains("not active"),"unsupported double gesture is reported and whole button stays native");
+        check(f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}}).isEmpty() && f.profiles->save().isEmpty(),"persist custom double gesture");
+        check(f.mappings.size()==1,"a double press keeps the button mapped");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time);f.press(7,0,time+.01);f.press(7,1,time+.05);f.press(7,0,time+.06);
+        const auto before=f.markerCalls;
+        f.runtime->drain();
+        check(f.markerCalls==before+1 && f.otherCalls==1,"double executes once without the single");
+        f.press(7,1,time-1);f.press(7,0,time-.99);f.runtime->drain();
+        check(f.otherCalls==2,"a single still runs after the double window");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Modifier and hold").isEmpty() && f.configure("cam_7").isEmpty(),"create a saved chord profile");
+        check(f.profiles->setBehavior("roll","modifier").isEmpty(),"configure modifier");
+        check(f.profiles->assign("cam_7","press",{{"command","someOtherAction"}},"roll").isEmpty(),"assign a chord");
+        check(f.profiles->assign("cam_7","hold",{{"command","someOtherAction"}}).isEmpty() && f.profiles->save().isEmpty(),"save hold and chord");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(19,1,time);f.press(7,1,time+.01);f.press(7,0,time+.02);f.press(19,0,time+.03);
+        f.runtime->drain();
+        check(f.otherCalls==1 && f.markerCalls==0,"held button changes the second button's assignment");
+        f.press(7,1,time+.1);f.press(7,0,time+.45);f.runtime->drain();
+        check(f.otherCalls==2 && f.markerCalls==0,"hold fires once and suppresses the single");
     }
     {
         Fixture f;check(f.profiles->create("Reentrant flow").isEmpty() && f.configure("roll").isEmpty() && f.profiles->save().isEmpty(),"independent physical key admits same command");

@@ -64,7 +64,7 @@ public:
         check(calls==4 && R::state().down.empty() && R::tagCount(R::state())==0,"native enqueue called once per edge and metadata drained");
         check(routing.takeReady().empty(),"command waits for physical source callback completion");
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
-        const auto ready=routing.takeReady();check(ready.size()==1 && ready[0].token==41,"repeat press queues exactly one chosen-button command");
+        const auto ready=routing.takeReady();check(ready.size()==2 && ready[0].token==41 && ready[0].value==1 && ready[1].value==0,"repeat press queues one down and one release");
         reset();routing.publish({{5,312,51}});edge(5,true);drain(selector,value);routing.publish({{5,312,52}});edge(5,false);drain(selector,value);
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
         check(routing.takeReady().empty() && R::state().down.empty(),"profile switch drops old command while suppressing old release");
