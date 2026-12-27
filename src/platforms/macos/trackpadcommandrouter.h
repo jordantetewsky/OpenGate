@@ -40,6 +40,7 @@ public:
     void end(){session.end();editSelection={};gestureScope.clear();selectedClips.clear();nativeTimeline=nullptr;}
     void motionDelivered() const { NativeTimelineClipPaint::motionDelivered(nativeTimeline); }
     QString activeScope() const{return gestureScope;}
+    QString source(const QString &gesture) const{return session.source(gesture);}
     const QVector<TimelineClipSelection::Clip> &clips() const{return selectedClips;}
     bool hasNativeEdit() const{return editSelection.kind!=Route::None;}
     int nativeEditPointCount()const{return editSelection.points.size();}
@@ -47,6 +48,7 @@ public:
     bool usedCustom() const {return session.usedCustom();}
     Route resolve(const QString &gesture,double now){return session.resolve(gesture,now);}
     int dragConversion(int key,const QString &gesture) const {return session.dragConversion(bindings,key,gesture);}
+    bool releaseToHorizontal(int key,const QString &gesture) const {return session.releaseToHorizontal(bindings,key,gesture);}
     static NativeCommandIdentity::Command commandTarget(NativeCommandIdentity::Command command,const QString &scope) {
         // Resolve exposes the Cut and Edit split actions under the same label.
         // Resolve Layout and OpenGate both use the Edit Timeline menu action.

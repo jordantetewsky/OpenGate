@@ -103,12 +103,13 @@ int main(int argc,char **argv){
     assert(table->currentItem()==table->topLevelItem(0) && !up->text().contains("Audio Level"));
     table->setCurrentItem(table->topLevelItem(1));settle();
     assert(up->text().contains("Audio Level") && browser->selectedCommand()=="speed-editor.native.audio-level");
-    assert(table->currentItem()->text(2)=="Assigned here");
+    assert(table->currentItem()->text(2)=="Timeline · ⇧ Shift · Any selected clips");
     auto *left=trackpad.findChild<QPushButton *>("trackpadAssignment_left");
     left->click();
     assert(table->currentItem()->text(2)=="Application · No modifier");
     table->itemDoubleClicked(table->currentItem(),2);
     assert(table->currentItem()==table->topLevelItem(0) && !shift->isChecked());
+    assert(trackpad.findChild<QPushButton *>("trackpadModifier_none")->isChecked());
     auto *motionPreview=trackpad.findChild<QWidget *>("trackpadMotionPreview");
     auto *leftMovement=trackpad.findChild<QPushButton *>("trackpadAssignment_left");
     auto *rightMovement=trackpad.findChild<QPushButton *>("trackpadAssignment_right");

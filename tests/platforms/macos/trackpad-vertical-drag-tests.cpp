@@ -61,6 +61,9 @@ static void run(bool scaled) {
     const auto originalName=fixture.timeline.objectName();
     fixture.timeline.setObjectName("frameTimelineTracksContainer");
     const auto selected=TimelineClipSelection::selected(view);
+    fixture.timeline.setObjectName("frameConformTimelines");
+    assert(TrackpadClipDragTarget::selectedStart(&fixture.timeline,pointer,selected).surface==surface);
+    fixture.timeline.setObjectName("frameTimelineTracksContainer");
     assert(TrackpadClipDragTarget::selectedStart(&fixture.timeline,pointer,selected).surface==surface);
     QWidget unrelated;
     unrelated.setObjectName("frameTimelineTracksContainer");
@@ -100,9 +103,19 @@ static void run(bool scaled) {
     drag.finish();
     assert(clip->pos()==before && !drag.active());
     const int presses=clip->presses,releases=clip->releases;
+    auto *overlay=view->tracksScene->addRect(0,0,400,300);
+    overlay->setZValue(2000);
+    overlay->setAcceptedMouseButtons(Qt::NoButton);
+    assert(TrackpadClipDragTarget::selectedStart(surface,pointer,TimelineClipSelection::selected(view)).surface==surface);
+    delete overlay;
     assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1,Qt::Key_Shift,true).isEmpty());
     QKeyEvent shift(QEvent::KeyPress,Qt::Key_Shift,Qt::ShiftModifier);
     QKeyEvent release(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+    assert(!drag.vertical());
+    drag.sample(.01,0,1,false,180);
+    assert(drag.flush(true).isEmpty() && clip->pos().x()>before.x());
+    drag.sample(-.01,0,-1,false,180);
+    assert(drag.flush(true).isEmpty() && clip->pos()==before);
     assert(drag.handleKey(shift) && drag.vertical());
     drag.sample(distance,0,1,false,180);
     drag.flush(true);
@@ -115,6 +128,12 @@ static void run(bool scaled) {
     drag.sample(0,0,-20,true,180);
     drag.finish();
     assert(clip->presses==presses+1 && clip->releases==releases+1);
+    clip->setPos(before);
+    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1,Qt::Key_Shift).isEmpty());
+    assert(drag.vertical() && drag.handleKey(release) && !drag.vertical());
+    drag.sample(-.01,0,-1,false,180);
+    assert(drag.flush(true).isEmpty() && clip->pos().x()<before.x());
+    drag.finish();
     std::printf("PASS: Shift + four fingers, up/down swipes and turns, %s, actual clip position and release.\n",
                 scaled?"scaled OpenGate":"Original Edit");
 }

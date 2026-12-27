@@ -141,6 +141,23 @@ int main(int argc,char **argv) {
     Unbound::TrackpadPreferences restored(path);
     assert(restored.value().verticalDragKey==Qt::Key_V);
     Unbound::TrackpadGestureSession dragSession;
+    QJsonObject saved;
+    using B=Unbound::TrackpadGestureBindings;
+    B::assign(saved,4,"edit:timeline:default","clockwise",{{"type","move-clips"}});
+    B::assign(saved,4,"edit:timeline:default","counterclockwise",{{"type","move-clips"}});
+    B::assignPair(saved,4,"edit:timeline:shift","left",{{"type","vertical-drag-down"}});
+    B::assignPair(saved,4,"edit:timeline:shift","right",{{"type","vertical-drag-up"}});
+    dragSession.begin(saved,4,"edit:timeline:selected","selected",Unbound::TrackpadGestureSession::Route::None,true);
+    assert(dragSession.resolve("left",1).kind==Unbound::TrackpadGestureSession::Route::MoveClips);
+    assert(dragSession.source("left")=="edit:timeline:default");
+    assert(dragSession.dragConversion(saved,Qt::Key_Shift,"right")==1);
+    dragSession.begin(saved,4,"edit:timeline:shift+selected","selected",Unbound::TrackpadGestureSession::Route::None,true);
+    assert(dragSession.source("right")=="edit:timeline:shift" && dragSession.releaseToHorizontal(saved,Qt::Key_Shift,"right"));
+    Unbound::TrackpadDragSummary summary(trackpad);
+    summary.refresh(saved,4,"selected",true,Qt::Key_Shift,"Shift");
+    assert(summary.text().contains("No Shift") && summary.text().contains("Hold Shift") &&
+           summary.text().contains("Left") && summary.text().contains("Right") &&
+           summary.text().contains("Down") && summary.text().contains("Up"));
     dragSession.begin(restored.value().bindings,4,"edit:timeline:video","video",Unbound::TrackpadGestureSession::Route::None,true);
     for(const auto &direction:Unbound::TrackpadGestureBindings::clipDragDirections())
         assert(dragSession.resolve(direction,1).kind==Unbound::TrackpadGestureSession::Route::ClipDrag);
