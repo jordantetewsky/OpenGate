@@ -181,6 +181,36 @@ int main(int argc,char **argv) {
         assert(reopened.find(other)->paint==*color && !store.relocate(moved,other));
         assert(!store.relocate(moved,{"drag","clip",7}));
     }
+    {
+        const MarkerAnchor original{"history",{},24670},moved{"history",{},22742};
+        assert(store.assign(original,&gradient,"Cream"));
+        assert(store.overrideLine(original,MarkerLineOverrides{true,2,MarkerLine::Dashed}));
+        MarkerPresentation before;
+        before.markers.append(MarkerProjection::fromBounds(original,"Cream",{40,1,160,15},{40,1,160,15},1));
+        auto after=before;
+        after.markers[0].anchor=moved;
+        MarkerMove drag(store);
+        drag.begin(before,before.markers[0]);
+        drag.release();
+        drag.project(after);
+        assert(store.find(moved) && !store.find(original));
+        drag.followHistory(after,true);
+        drag.project(after);
+        assert(store.find(moved) && !store.find(original));
+        drag.project(before);
+        assert(store.find(original)->paint==gradient && store.find(original)->line.thickness==2);
+        assert(!store.find(moved));
+        drag.followHistory(before,false);
+        drag.project(after);
+        MarkerPaintStore reopened(temp.path());
+        assert(reopened.find(moved)->paint==gradient && !reopened.find(original));
+        const auto token=drag.followHistory(after,true);
+        auto unrelated=before;
+        unrelated.markers[0].native="Blue";
+        drag.project(unrelated);
+        drag.expire(token);
+        assert(store.find(moved) && !store.find(original));
+    }
     QMenu context;
     MarkerLineMenu::individual(context,store,ruler,"Blue",true);
     rows=context.actions().first()->menu()->actions();

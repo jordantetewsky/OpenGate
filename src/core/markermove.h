@@ -16,11 +16,39 @@ public:
         keys=before.markerKeys();
     }
     void pointer(int x) {if(press)offset=x-*press;}
-    void cancel() {source.reset();keys.clear();released=false;press.reset();offset=0;}
-    bool active() const {return source.has_value();}
+    void cancel() {source.reset();keys.clear();released=false;press.reset();offset=0;history.reset();}
+    bool active() const {return source.has_value() || history.has_value();}
+    // A native history command can also undo an unrelated edit. Wait for
+    // the exact reverse transition before changing the persisted paint.
+    quint64 followHistory(const MarkerPresentation &before,bool undo) {
+        cancel();
+        ++generation;
+        for(auto it=moves.crbegin();it!=moves.crend();++it) {
+            const auto &from=undo?it->to:it->from;
+            const auto &to=undo?it->from:it->to;
+            if(!contains(before,from) || contains(before,to) || !store.find(from))continue;
+            history=Transition{from,to};
+            released=true;
+            break;
+        }
+        return generation;
+    }
     quint64 release() {released=true;return generation;}
     void expire(quint64 token) {if(released && token==generation)cancel();}
     void project(MarkerPresentation &next) {
+        if(history) {
+            const auto &from=history->from;
+            const auto &to=history->to;
+            if(contains(next,from) || !contains(next,to))return;
+            for(const auto &marker:next.markers) {
+                if(marker.anchor.timeline!=to.timeline || marker.anchor.key()!=to.key())continue;
+                if(!store.find(from,marker.native))return;
+                const bool saved=store.relocate(from,to);
+                logEvent("marker-color.history",{{"saved",saved},{"from",double(from.frame)},{"to",double(to.frame)}});
+                cancel();
+                return;
+            }
+        }
         if(!source)return;
         MarkerProjection *destination=nullptr;
         for(auto &marker:next.markers) {
@@ -44,11 +72,23 @@ public:
             return;
         }
         const bool saved=store.relocate(source->anchor,destination->anchor);
+        if(saved) {
+            if(moves.size()>=128)moves.removeFirst();
+            moves.append({source->anchor,destination->anchor});
+        }
         logEvent("marker-color.move",{{"saved",saved},{"from",double(source->anchor.frame)},
                                      {"to",double(destination->anchor.frame)}});
         cancel();
     }
 private:
+    struct Transition {MarkerAnchor from,to;};
+    QVector<Transition> moves;
+    std::optional<Transition> history;
+    static bool contains(const MarkerPresentation &frame,const MarkerAnchor &anchor) {
+        for(const auto &marker:frame.markers)
+            if(marker.anchor.timeline==anchor.timeline && marker.anchor.key()==anchor.key())return true;
+        return false;
+    }
     MarkerPaintStore &store;
     std::optional<MarkerProjection> source;
     QSet<QString> keys;

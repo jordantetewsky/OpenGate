@@ -10,6 +10,7 @@
 #include "../../core/markermove.h"
 #include "../../core/markercolormenu.h"
 #include "../../core/nativeeditmenutarget.h"
+#include "../../core/nativecommandactivity.h"
 #include <QContextMenuEvent>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -21,6 +22,14 @@ class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         previewOrder.changed=[this]{schedule(true);};
+        if(auto *activity=NativeCommandActivity::shared())
+            historyToken=activity->subscribeActions(this,[this](QAction *action) {
+                const auto id=action->objectName();
+                if(!layer || (id!="editUndo" && id!="editRedo"))return;
+                const auto token=move.followHistory(layer->current(),id=="editUndo");
+                schedule(true);
+                if(move.active())QTimer::singleShot(350,this,[this,token]{move.expire(token);});
+            });
         records.changed=[this](const MarkerAnchor &anchor){
             audit.request(anchor);
             schedule(true);
@@ -50,6 +59,7 @@ public:
         return {};
     }
     ~NativeMarkerPaint() override {
+        if(auto *activity=NativeCommandActivity::existing())activity->unsubscribe(historyToken);
         if(qApp)qApp->removeEventFilter(this);
         delete layer.data();
     }
@@ -199,6 +209,7 @@ private:
     MarkerPreviewOrder previewOrder;
     QString previewTimeline;
     MarkerMove move{records};
+    quint64 historyToken=0;
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
     QPointer<MarkerHover> hover;
