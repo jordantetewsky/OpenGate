@@ -2,6 +2,7 @@
 #pragma once
 #include "colordisplaysettings.h"
 #include "markerpaintstore.h"
+#include "markerprevieworder.h"
 #include "markercolorcommands.h"
 #include <QActionGroup>
 #include <QMenu>
@@ -14,7 +15,7 @@ namespace Unbound {
 // Both native menu entry points use the same independent inherited settings.
 class MarkerLineMenu {
 public:
-    static void global(QMenu &parent,ColorDisplaySettings &display) {
+    static void global(QMenu &parent,ColorDisplaySettings &display,MarkerPreviewOrder &preview) {
         const auto current=display.markerLine();
         QPointer<ColorDisplaySettings> settings=&display;
         auto *menu=create(parent,"Marker Lines");
@@ -61,12 +62,12 @@ public:
             next.opacity=value;
             settings->setMarkerLine(next);
         });
-        choices(*menu,"Duration Preview",{"Name then Notes","Notes then Name"},current.notesFirst,[settings](int i){
-            if(!settings)return;
-            auto next=settings->markerLine();
-            next.notesFirst=i==1;
-            settings->setMarkerLine(next);
+        const auto project=preview.project();
+        choices(*menu,"Duration Preview",{"Name /// Notes","Notes /// Name"},preview.notesFirst(),
+                [order=QPointer<MarkerPreviewOrder>(&preview),project](int i){
+            if(order)order->set(project,i==1);
         });
+        menu->actions().last()->setEnabled(!project.isNull());
         wheels(parent,display);
     }
     static void wheels(QMenu &parent,ColorDisplaySettings &display) {

@@ -4,6 +4,7 @@
 #include "../../../src/core/markercolormenu.h"
 #include "../../../src/core/markermove.h"
 #include "../../../src/platforms/macos/nativemarkeridentity.h"
+#include "../../../src/platforms/macos/nativemarkerproject.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include <QLineEdit>
 #include <QPushButton>
@@ -11,8 +12,41 @@
 #include <QTemporaryDir>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 using namespace Unbound;
+
+static void checkProjectRoot() {
+    struct Item : QObject {
+        unsigned char padding[0x120]{};
+        void parentFolder(void *handle) {
+            std::memcpy(reinterpret_cast<unsigned char *>(this)+0x110,&handle,sizeof(handle));
+        }
+    };
+    struct Link {
+        Item *target;
+        unsigned char padding[0x18]{};
+        unsigned char flags=0;
+    };
+    Item root,bin,first,second;
+    const auto id=QUuid::createUuid();
+    root.setProperty("UniqueMediaPoolItemId",id.toString());
+    bin.setProperty("UniqueMediaPoolItemId",QUuid::createUuid().toString());
+    Link toRoot{&root},toBin{&bin};
+    bin.parentFolder(&toRoot);
+    first.parentFolder(&toBin);
+    second.parentFolder(&toRoot);
+    const auto table=MacNativeActiveTimeline::pointerAt(std::uintptr_t(&root));
+    const auto project=[table](Item &item) {
+        return MacNativeMarkerProject::rootId(std::uintptr_t(&item),table);
+    };
+    assert(project(first)==id && project(second)==id);
+    toRoot.flags=1;
+    assert(project(first).isNull());
+    toRoot.flags=0;
+    root.parentFolder(&toBin);
+    assert(project(first).isNull());
+}
 
 static void measure(MarkerPaintLayer &layer,MarkerPresentation frame,MarkerLine::Style style) {
     auto *display=ColorDisplaySettings::shared();
@@ -36,6 +70,7 @@ static void measure(MarkerPaintLayer &layer,MarkerPresentation frame,MarkerLine:
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
+    checkProjectRoot();
     QTemporaryDir temp;
     assert(temp.isValid());
     qputenv("UNBOUND_DIAGNOSTICS_DIR",temp.path().toUtf8());
@@ -44,7 +79,10 @@ int main(int argc,char **argv) {
     auto *display=ColorDisplaySettings::shared();
     assert(!display->markerLine().visible);
     QMenu options;
-    MarkerLineMenu::global(options,*display);
+    const auto first=QUuid::createUuid(),second=QUuid::createUuid();
+    MarkerPreviewOrder preview(temp.path());
+    preview.select(first);
+    MarkerLineMenu::global(options,*display,preview);
     auto rows=options.actions().first()->menu()->actions();
     rows[0]->trigger();
     auto *thickness=options.findChild<QSlider *>("openGateMarkerLineThickness");
@@ -57,6 +95,21 @@ int main(int argc,char **argv) {
     assert(slider && slider->value()==15);
     slider->setValue(22);
     rows[6]->menu()->actions()[1]->trigger();
+    assert(preview.notesFirst());
+    preview.select(second);
+    assert(!preview.notesFirst() && !preview.set(first,true));
+    QMenu other;
+    MarkerLineMenu::global(other,*display,preview);
+    auto choices=other.actions().first()->menu()->actions()[6]->menu()->actions();
+    assert(choices[0]->isChecked() && choices[0]->text()=="Name /// Notes");
+    assert(choices[1]->text()=="Notes /// Name");
+    preview.select(first);
+    assert(preview.notesFirst());
+    MarkerPreviewOrder reopened(temp.path());
+    reopened.select(first);
+    assert(reopened.notesFirst());
+    reopened.select(second);
+    assert(!reopened.notesFirst());
     const auto menus=options.actions();
     assert(menus.size()==3 && menus[1]->text()=="Marker Wheel" && menus[2]->text()=="Clip Color Wheel");
     menus[1]->menu()->actions().first()->menu()->actions()[1]->trigger();
@@ -70,7 +123,6 @@ int main(int argc,char **argv) {
     assert(reloaded.wheelInput(false).flick && !reloaded.wheelInput(true).flick);
     assert(reloaded.openMarkerDialog());
     const auto defaults=reloaded.markerLine();
-    assert(defaults.notesFirst);
     assert(defaults.visible && defaults.thickness==3 && defaults.style==MarkerLine::Dashed);
     assert(defaults.layer==MarkerLine::AbovePlayhead && defaults.tint && defaults.opacity==22);
     assert(defaults.placement==MarkerLine::Cursor && reloaded.clipWheel()==MarkerLine::Center);
@@ -204,6 +256,15 @@ int main(int argc,char **argv) {
     assert(image.pixelColor(60,7).red()>230 && image.pixelColor(430,7).blue()>230);
     assert(image.pixelColor(44,20).red()>230 && image.pixelColor(444,810).blue()>230);
     assert(image.pixelColor(244,80).alpha()==0);
+    frame.markers[0].text={"00:00:10:00","Name","Notes"};
+    layer.present(frame,true);
+    draw();
+    const auto nameFirst=image.copy(frame.markers[0].labelBounds().toAlignedRect());
+    layer.setPreviewOrder(preview.notesFirst());
+    layer.present(frame,true);
+    draw();
+    assert(nameFirst!=image.copy(frame.markers[0].labelBounds().toAlignedRect()));
+    frame.markers[0].text={};
     auto rangeStyle=display->markerLine();
     rangeStyle.tint=true;
     assert(rangeStyle.opacity==15 && display->setMarkerLine(rangeStyle).isEmpty());

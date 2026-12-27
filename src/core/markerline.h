@@ -15,7 +15,6 @@ struct MarkerLine {
     bool tint=false;
     int opacity=15;
     Placement placement=Playhead;
-    bool notesFirst=false;
 };
 
 // An absent value inherits that one setting from Edit's display preferences.

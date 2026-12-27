@@ -57,7 +57,6 @@ class ColorDisplaySettings : public QObject {
             return;
         }
         line=setting->resolve({});
-        line.notesFirst=root["durationNotesFirst"].toBool(false);
         const auto placement=root["markerWheel"].toInt(MarkerLine::Playhead);
         if(placement>=MarkerLine::Playhead && placement<=MarkerLine::Center)
             line.placement=MarkerLine::Placement(placement);
@@ -128,7 +127,6 @@ class ColorDisplaySettings : public QObject {
                                       {"markerInput",markerInput.json()},
                                       {"clipInput",clipInput.json()},
                                       {"markerDialogAfterSelection",dialogAfterSelection},
-                                      {"durationNotesFirst",next.notesFirst},
                                       {"markerLine",MarkerLineOverrides{next.visible,next.thickness,next.style,
                                                                          next.layer,next.tint,next.opacity}.json()}})
                 .toJson();
