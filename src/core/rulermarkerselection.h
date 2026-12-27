@@ -10,7 +10,9 @@ class RulerMarkerSelection {
 public:
     enum class Direction {Forward,Backward};
     static std::optional<Direction> direction(const QString &sources) {
-        for(const auto &source:sources.split(" | ")) {
+        const auto actions=sources.split(" | ");
+        for(auto it=actions.crbegin();it!=actions.crend();++it) {
+            const auto &source=*it;
             if(source=="timelineSelectClipsForwardSelectAllAfter" || source=="editSelectClipsSelectAllAfter")
                 return Direction::Forward;
             if(source=="timelineSelectClipsBackwardSelectAllBefore" || source=="editSelectClipsSelectAllBefore")

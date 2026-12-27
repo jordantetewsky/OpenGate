@@ -67,8 +67,13 @@ private:
         NativeEditMarkerText text;
         const auto cursor=NativeEditMarkerProjection(view).rulerCursor(timeline);
         const auto frames=text.rulerFrames();
-        if(!cursor || !frames)return clear();
+        if(!cursor || !frames) {
+            logEvent("marker-selection.unavailable",{{"cursor",bool(cursor)},{"ruler",bool(frames)}});
+            return clear();
+        }
         selection.select(timeline,side,*cursor,*frames);
+        logEvent("marker-selection.changed",{{"forward",side==RulerMarkerSelection::Direction::Forward},
+                 {"cursor",double(*cursor)},{"ruler",frames->size()},{"selected",selection.selected().size()}});
         changed();
     }
 };

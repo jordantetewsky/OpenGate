@@ -24,12 +24,25 @@ public:
     std::optional<qint64> rulerCursor(const QString &timeline) const {
         MarkerFrameAxis axis;
         const auto current=collect(timeline,&axis);
-        const auto cursor=current.playhead.intersected(current.tracks);
-        if(cursor.isEmpty() || !axis.valid)return {};
-        const auto x=cursor.boundingRect().center().x();
-        if(auto frame=axis.frame(x))return frame;
+        const auto x=rulerPlayhead(current.tracks);
+        if(!x || !axis.valid)return {};
+        if(auto frame=axis.frame(*x))return frame;
         // A lone point marker needs only an ordering comparison.
-        return x<=axis.x+.5?axis.origin:axis.origin+1;
+        return *x<=axis.x+.5?axis.origin:axis.origin+1;
+    }
+    std::optional<qreal> rulerPlayhead(const QRect &tracks) const {
+        if(!root->scene())return {};
+        std::optional<qreal> candidate;
+        // Scene order puts the foreground cursor ahead of track guides.
+        // A guide confined to the tracks cannot identify the ruler position.
+        for(auto *item:root->scene()->items()) {
+            if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
+            const auto bounds=project(item->sceneBoundingRect()).boundingRect();
+            if(!bounds.intersects(tracks))continue;
+            if(bounds.top()<tracks.top())return bounds.center().x();
+            if(!candidate)candidate=bounds.center().x();
+        }
+        return candidate;
     }
     QRegion playhead(const QList<QGraphicsItem *> &items) const {
         QRegion result;
