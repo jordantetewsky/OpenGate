@@ -5,6 +5,7 @@
 #include "../../core/pagecontext.h"
 #include "trackpadresolvecontext.h"
 #include "speededitorclipmotion.h"
+#include "nativetimelinezoom.h"
 
 namespace Unbound {
 // Supplies macOS native input/identity ports to the shared runtime coordinator.
@@ -38,7 +39,11 @@ public:
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
-        port.motion=[this](const QString &id,int steps,bool finish){return clipMotion.apply(id,steps,finish);};
+        port.motion=[this](const QString &id,int steps,bool finish) {
+            if(finish)zoomTarget=nullptr;
+            if(SpeedEditorDialCommands::zoom(id))return zoom(id,steps);
+            return clipMotion.apply(id,steps,finish);
+        };
         port.contexts=[this] {
             const auto page=context.page();
             const auto panel=context.panel();
@@ -75,6 +80,26 @@ protected:
         return false;
     }
 private:
+    QPointer<QWidget> zoomTarget;
+    QString zoom(const QString &id,int steps) {
+        if(context.page()!="edit")return "Open the Edit timeline to zoom.";
+        if(!zoomTarget) {
+            for(auto *view:context.timelineViews()) {
+                if(!view->isVisible())continue;
+                auto *surface=TimelineContentViewport::displayFor(view);
+                if(!surface || !surface->isVisible())continue;
+                if(zoomTarget)return "Focus one timeline to zoom.";
+                zoomTarget=surface;
+            }
+        }
+        if(!zoomTarget || !zoomTarget->isVisible())return "Focus the timeline to zoom.";
+        const int magnitude=qAbs(qBound(-30,steps,30));
+        const bool inward=id==SpeedEditorDialCommands::zoomIn ||
+                          (id==SpeedEditorDialCommands::zoomBoth && steps>0);
+        const auto center=zoomTarget->mapToGlobal(zoomTarget->rect().center());
+        NativeTimelineZoom::deliver(*zoomTarget,center,(inward?1:-1)*magnitude*4);
+        return {};
+    }
     SpeedEditorNativeRouting routing;
     TrackpadResolveContext context;
     SpeedEditorClipMotion clipMotion;

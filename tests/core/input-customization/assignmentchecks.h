@@ -106,7 +106,12 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
     if(const auto path=qEnvironmentVariable("OPENGATE_ASSIGNMENT_SNAPSHOT");!path.isEmpty())
         check(view.grab().save(path),"mapped keycap preview is captured for visual review");
     filter->setCurrentIndex(1);check(projection->rowCount(projection->index(0,0))==6,"Assigned filter uses device mappings");
-    filter->setCurrentIndex(2);check(projection->rowCount()==1 && projection->index(0,0).data()=="Speed Editor","Unassigned filter excludes device-bound commands and keeps unassigned native operations");filter->setCurrentIndex(0);
+    filter->setCurrentIndex(2);
+    check(projection->rowCount()==2 && projection->index(0,0).data()=="OpenGate UI" &&
+          projection->index(1,0).data()=="Speed Editor" && browser->revealCommand("timeline-zoom") &&
+          browser->commandLabel("timeline-zoom")=="Timeline Zoom",
+          "Unassigned keeps dial commands and native operations while excluding assigned commands");
+    filter->setCurrentIndex(0);
     check(owner->exportProfile(exportPath).isEmpty(),"assigned custom preset exports");
     QProcess restart;restart.start(QCoreApplication::applicationFilePath(),{"--verify-saved-profile",path,
         QString::fromLatin1(QJsonDocument(expected).toJson().toBase64())});
@@ -123,7 +128,8 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
         "device edits never mutate native keyboard bindings");
     group->child(0)->setData(group->child(1)->data(Qt::UserRole+10),Qt::UserRole+10);
     QApplication::processEvents();selectCommand(0);
-    check(!browser->assignmentAvailable() && !filter->isEnabled(),"ambiguous command identities disable assignment and filters without losing profiles");
+    check(browser->selectedCommand().isEmpty() && !filter->isEnabled() &&
+          browser->revealCommand("timeline-zoom"),"ambiguous native identities block native assignment but leave device commands available");
     source.clear();QApplication::processEvents();
     check(browser->selectedCommand().isEmpty() && !browser->choosingCommand() && savedGesture("cam_1","press")=="fixture.command.0",
         "native model reset cannot assign stale IDs or erase device bindings");

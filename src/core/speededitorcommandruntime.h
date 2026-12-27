@@ -3,6 +3,7 @@
 #include "speededitorprofiles.h"
 #include "speededitorruntimeadmission.h"
 #include "speededitorgesturesession.h"
+#include "speededitordialcommands.h"
 #include <chrono>
 #include "nativecommanddescriptors.h"
 #include "nativecommanddispatch.h"
@@ -148,8 +149,7 @@ private:
         return true;
     }
     static bool isMotion(const QString &id) {
-        return id=="vertical-drag-up" || id=="vertical-drag-down" || id=="speed-editor.native.move" ||
-               id=="horizontal-drag-left" || id=="horizontal-drag-right";
+        return SpeedEditorDialCommands::contains(id) || id=="speed-editor.native.move";
     }
     std::shared_ptr<SpeedEditorProfiles> profiles;
     Port port;
@@ -218,7 +218,7 @@ private:
                     bindings.insert(token,{entry.key,profile.value("id").toString(),control.logicalKey,catalog.commands.value(entry.press.commandId)});
                     bool jog=resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Mode;
                     for(const auto &ref:references) {
-                        if(ref.key==entry.key && (ref.gesture.startsWith("hold_") || ref.command=="speed-editor.native.move"))jog=true;
+                        if(ref.key==entry.key && (ref.gesture.startsWith("hold_") || isMotion(ref.command)))jog=true;
                         if(ref.modifier==entry.key && ref.key=="dial")jog=true;
                     }
                     mappings.append({control.logicalKey,control.selector,token,jog});break;

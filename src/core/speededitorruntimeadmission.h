@@ -2,6 +2,7 @@
 #pragma once
 #include "speededitorruntimebindings.h"
 #include "speededitorassignmentreferences.h"
+#include "speededitordialcommands.h"
 
 namespace Unbound {
 // Compiles a saved profile into eligibility for the verified whole-button input
@@ -47,7 +48,9 @@ public:
                     reject("physical-modifier-unverified","The modifier button is unavailable.",ref.gesture);
                 const auto binding=bindings.resolve(key,ref.gesture,ref.context.isEmpty()?QStringList{}:QStringList{ref.context},
                                                     ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});
-                if(!binding.commandContext.isEmpty())
+                if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
+                    reject("zoom-needs-hold","Assign Timeline Zoom to Hold.",ref.gesture);
+                else if(!binding.commandContext.isEmpty())
                     reject("native-command-context-unsupported","This native command requires a separate panel dispatcher.",ref.gesture);
                 else if(!binding.commandSupported)
                     reject("gesture-command-unavailable",SpeedEditorProfile::gestureLabel(ref.gesture)+" is unavailable: "+binding.reason,ref.gesture);
