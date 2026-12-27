@@ -353,6 +353,7 @@ int main(int argc,char **argv) {
     const auto exportPath=directory.filePath("Export.json");assert(settings->exportProfile(exportPath).isEmpty());
     Unbound::TrackpadPreferences imported(directory.filePath("ImportedSettings.json"));
     assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings && imported.value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
+    assert(!imported.value().enabled && imported.value().pinchZoom);
     QJsonObject paired;
     Bindings::assign(paired,3,"default","left",{{"type","none"}});
     Bindings::assign(paired,3,"default","counterclockwise",{{"type","move-clips"}});
