@@ -67,7 +67,7 @@ public:
     }
     void manager(QMenu &menu) {session.addManager(menu);}
     void promote(MarkerPaintLayer &layer,const MarkerProjection &marker,QPoint position) {
-        if(auto *box=open(layer,marker.anchor,{},marker.text.time))box->dropped(position);
+        open(layer,marker.anchor,{},marker.text.time,position);
     }
     void rulerMenu(QMenu &menu,MarkerPaintLayer &layer,const MarkerProjection &marker) {
         if(!marker.anchor.clip.isEmpty())return;
@@ -232,7 +232,7 @@ private:
         return marker;
     }
     MarkerBox *open(MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row,
-                    const QString &time={}) {
+                    const QString &time={},std::optional<QPoint> destination={}) {
         if(session.timeline()!=anchor.timeline || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return nullptr;
         const NativeEditMarkerText source;
         const auto marker=read(layer,anchor.frame,source);
@@ -250,7 +250,7 @@ private:
         bindIndex(*marker,source);
         if(!time.isEmpty())observed[anchor.frame]=time;
         const auto frame=anchor.frame;
-        auto *box=session.open(anchor,content(*marker,source.nominalRate()),layer.accent(*marker));
+        auto *box=session.open(anchor,content(*marker,source.nominalRate()),layer.accent(*marker),destination);
         occlusion(layer.current());
         session.setPaint(frame,layer.boxPaint(*marker));
         return box;

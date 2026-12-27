@@ -5,13 +5,12 @@
 #include "markerboxeditor.h"
 #include "colorpresetpaint.h"
 #include <QFrame>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
-#include <QStyle>
-#include <QStyleOptionSizeGrip>
 #include <QPainter>
 #include <QTextEdit>
 #include <QToolButton>
@@ -29,10 +28,8 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        QStyleOptionSizeGrip option;
-        option.initFrom(this);
-        option.corner=Qt::BottomRightCorner;
-        style()->drawControl(QStyle::CE_SizeGrip,&option,&painter,this);
+        painter.setPen(QColor(230,232,236,130));
+        for(int inset:{4,8,12})painter.drawLine(13-inset,13,13,13-inset);
     }
     void mousePressEvent(QMouseEvent *event) override {
         origin=event->globalPos();
@@ -66,17 +63,18 @@ public:
         setAttribute(Qt::WA_OpaquePaintEvent);
         setFocusPolicy(Qt::NoFocus);
         auto *layout=new QVBoxLayout(this);
-        layout->setContentsMargins(10,5,7,4);
-        layout->setSpacing(0);
+        layout->setContentsMargins(8,5,8,4);
+        layout->setSpacing(3);
         auto *bar=new QHBoxLayout;
         bar->setSpacing(1);
         layout->addLayout(bar);
         title=new QLabel(this);
         title->setObjectName("openGateMarkerBoxHandle");
         title->setTextFormat(Qt::PlainText);
-        title->setStyleSheet("color:#e4e5e8; background:transparent;");
+        title->setStyleSheet("color:#e4e5e8; background:transparent; padding-left:5px;");
         title->setMinimumWidth(12);
-        title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+        title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        title->setFixedHeight(24);
         title->setCursor(Qt::OpenHandCursor);
         title->installEventFilter(this);
         auto *close=new MarkerBoxControl(this,MarkerBoxControl::Close,"Close Marker Box");
@@ -91,11 +89,11 @@ public:
             place(checked?Placement::Pinned:Placement::Unpinned);
         });
         connect(above,&QToolButton::clicked,this,[this](bool checked){
-            if(checked)raise();
             if(mode==Placement::Floating) {
                 setWindowFlag(Qt::WindowStaysOnTopHint,checked);
                 show();
-            }
+            } else if(checked)raise();
+            else if(resized)resized();
         });
         auto *menu=new QMenu(this);
         menu->setProperty("unboundOwnMenu",true);
@@ -130,7 +128,7 @@ public:
         });
         body->viewport()->installEventFilter(this);
         body->viewport()->setCursor(Qt::OpenHandCursor);
-        body->setStyleSheet("QTextEdit { background:transparent; color:#f5f5f6; border:0; }");
+        body->setStyleSheet("QTextEdit { background:#191a1d; color:#f5f5f6; border:1px solid #101114; padding:3px; }");
         body->viewport()->setAutoFillBackground(false);
         body->setFocusPolicy(Qt::NoFocus);
         body->setAcceptRichText(false);
@@ -163,8 +161,9 @@ public:
         const auto text=content.display(fields);
         if(body->toPlainText()!=text)body->setPlainText(text);
         const auto time=content.timeRow(fields);
-        if(title->text()!=time)title->setText(time);
-        title->setToolTip(time);
+        const auto header=time.isEmpty()?content.text.name:time;
+        if(title->text()!=header)title->setText(header);
+        title->setToolTip(header);
     }
     void setPaint(const ColorPreset &paint) {
         if(swatch && *swatch==paint)return;
@@ -174,7 +173,8 @@ public:
     void attach(QWidget *surface,Placement next) {
         const auto size=this->size();
         const auto global=mapToGlobal({});
-        const auto flags=next==Placement::Floating?Qt::WindowFlags(Qt::Tool):Qt::WindowFlags(Qt::Widget);
+        auto flags=next==Placement::Floating?Qt::WindowFlags(Qt::Tool):Qt::WindowFlags(Qt::Widget);
+        if(next==Placement::Floating && above->isChecked())flags|=Qt::WindowStaysOnTopHint;
         auto *parent=next==Placement::Floating?surface->window():surface;
         if(parentWidget()!=parent || isWindow()!=(next==Placement::Floating)) {
             setParent(parent,flags);
@@ -183,19 +183,19 @@ public:
         }
         mode=next;
         pin->setChecked(next==Placement::Pinned);
-        if(next==Placement::Floating && above->isChecked())setWindowFlag(Qt::WindowStaysOnTopHint,true);
+        pin->setToolTip(next==Placement::Pinned?"Unpin from timecode":"Pin to timecode");
     }
+    bool keepAbove() const {return above->isChecked();}
     bool moving() const {return dragging;}
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.fillRect(rect(),QColor("#1f2025"));
         const auto brush=swatch?ColorPresetPaint{}.brush(*swatch,rect()):QBrush(color);
-        painter.setOpacity(.14);
+        painter.setOpacity(.16);
         painter.fillRect(rect(),brush);
         painter.setOpacity(1.);
-        painter.fillRect(QRect(0,0,2,height()),brush);
-        painter.fillRect(QRect(0,0,width(),2),brush);
+        painter.fillRect(QRect(0,0,3,height()),brush);
     }
     void resizeEvent(QResizeEvent *event) override {
         QFrame::resizeEvent(event);
@@ -209,7 +209,9 @@ protected:
         if(object!=title && (!body || object!=body->viewport()))return false;
         const auto type=event->type();
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
+            press.reset();
             dragging=false;
+            static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
             if(object==body->viewport() && commit) {
                 const bool notes=body->cursorForPosition(static_cast<QMouseEvent *>(event)->pos()).blockNumber()>0;
                 body->hide();
@@ -220,18 +222,25 @@ protected:
         if(type!=QEvent::MouseButtonPress && type!=QEvent::MouseMove && type!=QEvent::MouseButtonRelease)return false;
         auto *mouse=static_cast<QMouseEvent *>(event);
         if(type==QEvent::MouseButtonPress && mouse->button()==Qt::LeftButton) {
-            dragging=true;
-            clearMask();
-            offset=mouse->globalPos()-mapToGlobal({});
+            press=mouse->globalPos();
+            static_cast<QWidget *>(object)->setCursor(Qt::ClosedHandCursor);
+            offset=*press-mapToGlobal({});
             raise();
             return true;
         }
-        if(!dragging)return false;
+        if(!press)return false;
+        if(!dragging && (mouse->globalPos()-*press).manhattanLength()>=QApplication::startDragDistance()) {
+            dragging=true;
+            clearMask();
+        }
         const auto global=mouse->globalPos()-offset;
-        moveTo(isWindow()?global:parentWidget()->mapFromGlobal(global));
-        if(type==QEvent::MouseButtonRelease) {
+        if(dragging)moveTo(isWindow()?global:parentWidget()->mapFromGlobal(global));
+        if(type==QEvent::MouseButtonRelease && mouse->button()==Qt::LeftButton) {
+            press.reset();
+            const bool moved=dragging;
             dragging=false;
-            dropped(global);
+            static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
+            if(moved)dropped(global);
         }
         return true;
     }
@@ -247,6 +256,7 @@ private:
     QToolButton *above=nullptr;
     Placement mode=Placement::Pinned;
     QPoint offset;
+    std::optional<QPoint> press;
     bool dragging=false;
 public:
     void moveTo(QPoint next) {
