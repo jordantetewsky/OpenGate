@@ -79,7 +79,7 @@ static void exercise(bool scaled) {
     pointer(QEvent::MouseMove,last);
     pointer(QEvent::MouseButtonRelease,last);
     assert(selection.keys()==keys && !band->isVisible());
-    click(blank.center());
+    click({surface->width()-12,blank.center().y()});
     assert(selection.keys().isEmpty() && !input.active());
     click(first);
     click(last,Qt::ControlModifier);
