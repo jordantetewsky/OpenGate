@@ -50,12 +50,20 @@ class SpeedEditorNativeRoutingTests {
     }
     static void edge(int key,bool press) {
         MacSpeedEditorEvents::Frame f{};auto &s=R::state();
-        const auto &keys=speedEditorPairedKeys;
+        const auto &keys=speedEditorPhysicalKeys;
         const auto match=std::find_if(keys.begin(),keys.end(),[key](const auto &item){return item.logicalKey==key;});
         const int selector=match==keys.end()?0:match->selector;
         f.arguments[0]=address();f.arguments[1]=selector;f.arguments[2]=press?1:0;
         f.preserved[press?0:1]=reinterpret_cast<std::uintptr_t>(device.data());f.preserved[2]=key;f.preserved[3]=selector;
-        f.link=s.slide+(press?0x1009b399cULL:0x1009b0e48ULL);R::enqueue(f);
+        f.link=s.slide+(press?0x1009b399cULL:0x1009b0e48ULL);
+        if(match!=keys.end() && match->operation) {
+            f.arguments[1]=press?selector:306;
+            f.arguments[2]=match->operation;
+            f.link=s.slide+(press?0x1009b3e28ULL:0x1009b0ee0ULL);
+            put(device.data()+0xa0,press?match->operation:0);
+            put(device.data()+0xa4,press?key:0);
+        }
+        R::enqueue(f);
     }
     static void drain(int &selector,int &value) {R::dequeue(receiver.data(),&selector,&value,R::state().slide+0x1010cbfbcULL);}
 public:
@@ -88,14 +96,23 @@ public:
         drain(selector,value);
         check(selector==557 && value==-1,"unassigned direction passes through native jog");
         edge(7,false);drain(selector,value);
-        for(const auto &key:speedEditorPairedKeys) {
+        for(const auto &key:speedEditorPhysicalKeys) {
             reset();routing.publish({{key.logicalKey,key.selector,45}});
             edge(key.logicalKey,true);edge(key.logicalKey,false);drain(selector,value);
             CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
             const auto pair=routing.takeReady();
             check(selector==0 && pair.size()==2 && pair[0].value==1 && pair[1].value==0,
-                  "paired button owns both edges exactly once");
+                  "physical button owns both edges exactly once");
         }
+        reset();routing.publish({{11,298,47,true,true}});
+        edge(11,true);
+        turn.link=R::state().slide+0x1009b0c08ULL;
+        turn.arguments[1]=307;turn.arguments[2]=-5;turn.arguments[3]=0;R::enqueue(turn);
+        edge(11,false);drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto held=routing.takeReady();
+        check(held.size()==3 && held[0].value==1 && held[1].steps==-5 && held[2].value==0 &&
+              selector==0 && R::state().down.empty(),"Roll owns the transaction and preserves signed dial motion");
         reset();routing.publish({{5,312,51}});edge(5,true);drain(selector,value);routing.publish({{5,312,52}});edge(5,false);drain(selector,value);
         CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
         check(routing.takeReady().empty() && R::state().down.empty(),"profile switch drops old command while suppressing old release");

@@ -16,8 +16,8 @@ public:
     explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr)
         :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}) {
         SpeedEditorCommandRuntime::Port port;
-        for(const auto &control:speedEditorPairedKeys)
-            port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector});
+        for(const auto &control:speedEditorPhysicalKeys)
+            port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector,!control.operation});
         port.acquire=[this] {
             const auto result=routing.acquire();
             return result.ok?QString():QString::fromLatin1(result.reason);

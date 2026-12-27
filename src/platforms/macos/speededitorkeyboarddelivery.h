@@ -26,8 +26,8 @@ inline QString submitTap(int selector) {
     return {};
 }
 inline QString nativeTap(const QString &key) {
-    for(const auto &button:speedEditorPairedKeys)
-        if(key==QLatin1String(button.key))return submitTap(button.selector);
+    for(const auto &button:speedEditorPhysicalKeys)
+        if(!button.operation && key==QLatin1String(button.key))return submitTap(button.selector);
     return "Unknown Speed Editor button.";
 }
 inline QString invoke(const QString &id) {

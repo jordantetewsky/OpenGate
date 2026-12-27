@@ -17,7 +17,7 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;};
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
@@ -27,14 +27,15 @@ public:
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         ++s.epoch;s.mappings.clear();s.ready.clear();
         if(s.claimed && !s.accepting)return;
-        for(const auto &mapping:mappings) {
-            const auto &inventory=speedEditorPairedKeys;
+        for(auto mapping:mappings) {
+            const auto &inventory=speedEditorPhysicalKeys;
             const auto found=std::find_if(inventory.begin(),inventory.end(),[&](const auto &d){
                 return d.logicalKey==mapping.logicalKey && d.selector==mapping.selector;
             });
             if(!mapping.token || found==inventory.end() || s.mappings.count(mapping.logicalKey)) {
                 reject(s,"invalid-physical-mapping");return;
             }
+            mapping.operation=found->operation;
             s.mappings.emplace(mapping.logicalKey,mapping);
         }
         s.reason=s.mappings.empty()?"native-pass-through":"saved-mappings-published";
@@ -93,6 +94,7 @@ private:
     friend class SpeedEditorNativeRoutingTests;
     struct Sequence {
         Request request;std::uintptr_t receiver=0;std::atomic<bool> sourceComplete{false};bool queued=false;
+        int operation=0;
     };
     struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
     struct Tag {
@@ -305,8 +307,23 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const auto value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
         const bool clearsQueue=selector==0x70010000 && (std::uint32_t(value)&0x70010200U)==0x70010200U;
         const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
-        const bool trackedSelector=origin==MacSpeedEditorEvents::Origin::Press ||
+        const bool beginOperation=frame.link==s.slide+0x1009b3e28ULL;
+        const bool endOperation=frame.link==s.slide+0x1009b0ee0ULL && selector==306;
+        const bool trackedSelector=beginOperation || endOperation || origin==MacSpeedEditorEvents::Origin::Press ||
                                    origin==MacSpeedEditorEvents::Origin::Release;
+        if(origin==MacSpeedEditorEvents::Origin::HeldDial && selector==307 && coalesce==0 && !s.down.empty()) {
+            const auto device=frame.preserved[2];
+            for(const auto &held:s.down) {
+                const auto &active=held.second;
+                if(held.first.first!=device || !active->operation || active->receiver!=receiver)continue;
+                if(s.accepting && active->request.epoch==s.epoch && value) {
+                    const auto mapping=s.mappings.find(active->request.logicalKey);
+                    if(mapping!=s.mappings.end() && (value<0?mapping->second.left:mapping->second.right))
+                        queue(s,active,2,now(),value);
+                }
+                return;
+            }
+        }
         if(s.accepting && selector==557 && coalesce==1 && MacSpeedEditorEvents::origin(frame.link,s.slide)==MacSpeedEditorEvents::Origin::Dial) {
             const auto device=frame.preserved[2];int mode=0;
             if(speedEditorDevice(s,device) && read(device+0x90,mode) && mode==1) {
@@ -326,23 +343,29 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
             reinterpret_cast<void (*)(void *,int,int,int)>(s.originalEnqueue)(reinterpret_cast<void *>(receiver),selector,value,coalesce);
             return;
         }
-        const bool press=origin==MacSpeedEditorEvents::Origin::Press && value==1;
-        const bool release=origin==MacSpeedEditorEvents::Origin::Release && value==0;
+        const bool press=beginOperation || (origin==MacSpeedEditorEvents::Origin::Press && value==1);
+        const bool release=endOperation || (origin==MacSpeedEditorEvents::Origin::Release && value==0);
         const auto device=frame.preserved[press?0:1];const auto key=int(frame.preserved[2]);
         physical={device,std::uintptr_t(key)};
         std::shared_ptr<Sequence> sequence;
         const bool valid=receiverValid(s,receiver);
-        if(valid && coalesce==0 && (press || release) && int(frame.preserved[3])==selector) {
+        const bool operation=beginOperation || endOperation;
+        if(valid && coalesce==0 && (press || release) && (operation || int(frame.preserved[3])==selector)) {
             if(release) {
                 const auto down=s.down.find(physical);
-                if(down!=s.down.end()) {sequence=down->second;s.down.erase(down);}
+                if(down!=s.down.end() && down->second->operation==(operation?value:0)) {
+                    sequence=down->second;
+                    s.down.erase(down);
+                }
             } else if(s.down.count(physical)) {
                 sequence=s.down.find(physical)->second;
             } else if(s.accepting) {
                 const auto mapping=s.mappings.find(key);
-                int held=0;std::uint64_t pressed=0;
+                int held=0,owner=0;std::uint64_t pressed=0;
                 if(mapping!=s.mappings.end() && mapping->second.selector==selector && speedEditorDevice(s,device) &&
-                   read(device+0xa0,held) && !held && read(device+0x88,pressed) &&
+                   mapping->second.operation==(operation?value:0) && read(device+0xa0,held) &&
+                   held==mapping->second.operation && (!operation || (read(device+0xa4,owner) && owner==key)) &&
+                   read(device+0x88,pressed) &&
                    (!pressed || std::count_if(s.down.begin(),s.down.end(),[device](const auto &entry){
                        return entry.first.first==device;
                    })==int(pressed))) {
@@ -353,6 +376,7 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                     CFRunLoopRef nativeLoop=nullptr;
                     if(read(manager+0xa8,nativeLoop) && nativeLoop && nativeLoop==CFRunLoopGetCurrent()) {
                         sequence=std::make_shared<Sequence>();
+                        sequence->operation=mapping->second.operation;
                         sequence->request={mapping->second.token,key,device,s.epoch};sequence->receiver=receiver;
                         if(sourceCompletion(nativeLoop,sequence)) {
                             s.down.emplace(physical,sequence);newDown=true;s.failure="";s.reason="native-routing-active";
@@ -428,10 +452,11 @@ inline void SpeedEditorNativeRouting::dequeue(void *object,int *selector,int *va
                 reject(s,"native-queue-provenance-mismatch");return;
             }
             if(tag.hasNativeContribution) {*value=tag.nativeContribution;return;}
-            if((*value==1 && !tag.sequence->queued) || (*value==0 && tag.sequence->queued)) {
+            const bool down=tag.sequence->operation?*selector!=306:*value==1;
+            if(!down || !tag.sequence->queued) {
                 tag.sequence->queued=true;
                 if(caller==s.slide+0x1010cbfbcULL && tag.sequence->request.epoch==s.epoch && s.accepting) {
-                    queue(s,tag.sequence,*value,tag.time);
+                    queue(s,tag.sequence,down?1:0,tag.time);
                 } else if(caller!=s.slide+0x1010cbfbcULL)reject(s,"native-consumer-unverified");
             }
             // Consume exactly the owned original node, then obtain a genuine
