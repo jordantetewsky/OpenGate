@@ -21,9 +21,8 @@ public:
         return values.size()==2?values:QStringList{};
     }
     static bool apply(QWidget &dialog,const MarkerText &before,const MarkerText &next) {
-        auto *name=dialog.findChild<QLineEdit *>("m_MarkerNameValueEdit");
         auto *footer=dialog.findChild<QWidget *>("framePopupBtns");
-        if(!name || !footer || name->text()!=before.name || next.name.size()>name->maxLength())return false;
+        if(!footer)return false;
         auto *remove=footer->findChild<QAbstractButton *>("m_DeleteButton");
         if(!remove)return false;
         QAbstractButton *done=nullptr;
@@ -32,7 +31,13 @@ public:
             if(done)return false;
             done=button;
         }
-        if(!done || !done->isEnabled())return false;
+        if(!done || !done->isEnabled() || !synchronize(dialog,before,next))return false;
+        done->click();
+        return true;
+    }
+    static bool synchronize(QWidget &dialog,const MarkerText &before,const MarkerText &next) {
+        auto *name=dialog.findChild<QLineEdit *>("m_MarkerNameValueEdit");
+        if(!name || name->text()!=before.name || next.name.size()>name->maxLength())return false;
         const auto rich=dialog.findChildren<QTextEdit *>();
         const auto plain=dialog.findChildren<QPlainTextEdit *>();
         if(before.notes!=next.notes) {
@@ -49,7 +54,6 @@ public:
             name->selectAll();
             name->insert(next.name);
         }
-        done->click();
         return true;
     }
 };

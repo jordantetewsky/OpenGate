@@ -63,9 +63,16 @@ int main(int argc,char **argv) {
     auto *name=box->findChild<QLineEdit *>("openGateMarkerName");
     assert(name && name->isVisible());
     name->setText("Inline");
+    auto *notes=box->findChild<QTextEdit *>("openGateMarkerNotes");
+    notes->setPlainText("This note needs");
+    notes->insertPlainText(" to go through");
+    assert(box->draft() && box->draft()->second.notes==notes->toPlainText());
+    assert(text->toPlainText().contains(notes->toPlainText()));
+    assert(saved==MarkerText{});
     QKeyEvent accept(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
     app.sendEvent(name,&accept);
     assert(saved.name=="Inline" && text->isVisible());
+    assert(saved.notes==notes->toPlainText() && !box->draft());
     auto changed=content;
     changed.text.name="Renamed";
     session.update(100,changed,Qt::red);

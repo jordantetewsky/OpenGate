@@ -337,7 +337,7 @@ private:
     }
     void prepareDialog(QWidget &dialog) {
         auto *source=palette?palette():nullptr;
-        if(!source || !activeView || !activeView->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return;
+        if(!activeView || !activeView->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return;
         const auto timeline=MacNativeMarkerIdentity::timeline();
         if(timeline.isEmpty())return;
         const auto target=clickAge.isValid() && clickAge.elapsed()<500 && clicked ? clicked :
@@ -348,17 +348,32 @@ private:
             return;
         }
         if(boxes.contains(target->anchor))boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
+        if(auto *box=boxes.placement().boxAt(target->anchor.frame);box && boxes.contains(target->anchor)) {
+            if(auto draft=box->draft()) {
+                // An ordinary ruler double-click can open the native editor
+                // during an inline edit. Transfer the text before focus loss
+                // can schedule a second dialog or a second history entry.
+                const auto anchor=target->anchor;
+                box->finishEdit(false);
+                QTimer::singleShot(0,this,[this,window=QPointer<QWidget>(&dialog),anchor,draft]{
+                    if(!window || !window->isVisible() || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+                    const bool applied=NativeMarkerBoxEdit::synchronize(*window,draft->first,draft->second);
+                    logEvent("marker-box.native-sync",{{"applied",applied}});
+                });
+            }
+        }
         if(pendingEdit && pendingEdit->anchor.timeline==timeline && pendingEdit->anchor.key()==target->anchor.key()) {
             const auto draft=*pendingEdit;
             pendingEdit.reset();
             QTimer::singleShot(0,this,[this,window=QPointer<QWidget>(&dialog),draft]{
-                if(!window || !window->isVisible() || !boxes.contains(draft.anchor) ||
+                if(!window || !window->isVisible() ||
                    MacNativeMarkerIdentity::timeline()!=draft.anchor.timeline)return;
                 const bool applied=NativeMarkerBoxEdit::apply(*window,draft.before,draft.next);
                 logEvent("marker-box.inline-edit",{{"applied",applied}});
                 schedule(true);
             });
         }
+        if(!source)return;
         const auto *record=records.find(target->anchor,target->native);
         NativeMarkerDialog::attach(dialog,*source,record?record->paint.id:QString{},
             [owner=QPointer<NativeMarkerPaint>(this),view=activeView,anchor=target->anchor](const ColorPreset &paint){

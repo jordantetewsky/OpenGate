@@ -144,6 +144,7 @@ public:
         body->setMinimumSize(0,0);
         layout->addWidget(body,1);
         editor=new MarkerBoxEditor(this);
+        editor->changed=[this](const MarkerText &text){content.text=text;refreshFields();};
         editor->done=[this]{body->show();refreshFields();};
         editor->commit=[this](const MarkerText &before,const MarkerText &next){commit(before,next);};
         layout->addWidget(editor,1);
@@ -152,6 +153,7 @@ public:
         layout->addWidget(grip,0,Qt::AlignRight);
     }
     void showContent(const MarkerBoxContent &next,const QColor &accent) {
+        if(editor->draft() && next.text==editor->draft()->first)return;
         if(color==accent && content.text==next.text && content.columns==next.columns)return;
         content=next;
         refreshFields();
@@ -208,6 +210,8 @@ public:
         pin->setToolTip(next==Placement::Pinned?"Unpin from timecode":"Pin to timecode");
     }
     bool keepAbove() const {return above->isChecked();}
+    auto draft() const {return editor->draft();}
+    void finishEdit(bool save) {editor->finish(save);}
     bool moving() const {return dragging;}
 protected:
     void paintEvent(QPaintEvent *) override {

@@ -25,6 +25,7 @@ public:
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame);}
+    MarkerBox *boxAt(qint64 frame) const {return entries.value(frame).box.data();}
     QList<qint64> savedFrames() const {return pending.keys();}
     bool dragging() const {
         for(const auto &entry:entries)if(entry.box && entry.box->moving())return true;
@@ -125,6 +126,7 @@ public:
     }
     QList<qint64> frames() const {return entries.keys();}
     void remove(qint64 frame) {
+        if(auto *box=boxAt(frame))box->finishEdit(true);
         pending.remove(frame);
         const auto item=entries.take(frame);
         if(item.box) {
