@@ -6,7 +6,7 @@
 #include "nativemarkerboxes.h"
 #include "trackpadclipdragtarget.h"
 #include "../../core/timelineclipdisplacement.h"
-#include <QScopedValueRollback>
+#include "../../core/rulerdraginput.h"
 #include <algorithm>
 
 namespace Unbound {
@@ -17,17 +17,17 @@ class NativeRulerMarkerDrag : public QObject {
 public:
     NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store,NativeMarkerBoxes &boxes)
         :selection(selection),store(store),boxes(boxes) {}
-    void cancel() {drag.reset();}
+    void cancel() {drag.reset();input=RulerDragInput{};}
     bool active() const {return drag.has_value();}
     int project(MarkerPresentation &current,const QString &timeline) const {
-        if(!drag || !drag->started || timeline!=drag->timeline)return 0;
+        if(!drag || !input.preview() || timeline!=drag->timeline)return 0;
         for(auto &marker:current.markers) {
             if(marker.anchor.clip.isEmpty() && drag->frames.contains(marker.anchor.frame))
-                marker.translatePreview(drag->offset,current.tracks);
+                marker.translatePreview(input.preview(),current.tracks);
         }
-        return drag->offset;
+        return input.preview();
     }
-    bool forwarding() const {return dispatching;}
+    bool forwarding() const {return input.forwarding();}
     bool press(QGraphicsView *view,QWidget *receiver,QMouseEvent &event,bool fromMarker=false) {
         cancel();
         if(!view || selection.selected().isEmpty() || event.modifiers()!=Qt::NoModifier)return false;
@@ -60,58 +60,31 @@ public:
             logEvent("marker-selection.drag-unavailable",{{"clips",clips.size()},{"positions",before.size()}});
             return false;
         }
-        drag=Drag{view,receiver,point,timeline,selection.selected(),std::move(targets),TimelineClipDisplacement(before)};
+        drag=Drag{view,timeline,selection.selected(),std::move(targets),TimelineClipDisplacement(before)};
         logEvent("marker-selection.drag-begin",{{"clips",clips.size()},{"markers",drag->frames.size()},{"ruler",fromMarker}});
-        if(fromMarker)drag->clipPress=target.global;
-        else {
-            // Preserve the original native press, including device and source.
-            // The presentation router can send nested presses to the viewport.
-            QScopedValueRollback<bool> guard(dispatching,true);
-            QApplication::sendEvent(receiver,&event);
-        }
+        input.begin(receiver,event,fromMarker?std::optional<QPoint>(target.global):std::nullopt);
         return true;
     }
     bool motion(QWidget *receiver,const QMouseEvent &event) {
-        if(!drag || drag->receiver!=receiver || !(event.buttons()&Qt::LeftButton))return false;
-        const auto offset=event.pos()-drag->press;
-        if(!drag->started) {
-            if(offset.manhattanLength()<QApplication::startDragDistance())return drag->clipPress.has_value();
-            drag->started=true;
-            if(drag->clipPress)send(receiver,QEvent::MouseButtonPress,*drag->clipPress);
-        }
-        if(!drag)return false;
-        drag->offset=offset.x();
-        if(!drag->clipPress)return false;
-        send(receiver,QEvent::MouseMove,*drag->clipPress+QPoint(offset.x(),0));
-        return true;
+        return drag && input.motion(receiver,event);
     }
     bool release(QWidget *receiver,QMouseEvent &event) {
-        if(!drag || receiver!=drag->receiver)return false;
+        if(!drag || !input.owns(receiver))return false;
         const auto start=std::exchange(drag,{});
-        if(start->clipPress && !start->started)return true;
-        const auto deliver=[&]{
-            if(start->clipPress)
-                send(receiver,QEvent::MouseButtonRelease,*start->clipPress+QPoint(event.pos().x()-start->press.x(),0));
-            else {
-                QScopedValueRollback<bool> guard(dispatching,true);
-                QApplication::sendEvent(receiver,&event);
-            }
-        };
-        const bool valid=start->view && (event.pos()-start->press).manhattanLength()>=QApplication::startDragDistance() &&
-                         start->timeline==MacNativeMarkerIdentity::timeline();
+        const bool valid=start->view && input.moved(event) && start->timeline==MacNativeMarkerIdentity::timeline();
         const auto binding=valid?NativeRulerMarkerMove::binding():std::nullopt;
         if(!binding) {
-            if(start->clipPress)deliver();
-            return start->clipPress.has_value();
+            input.release(event);
+            return true;
         }
         MacNativeHistory::HistoryCompound compound(*binding);
         if(!compound.begin("OpenGateMoveClipsAndMarkers","Move Clips and Markers")) {
-            if(start->clipPress)deliver();
-            return start->clipPress.has_value();
+            input.release(event);
+            return true;
         }
         // Deliver the original release once inside the compound. Clear the
         // pending drag before dispatch so the nested event cannot open it again.
-        deliver();
+        input.release(event);
         const auto delta=displacement(*start);
         const bool applied=delta && (!*delta || (NativeRulerMarkerMove::move(start->timeline,start->frames,*delta) &&
                                                 submit(compound,*start,*delta,*binding)));
@@ -125,29 +98,16 @@ public:
 private:
     struct Drag {
         QPointer<QGraphicsView> view;
-        QPointer<QWidget> receiver;
-        QPoint press;
         QString timeline;
         QSet<qint64> frames;
         QVector<MacClipColor::Target> targets;
         TimelineClipDisplacement clips;
-        std::optional<QPoint> clipPress{};
-        bool started=false;
-        int offset=0;
     };
     NativeRulerMarkerSelection &selection;
     MarkerPaintStore &store;
     NativeMarkerBoxes &boxes;
     std::optional<Drag> drag;
-    bool dispatching=false;
-    void send(QWidget *receiver,QEvent::Type type,QPoint global) {
-        const auto local=receiver->mapFromGlobal(global);
-        QMouseEvent event(type,local,receiver->window()->mapFromGlobal(global),global,
-                          type==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton,
-                          type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
-        QScopedValueRollback<bool> guard(dispatching,true);
-        QApplication::sendEvent(receiver,&event);
-    }
+    RulerDragInput input;
     static TimelineClipDisplacement::Positions positions(const QVector<MacClipColor::Target> &targets) {
         TimelineClipDisplacement::Positions result;
         for(const auto &target:targets) {

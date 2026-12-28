@@ -6,6 +6,7 @@
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "../../../src/platforms/macos/nativerulermarkerselection.h"
 #include "../../../src/platforms/macos/nativerulermarkerdrag.h"
+#include "../../../src/core/timelineinputrouter.h"
 #include "../../../src/platforms/macos/nativefairlightmarkerprojection.h"
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include "../../../src/core/markerhover.h"
@@ -106,6 +107,47 @@ static void markerFields() {
     }
 }
 
+static void mixedDragInput() {
+    QWidget surface,native;
+    surface.resize(600,300);
+    native.resize(300,150);
+    TimelineInputRouter router(&surface,&native,[](QPointF pos){return pos/2;},[]{return 2.;});
+    for(const bool fromMarker:{false,true})for(const bool move:{false,true}) {
+        RulerDragInput input;
+        QVector<QEvent::Type> events;
+        QVector<QPointF> positions;
+        router.beforePointer=[&](const QMouseEvent &event,QPointF pos){
+            if(event.type()!=QEvent::MouseMove)assert(input.forwarding());
+            if(event.type()==QEvent::MouseButtonPress) {
+                QMouseEvent nested(QEvent::MouseButtonPress,QPointF(5,5),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+                QApplication::sendEvent(&native,&nested);
+                assert(input.forwarding() && input.owns(&surface));
+            }
+            events.append(event.type());
+            positions.append(pos);
+        };
+        const QPoint origin=fromMarker?QPoint(30,12):QPoint(100,80);
+        const auto global=surface.mapToGlobal(origin);
+        QMouseEvent press(QEvent::MouseButtonPress,origin,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        input.begin(&surface,press,fromMarker?std::optional<QPoint>(surface.mapToGlobal({100,80})):std::nullopt);
+        assert(input.owns(&surface) && !input.forwarding());
+        if(move) {
+            const QPoint delta(42,0);
+            QMouseEvent motion(QEvent::MouseMove,origin+delta,global+delta,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+            if(!input.motion(&surface,motion))QApplication::sendEvent(&surface,&motion);
+            assert(input.preview()==42);
+        }
+        const auto end=origin+QPoint(move?42:0,0);
+        QMouseEvent release(QEvent::MouseButtonRelease,end,surface.mapToGlobal(end),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+        assert(input.moved(release)==move);
+        input.release(release);
+        assert(!input.owns(&surface));
+        if(!move && fromMarker){assert(events.isEmpty());continue;}
+        assert(events.size()==(move?3:2));
+        assert(events.first()==QEvent::MouseButtonPress && events.last()==QEvent::MouseButtonRelease);
+        assert(positions.first()==QPointF(50,40) && positions.last()==QPointF(move?71:50,40));
+    }
+}
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
     QTemporaryDir temp;
@@ -113,6 +155,7 @@ int main(int argc,char **argv) {
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",temp.filePath("display.json").toUtf8());
     qputenv("OPENGATE_MARKER_DIALOG_FILE",temp.filePath("dialog.json").toUtf8());
     markerFields();
+    mixedDragInput();
     MarkerPaintStore store(temp.path());
     {
         QGraphicsScene scene;
