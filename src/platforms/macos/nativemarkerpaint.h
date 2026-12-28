@@ -186,15 +186,14 @@ protected:
             rulerDrag.cancel();
             if(auto *view=editView(widget)) {
                 const auto surface=NativeEditMarkerProjection(view).surface();
-                if(layer && layer->parentWidget()==surface) {
+                if(layer && layer->parentWidget()==surface && widget==surface) {
                     const auto *press=static_cast<QMouseEvent *>(event);
-                    const auto marker=layer->markerAt(press->globalPos());
+                    const auto marker=layer->markerAt(surface->mapToGlobal(press->pos()));
                     if(marker && rulerSelection.contains(marker->anchor) &&
                        rulerDrag.press(view,widget,*press,true))return true;
                     if(rulerSelection.press(*press,marker,layer->current()))return true;
                     if(!marker)rulerDrag.press(view,widget,*press);
-                    if(marker)move.begin(layer->current(),*marker,layer->mapFromGlobal(
-                        static_cast<QMouseEvent *>(event)->globalPos()).x());
+                    if(marker)move.begin(layer->current(),*marker,press->pos().x());
                 }
             }
         }

@@ -126,10 +126,7 @@ int main(int argc,char **argv) {
         MarkerPaintLayer layer(view.viewport(),store);
         auto initial=projection.collect("timeline");
         assert(!initial.playhead.isEmpty());
-        auto *guide=scene.addRect(500,50,2,350,Qt::NoPen,Qt::white);
-        guide->setZValue(10);
-        assert(projection.rulerPlayhead(QRect(80,40,720,380))==101);
-        delete guide;
+        assert(!NativeEditTiming::playhead(&view));
         layer.present(initial);
         cursor->moveBy(30,0);
         const auto next=projection.playhead(scene.items());
@@ -288,23 +285,34 @@ int main(int argc,char **argv) {
         assert(selection.selected().isEmpty());
     }
     {
-        QGraphicsScene scene;
-        auto *first=scene.addWidget(new QWidget);
-        auto *second=scene.addWidget(new QWidget);
-        MarkerFrameAxis before,after;
-        before.observe(100,120,101,200);
-        after.observe(100,80,101,200);
-        TimelineClipDisplacement motion({{first,{},QRectF(150.6,50,75,35)},
-                                          {second,{},QRectF(200.4,85,60,35)}},before);
-        TimelineClipDisplacement::Positions moved{{second,{},QRectF(180.4,85,60,35)},
-                                                   {first,{},QRectF(130.6,50,75,35)}};
-        assert(motion.measure(moved,after)==10);
-        moved[0].bounds.translate(-40,0);
-        assert(!motion.measure(moved,after));
-        moved[1].bounds.translate(-40,0);
-        assert(motion.measure(moved,after)==-10);
-        moved[1].bounds.setWidth(85);
-        assert(!motion.measure(moved,after));
+        const NativeEditTiming::Position playhead{4018,0};
+        assert(playhead.whole()==4018);
+        assert((!NativeEditTiming::Position{-1,0}.whole()));
+        assert((!NativeEditTiming::Position{4018,2}.whole()));
+        RulerMarkerSelection selection;
+        const QSet<qint64> ruler{200,1700,4017,4018,4020,8000};
+        for(double zoom:{.125,1.,8.}) {
+            MarkerFrameAxis axis;
+            axis.observe(1700,zoom*50,20,zoom*19);
+            selection.select("timeline",RulerMarkerSelection::Direction::Backward,*playhead.whole(),ruler);
+            assert((selection.selected()==QSet<qint64>{200,1700,4017}));
+            selection.select("timeline",RulerMarkerSelection::Direction::Forward,*playhead.whole(),ruler);
+            assert((selection.selected()==QSet<qint64>{4018,4020,8000}));
+        }
+        TimelineClipDisplacement motion({{"first",{100,75,0,0}},{"second",{250,60,.25,.5}}});
+        TimelineClipDisplacement::Positions moved{{"second",{260,60,.25,.5}},{"first",{110,75,0,0}}};
+        assert(motion.measure(moved)==10);
+        moved["first"].start-=20;
+        assert(!motion.measure(moved));
+        moved["second"].start-=20;
+        assert(motion.measure(moved)==-10);
+        moved["first"].duration=85;
+        assert(!motion.measure(moved));
+        moved["first"].duration=75;
+        moved["second"].startFraction=.5;
+        assert(!motion.measure(moved));
+        moved.remove("second");
+        assert(!motion.measure(moved));
     }
     std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover, native swatch spacing and ruler selection.");
 }

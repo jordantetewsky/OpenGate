@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeeditmarkerprojection.h"
+#include "nativeedittiming.h"
 #include "../../core/rulermarkerselection.h"
 #include "../../core/nativecommandactivity.h"
 #include <QMouseEvent>
@@ -38,7 +39,7 @@ public:
         if(!view)return false;
         if(hit && hit->anchor.timeline!=MacNativeMarkerIdentity::timeline())return false;
         const NativeEditMarkerProjection edit(view);
-        const auto at=edit.surface()->mapFromGlobal(event.globalPos());
+        const auto at=event.pos();
         const bool inTracks=current.tracks.contains(at);
         if(inTracks && !hit && !current.clips.contains(at) &&
            (event.modifiers()==Qt::NoModifier || event.modifiers()==Qt::ShiftModifier)) {
@@ -55,7 +56,7 @@ public:
     void release(QWidget *receiver,const QMouseEvent &event,const MarkerPresentation &current) {
         if(!band || receiver!=band->surface || event.button()!=Qt::LeftButton)return;
         const auto start=std::exchange(band,{});
-        const auto at=receiver->mapFromGlobal(event.globalPos());
+        const auto at=event.pos();
         if((at-start->point).manhattanLength()<QApplication::startDragDistance())return;
         const auto timeline=MacNativeMarkerIdentity::timeline();
         if(timeline.isEmpty())return;
@@ -85,7 +86,7 @@ private:
         const auto timeline=MacNativeMarkerIdentity::timeline();
         if(timeline.isEmpty())return clear();
         NativeEditMarkerText text;
-        const auto cursor=NativeEditMarkerProjection(view).rulerCursor(timeline);
+        const auto cursor=NativeEditTiming::playhead(view);
         const auto frames=text.rulerFrames();
         if(!cursor || !frames) {
             logEvent("marker-selection.unavailable",{{"cursor",bool(cursor)},{"ruler",bool(frames)}});
