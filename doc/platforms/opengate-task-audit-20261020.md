@@ -1,3 +1,37 @@
+## December 28 marker identity candidate f8d39f75
+
+Built locally on integration/dec28-marker-identity-candidate. Both binaries
+contain arm64 and x86_64. Strict signature and bootstrap checks passed.
+Widget SHA-256
+`b2f85f80d1a1a620cb20fd86b16e1fdd31f2841f61c41821356db7522c370c83`.
+Installed version 755c7312, rollback a4b954b9. No installation, push, merge
+to main or publication. This candidate includes d983503d.
+
+The 21.1.1 ARM64 native marker move at 0x1053cacc4 uses the tag copy path
+through 0x1053cfe38. The copy at 0x10011e378 includes an independent string
+at payload offset 0x98. The native string copy at 0x100158c94 reads the size
+at 0x2c. NativeEditMarkerText now uses the payload address instead of the
+map entry address and compares a digest of that copied string in memory on
+the verified baseline. Its semantics, uniqueness and survival across live
+ripple edits are unverified. No native fields are written.
+
+The marker fixture passed with distinct copied strings and different map
+entries, swapped positions, a stationary prefix and a shifted suffix,
+and the 108-frame ripple example. Ambiguous matches leave the saved metadata
+intact. This can leave the box and paint at their old positions until a
+later unambiguous state. The live marker, paint and box fixtures passed.
+The shared changes were exercised on macOS. Native keyboard assignment,
+ordinary-launch hotkeys, command submenu, native entry, GPU paint, physical
+input, history and actual timeline response remain live checks as below.
+
+The 11:10:03 recording shows two native timelines at 00:36, a single source
+view after switching to OpenGate at 00:39, and a new tab at 00:41. The binary
+exposes btnAddNewTimelineView, btnCloseTimelineView, timelineViewsSplitter,
+and a separate AddTab control. The existing scaling fixture covers two views.
+TimelineAttachedPresentation tracks a single tab holder and native motion
+routing can decline a two-view target. The proposed layout options and
+cross-timeline dragging are a separate design discussion.
+
 ## December 28 live marker candidate d983503d
 
 Built locally on integration/dec28-live-marker-candidate. Both Mac binaries

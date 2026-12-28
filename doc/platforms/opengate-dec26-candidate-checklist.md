@@ -170,7 +170,7 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   both layouts. Verify smooth playback, playhead painting, page return and
   the full native-entry flow with a disposable project.
 
-## 11. December 28 candidate d983503d
+## 11. December 28 candidate f8d39f75
 
 - [ ] **11a** On a disposable copy of the project, ripple-delete 108 frames
   before Visual. Check the marker at 00:01:56:06 and Undo back to 00:02:00:18
@@ -198,6 +198,10 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   before release, after release, after one Undo and after one Redo.
   Repeat with a mouse trim and a menu ripple delete. Check the native history
   for a single step and repeat with Ripple Timeline Markers off.
+- [ ] **11g** Give identical native markers distinct OpenGate colors and
+  box placements. Ripple-delete across an earlier stationary marker. Check
+  the resulting positions and metadata, then Undo and Redo. Repeat with
+  reordered, duplicated and copied markers. Verify the same result on reload.
 
 
 ## Evidence log
