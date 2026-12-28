@@ -228,7 +228,26 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   147%. Check both active panes and the ordinary keyboard and command menu
   paths. Repeat section 11 for marker behavior.
 
+## 13. December 28 candidate 722ded4e
+
+- [ ] **13a** Drag the track header slowly, then rapidly in both directions.
+  Check newly exposed clips during movement, final width on release, scroll
+  controls, narrow layouts and the same width on sibling timelines. Reopen
+  the workspace and confirm the saved width.
+- [ ] **13b** Compare 100% and 300% with section 12. Record movement and
+  release separately for the header and panel divider. Check clip dragging
+  and native playback on the same project.
+- [ ] **13c** With all-track ruler selection enabled, test both directions
+  with a point and a duration marker. Record actual clipboard membership,
+  deletion and ripple behavior separately. Check one Undo and Redo for
+  each edit, including custom paint and marker boxes.
+
 ## Evidence log
+
+- Local build 722ded4e reduced header motion p95 from 34.4 to 9.9 ms at
+  100%. Release took 28.9 ms. The [audit](opengate-task-audit-20261020.md)
+  records the remaining drag and resize costs and the mixed edit gaps.
+
 
 - Local Mac build 24bdbba7 passed signature and bootstrap checks. The new
   fixtures checked single-tab pane placement, project isolation and narrow

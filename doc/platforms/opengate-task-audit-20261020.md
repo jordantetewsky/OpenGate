@@ -1,3 +1,46 @@
+## December 28 track-header candidate 722ded4e
+
+Built and signed on integration/dec28-timeline-snap. Both binaries passed
+strict signature and bootstrap checks. The arm64 and x86_64 bundle is retained
+in build/macos/candidates/722ded4e. Widget SHA-256
+`e7bd4f6521e051455f69adbad58b1c9ca765d05ab3d04d867662dc08a813ced3`.
+Installed 755c7312, rollback a4b954b9. No installation, push, main merge or
+publication. Retained 24bdbba7 and standalone marker candidate 33dc51e0.
+
+The track-header divider now applies the last pointer coordinate and finishes
+once on release or loss of grab. TimelineContentViewport remaps the retained
+frame during the drag and commits native geometry at the end. A long expansion
+can still trigger an earlier native resize. TimelineContentScale updates the
+other views without configuring the originating pane twice. The viewport test
+covered final position, one save, loss of grab, input, native return and stacked
+views. Six cursor checks failed initially. The isolated rerun passed. Native-entry
+returned zero failures with inactive QPainter warnings. Native preview, both
+trackpad drag directions and marker ripple fixtures passed.
+
+The identical 40-move header fixture at 100% measured 34.436 ms p95 and 40
+native resizes on 24bdbba7. On 722ded4e it measured 9.932 ms p95 and zero
+native resizes during movement. One release including final grab took 28.933 ms.
+The managed panel divider measured 11.782 ms p95 during movement and 29.216 ms
+on release. The paint-only drag kept 20/20 samples current at five scales.
+At 300% drag p95 reached 53.568 ms and resize peaked at 176.586 ms. General
+resize and drag still exceed the 16.7 ms target. The 100% diagnostic observed
+two captures of 740 clips per resize. Deferring presentation and ignoring empty
+Qt scene notifications failed to improve those timings and were reverted.
+
+Entry contract 1–5 and 11–12 use the paired startup, return and restart
+evidence below. The assembled entry and viewport fixtures rechecked items
+6–10, including band changes, direct dragging, visibility, sizing, header
+input and native return. The ordinary-launch shortcuts, command submenu,
+key-hidden restart, physical input, live GPU drawing, Relay/Deliver and full
+live sequence remain open. Shared code was tested on macOS only.
+
+All-track selection stores ruler frames independently of the native clip
+selection. Mixed moves use a native compound. Copy and Paste have no mixed
+selection transfer. Delete and Ripple Delete currently reconcile native marker
+changes after the edit. The fixture covered metadata restoration for supplied
+ripple, delete, Undo and Redo snapshots. A joint clipboard and a single native
+history entry for mixed deletion remain open.
+
 ## December 28 timeline layout and zoom candidate 24bdbba7
 
 Built and signed on integration/dec28-timeline-stack-foundation. Both binaries
