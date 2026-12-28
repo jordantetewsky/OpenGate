@@ -1,3 +1,54 @@
+## December 28 Mac candidate 755c7312
+
+The local universal widget and helper were built on integration/dec28-speed-candidate.
+The bootstrap and strict signature checks passed. Widget SHA-256 `c9d4e4f71108f3404caea227eba371a8665b947e824224932481a6fea956db79`.
+The installed revision remains a4b954b9 with rollback 613c1b5e. No installation,
+push, main merge or publication occurred. The feature commits remain available.
+
+At 8:12:27 AM the eight mixed drags logged six markers and 34 clips. The
+five ruler starts recorded a marker move. The three clip starts lacked a
+matching move record. RulerDragInput now owns the pointer threshold and
+delivery for both origins. It replaces the passive clip path and protects
+the transaction against nested events. The Qt fixture checked both origins,
+a nested press, one mapped release and clicks without movement. The native
+transaction still measures the actual clip positions and applies a common
+frame displacement. Live snapped movement, rollback and single-step undo and
+redo remain open. The preview translates selected markers and their automatic
+boxes. Explicit placements retain their chosen timecode.
+
+The hover fixture checked the same coordinate before and after the 180 ms
+delay, the window press preceding the widget, direct header and body grabs,
+the clock and 128 ignored child clicks. It passed under AddressSanitizer.
+The box, marker data, paint, and timeline viewport fixtures passed. The
+viewport suite initially reported five cursor failures during concurrent tests.
+The isolated rerun reported zero. The synthetic drag test displayed 20 of 20
+frames at each of five scales. Drag p95 ranged from 13.3 to 26.2 ms.
+Real project playback and GPU rendering remain open.
+
+The 8:09:20 AM recording showed intermittent four-to-three contact changes.
+The drag now allows an 80 ms recovery with four raw contacts and the same
+returning hand. Vertical movement uses half travel after the first track
+crossing. The vertical fixture passed on Original and scaled Edit. The
+horizontal baseline passed at three zooms. Physical track creation, linked
+audio, offscreen starts, real contact recovery and drag feel remain open.
+
+GestureSpeed owns the two session choices and fractional movement. The
+monitor, keyboard assignment, keyboard context, physics and profile tests
+passed. The contextual shortcut uses an independent preset binding under
+OpenGate UI. The keyboard fixture checked B during each gesture, after
+lift and during inline rename. Native delivery of the physical shortcut,
+the native editor layout, the held Roll and Trim operations and physical
+Speed Editor behavior remain open.
+
+The paired first-open and assembled entry fixtures passed. The latter emitted
+inactive QPainter warnings. The tests cover initial Resolve Layout, footer
+buttons and independent Show Page choices through restart, direct title drag,
+vacancy reclaim, flat Panels, band combinations, maximize and restore,
+workspace protection and Native return with unsaved state. The workflow menu
+fixture passed. Ordinary-launch hotkeys, command submenu use, physical input,
+page transitions, GPU playback, Relay and Deliver still require live checks.
+Windows and Intel runtime behavior are unverified.
+
 ## December 28 local installation a4b954b9
 
 The package SHA-256 was

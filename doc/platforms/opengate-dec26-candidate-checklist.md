@@ -141,6 +141,35 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 - [ ] **9d** Undo once and redo once. Check clips, marker starts, lengths, notes, colors and boxes together. Repeat with two markers moving through each other's previous frames. Reopen the project and check the colors. Verify a ripple trim separately.
 - [ ] **9e** Open the native Markers color menu. Choose a custom swatch and verify the new marker. Check Flags separately. Repeat with the checkbox disabled and verify native all-track behavior.
 
+## 10. December 28 live checks
+
+- Built `755c7312` on `integration/dec28-speed-candidate`. The installed
+  build remains `a4b954b9`. Use the December 28 recordings at 8:09, 8:12
+  and 8:22 AM for the live checks below. The audit records the fixture results.
+
+- [ ] **10a** Hover a ruler marker without clicking. Before the preview
+  appears, click where its body will be. Check the timeline gets the click.
+  Hover again, drag the visible header and body directly, then test the clock,
+  blue pin, close and an adjacent clip click. Test both Edit layouts.
+- [ ] **10b** Repeat 9a–9d from a selected clip and from a selected ruler
+  marker. Check the moving preview, the exact snapped frame offsets and one
+  Undo and Redo. Compare automatic and manually time-pinned boxes.
+- [ ] **10c** Repeat 6d–6g with tight turns, a partially scrolled section
+  and a quick reversal. Compare vertical travel and the original horizontal
+  feel at three zooms. Check real lift, a momentary contact loss and V2.
+- [ ] **10d** In Gesture Monitor, click Fine, Normal and Fast independently
+  for 3-finger Jog and 4-finger Drag. Check the red indicators, hide and
+  reopen the panel, lift and start again. Check Normal on a fresh launch.
+- [ ] **10e** In Keyboard Customization → OpenGate UI → Cycle Gesture Speed
+  assign a key already used for an ordinary command. Save and switch presets.
+  Tap during each eligible gesture and check Fine → Normal → Fast → Fine.
+  Verify regular command delivery after lift and typing during rename. Test
+  Roll and Trim handles. Verify vertical travel, unrelated swipes and the
+  physical Speed Editor do not change with the monitor buttons.
+- [ ] **10f** Check ordinary launch shortcuts and the command submenu in
+  both layouts. Verify smooth playback, playhead painting, page return and
+  the full native-entry flow with a disposable project.
+
 ## Evidence log
 
 - Built `a4b954b9` on `integration/dec28-candidate` and verified it loaded
