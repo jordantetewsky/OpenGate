@@ -176,6 +176,10 @@ protected:
            type!=QEvent::MouseButtonDblClick && type!=QEvent::MouseButtonRelease)return false;
         auto *widget=qobject_cast<QWidget *>(object);
         if(!widget || widget==layer)return false;
+        // The application filter runs before the surface's box capture.
+        if(layer && widget==layer->parentWidget() &&
+           (type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick) &&
+           MarkerBoxInput::hit(widget,static_cast<QMouseEvent *>(event)->pos()))return false;
         if(type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick || type==QEvent::ContextMenu) {
             // The managed viewport forwards a second event with native
             // coordinates. Only the presentation has the physical hit point.
