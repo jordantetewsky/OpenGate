@@ -1,3 +1,49 @@
+## December 28 Mac candidate a4b954b9
+
+The 12:50:02 recording of 613c1b5e showed Z selecting markers behind the
+playhead, X changing from three markers to one after zoom, clips moving
+without the selected markers and the hover header yielding to the timeline.
+Horizontal motion and Shift switching worked. Vertical movement stalled at
+the top. The blue pin and return to the timeline worked after menu entry.
+
+Both December 27 Resolve crash reports (10:54:54 and 21:28:18) name the
+same widget library and show MarkerBoxInput::deliver inside the application
+filter. The 62f8480b logs recorded 3,865 and 7,732 clicks on the box and its
+text in the final second of each process. 613c1b5e already guards recursive
+delivery. The new candidate moves capture to the surface ahead of native
+input and uses the visible event position. The preview fixture reproduced
+the missed header with mismatched coordinates. The corrected route passed
+header and body drags and 128 ignored child presses under AddressSanitizer.
+
+The native 21.1.1 ARM64 scene stores the current frame at +0x388
+(0x1049ab734) and uses the sequence handle at +0x168 for ruler moves
+(0x1049a70e0). The Sm2TiItem Start and Duration getters use +0x188 and
++0x198. NativeEditTiming checks the image and owner. This removes the
+geometry estimate from ruler selection and post-drop measurement. The
+fixture checked fixed frame membership, matched clip offsets, changed
+lengths, missing clips and fractional changes. Live verification of
+the native reads, actual snapped movement, rollback and undo remains open.
+
+TrackpadVerticalFollow scrolls the active section during a held drag.
+The new edge test failed on the prior code and passed in both Edit layouts
+with one press and one release. Horizontal swipes and turns passed at
+three scales. MarkerBoxEditor now keeps the same four fields during viewing
+and editing. The preview, placement, note, marker paint and viewport fixtures
+passed. Time and Duration use the native dialog for editing.
+
+The paired first-open and assembled workspace fixtures passed. The latter
+reported inactive QPainter warnings. Entry checks covered the footer key,
+Show Page, hidden choices after restart, native return, Panels, band controls
+and workspace persistence. The keyboard and workflow command menu fixtures
+passed. Ordinary launch hotkeys, the command submenu, GPU painting, physical
+input, Relay and Deliver still need live checks. Windows is untested.
+
+The signed universal Mac helper passed the bootstrap and signature checks.
+Widget SHA-256 `66b96efd2b02181b6b0cf7c6dd8da079cecec7b5861d62ec9261988b3e2c556a`.
+Built locally on integration/dec28-candidate. Installed version 613c1b5e.
+The four feature branches retain their commits. No merge to main, push,
+installation or publication in this pass.
+
 ## December 28 local installation 613c1b5e
 
 The Mac loader passed its bootstrap test. The local package SHA-256 was

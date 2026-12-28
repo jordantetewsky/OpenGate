@@ -143,6 +143,17 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 
 ## Evidence log
 
+- Built `a4b954b9` on `integration/dec28-candidate`. Installed build
+  `613c1b5e`. Replay the December 28 12:50:02 recording on a disposable
+  timeline in both Edit layouts. At 00:03 and 01:57 compare Z and X marker
+  membership before and after zoom. At 00:08 drag the clips and then the
+  selected ruler marker. Check the same snapped displacement and one Undo
+  and Redo. At 00:39 grab the untouched preview header and body. Repeat
+  with the clock and blue pin. At 01:16 hold Shift and move beyond the
+  visible tracks, reverse and release. At 03:12 compare the four fields
+  during preview, editing and native dialog handoff. Check for repeated
+  clicks and new crash reports. Fixture results are in the audit.
+
 - Local candidate `613c1b5e` passed the four-finger baseline, marker preview,
   box, live-data, paint, header sweep and workspace fixtures. Only track
   selection went to main. Resolve loaded `613c1b5e`. Rollback is `62f8480b`.
