@@ -1,3 +1,52 @@
+## December 28 keyboard and timeline candidate 1a825c8f
+
+The clean integration/dec28-source-transfer build is retained at
+build/macos/candidates/1a825c8f/Unbound.dvcp.bundle. Both arm64 and x86_64
+slices passed strict signature verification. Bootstrap handshake and lifecycle
+passed. Widget SHA-256
+`ac607eaf05beb8578bd034e7d1090fb20c6f41a6ef9bd95b278b5b4036ad20e2`.
+The installed revision is f06f8aab. Installation and publication are pending.
+
+The 3 PM recording showed the speed control above the results, loss of the
+search on layer changes and workflow commands under Workspace. The shared
+OpenGateCommandLabels classifier now feeds native and device command views.
+OpenGate Commands holds Clip Color Selector, Cycle Gesture Speed, Fixed
+Playhead and Stabilize Clip. OpenGate Panels holds visibility, maximize,
+restore and panel scale. Speed Editor holds the original device operations.
+NativeKeyboardCommandCategories retains the original native records.
+GestureSpeedKeyEditor replaces the header field with a Keystroke cell
+backed by the active keyboard preset draft. KeyboardLayerAttachment transfers
+the search between layers. InputCustomizationTabBar fits the selection
+outline to the available height when the text fits.
+
+NativeMarkerBoxEdit now targets the verified ruler scene item, including
+offscreen items. The old viewport click path was removed. NativeMarkerPaint
+commits the draft on finish and checks the result against the native marker.
+NativeEditMenuTrigger recognizes qualified Qt shortcuts and Cocoa activation
+events for NativeRulerMarkerTransfer. NativeTimelineTabs reads the verified
+Resolve 21.1.1 ARM64 timeline list and uses the existing add-view button
+and tab menu signal. TimelineTabDrag now supports shared strips and defers
+the transfer until release. TimelineStackLayout owns the saved project
+membership and geometry. The original tab closes only after a verified match.
+
+The macOS input assignment, keyboard gesture, marker live, pane, ripple and
+timeline stack fixtures passed. The standard customization fixture reproduced
+the earlier clipped bottom edge and passed after the size fix. The separate
+preview flag run exposed two additional failures in the two-tab expectation
+and overflow check. The three-tab preview still needs a compatible hosting
+fixture. The shared-tab fixture checks release routing and stale targets.
+The native sequence menu, Source-only sequences outside the timeline list,
+clipboard transactions, asynchronous dialogs, Index updates and live undo
+remain unverified. Windows and physical input require separate checks.
+
+Contract 1–3 and 5 were exercised through paired first-open, workspace
+selection, the footer buttons and Show Page restart. Contract 4 and 6–10
+used the standard native-entry test with Panels, header drag, band visibility,
+maximize, grouping and native return. Both fixtures reported zero failures
+with inactive QPainter warnings in the standard run. Contract 11–12 have
+Edit restart evidence. The complete live sequence, other pages, first-frame
+flicker, GPU rendering, Relay and Deliver still require live verification.
+
 ## December 28 local candidate cd4b5fd2
 
 Built on integration/dec28-marker-continuity. Retained the signed bundle in
