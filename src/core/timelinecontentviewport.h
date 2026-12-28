@@ -48,9 +48,26 @@ public:
         }, [this] { return factor; });
         dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
-            requestedWidth = geometry.nominalWidth/geometry.ratio + delta / headerScale();
+            const auto before=geometry.nominalWidth;
+            requestedWidth=before/geometry.ratio+delta/headerScale();
+            configureGeometry();
+            requestedWidth=geometry.nominalWidth/geometry.ratio;
+            if(geometry.nominalWidth==before)return;
+            headerChanged=true;
+            if(!renderer.revision() || geometry.needsNewFrame()) {
+                arrange();
+                return;
+            }
+            // The header moves over the existing raster. Preserve the native
+            // clip and scroll geometry until the final divider position.
+            arrangeControls();
+            input->geometryChanged();
+            layer->update();
+        };
+        controls.divider->finished = [this] {
+            if(!headerChanged)return;
+            headerChanged=false;
             arrange();
-            requestedWidth = geometry.nominalWidth/geometry.ratio;
             notify();
         };
         connect(controls.bar, &QScrollBar::valueChanged, this, [this](int value) {
@@ -363,5 +380,6 @@ private:
     bool resizing=false;
     double factor = 1., requestedWidth = 0., requestedOffset = 0.,requestedHeaderScale=0.;
     bool pinned = true, arranging = false, rendering = false;
+    bool headerChanged=false;
 };
 }

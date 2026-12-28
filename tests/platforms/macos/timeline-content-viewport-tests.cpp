@@ -56,14 +56,35 @@ int main(int argc, char **argv) {
     auto divider = dynamic_cast<Unbound::TimelineHeaderDivider *>(layer->findChild<QWidget *>("openGateTimelineHeaderDivider"));
     const auto start = divider->mapToGlobal(QPoint(3, 10));
     QMouseEvent down(QEvent::MouseButtonPress, QPointF(3, 10), start, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    const int beforeDragSaves=saves;
     QApplication::sendEvent(divider, &down);
     QMouseEvent move(QEvent::MouseMove, QPointF(-97, 10), start + QPoint(-100, 0), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(divider, &move);
+    check(qAbs(presentation->headerWidth()-160.)<2. && saves==beforeDragSaves,
+          "the divider follows movement without publishing intermediate workspace changes");
     QMouseEvent up(QEvent::MouseButtonRelease, QPointF(3, 10), start + QPoint(-100, 0), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(divider, &up);
     TimelineViewportFixture::settle();
     check(qAbs(presentation->headerWidth() - 160.) < 2. && view->tracksProxy->size().width() > originalBodyWidth + 90,
           "dragging the right edge narrower gains actual clip drawing width");
+    check(saves==beforeDragSaves+1,"header release publishes one final workspace width");
+    const auto press=divider->mapToGlobal(QPoint(3,10));
+    QMouseEvent pressAgain(QEvent::MouseButtonPress,QPointF(3,10),press,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent releaseAgain(QEvent::MouseButtonRelease,QPointF(13,10),press+QPoint(10,0),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(divider,&pressAgain);
+    QApplication::sendEvent(divider,&releaseAgain);
+    TimelineViewportFixture::settle();
+    check(qAbs(presentation->headerWidth()-170.)<2.,"release applies the last pointer position even without a final move");
+    const auto next=divider->mapToGlobal(QPoint(3,10));
+    QMouseEvent pressThird(QEvent::MouseButtonPress,QPointF(3,10),next,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent moveThird(QEvent::MouseMove,QPointF(-7,10),next-QPoint(10,0),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(divider,&pressThird);
+    QApplication::sendEvent(divider,&moveThird);
+    QEvent lostGrab(QEvent::UngrabMouse);
+    QApplication::sendEvent(divider,&lostGrab);
+    TimelineViewportFixture::settle();
+    check(qAbs(presentation->headerWidth()-160.)<2. && saves==beforeDragSaves+3,
+          "a lost mouse grab commits the new header width exactly once");
     auto bar = layer->findChild<QScrollBar *>("openGateTimelineHeaderScroll");
     check(bar && bar->isVisible() && bar->maximum() >= 98, "narrow header exposes a real draggable overflow scrollbar");
     TimelineViewportFixture::click(layer, QPointF(30, 50));

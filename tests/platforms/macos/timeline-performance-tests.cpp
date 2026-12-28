@@ -126,7 +126,8 @@ int main(int argc,char **argv) {
         row["resize_event_loop_and_paint"]=resizing.summary();
         row["resize_dispatch"]=resizeDispatch.summary();row["resize_event_drain"]=resizeDrain.summary();row["resize_forced_capture"]=resizeCapture.summary();
         row["resize_clip_paints"]=double(DenseClip::paints-resizePaintsBefore);
-        if(factor==1. && (!OpenGateTest::measureTimelineDivider(viewport,false) ||
+        if(factor==1. && (!OpenGateTest::measureHeaderDivider(viewport) ||
+                          !OpenGateTest::measureTimelineDivider(viewport,false) ||
                           !OpenGateTest::measureTimelineDivider(viewport,true))) {
             std::fprintf(stderr,"FAIL: divider did not settle at the native final size\n");
             return 1;

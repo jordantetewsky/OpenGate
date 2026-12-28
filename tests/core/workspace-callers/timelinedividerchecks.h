@@ -6,6 +6,47 @@
 #include <QThread>
 
 namespace OpenGateTest {
+// The header divider changes the projected width while the native track
+// viewport retains its own size until release.
+inline bool measureHeaderDivider(Unbound::TimelineContentViewport &viewport) {
+    auto *layer=viewport.presentation();
+    auto *divider=layer->findChild<QWidget *>("openGateTimelineHeaderDivider");
+    if(!divider)return false;
+    const auto start=divider->mapToGlobal(divider->rect().center());
+    const auto initial=viewport.headerWidth();
+    const auto native=viewport.nativeView()->size();
+    const auto send=[&](QEvent::Type type,int offset) {
+        const auto at=start+QPoint(offset,0);
+        QMouseEvent event(type,divider->mapFromGlobal(at),at,
+                          type==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton,
+                          type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(divider,&event);
+    };
+    send(QEvent::MouseButtonPress,0);
+    Unbound::LatencyStats motion;
+    int changes=0;
+    for(int step=1;step<=40;++step) {
+        QElapsedTimer timer;
+        timer.start();
+        send(QEvent::MouseMove,-step);
+        for(int i=0;i<3;++i)QApplication::processEvents();
+        layer->grab();
+        motion.add(timer.nsecsElapsed());
+        if(viewport.nativeView()->size()!=native)++changes;
+        if(qAbs(viewport.headerWidth()-initial+step)>1.)return false;
+    }
+    QElapsedTimer finish;
+    finish.start();
+    send(QEvent::MouseButtonRelease,-40);
+    TimelineViewportFixture::settle();
+    const auto frame=layer->grab();
+    std::printf("header divider motion p95 %.3f ms, %d native changes, release %.3f ms\n",
+                motion.summary()["p95_ms"].toDouble(),changes,finish.nsecsElapsed()/1e6);
+    const bool correct=!frame.isNull() && qAbs(viewport.nativeView()->width()-native.width()-40)<=1;
+    viewport.configure(1.,initial,0,true);
+    TimelineViewportFixture::settle();
+    return correct;
+}
 // Compare the same populated timeline with native opaque resize and a managed
 // divider. Include Qt event delivery and a forced capture in every sample.
 inline bool measureTimelineDivider(Unbound::TimelineContentViewport &viewport,bool managed) {

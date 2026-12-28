@@ -93,7 +93,7 @@ public:
                 headerOffset = presentation->headerOffset();
                 pinned = presentation->headerPinned();
                 headerScale=presentation->headerScalePreference();
-                configure();
+                configure(presentation);
                 if (changed) changed();
             };
             presentation->show();
@@ -213,9 +213,10 @@ private:
         if (pausedPainting) pausedPainting->setUpdatesEnabled(true);
         pausedPainting.clear();
     }
-    void configure() {
+    void configure(TimelineContentViewport *origin=nullptr) {
         for (const auto &entry : entries)
-            if (entry->viewport) entry->viewport->configure(amount, headerWidth, headerOffset, pinned,headerScale);
+            if (entry->viewport && entry->viewport!=origin)
+                entry->viewport->configure(amount, headerWidth, headerOffset, pinned,headerScale);
     }
     void watch(QWidget *surface) {
         auto widgets = surface->findChildren<QWidget *>();

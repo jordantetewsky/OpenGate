@@ -20,6 +20,7 @@ public:
         setAccessibleName("Track controls width");
     }
     std::function<void(double)> moved;
+    std::function<void()> finished;
 protected:
     void mousePressEvent(QMouseEvent *event) override {
         if (event->button() != Qt::LeftButton)
@@ -31,14 +32,30 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override {
         if (!dragging)
             return;
-        const auto current = event->globalPos().x();
-        if (moved)
-            moved(current - origin);
-        origin = current;
+        moveTo(event->globalPos().x());
         event->accept();
     }
-    void mouseReleaseEvent(QMouseEvent *event) override { dragging = false; event->accept(); }
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if(event->button()!=Qt::LeftButton || !dragging)return;
+        moveTo(event->globalPos().x());
+        finish();
+        event->accept();
+    }
+    bool event(QEvent *event) override {
+        if(event->type()==QEvent::UngrabMouse || event->type()==QEvent::Hide)finish();
+        return QWidget::event(event);
+    }
 private:
+    void moveTo(int position) {
+        const int delta=position-origin;
+        origin=position;
+        if(delta && moved)moved(delta);
+    }
+    void finish() {
+        if(!dragging)return;
+        dragging=false;
+        if(finished)finished();
+    }
     bool dragging = false;
     int origin = 0;
 };
@@ -93,7 +110,7 @@ public:
     static constexpr int footerHeight = 18;
     static constexpr int footerControlsWidth=66,minimumWidth=144;
     void retire() {
-        value={};maximum={};set={};divider->moved={};
+        value={};maximum={};set={};divider->moved={};divider->finished={};
         scaleButton->menu()->clear();scaleButton->menu()->close();
     }
     std::function<double()> value,maximum;
