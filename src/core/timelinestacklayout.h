@@ -42,6 +42,16 @@ public:
         waiting=saved["views"].toArray().size()>1 && !restore();
     }
     QSplitter *owner() const {return splitter;}
+    bool orient(Qt::Orientation next) {
+        if(!splitter || splitter->count()<2 || !fits(next))return false;
+        if(splitter->orientation()==next)return true;
+        const auto sizes=splitter->sizes();
+        if(sizes.contains(0))return false;
+        splitter->setOrientation(next);
+        splitter->setSizes(sizes);
+        remember();
+        return true;
+    }
     bool place(QWidget *source,QWidget *target,DropPlacement edge) {
         if(!splitter || !source || source==target || !target ||
            edge==DropPlacement::None || edge==DropPlacement::Tab)return false;

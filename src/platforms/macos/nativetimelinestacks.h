@@ -3,6 +3,9 @@
 #include "nativemarkerproject.h"
 #include "nativeedittiming.h"
 #include "../../core/timelinetabdrag.h"
+#include "../../core/nativeeditmenutarget.h"
+#include <QAbstractButton>
+#include <QActionGroup>
 #include <QGraphicsView>
 #include <utility>
 
@@ -21,6 +24,10 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if(type==QEvent::Show && object->isWidgetType()) {
+            if(auto *menu=qobject_cast<QMenu *>(object);menu && nativeTimelineOptionsMenu(menu))
+                prepare(*menu);
+        }
         if(type!=QEvent::Show && type!=QEvent::ChildRemoved && type!=QEvent::ChildAdded)return false;
         if(type!=QEvent::Show && object==layout.owner()) {
             schedule(type==QEvent::ChildRemoved);
@@ -29,7 +36,8 @@ protected:
         if(type!=QEvent::Show)return false;
         if(!object->isWidgetType())return false;
         if(object->objectName()=="timelineViewsSplitter")attach(qobject_cast<QSplitter *>(object));
-        else if(object->inherits("UiTiTimelineTabBar") || object->objectName()=="m_TiTimelineView") {
+        else if(object->inherits("UiTiTimelineTabBar") || object->objectName()=="m_TiTimelineView" ||
+                object->objectName()=="btnAddNewTimelineView" || object->objectName()=="timelineTabsHolder") {
             auto *widget=qobject_cast<QWidget *>(object);
             for(auto *parent=widget;parent;parent=parent->parentWidget())
                 if(parent->objectName()=="timelineViewsSplitter") {
@@ -48,6 +56,40 @@ private:
     TimelineTabDrag drag{layout};
     QPointer<QSplitter> pending;
     bool queued=false,removedPane=false;
+    std::optional<Qt::Orientation> requested;
+    void prepare(QMenu &menu) {
+        auto *owner=layout.owner();
+        if(!owner || !owner->isVisible())return;
+        auto *add=owner->findChild<QAbstractButton *>("btnAddNewTimelineView");
+        auto *choice=menu.findChild<QMenu *>("openGateTimelineArrangement",Qt::FindDirectChildrenOnly);
+        if(!choice) {
+            choice=menu.addMenu("Timeline Layout");
+            choice->setObjectName("openGateTimelineArrangement");
+            choice->setProperty("unboundOwnMenu",true);
+            auto *group=new QActionGroup(choice);
+            for(const auto orientation:{Qt::Vertical,Qt::Horizontal}) {
+                auto *action=choice->addAction(orientation==Qt::Vertical?"Stacked":"Side by Side");
+                action->setCheckable(true);
+                group->addAction(action);
+                connect(action,&QAction::triggered,this,[this,orientation]{
+                    auto *splitter=layout.owner();
+                    if(!splitter || !splitter->isVisible())return;
+                    if(splitter->count()>1) {
+                        layout.orient(orientation);
+                        return;
+                    }
+                    auto *button=splitter->findChild<QAbstractButton *>("btnAddNewTimelineView");
+                    if(!button || !button->isVisible() || !button->isEnabled())return;
+                    requested=orientation;
+                    button->click();
+                    schedule(false);
+                });
+            }
+        }
+        choice->menuAction()->setEnabled(owner->count()>1 || (add && add->isVisible() && add->isEnabled()));
+        choice->actions()[0]->setChecked(owner->count()>1 && owner->orientation()==Qt::Vertical);
+        choice->actions()[1]->setChecked(owner->count()>1 && owner->orientation()==Qt::Horizontal);
+    }
     void attach(QSplitter *splitter) {
         if(!splitter)return;
         pending=splitter;
@@ -66,8 +108,14 @@ private:
             const bool sameOwner=pending==layout.owner();
             layout.attach(pending,project);
             layout.settle(removed && sameOwner);
+            if(requested && pending->count()>1) {
+                layout.orient(*requested);
+                requested.reset();
+            }
+            if(removed || !sameOwner)requested.reset();
             for(auto *bar:pending->findChildren<QTabBar *>())
-                if(bar->inherits("UiTiTimelineTabBar"))drag.watch(bar);
+                if(bar->inherits("UiTiTimelineTabBar") || bar->objectName()=="UiQEditStackedTimelineActiveSourceTimelineTabBar" ||
+                   bar->objectName()=="UiQEditStackedTimelineActiveTabBar")drag.watch(bar);
 
         });
     }

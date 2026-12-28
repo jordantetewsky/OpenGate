@@ -122,6 +122,8 @@ int main(int argc,char **argv) {
     send(source.bar,QEvent::MouseButtonRelease,destination);
     app.processEvents();
     assert(root.count()==2 && root.widget(1)==&source && root.orientation()==Qt::Horizontal);
+    assert(layout.orient(Qt::Vertical) && root.orientation()==Qt::Vertical);
+    assert(layout.orient(Qt::Horizontal) && root.orientation()==Qt::Horizontal);
     assert(source.view.scene()==originalScene && source.view.parentWidget()==originalParent);
     drag(source,edge(target,DropPlacement::Above));
     assert(root.widget(0)==&source && root.orientation()==Qt::Vertical);

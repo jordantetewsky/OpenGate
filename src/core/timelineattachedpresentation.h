@@ -124,6 +124,18 @@ private:
         auto intent = [this] { if (page && page->isVisible() && !settled.isActive()) remember.start(); };
         for (auto action : root->findChildren<QAction *>()) if (!wired.contains(action)) {
             wired.insert(action);
+            if(action->isCheckable() && (action->objectName()=="TimelineViewOptions_showStackedTimelines" ||
+               action->text().remove('&')=="Display Stacked Timelines")) {
+                connections.append(connect(action,&QAction::triggered,this,[this](bool shown){
+                    tabsVisible=shown;
+                    wire();
+                    for(auto &band:strips) {
+                        band.wanted=shown;
+                        apply(band);
+                    }
+                    if(changed)changed();
+                }));
+            }
             connections.append(connect(action, &QAction::triggered, this, intent));
             connections.append(connect(action, &QObject::destroyed, this, [this, action] { wired.remove(action); }));
         }
