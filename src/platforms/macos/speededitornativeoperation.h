@@ -5,6 +5,7 @@
 #include "speededitorsourceplayer.h"
 #include "nativecompoundidentity.h"
 #include "../../core/speededitorjogmotion.h"
+#include "../../core/nativecommandactivity.h"
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -71,6 +72,11 @@ struct Snapshot : MacSpeedEditorOperationReader::Snapshot {
 };
 // The injected port exercises the production lifecycle with real QObject
 // lifetime in fixtures. Production uses only the guarded native entries below.
+using MoveCompletion=std::function<bool()>;
+inline std::function<MoveCompletion()> &moveCapture() {
+    static std::function<MoveCompletion()> capture;
+    return capture;
+}
 struct Api {
     std::function<QString()> admission;
     std::function<Snapshot()> snapshot;
@@ -83,10 +89,19 @@ struct Api {
     std::function<void(QPointer<QObject>,Operation,const Snapshot &)> prepare={};
     std::function<MacSpeedEditorSourcePlayer::Observation(int)> sourcePlayer={};
     std::function<bool(const MacSpeedEditorSourcePlayer::Observation &)> sourcePlayerStillOwnsModel={};
+    std::function<MoveCompletion()> captureMove={};
+    std::function<void()> editCompleted={};
 };
 inline Api nativeApi() {
     Api api;
     api.admission=capability;
+    api.captureMove=[]{
+        const auto &capture=moveCapture();
+        return capture?capture():MoveCompletion{};
+    };
+    api.editCompleted=[]{
+        if(auto *activity=NativeCommandActivity::existing())activity->completed("native-operation");
+    };
     api.sourcePlayer=MacSpeedEditorSourcePlayer::current;
     api.sourcePlayerStillOwnsModel=MacSpeedEditorSourcePlayer::stillOwnsModel;
     api.snapshot=[] {
@@ -315,6 +330,15 @@ public:
                 }
             }
             if(s->finishRequested)return finishState(s);
+            if(selected==Operation::Move && s->api.captureMove) {
+                s->busy=true;
+                try {s->completeMove=s->api.captureMove();} catch(...) {threw=true;}
+                s->busy=false;
+                if(threw || s->finishRequested) {
+                    const auto cleaned=finishState(s);
+                    return result(s,false,cleaned.active?cleaned.reason:"native-operation-move-capture-interrupted");
+                }
+            }
             return result(s,true,{});
         }
         if(after.transaction) {
@@ -418,6 +442,8 @@ private:
         Api api;QPointer<QObject> owner;
         std::shared_ptr<void> identity;
         Ownership alternateOwner;
+        MoveCompletion completeMove;
+        bool moveFailed=false;
         MacSpeedEditorSourcePlayer::Observation sourcePlayer;
         std::uintptr_t savedPlayer=0;
         std::uintptr_t address=0,transaction=0,compound=0;
@@ -440,6 +466,7 @@ private:
         s->page=-1;s->fraction=0;s->active=false;s->finishRequested=false;
         s->identity.reset();
         s->alternateOwner={};
+        s->completeMove={};s->moveFailed=false;
         s->sourcePlayer={};s->savedPlayer=0;
     }
     static Snapshot owned(const std::shared_ptr<State> &s) {
@@ -507,12 +534,21 @@ private:
         if(before.cutRestoreRequired && !before.cutRestoreTarget)
             return result(s,false,"native-operation-cut-restore-target-unavailable");
         s->busy=true;bool threw=false;
+        if(auto complete=std::exchange(s->completeMove,{})) {
+            try {s->moveFailed=!complete();} catch(...) {s->moveFailed=true;}
+            if(!owned(s).valid){s->busy=false;return lost(s);}
+        }
         try {s->api.finish(s->owner.data());} catch(...) {threw=true;}
         s->busy=false;
         if(!s->owner){clear(s);return result(s,!threw,threw?"native-operation-end-exception":QString());}
         const auto after=s->api.snapshot();
         if(after.valid && after.owner==s->address && !after.transaction && after.kind==-1 && after.alternate==-1 && !after.player) {
-            clear(s);return result(s,!threw,threw?"native-operation-end-exception":QString());
+            const bool failed=s->moveFailed;
+            const bool edited=s->selected!=Operation::AudioLevel;
+            clear(s);
+            if(edited && s->api.editCompleted)s->api.editCompleted();
+            if(failed)return result(s,false,"native-operation-marker-move-failed");
+            return result(s,!threw,threw?"native-operation-end-exception":QString());
         }
         if(after.valid && (after.owner!=s->address || after.transaction!=s->transaction))return lost(s);
         // Keep the exact owned transaction pending so the coordinator can report

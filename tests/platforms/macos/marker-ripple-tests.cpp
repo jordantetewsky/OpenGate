@@ -64,6 +64,12 @@ int main(int argc,char **argv) {
     assert(persistence.reconcile(timeline,Snapshot{},Action::Redo));
     assert(persistence.reconcile(timeline,after));
     assert(!boxes.layout(2790) && !store.find(shifted));
+    using Drop=RulerMarkerSelection::Drop;
+    const QSet<qint64> frames{50,100,200},selected{100,200};
+    assert(RulerMarkerSelection::drop(frames,frames,selected,100)==Drop::Move);
+    assert(RulerMarkerSelection::drop(frames,{50,200,300},selected,100)==Drop::AlreadyMoved);
+    assert(RulerMarkerSelection::drop(frames,{50,200,300},selected,50)==Drop::Rejected);
+    assert(RulerMarkerSelection::drop(frames,frames,selected,-50)==Drop::Rejected);
     const auto move=RulerMarkerChanges::compare({{100,visual},{200,visual}},{{200,visual},{300,visual}});
     assert(move.moves.value(100)==200 && move.moves.value(200)==300);
     const auto ambiguous=RulerMarkerChanges::compare({{100,visual},{200,visual}},{{90,visual},{310,visual}});

@@ -77,6 +77,16 @@ public:
         for(auto frame:from)if(frames.remove(frame))moved.insert(frame+delta);
         frames.unite(moved);
     }
+    enum class Drop {Rejected,Move,AlreadyMoved};
+    static Drop drop(const QSet<qint64> &before,const QSet<qint64> &after,
+                     const QSet<qint64> &selected,qint64 delta) {
+        if(!canMove(before,selected,delta))return Drop::Rejected;
+        if(before==after)return Drop::Move;
+        auto expected=before;
+        expected.subtract(selected);
+        for(auto frame:selected)expected.insert(frame+delta);
+        return expected==after?Drop::AlreadyMoved:Drop::Rejected;
+    }
     static bool canMove(const QSet<qint64> &ruler,const QSet<qint64> &moving,qint64 delta) {
         if(moving.isEmpty() || !delta || delta<INT32_MIN || delta>INT32_MAX)return false;
         for(auto frame:moving) {

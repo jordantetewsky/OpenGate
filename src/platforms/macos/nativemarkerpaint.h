@@ -27,6 +27,7 @@ namespace Unbound {
 // supply coordinates and identity. The picker and marker menu share the store.
 class NativeMarkerPaint : public QObject {
 public:
+    std::function<bool()> heldMove() {return rulerDrag.heldMove(activeView);}
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
         persistence.apply=[this](const QString &timeline,const RulerMarkerChanges &change,

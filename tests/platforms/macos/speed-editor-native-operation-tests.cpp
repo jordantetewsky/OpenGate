@@ -27,6 +27,28 @@ void normalOperations() {
         assert(!session.update(4096,1).ok && f.updates==2);
     }
 }
+void groupedMoveBoundary() {
+    Fixture f;
+    auto api=f.api();
+    int captured=0,completed=0,ended=0;
+    api.captureMove=[&]() -> MoveCompletion {
+        ++captured;
+        return [&]{
+            assert(f.value.transaction && f.ends==0);
+            ++completed;
+            return true;
+        };
+    };
+    api.editCompleted=[&]{assert(!f.value.transaction);++ended;};
+    Session session(api);
+    assert(session.begin(Operation::Move).ok);
+    for(int i=0;i<20;++i)assert(session.update(4096,1).ok);
+    assert(captured==1 && !completed && !ended);
+    assert(session.finish().ok && session.finish().ok);
+    assert(completed==1 && ended==1);
+    assert(session.begin(Operation::TrimIn).ok && session.finish().ok);
+    assert(captured==1 && completed==1 && ended==2);
+}
 void admissionAndMovement() {
     Fixture f;Session session(f.api());
     assert(!session.begin("move").ok && f.begins==0);
@@ -256,6 +278,7 @@ int main(int argc,char **argv) {
     // The fixture executable is not Resolve. Repeated capability checks cache
     // and preserve failure; they cannot reach any native entry or lazy resolver.
     assert(!supports("speed-editor.native.move") && !supports("speed-editor.native.move"));
+    groupedMoveBoundary();
     normalOperations();admissionAndMovement();trimAndSlipContexts();sourceViewerTrimLifetime();retainedPreparation();
     lifetimeAndOwnership();missingCutRestoreTarget();exceptionsAndDeferredRelease();
     checkOperationSourcePreparation();
