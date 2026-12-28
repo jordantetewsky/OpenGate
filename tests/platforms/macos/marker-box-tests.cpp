@@ -197,6 +197,17 @@ int main(int argc,char **argv) {
     single.x+=30;
     session.present(&surface,"A",tracks,single);
     assert(box->pos()==position+QPoint(30,0));
+    MarkerFrameAxis lone;
+    lone.observe(100,300);
+    session.present(&surface,"A",tracks,lone);
+    assert(box->isVisible() && box->x()==500);
+    lone.x=-900;
+    session.present(&surface,"A",tracks,lone);
+    assert(box->isHidden());
+    lone.x=270;
+    session.present(&surface,"A",tracks,lone);
+    assert(box->isVisible() && box->x()==470);
+    session.present(&surface,"A",tracks,single);
     auto *other=session.open({"A",{},104},content,Qt::red);
     other->dropped(surface.mapToGlobal({480,170}));
     assert(other->pos()==QPoint(480,170) && box->pos()==QPoint(470,160));

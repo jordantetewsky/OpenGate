@@ -42,7 +42,8 @@ struct MarkerText {
         const auto firstFont=startWithNotes?font:bold;
         const auto secondFont=startWithNotes?bold:font;
         const QFontMetricsF firstMetrics(firstFont),secondMetrics(secondFont);
-        const auto width=bounds.width()-6;
+        const qreal padding=bounds.width()<80?2.:3.;
+        const auto width=bounds.width()-2*padding;
         const auto first=startWithNotes?notes:name;
         const auto second=startWithNotes?name:notes;
         auto label=QString(first).replace('\n',' ');
@@ -51,7 +52,8 @@ struct MarkerText {
         QString tail;
         if(second.isEmpty()) {
             label=firstMetrics.elidedText(label,Qt::ElideRight,width);
-        } else if(remaining>=secondMetrics.horizontalAdvance(divider+"A…")) {
+        } else if(remaining>=secondMetrics.horizontalAdvance(divider+second) ||
+                  remaining>=secondMetrics.horizontalAdvance(divider+"A…")) {
             tail=divider+secondMetrics.elidedText(QString(second).replace('\n',' '),Qt::ElideRight,
                                                    remaining-secondMetrics.horizontalAdvance(divider));
         } else {
@@ -65,7 +67,7 @@ struct MarkerText {
         p.setClipRect(bounds,Qt::IntersectClip);
         p.fillRect(bounds,QColor(20,21,26,180));
         p.setPen(Qt::white);
-        const auto x=bounds.left()+3;
+        const auto x=bounds.left()+padding;
         const auto y=bounds.center().y()+(firstMetrics.ascent()-firstMetrics.descent())/2;
         p.setFont(firstFont);
         p.drawText(QPointF(x,y),label);

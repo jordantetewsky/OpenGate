@@ -24,7 +24,8 @@ struct MarkerProjection {
     bool selected=false;
     QRectF labelBounds() const {
         if(duration.isEmpty() || (text.name.isEmpty() && text.notes.isEmpty()))return {};
-        const auto inset=qMin(duration.height()*.8,duration.width()*.5);
+        // The projected range already starts and ends at the handle edges.
+        const auto inset=qMin(2.,duration.width()*.05);
         return visibleDuration.intersected(duration.adjusted(inset,1,-inset,-1));
     }
     static MarkerProjection fromBounds(MarkerAnchor anchor,QString native,QRectF full,QRect visible,qreal scale) {

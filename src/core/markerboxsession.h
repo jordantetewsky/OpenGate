@@ -185,7 +185,7 @@ public:
             const auto from=it.key(),to=it.value();
             if(entries.contains(from)) {
                 auto entry=entries.take(from);
-                if(!entry.placed || axis.step>0)entry.frame+=to-from;
+                if(!entry.waitingForScale)entry.frame+=to-from;
                 moved.insert(to,entry);
             }
             if(pending.contains(from)) {
@@ -226,6 +226,7 @@ private:
         bool placed=false;
         int previewOffset=0;
         bool waitingForScale=false;
+        std::optional<qreal> pointOffset;
         bool onScreen=true;
     };
     MarkerBoxFields fields;
@@ -267,7 +268,7 @@ private:
         for(auto frame:order) {
             if(suppressed.contains(frame))continue;
             auto &entry=entries[frame];
-            position(entry,occupied);
+            position(frame,entry,occupied);
             if(entry.box && entry.onScreen && !entry.floating)
                 occupied+=entry.box->geometry().adjusted(-4,-4,4,4);
         }
@@ -304,6 +305,7 @@ private:
         entry.y=qBound(area.top(),local.y(),qMax(area.top(),area.bottom()+1-entry.box->height()));
         entry.x=qBound(area.left(),local.x(),qMax(area.left(),area.right()-24));
         entry.waitingForScale=false;
+        entry.pointOffset.reset();
         if(entry.mode==Placement::Pinned) {
             if(auto frame=axis.frame(entry.x))entry.frame=*frame;
             else entry.waitingForScale=true;
@@ -318,7 +320,7 @@ private:
         placeAt(*entry,surface->mapFromGlobal(global));
         arrange();
     }
-    void position(Entry &entry,const QRegion &occupied) {
+    void position(qint64 ownerFrame,Entry &entry,const QRegion &occupied) {
         auto *box=entry.box.data();
         if(!box || !surface || box->moving())return;
         box->attach(surface,entry.mode,entry.floating);
@@ -337,6 +339,16 @@ private:
                 }
             }
             auto x=entry.waitingForScale?std::optional<qreal>(entry.x):axis.position(entry.frame);
+            // One point supplies an origin but no scale. Retain the last
+            // measured offset until another point or duration supplies a step.
+            if(axis.step>0)entry.pointOffset=(entry.frame-ownerFrame)*axis.step;
+            else if(axis.valid && axis.origin==ownerFrame && entry.frame!=ownerFrame && !entry.waitingForScale) {
+                if(!entry.pointOffset) {
+                    const auto reference=box->referenceZoom();
+                    entry.pointOffset=reference>0?(entry.frame-ownerFrame)*reference:entry.x-axis.x;
+                }
+                x=axis.x+*entry.pointOffset;
+            }
             if(x)*x+=entry.previewOffset;
             if(!x || *x>area.right() || *x+box->width()<=area.left()) {
                 entry.onScreen=false;

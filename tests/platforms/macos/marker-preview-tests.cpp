@@ -38,9 +38,14 @@ int main(int argc,char **argv) {
     assert(MarkerText::fromTooltip("Clip tooltip")==MarkerText{});
     frame.markers={point,range};
     layer.present(frame);
+    auto narrow=range;
+    narrow.duration=narrow.visibleDuration=QRectF(230,4,120,14);
+    assert(narrow.labelBounds()==QRectF(232,5,116,12));
+    narrow.visibleDuration=QRectF(280,4,70,14);
+    assert(narrow.labelBounds()==QRectF(280,5,68,12));
     const auto band=range.labelBounds().toAlignedRect();
     assert(layer.mask().contains(band.center()));
-    assert(!layer.mask().contains(QPoint(242,10)) && !layer.mask().contains(QPoint(738,10)));
+    assert(!layer.mask().contains(QPoint(241,10)) && !layer.mask().contains(QPoint(738,10)));
     QImage output(layer.size(),QImage::Format_ARGB32_Premultiplied);
     output.fill(Qt::transparent);
     layer.render(&output,band.topLeft(),layer.mask(),QWidget::DrawChildren);
@@ -67,6 +72,14 @@ int main(int argc,char **argv) {
     assert(box->height()>box->fontMetrics().height()*4);
     assert(text->verticalScrollBar()->maximum()==0);
     const auto first=box->geometry();
+    // Redrawing the point while crossing its head must preserve this widget.
+    frame.markers[0].head.translate(16,0);
+    layer.present(frame);
+    hover.refresh();
+    assert(box->isVisible() && box->geometry()==first);
+    frame.markers[0]=point;
+    layer.present(frame);
+    hover.refresh();
     assert(help({118,12})->geometry()==first);
     box=help({410,10});
     assert(box->geometry().topLeft()==QPoint(410,20));

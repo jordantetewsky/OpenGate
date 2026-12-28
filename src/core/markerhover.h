@@ -41,9 +41,22 @@ public:
     }
     void refresh() {
         if(!target)return;
-        const auto current=layer.markerAt(surface()->mapToGlobal(point));
-        if(!current || current->anchor.timeline!=target->anchor.timeline ||
-           current->anchor.key()!=target->anchor.key())dismiss();
+        const auto matches=[this](const MarkerProjection &marker) {
+            return marker.anchor.timeline==target->anchor.timeline && marker.anchor.key()==target->anchor.key();
+        };
+        auto current=layer.markerAt(surface()->mapToGlobal(point));
+        if(box && (!current || !matches(*current))) {
+            // A repaint can shift a small point head out from under the
+            // original hover coordinate while the pointer crosses to the box.
+            current.reset();
+            for(const auto &marker:layer.current().markers) {
+                if(matches(marker) && (!marker.head.isEmpty() || !marker.visibleDuration.isEmpty())) {
+                    current=marker;
+                    break;
+                }
+            }
+        }
+        if(!current || !matches(*current))dismiss();
         else if(!sameMarker(*current)) {
             // Preserve tooltip-only text across redraws, but take live timing,
             // geometry and swatches from the new marker projection.
