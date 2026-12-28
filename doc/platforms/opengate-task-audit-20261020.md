@@ -1,3 +1,21 @@
+## December 28 local installation f06f8aab
+
+Jordan completed installation of the verified local package. Installer SHA-256
+`5fd3835f1962e1efbff86d0a8007b94fabce441eb9b91c273a9bd5da7c1716fe`.
+All 86 archive and installed files matched the manifest. The app, loader
+and widget passed strict signatures. Transaction
+84A43F37-7911-4C36-9F43-D802B734FF8E preserved all 86 previous files of
+755c7312. All 29 sampled JSON settings matched immediately after installation.
+After Resolve reopened, Workspace.json and MarkerBoxLayouts.json differed
+from the preflight hashes. The other 27 still matched.
+
+Resolve Studio 21.1.1 PID 29691 loaded f06f8aab and reported controls ready,
+native keyboard attachment, workspace menu attachment, command discovery and
+the workflow bridge. The preset loaded 66 commands and the Speed Editor
+profile reported three mapped buttons. The ordinary-launch shortcuts, command
+submenu actions and section 14 interactions require live checks. No push,
+merge to main or publication.
+
 ## December 28 marker panes candidate f06f8aab
 
 Built locally on integration/dec28-marker-panes. Both binaries contain arm64

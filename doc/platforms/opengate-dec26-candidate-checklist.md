@@ -260,7 +260,7 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 
 - Local build f06f8aab passed bootstrap, signatures and marker fixtures.
   See the [audit](opengate-task-audit-20261020.md) for the supplied-identity
-  test and live gaps. Installed build 755c7312.
+  test and live gaps. Installed build f06f8aab with rollback to 755c7312.
 
 
 - Local build 722ded4e reduced header motion p95 from 34.4 to 9.9 ms at
