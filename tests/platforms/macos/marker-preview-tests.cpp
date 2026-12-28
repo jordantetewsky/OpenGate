@@ -4,6 +4,7 @@
 #include "../../../src/core/timelineinputrouter.h"
 #include <QTemporaryDir>
 #include <QScrollBar>
+#include <QWindow>
 #include <cassert>
 #include <cstdio>
 
@@ -148,6 +149,13 @@ int main(int argc,char **argv) {
     const auto before=box->grab().toImage();
     auto *handle=box->findChild<QLabel *>("openGateMarkerBoxHandle");
     const auto header=handle->geometry();
+    QWindow window;
+    const auto windowPress=[&](QPoint global) {
+        QMouseEvent press(QEvent::MouseButtonPress,window.mapFromGlobal(global),global,
+                          Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        app.sendEvent(&window,&press);
+        assert(box->isVisible() && session.empty());
+    };
     // The first press is on the preview itself, before any menu or pin click.
     const auto headerPoint=handle->mapToGlobal(handle->rect().center());
     const auto headerStart=surface.mapFromGlobal(headerPoint);
@@ -157,6 +165,7 @@ int main(int argc,char **argv) {
     QMouseEvent headerDown(QEvent::MouseButtonPress,headerStart,headerPoint+QPoint(400,0),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent headerMove(QEvent::MouseMove,headerStart+travel,headerPoint+travel,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent headerUp(QEvent::MouseButtonRelease,headerStart+travel,headerPoint+travel,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    windowPress(headerPoint);
     app.sendEvent(&surface,&headerDown);
     assert(pinned==box && session.count()==1 && forwarded==0);
     app.sendEvent(&surface,&headerMove);
@@ -173,6 +182,7 @@ int main(int argc,char **argv) {
     QMouseEvent down(QEvent::MouseButtonPress,start,hit,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent move(QEvent::MouseMove,start+delta,hit+delta,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent up(QEvent::MouseButtonRelease,start+delta,hit+delta,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    windowPress(hit);
     app.sendEvent(&surface,&down);
     assert(pinned==box && box->isVisible() && handle->geometry()==header);
     app.sendEvent(&surface,&move);
@@ -226,6 +236,7 @@ int main(int argc,char **argv) {
     QMouseEvent click(QEvent::MouseButtonPress,localClick,clickAt,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent lift(QEvent::MouseButtonRelease,localClick,clickAt,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
     assert(clock && clock->isVisible() && !clock->isChecked());
+    windowPress(clickAt);
     app.sendEvent(&surface,&click);
     app.sendEvent(&surface,&lift);
     assert(session.count()==1 && pinned==box && box->isVisible() && clock->isChecked());
@@ -233,6 +244,15 @@ int main(int argc,char **argv) {
     session.remove(point.anchor.frame);
     box=help({110,10});
     QPointer<MarkerBox> transient=box;
+    windowPress(surface.mapToGlobal({780,410}));
+    const auto outside=surface.mapToGlobal({780,410});
+    QMouseEvent outsidePress(QEvent::MouseButtonPress,{780,410},outside,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent outsideLift(QEvent::MouseButtonRelease,{780,410},outside,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&outsidePress);
+    app.sendEvent(&surface,&outsideLift);
+    assert(!transient || !transient->isVisible());
+    box=help({110,10});
+    transient=box;
     QMouseEvent leave(QEvent::MouseMove,{780,410},Qt::NoButton,Qt::NoButton,Qt::NoModifier);
     app.sendEvent(&surface,&leave);
     QTimer::singleShot(560,&crossing,&QEventLoop::quit);

@@ -64,7 +64,11 @@ protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
         auto *widget=qobject_cast<QWidget *>(object);
-        if(box && widget==surface() && (type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick) &&
+        const bool press=type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick;
+        // Qt delivers the window event before it resolves the receiving widget.
+        // Only the widget event can distinguish an outside click from a grab.
+        if(press && !widget)return false;
+        if(box && widget==surface() && press &&
            MarkerBoxInput::hit(widget,static_cast<QMouseEvent *>(event)->pos())) {
             leave.stop();
             return false;
@@ -74,8 +78,7 @@ protected:
             if(type==QEvent::Enter || type==QEvent::MouseMove)leave.stop();
             return false;
         }
-        if(type==QEvent::ApplicationDeactivate || type==QEvent::MouseButtonPress ||
-           type==QEvent::MouseButtonDblClick || type==QEvent::KeyPress || type==QEvent::DragEnter) {
+        if(type==QEvent::ApplicationDeactivate || press || type==QEvent::KeyPress || type==QEvent::DragEnter) {
             if(target)dismiss();
             return false;
         }
