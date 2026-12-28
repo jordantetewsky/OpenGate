@@ -39,22 +39,9 @@ public:
 private:
     void attachSpeedKey(QWidget *host,KeyboardLayerDraft &draft,std::function<QString()> profile,
                         std::function<void()> changed) {
-        auto *layout=qobject_cast<QBoxLayout *>(host->layout());
-        auto *parent=host;
-        if(!layout && host->parentWidget()) {
-            parent=host->parentWidget();
-            layout=qobject_cast<QBoxLayout *>(parent->layout());
-        }
-        if(!layout || !navigation->selectionModel())return;
-        auto *field=new GestureSpeedKeyEditor(parent,draft,std::move(profile),std::move(changed));
-        layout->insertWidget(parent==host?0:layout->indexOf(host),field);
-        const auto update=[this,field]{
-            const bool selected=navigation && navigation->currentIndex().data().toString()=="OpenGate UI";
-            if(selected)field->refresh();
-            field->setVisible(selected);
-        };
-        connect(navigation->selectionModel(),&QItemSelectionModel::currentChanged,field,update);
-        update();
+        if(!navigation->selectionModel())return;
+        auto *field=new GestureSpeedKeyEditor(host,draft,std::move(profile),std::move(changed));
+        field->attach(host,results,navigation);
     }
     struct Alias {QPersistentModelIndex original,presentation;};
     QPointer<QStandardItemModel> commands,categories;

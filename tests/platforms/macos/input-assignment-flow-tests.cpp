@@ -164,6 +164,8 @@ int main(int argc,char **argv){
     auto *nativeNav=new QTreeView(nativeHost);nativeNav->setModel(&nativeCategories);
     const QPersistentModelIndex original(workflow->child(0)->index());
     auto *commandsLayout=new QVBoxLayout(nativeHost);
+    auto *nativeSearch=new QLineEdit(nativeHost);
+    commandsLayout->addWidget(nativeSearch);
     commandsLayout->addWidget(nativeNav);
     commandsLayout->addWidget(nativeResults);
     KeyboardLayerDraft speedDraft(doubles,holds);
@@ -180,6 +182,15 @@ int main(int argc,char **argv){
     speedKey->setKeySequence(QKeySequence(Qt::Key_B));
     assert(edited && speedDraft.dirty(speedPreset) && speedDraft.entry(speedPreset).speedKey==QKeySequence(Qt::Key_B));
     nativeNav->setCurrentIndex(speedNav);
+    assert(speedKey->parentWidget()->isHidden());
+    nativeNav->setCurrentIndex(application->index());
+    for(const auto &query:QStringList{"speed","gesture","cycle gesture speed","toggle"}) {
+        nativeSearch->setText(query);
+        assert(!speedKey->parentWidget()->isHidden() && speedKey->keySequence()==QKeySequence(Qt::Key_B));
+    }
+    nativeSearch->setText("split");
+    assert(speedKey->parentWidget()->isHidden());
+    nativeSearch->clear();
     assert(speedKey->parentWidget()->isHidden());
     speedDraft.revert(speedPreset);
     assert(!speedDraft.dirty(speedPreset));
