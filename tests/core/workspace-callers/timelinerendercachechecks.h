@@ -22,6 +22,14 @@ template<class Check> void timelineRenderCacheChecks(Check check) {
         check(samples.backgroundColor(area,Qt::black)==QColor(Qt::blue),"header background sample is cached from native pixels");
         background->setBrush(Qt::red);samples.invalidate(area);samples.render(&scene,area,2.,{});
         check(samples.backgroundColor(area,Qt::black)==QColor(Qt::red),"native damage retires cached header backgrounds before repaint");
+        samples.render(&scene,area,2.,{30.});
+        QImage image(120,60,QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::blue);
+        QPainter painter(&image);
+        samples.draw(painter,area,area,QRegion(0,0,120,20));
+        painter.end();
+        check(image.pixelColor(10,10)==QColor(Qt::red) && image.pixelColor(10,50)==QColor(Qt::blue),
+              "only the affected section is copied for a partial repaint");
     }
     TimelineViewportFixture fixture;auto view=fixture.view;
     auto glyph=new CountedGlyph;glyph->setPos(220,110);view->tracksScene->addItem(glyph);

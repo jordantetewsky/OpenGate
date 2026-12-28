@@ -121,13 +121,16 @@ public:
         }
         ++paintRevision;return true;
     }
-    void draw(QPainter &painter,const QRectF &from,const QRectF &to) const {
+    void draw(QPainter &painter,const QRectF &from,const QRectF &to,const QRegion &repaint={}) const {
         if(from.isEmpty() || to.isEmpty())return;
         const double x=to.width()/from.width(),y=to.height()/from.height();
         for(const auto &band:bands) {
             const auto hit=from.intersected(band.rect);if(hit.isEmpty())continue;
             const auto at=to.topLeft()+QPointF((hit.left()-from.left())*x,(hit.top()-from.top())*y);
             const QRectF target(at,QSizeF(hit.width()*x,hit.height()*y));
+            // Keep the same sampling phase at fractional scales. Skip whole
+            // sections outside the paint event rather than rescaling a crop.
+            if(!repaint.isEmpty() && !repaint.intersects(target.toAlignedRect()))continue;
             const QRectF pixels(hit.left()*backing,hit.top()*backing-band.pixelTop,hit.width()*backing,hit.height()*backing);
             painter.save();painter.setClipRect(target,Qt::IntersectClip);
             painter.drawImage(target,band.image,pixels);painter.restore();

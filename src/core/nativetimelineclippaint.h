@@ -80,10 +80,10 @@ class NativeTimelineClipPaint : public QWidget {
     }
 
   protected:
-    void paintEvent(QPaintEvent *) override {
+    void paintEvent(QPaintEvent *event) override {
         if (!view || !scene || scene != view->scene() || source.isEmpty()) return;
         QPainter painter(this);
-        renderer.draw(painter, QRectF(QPointF(), source.size()), rect());
+        renderer.draw(painter, QRectF(QPointF(), source.size()), rect(),event->region());
     }
 
   private:

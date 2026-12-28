@@ -320,7 +320,7 @@ private:
             if(!region.intersects(destination.toAlignedRect().adjusted(-1,-1,1,1)))continue;
             if(slice.background){painter.fillRect(destination,renderer.backgroundColor(slice.source,palette().window().color()));continue;}
             painter.setRenderHint(QPainter::SmoothPixmapTransform,slice.target.width()<slice.source.width());
-            renderer.draw(painter,slice.source,destination);
+            renderer.draw(painter,slice.source,destination,region);
         }
         for(auto editor:view->viewport()->findChildren<QLineEdit *>()) {
             if(!editor->isVisible())continue;
