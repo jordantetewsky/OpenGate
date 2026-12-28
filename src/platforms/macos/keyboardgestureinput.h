@@ -37,8 +37,9 @@ public:
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
                          DescriptorLoader loader=[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},
-                         std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;},KeyboardChordProfiles *chords=nullptr)
-        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),chordInput(this) {
+                         std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;},KeyboardChordProfiles *chords=nullptr,
+                         GestureSpeedShortcut &speedKeys=GestureSpeedShortcut::shared())
+        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),speedKeys(speedKeys),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),chordInput(this) {
         chordInput.routes=[this](int key){return eligibleChords(key);};chordInput.valid=[this]{return eligible() && !QApplication::activePopupWidget() && (!this->profile || this->profile()==preset);};
         chordInput.replay=[this](const KeyboardChordInput::Event &edge){if(!edge.target || QApplication::focusWidget()!=edge.target)return;QScopedValueRollback<bool> guard(replayingChord,true);QScopedValueRollback<double> ts(chordTime,edge.time);QKeyEvent event(edge.type,edge.key,edge.mods,edge.scan,edge.virtualKey,edge.nativeModifiers,edge.text,edge.repeat,1);event.setTimestamp(edge.timestamp);QCoreApplication::sendEvent(edge.target,&event);};
         chordInput.execute=[this](const KeyboardChordInput::Route &route){if(tap.awaiting())deliver(tap.tick(now()+0.35));if(route.behavior=="jog"){const auto error=this->adapter.begin(KeyboardHeldEditSession::Operation(KeyboardHeldEditProfiles::operationForCommand(route.command)));if(!error.isEmpty())logEvent("keyboard.chord.jog-rejected",{{"reason",error}});}else execute(route.command);};
@@ -87,7 +88,7 @@ protected:
         if(gestureSpeedRow && !replayingChord) {
             const int row=gestureSpeedRow();
             if((type==QEvent::KeyRelease || row) &&
-               GestureSpeedShortcut::shared().handle(*keyEvent,
+               speedKeys.handle(*keyEvent,
                    row && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
                    eligible(qobject_cast<QWidget *>(receiver))?row:0,preset))return true;
         }
@@ -173,6 +174,7 @@ private:
     KeyboardDoubleTapProfiles &doubles;
     KeyboardHeldEditProfiles &holds;
     KeyboardHeldEditAdapter &adapter;
+    GestureSpeedShortcut &speedKeys;
     DescriptorLoader loadDescriptors;
     std::function<bool()> applicationActive;
     KeyboardChordProfiles *chordProfiles;KeyboardChordInput chordInput;QJsonObject chordBindings;QHash<int,QStringList> chordIndex;bool replayingChord=false;double chordTime=0;
@@ -202,7 +204,7 @@ private:
         return NativeCommandDispatch::supports(command) && KeyboardGestureContext::allowsDoubleTap(command.nativeId,QApplication::focusWidget());
     }
     void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
-    void cancel(){GestureSpeedShortcut::shared().deactivate();markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
+    void cancel(){speedKeys.deactivate();markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;
