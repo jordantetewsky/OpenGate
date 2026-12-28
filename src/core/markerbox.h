@@ -133,7 +133,7 @@ public:
         layout->addWidget(grip,0,Qt::AlignRight);
     }
     void showContent(const MarkerBoxContent &next,const QColor &accent) {
-        if(editor->draft() && next.text==editor->draft()->first)return;
+        if(mirroring || (editor->draft() && next.text==editor->draft()->first))return;
         if(color==accent && content.text==next.text && content.columns==next.columns)return;
         content=next;
         refreshFields();
@@ -143,6 +143,14 @@ public:
         }
         const auto label=content.text.name.isEmpty()?QString("Marker"):content.text.name;
         setWindowTitle(label);
+    }
+    void beginMirror(){mirroring=true;}
+    void endMirror(){mirroring=false;}
+    void mirrorText(const QString &name,const std::optional<QString> &notes) {
+        if(!mirroring)return;
+        content.text.name=name;
+        if(notes)content.text.notes=*notes;
+        refreshFields();
     }
     void refreshFields(){
         editor->display(content,fields);
@@ -265,6 +273,7 @@ private:
     QPoint offset;
     std::optional<QPoint> press;
     bool dragging=false;
+    bool mirroring=false;
 public:
     void moveTo(QPoint next) {
         if(pos()==next)return;

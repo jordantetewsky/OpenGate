@@ -514,6 +514,7 @@ int main(int argc,char **argv) {
         footer.setGeometry(0,40,423,40);
         QPushButton remove("Remove Marker",&footer),done("Done",&footer);
         remove.setObjectName("m_DeleteButton");
+        done.setObjectName("btnDone");
         remove.setGeometry(20,10,145,24);
         done.setGeometry(258,10,145,24);
         dialog.setFixedSize(423,100);

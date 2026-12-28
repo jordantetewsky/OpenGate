@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../core/markerswatchstrip.h"
+#include "nativemarkerboxedit.h"
 #include "../../core/markercolorcommands.h"
 #include "../../core/atomicjsonfile.h"
 #include "../../core/settingsprofile.h"
@@ -21,12 +22,7 @@ public:
         if(!footer || dialog.findChild<QWidget *>("openGateMarkerPalette"))return;
         auto *remove=footer->findChild<QAbstractButton *>("m_DeleteButton");
         if(!remove)return;
-        QAbstractButton *done=nullptr;
-        for(auto *button:footer->findChildren<QAbstractButton *>()) {
-            if(button==remove || button->geometry().left()<=remove->geometry().right())continue;
-            if(done)return;
-            done=button;
-        }
+        auto *done=NativeMarkerBoxEdit::doneButton(dialog);
         if(done)new NativeMarkerDialog(dialog,*footer,*remove,*done,palette,std::move(current),
                                        std::move(commit),std::move(preview));
     }

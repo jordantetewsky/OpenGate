@@ -218,6 +218,7 @@ protected:
             QTimer::singleShot(120,this,[this,token]{move.expire(token);});
         }
         if(type==QEvent::Hide && widget->objectName()=="UiTagNote" && layer) {
+            NativeMarkerBoxEdit::disconnectMirror(*widget);
             layer->preview({},nullptr);
             if(boxes.active())schedule(true);
         }
@@ -358,12 +359,14 @@ private:
         }
         if(boxes.contains(target->anchor))boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
         if(auto *box=boxes.placement().boxAt(target->anchor.frame);box && boxes.contains(target->anchor)) {
+            NativeMarkerBoxEdit::mirror(dialog,*box);
             if(auto draft=box->draft()) {
                 // An ordinary ruler double-click can open the native editor
                 // during an inline edit. Transfer the text before focus loss
                 // can schedule a second dialog or a second history entry.
                 const auto anchor=target->anchor;
                 box->finishEdit(false);
+                box->mirrorText(draft->second.name,draft->second.notes);
                 QTimer::singleShot(0,this,[window=QPointer<QWidget>(&dialog),anchor,draft]{
                     if(!window || !window->isVisible() || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
                     const bool applied=NativeMarkerBoxEdit::synchronize(*window,draft->first,draft->second);
@@ -377,8 +380,11 @@ private:
             QTimer::singleShot(0,this,[this,window=QPointer<QWidget>(&dialog),draft]{
                 if(!window || !window->isVisible() ||
                    MacNativeMarkerIdentity::timeline()!=draft.anchor.timeline)return;
+                const bool hasDone=NativeMarkerBoxEdit::doneButton(*window);
+                const bool hasNotes=NativeMarkerBoxEdit::notesField(*window);
                 const bool applied=NativeMarkerBoxEdit::apply(*window,draft.before,draft.next);
-                logEvent("marker-box.inline-edit",{{"applied",applied}});
+                logEvent("marker-box.inline-edit",{{"applied",applied},
+                    {"done",hasDone},{"notes",hasNotes}});
                 schedule(true);
             });
         }
