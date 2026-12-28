@@ -107,7 +107,7 @@ template<class Check> void speedEditorAssignmentChecks(const QString &path,const
         check(view.grab().save(path),"mapped keycap preview is captured for visual review");
     filter->setCurrentIndex(1);check(projection->rowCount(projection->index(0,0))==6,"Assigned filter uses device mappings");
     filter->setCurrentIndex(2);
-    check(projection->rowCount()==2 && projection->index(0,0).data()=="OpenGate UI" &&
+    check(projection->rowCount()==2 && projection->index(0,0).data()=="OpenGate Commands" &&
           projection->index(1,0).data()=="Speed Editor" && browser->revealCommand("timeline-zoom") &&
           browser->commandLabel("timeline-zoom")=="Timeline Zoom",
           "Unassigned keeps dial commands and native operations while excluding assigned commands");

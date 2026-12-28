@@ -2,6 +2,7 @@
 #pragma once
 #include "nativecommandmodel.h"
 #include "gesturespeedkeyeditor.h"
+#include "opengatecommandlabels.h"
 #include "diagnostics.h"
 #include <QStandardItemModel>
 #include <QPointer>
@@ -27,25 +28,25 @@ public:
             if(!model)continue;
             if(model==commands){if(results)return;results=view;continue;}
             auto *items=qobject_cast<QStandardItemModel *>(model);
-            if(items && find(items,"OpenGate UI").isValid()){
+            if(items && (find(items,"OpenGate UI").isValid() || find(items,OpenGateCommandLabels::panels).isValid())){
                 if(navigation)return;
                 navigation=view;
                 categories=items;
             }
         }
-        // Resolve can create its search controls before populating the model.
-        // The contextual command only needs the search surface and preset.
-        if(draft && profile && changed && !host->findChild<QWidget *>("openGateGestureSpeedKeyEditor")) {
-            auto *field=new GestureSpeedKeyEditor(host,*draft,std::move(profile),std::move(changed));
-            field->attach(host,results,navigation);
-        }
         if(!results || !navigation || !categories || !commands)return;
-        new NativeKeyboardCommandCategories(host,commands,categories,results,navigation);
+        auto *groups=new NativeKeyboardCommandCategories(host,commands,categories,results,navigation);
+        if(draft && profile && changed)
+            groups->speedKey=new GestureSpeedKeyEditor(groups,*draft,std::move(profile),std::move(changed));
+        groups->rebuild();
     }
 private:
     struct Alias {QPersistentModelIndex original,presentation;};
     QPointer<QStandardItemModel> commands,categories;
     QPointer<QTreeView> results,navigation;
+    QPointer<QLineEdit> search;
+    GestureSpeedKeyEditor *speedKey=nullptr;
+    QPersistentModelIndex speedRow;
     QList<Alias> aliases;
     QTimer refresh;
     bool changing=false;
@@ -68,15 +69,17 @@ private:
             return proxy->mapFromSource(mapToView(proxy->sourceModel(),index));
         return {};
     }
-    static QString shortLabel(const QString &name){
-        if(name.startsWith("OpenGate - Speed Editor - "))return name.mid(QString("OpenGate - Speed Editor - ").size());
-        if(name=="OpenGate - Edit - Stabilize")return "Stabilize Clip";
-        if(name=="OpenGate - Edit - Toggle Fixed Playhead")return "Fixed Playhead";
-        return {};
-    }
     NativeKeyboardCommandCategories(QWidget *host,QStandardItemModel *commands,QStandardItemModel *categories,QTreeView *results,QTreeView *navigation)
         :QObject(host),commands(commands),categories(categories),results(results),navigation(navigation){
         setObjectName("openGateNativeKeyboardCategories");refresh.setSingleShot(true);
+        for(auto *field:host->findChildren<QLineEdit *>()) {
+            if(results->isAncestorOf(field) || navigation->isAncestorOf(field))continue;
+            if(search){search.clear();break;}
+            search=field;
+        }
+        if(search)connect(search,&QLineEdit::textChanged,this,[this]{updateResults();});
+        if(navigation->selectionModel())connect(navigation->selectionModel(),&QItemSelectionModel::currentChanged,
+                                                this,[this]{updateResults();});
         connect(&refresh,&QTimer::timeout,this,[this]{rebuild();});
         const auto queue=[this]{if(!changing)refresh.start(0);};
         for(auto *model:{commands,categories}){
@@ -104,12 +107,11 @@ private:
         });
         if(results->model()){
             connect(results->model(),&QAbstractItemModel::layoutChanged,this,[this]{hideOriginals();});
-            connect(results->model(),&QAbstractItemModel::modelReset,this,[this]{hideOriginals();});
+            connect(results->model(),&QAbstractItemModel::modelReset,this,queue);
             connect(results->model(),&QAbstractItemModel::rowsInserted,this,[this]{hideOriginals();});
         }
         if(results->selectionModel())connect(results->selectionModel(),&QItemSelectionModel::currentChanged,this,
             [this](const QModelIndex &current){if(!changing)revealPresentation(current);});
-        rebuild();
     }
     void revealPresentation(QModelIndex current){
         if(!results || !navigation || !current.isValid())return;
@@ -137,7 +139,7 @@ private:
             const auto child=commands->index(row,0,parent);
             if(child.data(presentationRole).toBool())continue;
             if(commands->hasChildren(child))originals(child,out);
-            else if(!shortLabel(child.data().toString()).isEmpty() && child.data(recordRole).isValid())out.append(child);
+            else if(!OpenGateCommandLabels::group(child.data().toString()).isEmpty() && child.data(recordRole).isValid())out.append(child);
         }
     }
     static QStandardItem *category(QStandardItem *prototype,const QString &title,const QString &key){
@@ -162,61 +164,123 @@ private:
     void rebuild(){
         if(changing || !commands || !categories || !results)return;
         QList<QPersistentModelIndex> rows;originals({},rows);
-        if(rows.isEmpty()){
-            changing=true;
-            for(const auto &alias:aliases)if(alias.presentation.isValid())commands->removeRow(alias.presentation.row(),alias.presentation.parent());
-            aliases.clear();changing=false;return;
+        if(rows.size()==aliases.size() && (!speedKey || speedRow.isValid()) && find(categories,OpenGateCommandLabels::commands).isValid() &&
+           std::all_of(aliases.cbegin(),aliases.cend(),[](const Alias &a){return a.original.isValid() && a.presentation.isValid();})){
+            updateResults();
+            return;
         }
-        if(rows.size()==aliases.size() && std::all_of(aliases.cbegin(),aliases.cend(),[](const Alias &a){return a.original.isValid() && a.presentation.isValid();})){
-            hideOriginals();return;
-        }
-        const QPersistentModelIndex nav=find(categories,"OpenGate UI");
+        using OpenGateCommandLabels::panels;
+        using OpenGateCommandLabels::speed;
+        auto nav=find(categories,"OpenGate UI");
+        if(!nav.isValid())nav=find(categories,panels);
         if(!nav.isValid())return;
         changing=true;
-        if(aliases.isEmpty()){
-            removeOrphans(commands,{});
+        if(aliases.isEmpty() && !speedRow.isValid()){
+            removeOrphans(this->commands,{});
             removeOrphans(categories,{});
         }
-        // Remove only the presentation rows created by this object.
-        for(const auto &alias:aliases)if(alias.presentation.isValid())commands->removeRow(alias.presentation.row(),alias.presentation.parent());
+        for(const auto &alias:aliases)if(alias.presentation.isValid())this->commands->removeRow(alias.presentation.row(),alias.presentation.parent());
         aliases.clear();
-        const QString speedKey="openGateSpeedEditor";
-        QPersistentModelIndex open=find(commands,"OpenGate UI");
-        if(!open.isValid()){
-            auto *group=category(nullptr,"OpenGate UI",nav.data(categoryRole).toString());
-            commands->appendRow({group,new QStandardItem});open=group->index();
+        auto panel=find(this->commands,"OpenGate UI");
+        if(!panel.isValid())panel=find(this->commands,panels);
+        if(!panel.isValid()){
+            auto *item=category(nullptr,panels,nav.data(categoryRole).toString());
+            this->commands->appendRow({item,new QStandardItem});
+            panel=item->index();
         }
-        QPersistentModelIndex speed=find(commands,"Speed Editor");
-        if(!speed.isValid()){
-            auto *group=category(commands->itemFromIndex(open),"Speed Editor",speedKey);
-            commands->insertRow(open.row()+1,{group,new QStandardItem});speed=group->index();
-        }
-        if(!find(categories,"Speed Editor").isValid()){
-            auto *group=category(categories->itemFromIndex(nav),"Speed Editor",speedKey);
-            auto *parent=nav.parent().isValid()?categories->itemFromIndex(nav.parent()):categories->invisibleRootItem();
-            parent->insertRow(nav.row()+1,group);
+        auto *panelItem=this->commands->itemFromIndex(panel);
+        auto *navItem=categories->itemFromIndex(nav);
+        panelItem->setText(panels);
+        navItem->setText(panels);
+        auto *parent=navItem->parent()?navItem->parent():categories->invisibleRootItem();
+        const auto sibling=[&](const QString &title,const QString &id,int offset){
+            auto index=find(this->commands,title);
+            if(!index.isValid()){
+                auto *item=category(panelItem,title,id);
+                this->commands->insertRow(panelItem->row()+offset,{item,new QStandardItem});
+                index=item->index();
+            }
+            if(!find(categories,title).isValid())parent->insertRow(navItem->row()+offset,category(navItem,title,id));
+            return this->commands->itemFromIndex(index);
+        };
+        auto *general=sibling(OpenGateCommandLabels::commands,"openGateCommands",0);
+        auto *speedGroup=sibling(speed,"openGateSpeedEditor",1);
+        if(speedKey && !speedRow.isValid()){
+            auto *name=new QStandardItem("Cycle Gesture Speed");
+            name->setData(true,presentationRole);
+            name->setFlags(Qt::ItemIsEnabled);
+            auto *cell=new QStandardItem;
+            cell->setFlags(Qt::ItemIsEnabled);
+            general->appendRow({name,cell});
+            speedRow=name->index();
         }
         for(const auto &original:rows){
             if(!original.isValid())continue;
             const auto name=original.data().toString();
-            const auto target=name.startsWith("OpenGate - Speed Editor - ")?speed:open;
-            auto *group=commands->itemFromIndex(target);
+            const auto group=OpenGateCommandLabels::group(name);
+            auto *target=group==speed?speedGroup:group==panels?panelItem:general;
             QList<QStandardItem *> cells;
-            for(int column=0;column<commands->columnCount();++column){
-                auto *item=commands->itemFromIndex(original.sibling(original.row(),column));
+            for(int column=0;column<this->commands->columnCount();++column){
+                auto *item=this->commands->itemFromIndex(original.sibling(original.row(),column));
                 cells.append(item?item->clone():new QStandardItem);
             }
-            cells.first()->setText(shortLabel(name));cells.first()->setData(true,presentationRole);
-            group->appendRow(cells);aliases.append({original,cells.first()->index()});
+            cells.first()->setText(OpenGateCommandLabels::label(name));
+            cells.first()->setData(true,presentationRole);
+            target->appendRow(cells);
+            aliases.append({original,cells.first()->index()});
         }
-        changing=false;hideOriginals();
-        logEvent("keyboard.native.command-categories",{{"aliases",aliases.size()},{"speed_editor",true},{"open_gate_ui",true}});
+        changing=false;
+        updateResults();
+    }
+    void updateResults(){
+        if(changing || !results || !navigation)return;
+        changing=true;
+        const auto query=search?search->text().trimmed():QString{};
+        QString normalized=query.toLower();
+        normalized.remove(' ');
+        const bool brand=normalized.startsWith("opengate");
+        const auto selected=navigation->currentIndex().data().toString();
+        const auto visible=[&](const QString &group,const QString &label){
+            if(query.isEmpty())return selected.isEmpty() || selected=="All Commands" ||
+                                      selected=="Application" || selected==group;
+            return label.contains(query,Qt::CaseInsensitive) || group.contains(query,Qt::CaseInsensitive) ||
+                   (brand && ("opengate"+label.toLower().remove(' ')).startsWith(normalized));
+        };
+        for(const auto &alias:aliases){
+            if(!alias.original.isValid() || !alias.presentation.isValid())continue;
+            const auto name=alias.original.data().toString();
+            const auto label=OpenGateCommandLabels::label(name);
+            const auto group=OpenGateCommandLabels::group(name);
+            auto *item=commands->itemFromIndex(alias.presentation);
+            const auto title=brand?"OpenGate - "+label:label;
+            if(item->text()!=title)item->setText(title);
+            const auto index=mapToView(results->model(),alias.presentation);
+            if(index.isValid())results->setRowHidden(index.row(),index.parent(),!visible(group,label));
+        }
+        if(speedKey && speedRow.isValid()){
+            auto *item=commands->itemFromIndex(speedRow);
+            const QString title=brand?"OpenGate - Cycle Gesture Speed":
+                                query.compare("toggle",Qt::CaseInsensitive)==0?"Toggle Gesture Speed":"Cycle Gesture Speed";
+            if(item->text()!=title)item->setText(title);
+            const auto index=mapToView(results->model(),speedRow);
+            if(index.isValid()){
+                const bool show=visible(OpenGateCommandLabels::commands,"Cycle Gesture Speed") ||
+                                (!query.isEmpty() && QString("Toggle Gesture Speed").contains(query,Qt::CaseInsensitive));
+                results->setRowHidden(index.row(),index.parent(),!show);
+                if(show){
+                    if(!query.isEmpty() || selected==OpenGateCommandLabels::commands)results->expand(index.parent());
+                    speedKey->present(results,index);
+                }
+            }
+        }
+        changing=false;
+        hideOriginals();
     }
     void hideOriginals(){
         if(changing || !results)return;
         for(const auto &alias:aliases){
             const auto index=mapToView(results->model(),alias.original);
-            if(index.isValid())results->setRowHidden(index.row(),index.parent(),alias.presentation.isValid());
+            if(index.isValid())results->setRowHidden(index.row(),index.parent(),mapToView(results->model(),alias.presentation).isValid());
         }
     }
 };

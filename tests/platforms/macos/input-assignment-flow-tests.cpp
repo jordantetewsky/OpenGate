@@ -143,11 +143,13 @@ int main(int argc,char **argv){
     auto *info=new QWidget(&editor);info->setObjectName("frameKeyboardKeyInfo");info->setGeometry(0,250,450,650);
     auto *host=new UiActionsEditorCommandsWidgetImp(&editor);host->setGeometry(460,250,820,650);
     auto *view=new QTreeView(host);view->setModel(&source);
+    auto *nativeField=new QLineEdit(host);nativeField->setText("split");
     KeyboardDoubleTapProfiles doubles(temp.filePath("doubles.json"));KeyboardHeldEditProfiles holds(temp.filePath("holds.json"));
     KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[]{},loader);
     editor.show();settle();auto *toggle=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");assert(toggle && host->isVisible() && toggle->focusPolicy()==Qt::NoFocus);toggle->click();assert(toggle->isChecked());
     keyboard->selectKey(Qt::Key_R,0);settle();
     auto *keyBrowser=dynamic_cast<NativeCommandBrowser *>(editor.findChild<QWidget *>("openGateDeviceCommandBrowser"));assert(keyBrowser);
+    assert(keyBrowser->findChild<QLineEdit *>("openGateDeviceCommandSearch")->text()=="split");
     choose(keyBrowser,"split","Split Clips");
     auto *keySave=editor.findChild<QPushButton *>("keyboardLayerSave");assert(keySave && keySave->isEnabled() && doubles.assignments("Editing").isEmpty());
     keySave->click();assert(doubles.assignments("Editing").size()==1);
@@ -157,11 +159,14 @@ int main(int argc,char **argv){
     keyFilter->setCurrentIndex(0);settle();assigned=find(keyResults->model(),"Split Clips");assert(assigned.isValid());
     removeChip(keyResults,assigned,"R");
     assert(keySave->isEnabled() && doubles.assignments("Editing").size()==1);keySave->click();assert(doubles.assignments("Editing").isEmpty());
+    assert(keyBrowser->findChild<QLineEdit *>("openGateDeviceCommandSearch")->text()=="split");
     choose(keyBrowser,"split","Split Clips");keySave->click();assert(doubles.assignments("Editing").size()==1);
     preset->setText("Numberpad top");auto *layer=dynamic_cast<KeyboardGestureLayerWidget *>(info->findChild<QWidget *>("openGateKeyboardGestureLayer"));layer->refresh();
     assert(layer->selectedProfile()=="Numberpad top" && layer->doubleTapAssignments().isEmpty());
     toggle->click();assert(host->isVisible() && !keyBrowser->isVisible());toggle->click();keyboard->selectKey(Qt::Key_T,0);settle();choose(keyBrowser,"roll","Roll");assert(toggle->isChecked() && keySave->isEnabled());keySave->click();assert(holds.binding("Numberpad top",QKeySequence(Qt::Key_T)).operation==KeyboardHeldEditSession::Operation::Roll);
     assert(doubles.assignments("Editing").size()==1 && doubles.assignments("Numberpad top").isEmpty());
+    toggle->click();
+    assert(nativeField->text()==keyBrowser->findChild<QLineEdit *>("openGateDeviceCommandSearch")->text());
     // Regular keyboard: sibling native categories keep the actual native
     // command record and original persistent row while exposing its alias.
     QDialog nativeEditor;auto *nativeHost=new UiActionsEditorCommandsWidgetImp(&nativeEditor);
@@ -169,7 +174,9 @@ int main(int argc,char **argv){
     nativeCommands.setColumnCount(2);
     auto *workspace=new QStandardItem("Workspace");nativeCommands.appendRow({workspace,new QStandardItem});
     auto *workflow=new QStandardItem("Workflow Integrations");workspace->appendRow({workflow,new QStandardItem});
-    const QStringList nativeLabels{"OpenGate - Speed Editor - Roll (Hold + Jog)","OpenGate - Edit - Stabilize","OpenGate - Edit - Toggle Fixed Playhead"};
+    const QStringList nativeLabels{"OpenGate - Speed Editor - Roll (Hold + Jog)","OpenGate - Edit - Stabilize","OpenGate - Edit - Toggle Fixed Playhead",
+        "OpenGate - Clip Color Selector","OpenGate - Show-Hide Mixer","OpenGate - Panel Content Scale-Reset",
+        "OpenGate - Maximize-Restore Gesture Monitor","OpenGate - Load Keyboard Preset"};
     for(int i=0;i<nativeLabels.size();++i){
         auto *item=new QStandardItem(nativeLabels[i]);item->setData(QVariant::fromValue(qulonglong(i+1)),357);
         workflow->appendRow({item,new QStandardItem});
@@ -193,27 +200,48 @@ int main(int argc,char **argv){
     QString speedPreset="Gesture fixture";
     NativeKeyboardCommandCategories::install(nativeHost,&nativeEditor,&speedDraft,[&]{return speedPreset;},[&]{edited=true;});
     settle();
-    auto speedGroup=find(&nativeCommands,"Speed Editor"),openGateGroup=find(&nativeCommands,"OpenGate UI");
-    auto speedNav=find(&nativeCategories,"Speed Editor"),openGateNav=find(&nativeCategories,"OpenGate UI");
-    assert(speedGroup.isValid() && openGateGroup.isValid() && speedGroup.row()==openGateGroup.row()+1);
+    auto speedGroup=find(&nativeCommands,"Speed Editor"),openGateGroup=find(&nativeCommands,"OpenGate Commands");
+    auto speedNav=find(&nativeCategories,"Speed Editor"),openGateNav=find(&nativeCategories,"OpenGate Commands");
+    assert(speedGroup.isValid() && openGateGroup.isValid() && speedGroup.row()==openGateGroup.row()+2);
+    const auto panels=find(&nativeCommands,"OpenGate Panels");
+    assert(panels.row()==openGateGroup.row()+1 && find(&nativeCategories,"OpenGate Panels").row()==openGateNav.row()+1);
+    assert(find(&nativeCommands,"Clip Color Selector").parent()==openGateGroup);
+    assert(find(&nativeCommands,"Load Keyboard Preset").parent()==openGateGroup);
+    assert(find(&nativeCommands,"Show-Hide Mixer").parent()==panels);
+    assert(find(&nativeCommands,"Panel Content Scale-Reset").parent()==panels);
+    assert(find(&nativeCommands,"Maximize-Restore Gesture Monitor").parent()==panels);
+    DeviceNativeCommandModel device;
+    device.setSourceModel(&nativeCommands);
+    const auto mixer=device.preferredSource(workflow->child(4)->index());
+    const auto selector=device.preferredSource(workflow->child(3)->index());
+    assert(mixer.parent().data()=="OpenGate Panels" && selector.parent().data()=="OpenGate Commands");
+    assert(device.mapToSource(mixer)==workflow->child(4)->index() &&
+           device.mapToSource(selector)==workflow->child(3)->index());
+    assert(device.speedEditorRoot().data()=="Speed Editor");
+    const auto cycle=find(&nativeCommands,"Cycle Gesture Speed");
+    assert(cycle.parent()==openGateGroup && !cycle.data(357).isValid());
     nativeNav->setCurrentIndex(openGateNav);
     auto *speedKey=nativeHost->findChild<QKeySequenceEdit *>("openGateGestureSpeedKey");
-    assert(speedKey && !speedKey->parentWidget()->isHidden());
+    assert(speedKey && nativeResults->indexWidget(cycle.sibling(cycle.row(),1))==speedKey);
     speedKey->setKeySequence(QKeySequence(Qt::Key_B));
     assert(edited && speedDraft.dirty(speedPreset) && speedDraft.entry(speedPreset).speedKey==QKeySequence(Qt::Key_B));
     nativeNav->setCurrentIndex(speedNav);
-    assert(speedKey->parentWidget()->isHidden());
+    assert(nativeResults->isRowHidden(cycle.row(),cycle.parent()));
     auto *allCommands=new QStandardItem("All Commands");
     nativeCategories.insertRow(0,allCommands);
     nativeNav->setCurrentIndex(allCommands->index());
     for(const auto &query:QStringList{"speed","gesture","cycle gesture speed","toggle"}) {
         nativeSearch->setText(query);
-        assert(!speedKey->parentWidget()->isHidden() && speedKey->keySequence()==QKeySequence(Qt::Key_B));
+        assert(!nativeResults->isRowHidden(cycle.row(),cycle.parent()) && speedKey->keySequence()==QKeySequence(Qt::Key_B));
     }
     nativeSearch->setText("split");
-    assert(speedKey->parentWidget()->isHidden());
+    assert(nativeResults->isRowHidden(cycle.row(),cycle.parent()));
+    nativeSearch->setText("opengate");
+    assert(!nativeResults->isRowHidden(cycle.row(),cycle.parent()));
+    assert(!nativeResults->isRowHidden(0,panels));
+    assert(!nativeResults->isRowHidden(0,speedGroup));
     nativeSearch->clear();
-    assert(speedKey->parentWidget()->isHidden());
+    assert(!nativeResults->isRowHidden(cycle.row(),cycle.parent()));
     assert(speedDraft.save(speedPreset).isEmpty() && !speedDraft.dirty(speedPreset));
     GestureSpeedShortcut reopened(speedDir.filePath("speed.json"));
     assert(reopened.key(speedPreset)==QKeySequence(Qt::Key_B));
@@ -231,7 +259,7 @@ int main(int argc,char **argv){
     GestureSpeedShortcut reloaded(speedDir.filePath("speed.json"));
     assert(reloaded.key("Gesture fixture")==QKeySequence(Qt::Key_B));
     assert(reloaded.key(speedPreset)==QKeySequence(Qt::Key_G));
-    assert(speedNav.parent()==openGateNav.parent() && speedNav.row()==openGateNav.row()+1);
+    assert(speedNav.parent()==openGateNav.parent() && speedNav.row()==openGateNav.row()+2);
     assert(find(&nativeCommands,"Stabilize Clip").parent()==openGateGroup && find(&nativeCommands,"Fixed Playhead").parent()==openGateGroup);
     const auto rollAlias=find(&nativeCommands,"Roll (Hold + Jog)");
     assert(rollAlias.parent()==speedGroup && rollAlias.data(357)==original.data(357) && original.isValid());

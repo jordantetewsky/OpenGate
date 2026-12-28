@@ -212,11 +212,23 @@ private:
     void syncSave(){if(footerSave && nativeSave){footerSave->setGeometry(nativeSave->geometry());footerSave->setVisible(layer && layer->dirty());if(footerSave->isVisible())footerSave->raise();}}
     void showBrowser(bool visible,QWidget *editor) {
         if(!browser || !commandsHost)return;
+        auto *deviceSearch=browser->findChild<QLineEdit *>("openGateDeviceCommandSearch");
+        QLineEdit *nativeSearch=nullptr;
+        for(auto *field:commandsHost->findChildren<QLineEdit *>()) {
+            if(field->parentWidget() && field->parentWidget()->inherits("QKeySequenceEdit"))continue;
+            if(field->isHidden())continue;
+            if(nativeSearch){nativeSearch=nullptr;break;}
+            nativeSearch=field;
+        }
         if(visible) {
             if(editor)browser->bind(editor);
+            if(nativeSearch && deviceSearch)deviceSearch->setText(nativeSearch->text());
             auto policy=nativeCommandPolicy;policy.setRetainSizeWhenHidden(true);commandsHost->setSizePolicy(policy);
             commandsHost->hide();browser->setGeometry(commandsHost->geometry());browser->show();browser->raise();
-        } else {browser->hide();browser->cancelChoosing();commandsHost->setSizePolicy(nativeCommandPolicy);commandsHost->show();}
+        } else {
+            if(browser->isVisible() && nativeSearch && deviceSearch)nativeSearch->setText(deviceSearch->text());
+            browser->hide();browser->cancelChoosing();commandsHost->setSizePolicy(nativeCommandPolicy);commandsHost->show();
+        }
     }
     void refreshArtwork() {
         if(artwork && artwork->isVisible() && layer){if(chordButton && chordButton->isChecked() && chords)artwork->setChords(chords->bindings(),chords->selection());else artwork->setLayer(layer->doubleTapAssignments(),selectedKey);}
