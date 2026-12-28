@@ -49,6 +49,8 @@ if [[ ! -f "$qt/src/corelib/global/qconfig.h" || ! -f "$qt/include/QtWidgets/QAp
 fi
 generated="$root/build/macos/qt-generated"
 mkdir -p "$generated/QtCore" "$generated/QtGui" "$generated/QtWidgets"
+mkdir -p "$generated/QtCore/private"
+cp "$qt/src/corelib/global/qconfig_p.h" "$qt/src/corelib/qtcore-config_p.h" "$generated/QtCore/private/"
 cp "$qt/src/corelib/global/qconfig.h" "$generated/QtCore/"
 cp "$qt/src/corelib/qtcore-config.h" "$generated/QtCore/"
 cp "$qt/src/gui/qtgui-config.h" "$generated/QtGui/"
@@ -64,6 +66,7 @@ for source in "$root/tests/platforms/macos/qt-widget-probe.cpp" "$root/src/platf
         -include "$generated/unboundbuildmanifest.h" \
         -DUNBOUND_BUILD_ID="\"$revision\"" \
         -I "$generated" -I "$qt/include" -I "$qt/include/QtCore" -I "$qt/include/QtGui" -I "$qt/include/QtWidgets" \
+        -I "$qt/include/QtCore/5.15.2" -I "$qt/include/QtGui/5.15.2/QtGui" \
         -I "$root/src/platforms/macos" -c "$source" -o "$object"
 done
 xcrun clang++ "${opengate_macos_flags[@]}" -dynamiclib "$objects/qt-widget-probe.cpp.o" "$objects/nativechrome.mm.o" "$objects/nativekeyboardmenuroute.mm.o" -framework AppKit -framework CoreGraphics \

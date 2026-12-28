@@ -202,7 +202,7 @@ protected:
             transfer.dialogEvent(object,event->type());
             return false;
         }
-        if(transfer.shortcut(pane,object,event)) {
+        if(transfer.activate(pane,object,event)) {
             reconcile=true;
             schedule(true);
             return true;
@@ -364,7 +364,11 @@ private:
             if(box && box->editingFinished)return;
             const auto token=++draftToken;
             pendingEdit=InlineEdit{anchor,before,next};
-            openBoxEditor(anchor);
+            if(!openBoxEditor(anchor)) {
+                pendingEdit.reset();
+                schedule(true);
+                return;
+            }
             // Resolve can show the editor after the double click returns.
             if(pendingEdit)QTimer::singleShot(500,this,[this,token]{
                 if(token==draftToken && pendingEdit) {
@@ -409,11 +413,24 @@ private:
         const auto views=surface->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?views.first():nullptr;
     }
-    void openBoxEditor(const MarkerAnchor &anchor) {
-        if(!pane || !layer || !activeView || !pane->boxes.contains(anchor) || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+    bool openBoxEditor(const MarkerAnchor &anchor) {
+        if(!pane || !layer || !activeView || !pane->boxes.contains(anchor) || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return false;
         auto *surface=NativeEditMarkerProjection(activeView).surface();
-        if(surface!=layer->parentWidget() || !surface->isVisible())return;
-        NativeMarkerBoxEdit::request(*layer,anchor);
+        if(surface!=layer->parentWidget() || !surface->isVisible())return false;
+        const auto items=NativeMarkerBoxEdit::rulerItems(*activeView,anchor.timeline);
+        const auto item=items.value(anchor.frame);
+        if(!item)return false;
+        if(pendingEdit) {
+            const auto current=NativeEditMarkerText{}.atFrame(anchor.frame);
+            if(!current || current->text.name!=pendingEdit->before.name ||
+               current->text.notes!=pendingEdit->before.notes)return false;
+            return NativeMarkerBoxEdit::request(*activeView,item);
+        }
+        clicked=MarkerProjection{anchor,{},QString{}};
+        clickAge.start();
+        if(NativeMarkerBoxEdit::request(*activeView,item))return true;
+        clicked.reset();
+        return false;
     }
     void openEditor(const MarkerColorSelection &selection,const MarkerAnchor &anchor) {
         QTimer::singleShot(0,this,[this,selection,anchor]{
@@ -443,8 +460,11 @@ private:
         if(!activeView || !activeView->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return cancel();
         const auto timeline=MacNativeMarkerIdentity::timeline();
         if(timeline.isEmpty())return cancel();
-        const auto target=clickAge.isValid() && clickAge.elapsed()<500 && clicked ? clicked :
-                          NativeEditMarkerProjection(activeView).target(timeline);
+        const bool inlineCommit=dialog.property("openGateInlineCommit").toBool();
+        const auto target=inlineCommit && pendingEdit?
+            std::optional<MarkerProjection>(MarkerProjection{pendingEdit->anchor,{},QString{}}):
+            clickAge.isValid() && clickAge.elapsed()<500 && clicked ? clicked :
+            NativeEditMarkerProjection(activeView).target(timeline);
         clicked.reset();
         if(!target || target->anchor.timeline!=timeline) {
             logEvent("marker-color.dialog-target-unavailable",{});
@@ -452,16 +472,26 @@ private:
         }
         if(!pane)return cancel();
         if(pane->boxes.contains(target->anchor))pane->boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
-        if(dialog.property("openGateInlineCommit").toBool()) {
+        if(inlineCommit) {
             const auto draft=std::exchange(pendingEdit,std::nullopt);
-            const bool matches=draft && draft->anchor.timeline==timeline && draft->anchor.key()==target->anchor.key();
+            const bool matches=draft && draft->anchor.timeline==timeline && pane->boxes.contains(draft->anchor) &&
+                               NativeEditTiming::sequenceId(activeView)==QUuid(timeline);
             QTimer::singleShot(0,this,[this,window=QPointer<QWidget>(&dialog),draft,matches]{
                 if(!window || !window->isVisible())return;
                 const bool applied=matches && MacNativeMarkerIdentity::timeline()==draft->anchor.timeline &&
                                    NativeMarkerBoxEdit::apply(*window,draft->before,draft->next);
                 if(!applied && window)window->close();
-                logEvent("marker-box.inline-edit",{{"applied",applied}});
-                schedule(true);
+                if(applied)QTimer::singleShot(0,this,[this,draft]{
+                    if(draft->anchor.timeline!=MacNativeMarkerIdentity::timeline())return;
+                    const auto saved=NativeEditMarkerText{}.atFrame(draft->anchor.frame);
+                    const bool verified=saved && saved->text.name==draft->next.name && saved->text.notes==draft->next.notes;
+                    logEvent("marker-box.inline-edit",{{"applied",verified}});
+                    schedule(true);
+                });
+                else {
+                    logEvent("marker-box.inline-edit",{{"applied",false}});
+                    schedule(true);
+                }
             });
             return;
         }

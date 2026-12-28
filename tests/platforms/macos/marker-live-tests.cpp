@@ -2,6 +2,7 @@
 #include "../../../src/platforms/macos/nativeeditmarkertext.h"
 #include "../../../src/platforms/macos/nativemarkerboxes.h"
 #include "../../../src/platforms/macos/nativemarkerboxedit.h"
+#include "../../../src/platforms/macos/nativeeditmenutrigger.h"
 #include <QStandardItemModel>
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "../../../src/platforms/macos/nativerulermarkerselection.h"
@@ -18,6 +19,45 @@
 #include <cstdio>
 
 using namespace Unbound;
+
+static void nativeEditTargets() {
+    QAction paste;
+    paste.setObjectName("editPaste");
+    QShortcutEvent shortcut(QKeySequence("Ctrl+V"),1);
+    QShortcutEvent ambiguous(QKeySequence("Ctrl+V"),1,true);
+    assert(NativeEditMenuTrigger::action(&paste,&shortcut)==&paste);
+    assert(!NativeEditMenuTrigger::action(&paste,&ambiguous));
+    paste.setEnabled(false);
+    assert(!NativeEditMenuTrigger::action(&paste,&shortcut));
+#if defined(Q_OS_MAC) && QT_VERSION == QT_VERSION_CHECK(5,15,2) && __has_include(<QtCore/private/qobject_p.h>)
+    const auto &meta=QPlatformMenuItem::staticMetaObject;
+    int signal=0;
+    for(int i=0;i<meta.methodCount();++i) {
+        const auto method=meta.method(i);
+        if(method.methodType()!=QMetaMethod::Signal)continue;
+        assert(NativeEditMenuTrigger::activated(meta,signal++)==(method.methodSignature()=="activated()"));
+    }
+    assert(!NativeEditMenuTrigger::activated(meta,signal));
+#endif
+    struct Marker : QGraphicsObject {
+        bool clicked=false;
+        QRectF boundingRect() const override {return {0,0,20,20};}
+        void paint(QPainter *,const QStyleOptionGraphicsItem *,QWidget *) override {}
+        void mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) override {
+            clicked=event->button()==Qt::LeftButton && event->pos()==boundingRect().center() &&
+                    event->scenePos()==mapToScene(event->pos());
+            event->accept();
+        }
+    };
+    QGraphicsScene scene,other;
+    QGraphicsView view(&scene),foreign(&other);
+    Marker item;
+    view.setSceneRect(0,0,400,300);
+    scene.addItem(&item);
+    item.setPos(5000,20);
+    assert(!NativeMarkerBoxEdit::request(foreign,&item) && !item.clicked);
+    assert(NativeMarkerBoxEdit::request(view,&item) && item.clicked);
+}
 
 static void markerFields() {
     QImage glyph(16,16,QImage::Format_ARGB32_Premultiplied);
@@ -161,6 +201,7 @@ int main(int argc,char **argv) {
     qputenv("UNBOUND_DIAGNOSTICS_DIR",temp.path().toUtf8());
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",temp.filePath("display.json").toUtf8());
     qputenv("OPENGATE_MARKER_DIALOG_FILE",temp.filePath("dialog.json").toUtf8());
+    nativeEditTargets();
     markerFields();
     mixedDragInput();
     MarkerPaintStore store(temp.path());

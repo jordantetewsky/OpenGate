@@ -9,35 +9,47 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTextEdit>
-#include "../../core/markerpaintlayer.h"
+#include "nativeeditmarkerprojection.h"
+#include <QGraphicsSceneMouseEvent>
 
 namespace Unbound {
 // Use Resolve's existing Done action so a text edit follows its ordinary
 // marker history. Require a matching original before changing any field.
 class NativeMarkerBoxEdit {
 public:
-    static bool request(MarkerPaintLayer &layer,const MarkerAnchor &anchor) {
-        QPointer<QWidget> surface=layer.parentWidget();
-        if(!surface || !surface->isVisible())return false;
-        for(const auto &marker:layer.current().markers) {
-            if(marker.anchor.timeline!=anchor.timeline || marker.anchor.key()!=anchor.key())continue;
-            const auto bounds=marker.head.isEmpty()?marker.visibleDuration:marker.head;
-            if(bounds.isEmpty())return false;
-            const auto local=bounds.center().toPoint();
-            const auto global=surface->mapToGlobal(local);
-            const auto target=layer.markerAt(global);
-            if(!target || target->anchor.key()!=anchor.key())return false;
-            for(auto type:{QEvent::MouseButtonPress,QEvent::MouseButtonRelease,
-                           QEvent::MouseButtonDblClick,QEvent::MouseButtonRelease}) {
-                if(!surface)return false;
-                const bool release=type==QEvent::MouseButtonRelease;
-                QMouseEvent event(type,local,surface->mapTo(surface->window(),local),global,Qt::LeftButton,
-                                  release?Qt::NoButton:Qt::LeftButton,Qt::NoModifier,Qt::MouseEventSynthesizedByApplication);
-                QApplication::sendEvent(surface,&event);
-            }
-            return true;
+    using RulerItems=QHash<qint64,QPointer<QGraphicsObject>>;
+    // A scene owns items outside the viewport too. Keep only unambiguous
+    // ruler targets from the verified active sequence, never clip children.
+    static RulerItems rulerItems(QGraphicsView &view,const QString &timeline) {
+        RulerItems result;
+        if(!view.scene() || timeline.isEmpty() || timeline!=MacNativeMarkerIdentity::timeline() ||
+           NativeEditTiming::sequenceId(&view)!=QUuid(timeline))return result;
+        for(auto *item:view.scene()->items()) {
+            auto *object=item->toGraphicsObject();
+            if(!object || !object->inherits("UiTiMarkerItem") || TimelineClipSelection::container(object))continue;
+            const auto marker=MacNativeMarkerIdentity::editMarker(object);
+            if(!marker)continue;
+            if(result.contains(marker->frame))result[marker->frame]=nullptr;
+            else result.insert(marker->frame,object);
         }
-        return false;
+        return result;
+    }
+    static bool request(QGraphicsView &view,QGraphicsObject *item) {
+        if(!item || !view.scene() || item->scene()!=view.scene() || !item->isEnabled())return false;
+        const auto local=item->boundingRect().center();
+        const auto scene=item->mapToScene(local);
+        const auto screen=view.viewport()->mapToGlobal(view.mapFromScene(scene));
+        QGraphicsSceneMouseEvent event(QEvent::GraphicsSceneMouseDoubleClick);
+        event.setWidget(view.viewport());
+        event.setButton(Qt::LeftButton);
+        event.setButtons(Qt::LeftButton);
+        event.setPos(local);
+        event.setScenePos(scene);
+        event.setScreenPos(screen);
+        event.setButtonDownPos(Qt::LeftButton,local);
+        event.setButtonDownScenePos(Qt::LeftButton,scene);
+        event.setButtonDownScreenPos(Qt::LeftButton,screen);
+        return view.scene()->sendEvent(item,&event);
     }
     // An inline commit uses Resolve's ordinary Done handler once. Keep the
     // temporary editor offscreen before Qt creates its native window.

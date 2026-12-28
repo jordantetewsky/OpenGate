@@ -4,8 +4,8 @@
 #include "nativemarkerboxedit.h"
 #include "nativerulermarkermove.h"
 #include "nativerulermarkerselection.h"
+#include "nativeeditmenutrigger.h"
 #include "../../core/rulermarkerclipboard.h"
-#include <QShortcutEvent>
 #include <QScopedValueRollback>
 #include <QClipboard>
 
@@ -30,14 +30,14 @@ public:
                                           records,pane->boxes.placement());
     }
     bool active() const {return running;}
-    bool shortcut(Pane *pane,QObject *receiver,QEvent *event) {
-        if(running || event->type()!=QEvent::Shortcut)return false;
-        QPointer<QAction> action=qobject_cast<QAction *>(receiver);
-        if(!action || !action->isEnabled() || static_cast<QShortcutEvent *>(event)->isAmbiguous())return false;
+    bool activate(Pane *pane,QObject *receiver,QEvent *event) {
+        if(running)return false;
+        QPointer<QAction> action=NativeEditMenuTrigger::action(receiver,event);
+        if(!action)return false;
         const auto id=action->objectName();
         const bool paste=id=="editPaste";
-        const bool erase=id=="editDelete" || id=="editBackspace" || id=="editCut" || id=="editRippleCut";
-        if((!paste && !erase) || (paste?clipboard.empty():selection.selected().isEmpty()) || !valid(pane))return false;
+        const bool erase=!paste;
+        if((paste?clipboard.empty():selection.selected().isEmpty()) || !valid(pane))return false;
         auto *focus=QApplication::focusWidget();
         if(focus && (qobject_cast<QLineEdit *>(focus) || qobject_cast<QTextEdit *>(focus) ||
                      qobject_cast<QPlainTextEdit *>(focus)))return false;
@@ -46,7 +46,8 @@ public:
         if(!binding || !before || !pane->persistence.reconcile(pane->timeline,before))return false;
         const auto frames=selection.selected();
         if(erase && TimelineClipSelection::selected(pane->view).isEmpty())return false;
-        if(erase && !canRemove(*pane,frames,*before))return false;
+        const auto items=erase?NativeMarkerBoxEdit::rulerItems(*pane->view,pane->timeline):NativeMarkerBoxEdit::RulerItems{};
+        if(erase)for(auto frame:frames)if(!before->contains(frame) || !items.value(frame))return false;
         if(paste && !canPaste(*pane,*before))return false;
         if(id=="editCut" || id=="editRippleCut")copied(pane);
         QScopedValueRollback<bool> guard(running,true);
@@ -55,7 +56,7 @@ public:
         auto edit=std::make_shared<RulerMarkerPersistence::Transaction>();
         edit->timeline=pane->timeline;
         edit->before=*before;
-        const bool applied=paste?insert(*pane,action,*edit):remove(*pane,action,frames,*edit);
+        const bool applied=paste?insert(*pane,action,*edit):remove(*pane,action,frames,items,*edit);
         const bool committed=applied && submit(*pane,*binding,compound.nativeStack(),edit) && compound.commit();
         compound.finish();
         if(!committed && edit->applied)pane->persistence.swap(*edit);
@@ -95,19 +96,6 @@ private:
         }
         return first;
     }
-    static bool canRemove(const Pane &pane,const QSet<qint64> &frames,const Snapshot &before) {
-        for(auto frame:frames) {
-            if(!before.contains(frame))return false;
-            bool found=false;
-            for(const auto &item:pane.layer->current().markers) {
-                if(!item.anchor.clip.isEmpty() || item.anchor.frame!=frame || item.head.isEmpty())continue;
-                found=true;
-                break;
-            }
-            if(!found)return false;
-        }
-        return !frames.isEmpty();
-    }
     bool canPaste(const Pane &pane,const Snapshot &before) const {
         const auto cursor=NativeEditTiming::playhead(pane.view);
         if(!cursor || before.contains(*cursor))return false;
@@ -124,18 +112,19 @@ private:
         return name && name->text()==item.name && (notes || item.notes.isEmpty()) &&
                NativeMarkerBoxEdit::notesValue(notes)==item.notes;
     }
-    bool open(Pane &pane,qint64 frame,const Marker &marker) {
+    bool open(Pane &pane,QGraphicsObject *item,const Marker &marker) {
         dialog=nullptr;
         if(!pane.layer || !pane.view || pane.timeline!=MacNativeMarkerIdentity::timeline())return false;
-        if(!NativeMarkerBoxEdit::request(*pane.layer,{pane.timeline,{},frame}) || !dialog)return false;
+        if(!NativeMarkerBoxEdit::request(*pane.view,item) || !dialog)return false;
         if(matches(*dialog,marker))return true;
         dialog->close();
         return false;
     }
-    bool remove(Pane &pane,QPointer<QAction> action,const QSet<qint64> &frames,RulerMarkerPersistence::Transaction &edit) {
+    bool remove(Pane &pane,QPointer<QAction> action,const QSet<qint64> &frames,
+                const NativeMarkerBoxEdit::RulerItems &items,RulerMarkerPersistence::Transaction &edit) {
         auto expected=edit.before;
         for(auto frame:frames) {
-            if(!open(pane,frame,expected[frame]))return false;
+            if(!open(pane,items.value(frame),expected[frame]))return false;
             auto *button=dialog->findChild<QAbstractButton *>("m_DeleteButton");
             if(!button || !button->isEnabled()){dialog->close();return false;}
             button->click();
@@ -170,9 +159,9 @@ private:
         const auto current=source.atFrame(cursor);
         if(!current || current->color!=item.color)return false;
         if(current->text.name!=item.name || current->text.notes!=item.notes || current->duration!=item.duration) {
-            pane.layer->present(NativeEditMarkerProjection(pane.view).collect(pane.timeline));
             const Marker original{current->text.name,current->text.notes,current->color,current->duration};
-            if(!open(pane,cursor,original))return false;
+            const auto items=NativeMarkerBoxEdit::rulerItems(*pane.view,pane.timeline);
+            if(!open(pane,items.value(cursor),original))return false;
             const MarkerText next{current->text.time,item.name,item.notes};
             if(!setDuration(*dialog,item.duration,source.nominalRate()) || !dialog ||
                !NativeMarkerBoxEdit::apply(*dialog,current->text,next)) {
