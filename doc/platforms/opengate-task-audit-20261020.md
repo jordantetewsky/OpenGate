@@ -1,3 +1,59 @@
+## December 28 local candidate cd4b5fd2
+
+Built on integration/dec28-marker-continuity. Retained the signed bundle in
+build/macos/candidates/cd4b5fd2. Both binaries contain arm64 and x86_64.
+The bootstrap handshake, lifecycle and strict signatures passed. Widget SHA-256
+`a93b5e13cb372e6ab0d99b34dda3a51eaa41f894d3c778d69fc1e5e7e58e1935`.
+The installed build remains f06f8aab. No install, push, main merge or publication.
+
+The 1:30:35 recording showed a green fallback during a rainbow ripple, a
+wide compact box, a second dialog during typing, a missed marker paste
+and a Timeline override after clearing Application. The native 21.1.1
+ARM64 artifact exposes UiTiTimelineTabBar, OnAddSequenceView,
+OnCloseSequenceView, OnAddNewTimelineTab, the eight workspaceShowPage
+action IDs, editCopy, editPaste, editBackspace and editDelete. The REA
+search timed out. The local string inspection supplied those identifiers.
+The string evidence does not establish live command delivery.
+
+MarkerPresentation resolves preview colors against the original frame.
+RulerMarkerPersistence commits the matched result. MarkerBoxScale keeps
+authored dimensions separate from proportional display size and a one-line
+label. MarkerBoxSession routes drafts to the owning pane. NativeMarkerBoxEdit
+uses the native Done handler offscreen at commit. The edit-start popup path
+was removed. RulerMarkerClipboard copies values and offsets. The macOS
+transfer adapter handles native QAction shortcuts with a verified sequence,
+visible marker targets and a native compound. Native menu activation, offscreen
+deletion, unavailable native controls and asynchronous dialog delivery remain
+gaps. The fixture tested supplied before/after maps, not native insertions.
+
+TrackpadGestureBindings clears panel overrides for the active page, movement
+and modifier layer. The assignment editor also exposes a panel-only action.
+PageNavigationChoices replaces the OpenGate-only preference writer and
+restores the native page actions and buttons. NativeTimelineStacks uses the
+existing add-view button and splitter. Timeline Layout offers Stacked and
+Side by Side. Existing single-tab panes can be repositioned. Shared-strip
+tear-off, opening a missing Source view and reconstructing closed native
+membership are still unresolved.
+
+The macOS marker box, live, preview, pane, ripple, paint, timeline stack,
+input assignment, keyboard gesture, workflow menu and paired first-open
+fixtures passed. The standard native-entry fixture reported zero failures with
+inactive QPainter warnings. An earlier run with paired startup flags failed
+five Original Edit checks. The paint fixture measured 1.969, 2.572 and 4.021 ms
+p95 for 24 solid, dashed and dotted gradients during cursor movement. These
+are fixture measurements, not live timeline drag or resize timings.
+
+Entry contract 1–3 and 5 use first-open, workspace selection, the paired
+footer actions and restart with both native Edit and OpenGate hidden.
+Items 4 and 6–10 use the native-entry Panels inventory, header drag,
+band visibility, expansion, group and native return checks. Items 11–12 use
+the Edit restart and retained unsaved layout checks. Other pages, actual
+physical input, startup flicker, ordinary-launch shortcuts and command
+submenu, GPU rendering, Relay/Deliver and the complete live sequence remain
+unverified. Windows was not exercised. Live marker continuity, native
+clipboard and undo, Index updates, Source docking and launch persistence
+remain open.
+
 ## December 28 local installation f06f8aab
 
 Jordan completed installation of the verified local package. Installer SHA-256
