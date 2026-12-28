@@ -80,15 +80,28 @@ public:
             if(!layout.sectionTops.isEmpty())result.tracks.setTop(qRound(layout.firstTrackTop));
             if(!layout.horizontalBar.isEmpty())result.tracks.setBottom(qRound(layout.horizontalBar.top())-1);
         }
+        // Prefer ruler geometry. If it disappears during a pan, sample the
+        // widest visible clip once to avoid native model reads per clip.
+        QGraphicsObject *referenceClip=nullptr;
+        QRectF referenceBounds;
         const auto visit=[&](QGraphicsView *view,const QList<QGraphicsItem *> &items) {
             for(auto *item:items) {
                 auto *object=item->toGraphicsObject();
                 if(!object || !object->isVisible())continue;
                 const bool clip=object->inherits("UiTiClipContainer");
-                if(!clip && !object->inherits("UiTiMarkerItem"))continue;
+                const bool scrollbar=object->inherits("UiTiScrollBarItem");
+                if(!clip && !scrollbar && !object->inherits("UiTiMarkerItem"))continue;
                 const auto scene=TimelineClipSelection::rootBounds(root,view,object->sceneBoundingRect());
                 if(scene.isEmpty())continue;
                 const auto bounds=project(scene);
+                if(scrollbar) {
+                    result.scrollbars+=bounds.intersected(result.tracks);
+                    continue;
+                }
+                if(clip && axis && !axis->step && !bounds.isEmpty() && scene.width()>referenceBounds.width()) {
+                    referenceClip=object;
+                    referenceBounds=scene;
+                }
                 if(clip){result.clips+=bounds;continue;}
                 const auto native=MacNativeMarkerIdentity::editMarker(object);
                 if(!native)continue;
@@ -148,6 +161,16 @@ public:
         }
         for(auto *nested:TimelineClipSelection::views(root))
             if(nested!=root && nested->scene())visit(nested,nested->items(nested->viewport()->rect()));
+        if(referenceClip && !axis->step) {
+            const auto target=MacClipColor::Target::capture(referenceClip);
+            const auto span=target?NativeEditTiming::clip(*target):std::nullopt;
+            if(span && !span->start.fraction && !span->duration.fraction &&
+               span->duration.frame>0 && span->duration.frame<INT_MAX) {
+                const auto full=viewport?viewport->unclippedTrackBounds(referenceBounds):
+                                         root->viewportTransform().mapRect(referenceBounds);
+                if(full.width()>1)axis->observe(span->start.frame,full.left(),span->duration.frame+1,full.width());
+            }
+        }
         return result;
     }
     // The item's outer bounds include both handle margins. The time span

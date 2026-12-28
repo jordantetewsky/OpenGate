@@ -14,6 +14,9 @@ namespace Unbound {
 class NativeTimelineTabs {
 public:
     explicit NativeTimelineTabs(TimelineStackLayout &layout):layout(layout) {}
+    bool canSplit(QTabBar *bar,int index) const {
+        return bar && bar->count()>1 && addButton(sequence(tabObject(bar,index)),bar);
+    }
     static QUuid identity(QWidget *pane) {
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
@@ -147,18 +150,24 @@ private:
         }
         return result;
     }
-    void start(QUuid id,QTabBar *bar,QObject *tab,QWidget *anchor,DropPlacement edge) {
+    QAbstractButton *addButton(QUuid id,QTabBar *bar) const {
         auto *owner=layout.owner();
-        if(pending || !owner || !owner->isVisible() || layout.project().isNull() ||
-           MacNativeMarkerProject::current()!=layout.project() || !choices().contains(id))return;
+        if(id.isNull() || pending || !owner || !owner->isVisible() || layout.project().isNull() ||
+           MacNativeMarkerProject::current()!=layout.project() || !choices().contains(id))return nullptr;
         auto *add=owner->findChild<QAbstractButton *>("btnAddNewTimelineView");
-        if(!add || !add->isEnabled() || !add->isVisible())return;
-        Job job{owner,layout.project(),id,bar,tab,anchor,nullptr,edge,{}};
+        if(!add || !add->isEnabled() || !add->isVisible())return nullptr;
         for(int i=0;i<owner->count();++i) {
             auto *view=owner->widget(i);
-            if(identity(view)==id && (!bar || !view->isAncestorOf(bar)))return;
-            job.previous.insert(view);
+            if(identity(view)==id && (!bar || !view->isAncestorOf(bar)))return nullptr;
         }
+        return add;
+    }
+    void start(QUuid id,QTabBar *bar,QObject *tab,QWidget *anchor,DropPlacement edge) {
+        auto *add=addButton(id,bar);
+        if(!add)return;
+        auto *owner=layout.owner();
+        Job job{owner,layout.project(),id,bar,tab,anchor,nullptr,edge,{}};
+        for(int i=0;i<owner->count();++i)job.previous.insert(owner->widget(i));
         pending=std::move(job);
         add->click();
     }

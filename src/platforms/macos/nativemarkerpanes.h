@@ -23,8 +23,8 @@ public:
         QString timeline;
         bool pending=false,full=false;
         QRegion damage;
-        Pane(MarkerPaintStore &records,const QString &id,const QString &fieldsPath)
-            :boxes(fieldsPath),persistence(records,boxes.placement()),trim(persistence),timeline(id) {
+        Pane(MarkerPaintStore &records,const QString &id,const std::shared_ptr<MarkerBoxFields> &fields)
+            :boxes(fields),persistence(records,boxes.placement()),trim(persistence),timeline(id) {
             swatches.select(id);
         }
         ~Pane() {detach();}
@@ -64,10 +64,14 @@ public:
             boxes.present(*layer,timeline,axis,moving,offset);
             if(hover)hover->refresh();
         }
+        void setPreviewOrder(bool first) {
+            layer->setPreviewOrder(first);
+            boxes.placement().setPreviewOrder(first);
+        }
     };
     NativeMarkerPanes(MarkerPaintStore &records,MarkerPaintAudit &audit,
                       QString fieldsPath=settingsProfilePath("MarkerBoxFields.json"))
-        :records(records),audit(audit),fieldsPath(std::move(fieldsPath)) {}
+        :records(records),audit(audit),fields(std::make_shared<MarkerBoxFields>(std::move(fieldsPath))) {}
     std::function<void(Pane &)> connected;
     std::function<void()> viewsChanged;
     Pane *find(const QString &id) const {return panes.value(id).get();}
@@ -82,7 +86,7 @@ public:
         pane->pending=false;
         pane->damage={};
         pane->full=false;
-        pane->layer->setPreviewOrder(notesFirst);
+        pane->setPreviewOrder(notesFirst);
         return pane;
     }
     Pane *synchronize(const QString &active,bool notesFirst) {
@@ -124,7 +128,7 @@ public:
     }
     void setPreviewOrder(bool notesFirst) {
         for(const auto &pane:panes)if(pane->layer) {
-            pane->layer->setPreviewOrder(notesFirst);
+            pane->setPreviewOrder(notesFirst);
             pane->layer->present(pane->layer->current(),true);
         }
     }
@@ -170,12 +174,12 @@ public:
 private:
     MarkerPaintStore &records;
     MarkerPaintAudit &audit;
-    QString fieldsPath;
+    std::shared_ptr<MarkerBoxFields> fields;
     QHash<QString,std::shared_ptr<Pane>> panes;
     Pane *ensure(QGraphicsView *view,const QString &id) {
         auto &pane=panes[id];
         if(!pane) {
-            pane=std::make_shared<Pane>(records,id,fieldsPath);
+            pane=std::make_shared<Pane>(records,id,fields);
             if(connected)connected(*pane);
         }
         pane->attach(view,records,audit);
@@ -185,6 +189,8 @@ private:
         MarkerFrameAxis axis;
         auto projection=NativeEditMarkerProjection(pane.view).collect(pane.timeline,
                                   pane.boxes.active()?&axis:nullptr,&pane.swatches);
+        if(pane.boxes.active() || !pane.persistence.tracking(pane.timeline))
+            pane.persistence.reconcile(pane.timeline,pane.boxes.source().snapshot());
         pane.present(std::move(projection),axis,false);
     }
 };

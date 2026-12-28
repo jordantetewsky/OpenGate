@@ -633,12 +633,13 @@ private:
                         reconcile=true;
                     }
                     const bool editing=editPress || rulerDrag.active() || pane->trim.active();
+                    if(!pane->persistence.tracking(timeline))reconcile=true;
                     if(reconcile && editing && changedFrames) {
-                        const auto snapshot=NativeEditMarkerText{}.snapshot();
+                        const auto snapshot=pane->boxes.source().snapshot();
                         if(snapshot)previewMoves=pane->persistence.preview(timeline,snapshot);
                     }
                     if(reconcile && !editing) {
-                        const auto snapshot=NativeEditMarkerText{}.snapshot();
+                        const auto snapshot=pane->boxes.source().snapshot();
                         if(pane->persistence.reconcile(timeline,snapshot,action)) {
                             previewMoves={};
                             reconcile=false;

@@ -95,6 +95,19 @@ protected:
             if(target)dismiss();
             return false;
         }
+        // A reused native tooltip can repaint without ever being shown again.
+        if(type==QEvent::Paint && widget && widget->windowType()==Qt::ToolTip &&
+           alreadyOpen && !session.empty() && surface()->isVisible()) {
+            const auto marker=layer.markerAt(QCursor::pos());
+            if(marker && alreadyOpen(marker->anchor)) {
+                const auto *label=qobject_cast<QLabel *>(widget);
+                const auto text=MarkerText::fromTooltip(label?label->text():QToolTip::text());
+                if(!text.time.isEmpty() && (marker->text.time.isEmpty() || marker->text.time==text.time)) {
+                    hideNative(widget);
+                    return true;
+                }
+            }
+        }
         if(type!=QEvent::MouseMove && type!=QEvent::ToolTip && type!=QEvent::Leave &&
            type!=QEvent::Hide && type!=QEvent::Resize && type!=QEvent::Wheel && type!=QEvent::Show)return false;
         if(!widget)return false;
@@ -103,8 +116,7 @@ protected:
         if((type==QEvent::Show || type==QEvent::Resize) && widget->windowType()==Qt::ToolTip) {
             const auto under=layer.markerAt(QCursor::pos());
             if(session.dragging() || (under && alreadyOpen && alreadyOpen(under->anchor))) {
-                QPointer<QWidget> popup=widget;
-                QTimer::singleShot(0,this,[popup]{if(popup)popup->hide();});
+                hideNative(widget);
                 return true;
             }
             if(!target && surface()->isVisible())track(surface()->mapFromGlobal(QCursor::pos()));
@@ -189,6 +201,10 @@ private:
         point=at;
         target=marker;
         if(!(target->text==MarkerText{}))timer.start();
+    }
+    void hideNative(QWidget *widget) {
+        QPointer<QWidget> popup=widget;
+        QTimer::singleShot(0,this,[popup]{if(popup)popup->hide();});
     }
     bool replaceNative(QWidget &widget) {
         const auto *label=qobject_cast<QLabel *>(&widget);

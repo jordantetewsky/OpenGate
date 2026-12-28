@@ -14,6 +14,7 @@ namespace Unbound {
 class NativeTimelineStacks : public QObject {
 public:
     explicit NativeTimelineStacks(QObject *parent):QObject(parent) {
+        drag.canSplit=[this](QTabBar *bar,int index){return tabs.canSplit(bar,index);};
         drag.split=[this](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
             tabs.split(bar,index,anchor,edge);
             if(tabs.busy())schedule(false);

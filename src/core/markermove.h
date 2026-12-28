@@ -49,7 +49,7 @@ public:
             for(const auto &marker:next.markers) {
                 if(marker.anchor.timeline!=to.timeline || marker.anchor.key()!=to.key())continue;
                 const bool saved=store.find(from,marker.native) && store.relocate(from,to);
-                if(relocated)relocated(from,to);
+                if(relocated && (saved || !store.find(from)))relocated(from,to);
                 logEvent("marker-color.history",{{"saved",saved},{"from",double(from.frame)},{"to",double(to.frame)}});
                 cancel();
                 return;
@@ -79,8 +79,9 @@ public:
             return;
         }
         const bool saved=hasPaint && store.relocate(source->anchor,destination->anchor);
-        if(relocated)relocated(source->anchor,destination->anchor);
-        if(saved || relocated) {
+        const bool moved=saved || !store.find(source->anchor);
+        if(relocated && moved)relocated(source->anchor,destination->anchor);
+        if(moved && (saved || relocated)) {
             if(moves.size()>=128)moves.removeFirst();
             moves.append({source->anchor,destination->anchor});
         }

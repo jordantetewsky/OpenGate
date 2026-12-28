@@ -32,7 +32,7 @@ int main(int argc,char **argv) {
     point.text=MarkerText::fromTooltip("00:00:14:07\nMarker 1\n"+note);
     auto range=MarkerProjection::fromBounds({"timeline",{},2},"Red",QRectF(240,2,500,18),QRect(240,2,500,18),1.);
     range.text=MarkerText::fromTooltip("00:00:18:00<br>Pickup<br>Look &amp; listen");
-    assert(range.text.combined()=="Pickup /// Look & listen");
+    assert(range.text.combined()=="Pickup / Look & listen");
     assert(MarkerText::fromTooltip("00:00:00:00\n\nNotes").combined()=="Notes");
     assert(MarkerText::fromTooltip("00:00:00:00\nTitle").combined()=="Title");
     assert(MarkerText::fromTooltip("Clip tooltip")==MarkerText{});
@@ -210,6 +210,11 @@ int main(int argc,char **argv) {
     const auto bodyArea=QRect(qRound(header.x()*ratio),0,before.width()-qRound(header.x()*ratio),before.height());
     assert(before.copy(bodyArea)==after.copy(bodyArea));
     assert(pinned && pinned->isVisible() && pinned->pos()==QPoint(196,90));
+    hover.alreadyOpen=[&](const MarkerAnchor &anchor){return session.contains(anchor.frame);};
+    QHelpEvent overPinned(QEvent::ToolTip,{110,10},surface.mapToGlobal({110,10}));
+    assert(app.sendEvent(&surface,&overPinned));
+    app.processEvents();
+    assert(!QToolTip::isVisible() && pinned->isVisible());
     axis.x+=32;
     session.present(&surface,"timeline",frame.tracks,axis);
     assert(pinned->pos()==QPoint(228,90));

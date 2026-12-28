@@ -27,7 +27,7 @@ public:
         if(step<=0 || !follows || expanded)return {full};
         if(reference<=0)reference=step;
         const qreal ratio=qMin(1.,step/reference);
-        if(ratio<.75)return {{qBound(110,qRound(full.width()*ratio),180),26},true};
+        if(ratio<.75)return {{qBound(84,qRound(full.width()*ratio),180),26},true};
         const qreal factor=qRound(ratio*20)/20.;
         return {full*factor,false,factor};
     }

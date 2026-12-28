@@ -10,6 +10,11 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);
     QTemporaryDir directory;
     const auto path=directory.filePath("fields.json");
+    const auto older=directory.filePath("older.json");
+    assert(AtomicJsonFile::write(older,{{"fields",QJsonArray{"Notes","Duration","Name"}}}));
+    MarkerBoxFields upgraded(older);
+    assert(upgraded.includes("Start TC") && upgraded.includes("Duration"));
+    assert(upgraded.set("Start TC",false) && !MarkerBoxFields(older).includes("Start TC"));
     QWidget surface;
     surface.resize(1050,650);
     surface.show();
@@ -28,8 +33,14 @@ int main(int argc,char **argv) {
     auto *text=box->findChild<QTextEdit *>("openGateMarkerNotes");
     auto *handle=box->findChild<QLabel *>("openGateMarkerBoxHandle");
     assert(text && handle->text().contains("00:12:32:11"));
+    auto *startField=box->findChild<QLineEdit *>("openGateMarkerTime");
+    auto *durationField=box->findChild<QLineEdit *>("openGateMarkerDuration");
     box->resize(196,270);
     app.processEvents();
+    assert(startField->isVisible() && durationField->isVisible());
+    assert(startField->geometry().top()==durationField->geometry().top());
+    assert(startField->text().contains("…") && durationField->text().contains("…"));
+    assert(startField->toolTip()==content.text.time && durationField->toolTip()=="00:03:26:00");
     const auto narrow=text->document()->size().height();
     box->resize(530,115);
     app.processEvents();
@@ -52,6 +63,12 @@ int main(int argc,char **argv) {
     session.occlusion(QRect(700,42,4,580),{});
     assert(!box->mask().contains({41,10}) && box->mask().contains({77,10}));
     box->moveTo(fixed);
+    session.occlusion({},{});
+    assert(box->mask().isEmpty());
+    const QRect scrollbar(box->x()+box->width()-12,42,12,580);
+    session.occlusion({},{},scrollbar);
+    assert(!box->mask().contains(QPoint(box->width()-4,20)));
+    assert(box->mask().contains(QPoint(20,20)));
     session.occlusion({},{});
     assert(box->mask().isEmpty());
     QMouseEvent tap(QEvent::MouseButtonPress,{5,5},start+delta,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
@@ -229,7 +246,12 @@ int main(int argc,char **argv) {
     zoom.step=.5;
     session.present(&surface,"zoom",tracks,zoom);
     assert(box->isCompact() && box->height()==26 && box->fullSize()==full);
+    assert(!title->toolTip().contains(content.text.notes));
+    box->selectField("Notes",true);
     assert(title->text().startsWith("Flick") && title->toolTip().contains(content.text.notes));
+    session.setPreviewOrder(true);
+    assert(title->text().startsWith(content.text.notes.left(3)));
+    session.setPreviewOrder(false);
     assert(!box->findChild<QWidget *>("openGateMarkerBoxSize")->isVisible());
     const auto click=[&]{
         const QPoint point(5,5);

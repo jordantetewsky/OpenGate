@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QHash>
 #include <utility>
+#include <memory>
 
 namespace Unbound {
 class MarkerBoxSession : public QObject {
@@ -18,12 +19,19 @@ public:
     std::function<void()> previewChanged;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
     explicit MarkerBoxSession(QString path=settingsProfilePath("MarkerBoxFields.json"))
-        :fields(path),layouts(QFileInfo(path).dir().filePath("MarkerBoxLayouts.json")) {
+        :MarkerBoxSession(std::make_shared<MarkerBoxFields>(std::move(path))) {}
+    explicit MarkerBoxSession(std::shared_ptr<MarkerBoxFields> preferences)
+        :fields(std::move(preferences)),layouts(fields->layoutPath()) {
         saveTimer.setSingleShot(true);
         connect(&saveTimer,&QTimer::timeout,this,[this]{save();});
     }
     ~MarkerBoxSession() override {clear();}
     bool empty() const {return entries.isEmpty();}
+    void setPreviewOrder(bool first) {
+        if(notesFirst==first)return;
+        notesFirst=first;
+        for(auto &entry:entries)if(entry.box)entry.box->setPreviewOrder(first);
+    }
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame) && !suppressed.contains(frame);}
@@ -79,12 +87,13 @@ public:
     }
     void setAxis(const MarkerFrameAxis &next){axis=next;}
     MarkerBox *createBox(QWidget *parent) {
-        return new MarkerBox(parent,fields);
+        return new MarkerBox(parent,*fields);
     }
-    void occlusion(const QRegion &cursor,const QRegion &items) {
-        if(entries.isEmpty() || (cursor==playhead && items==clips))return;
+    void occlusion(const QRegion &cursor,const QRegion &items,const QRegion &scrollbars={}) {
+        if(entries.isEmpty() || (cursor==playhead && items==clips && scrollbars==controls))return;
         playhead=cursor;
         clips=items;
+        controls=scrollbars;
         for(auto &entry:entries)if(entry.onScreen)clip(entry);
     }
     MarkerBox *open(const MarkerAnchor &anchor,const MarkerBoxContent &content,const QColor &accent,
@@ -93,6 +102,7 @@ public:
         auto &entry=entries[anchor.frame];
         if(!entry.box) {
             entry.box=existing?existing:createBox(surface);
+            entry.box->setPreviewOrder(notesFirst);
             entry.box->engaged={};
             entry.frame=anchor.frame;
             entry.y=area.top()+8;
@@ -112,8 +122,7 @@ public:
                     if(it->box==box){edit({sequence,{},it.key()});return;}
             };
             entry.box->selectField=[this](QString field,bool checked) {
-                if(fields.set(field,checked))
-                    for(auto &item:entries)if(item.box)item.box->refreshFields();
+                fields->set(field,checked);
             };
         }
         entry.box->showContent(content,accent);
@@ -226,7 +235,7 @@ private:
         std::optional<qreal> pointOffset;
         bool onScreen=true;
     };
-    MarkerBoxFields fields;
+    std::shared_ptr<MarkerBoxFields> fields;
     MarkerBoxLayoutStore layouts;
     MarkerBoxLayoutStore::Layouts pending;
     QTimer saveTimer;
@@ -234,10 +243,12 @@ private:
     QPointer<QWidget> surface;
     QRect area;
     QRegion playhead,clips;
+    QRegion controls;
     MarkerFrameAxis axis;
     QHash<qint64,Entry> entries;
     QSet<qint64> suppressed;
     bool arranging=false;
+    bool notesFirst=false;
     bool needsArrange=false;
     static MarkerBoxLayoutStore::Layout layoutFor(const Entry &entry) {
         return {entry.frame,{entry.x,entry.y},entry.box->pos(),entry.box->fullSize(),
@@ -374,6 +385,7 @@ private:
         QRegion visible(box->geometry());
         if(!entry.floating) {
             visible&=area;
+            visible-=controls;
             visible-=playhead;
             if(box->behindClips)visible-=clips;
         }

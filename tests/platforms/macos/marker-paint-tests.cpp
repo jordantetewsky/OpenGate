@@ -167,8 +167,8 @@ int main(int argc,char **argv) {
     QMenu other;
     MarkerLineMenu::global(other,*display,preview);
     auto choices=other.actions().first()->menu()->actions()[6]->menu()->actions();
-    assert(choices[0]->isChecked() && choices[0]->text()=="Name /// Notes");
-    assert(choices[1]->text()=="Notes /// Name");
+    assert(choices[0]->isChecked() && choices[0]->text()=="Name / Notes");
+    assert(choices[1]->text()=="Notes / Name");
     preview.select(first);
     assert(preview.notesFirst());
     MarkerPreviewOrder reopened(temp.path());
@@ -400,6 +400,12 @@ int main(int argc,char **argv) {
     assert(image.copy(70,1,350,15)==unselected.copy(70,1,350,15));
     layer.selectRuler(ruler.timeline,{});
     assert(!layer.current().markers.first().selected);
+    frame.scrollbars=QRect(437,0,16,840);
+    layer.present(frame);
+    layer.selectRuler(ruler.timeline,{ruler.frame});
+    layer.movePlayhead(QRect(210,0,3,840));
+    assert(layer.mask().intersected(frame.scrollbars).isEmpty());
+    frame.scrollbars={};
     frame.markers[0].text={"00:00:10:00","Name","Notes"};
     frame.tracks.setLeft(150);
     layer.present(frame,true);

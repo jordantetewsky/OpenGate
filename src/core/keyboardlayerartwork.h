@@ -7,6 +7,7 @@
 #include <QKeySequence>
 #include <QMap>
 #include <QPainter>
+#include <QTimer>
 #include <QWidget>
 #include <algorithm>
 #include <vector>
@@ -36,6 +37,23 @@ public:
         chordMode=false;
         if(selection!=selected)selectionStroke=QImage();
         assignments=bindings;selection=selected;update();
+    }
+    void showGestureSpeed(const QKeySequence &key,int mods,bool regular) {
+        const int code=key.count()==1 && modifiers(key[0])==mods?physical(key[0]):0;
+        if(!code) {
+            if(gestureKey && regular)hide();
+            gestureKey=0;
+            if(!regular)update();
+            return;
+        }
+        if(gestureKey==code && !isHidden() && size()==keyboard->size())return;
+        gestureKey=code;
+        if(keyRects.isEmpty() || size()!=keyboard->size()) {
+            setGeometry(keyboard->rect());
+            QTimer::singleShot(0,this,[this]{if(gestureKey)measure();});
+        }
+        show();
+        update();
     }
     void setChords(const QJsonObject &bindings,const KeyboardChord &active) {
         if(chordMode && chordBindings==bindings && activeChord.keys==active.keys && activeChord.modifiers==active.modifiers)return;
@@ -115,6 +133,15 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        if(gestureKey) {
+            const auto rect=keyRects.value(gestureKey);
+            if(rect.isValid()) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(218,221,228));
+                p.drawEllipse(rect.topRight()+QPoint(-7,7),3,3);
+            }
+            return;
+        }
         if(chordMode){paintChords(p);return;}
         for(auto it=assignments.begin();it!=assignments.end();++it) {
             const auto key=QKeySequence::fromString(it.key(),QKeySequence::PortableText);
@@ -161,6 +188,7 @@ private:
     }
     bool chordMode=false,measurementReported=false;QJsonObject chordBindings;KeyboardChord activeChord;
     QWidget *keyboard;
+    int gestureKey=0;
     QMap<int,QRect> keyRects;
     QImage selectionStroke,neutralStroke;
     QJsonObject assignments;

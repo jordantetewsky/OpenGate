@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markerboxfields.h"
+#include "markerboxfieldmenu.h"
 #include "markerboxcontrol.h"
 #include "markerboxeditor.h"
 #include "markerboxscale.h"
@@ -100,6 +101,16 @@ public:
         bar->addWidget(pin);
         bar->addWidget(above);
         bar->addWidget(title,1);
+        auto *options=new MarkerBoxControl(this,MarkerBoxControl::Fields,tr("Marker Box Fields"));
+        options->setObjectName("openGateMarkerBoxFieldButton");
+        bar->addWidget(options);
+        auto *fieldMenu=new MarkerBoxFieldMenu(this);
+        connect(options,&QToolButton::clicked,this,[this,options,fieldMenu]{
+            engage();
+            fieldMenu->populate(content,this->fields);
+            const auto offset=options->width()-fieldMenu->sizeHint().width();
+            fieldMenu->popup(options->mapToGlobal({offset,options->height()}));
+        });
         connect(close,&QToolButton::clicked,this,[this]{if(dismissed)dismissed();});
         connect(pin,&QToolButton::clicked,this,[this](bool checked){
             engage();
@@ -113,7 +124,7 @@ public:
         menu->setProperty("unboundOwnMenu",true);
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this,&QWidget::customContextMenuRequested,this,[this,menu](QPoint at){menu->popup(mapToGlobal(at));});
-        connect(menu,&QMenu::aboutToShow,this,[this,menu]{
+        connect(menu,&QMenu::aboutToShow,this,[this,menu,options]{
             engage();
             menu->clear();
             if(!place)return;
@@ -136,14 +147,11 @@ public:
                 if(resized)resized();
             });
             menu->addSeparator();
-            for(const auto &name:content.fields()) {
-                auto *choice=menu->addAction(name);
-                choice->setCheckable(true);
-                choice->setChecked(this->fields.includes(name));
-                connect(choice,&QAction::triggered,this,[this,name](bool on){if(selectField)selectField(name,on);});
-            }
+            auto *fieldAction=menu->addAction(tr("Marker Box Fields"));
+            connect(fieldAction,&QAction::triggered,options,&QToolButton::click);
         });
         editor=new MarkerBoxEditor(this);
+        fields.observe(this,[this]{refreshFields();});
         editor->changed=[this](const MarkerText &text){
             content.text=text;
             refreshFields();
@@ -206,7 +214,7 @@ public:
             grip->setVisible(!compact);
             grip->setFixedSize(QSize(14,14)*factor);
             editor->setScale(factor);
-            setMinimumSize(compact?QSize(100,26):QSize(230,112)*factor);
+            setMinimumSize(compact?QSize(84,26):QSize(230,112)*factor);
         }
         resize(display.size);
         refreshFields();
@@ -225,6 +233,11 @@ public:
         setWindowTitle(label);
     }
     const MarkerText &text() const {return content.text;}
+    void setPreviewOrder(bool first) {
+        if(notesFirst==first)return;
+        notesFirst=first;
+        if(compact)refreshFields();
+    }
     void beginMirror(QWidget *companion=nullptr) {
         mirroring=true;
         editor->companion=companion;
@@ -245,12 +258,19 @@ public:
         editor->display(content,fields);
         const auto end=fields.includes("End TC")?content.columns.value("End TC"):QString{};
         QString header=end.isEmpty()?QString("Marker"):QString("End  ")+end;
+        QString preview;
         if(compact) {
-            const auto name=content.text.name.isEmpty()?QString("Marker"):content.text.name;
-            header=title->fontMetrics().elidedText(name,Qt::ElideRight,width()-22);
+            auto visible=content.text;
+            if(!fields.includes("Name"))visible.name.clear();
+            if(!fields.includes("Notes"))visible.notes.clear();
+            preview=visible.combined(notesFirst);
+            if(preview.isEmpty() && fields.includes("Start TC"))preview=visible.time;
+            if(preview.isEmpty() && fields.includes("Duration"))preview=content.columns.value("Duration");
+            auto label=preview.simplified();
+            if(label.isEmpty())label=tr("Marker");
+            header=title->fontMetrics().elidedText(label,Qt::ElideRight,width()-22);
         }
         if(title->text()!=header)title->setText(header);
-        const auto preview=content.text.name+'\n'+content.text.notes;
         title->setToolTip(compact?QString("<qt>%1</qt>").arg(preview.toHtmlEscaped().replace('\n',"<br>")):header);
     }
     void setPaint(const ColorPreset &paint) {
@@ -382,6 +402,7 @@ private:
     qreal factor=1;
     qreal step=0;
     bool compact=false;
+    bool notesFirst=false;
     bool applyingZoom=false;
     QSize projectedSize;
 public:

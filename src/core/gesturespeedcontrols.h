@@ -16,7 +16,7 @@ public:
         grid->setSpacing(4);
         for(int row=0;row<2;++row) {
             const auto action=row?GestureSpeed::Action::Drag:GestureSpeed::Action::Jog;
-            const auto title=row?tr("Clip Drag"):tr("Timeline Jog");
+            const auto title=row?tr("Clip Drag"):tr("Jog / Scrub");
             labels[row]=new QLabel(title,this);
             grid->addWidget(labels[row],row,0);
             auto *group=new QButtonGroup(this);

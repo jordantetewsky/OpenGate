@@ -90,7 +90,7 @@ protected:
             if((type==QEvent::KeyRelease || action!=GestureSpeed::Action::None) &&
                speedKeys.handle(*keyEvent,
                    action!=GestureSpeed::Action::None && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
-                   eligible(qobject_cast<QWidget *>(receiver))?action:GestureSpeed::Action::None,preset))return true;
+                   eligible(qobject_cast<QWidget *>(receiver),true)?action:GestureSpeed::Action::None,preset))return true;
         }
         if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
         if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {
@@ -190,14 +190,23 @@ private:
     QTimer timer;
     bool replaying=false,holdNativeAvailable=false;
     static double now(){return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-    bool eligible(QWidget *receiver=nullptr) const {
+    bool eligible(QWidget *receiver=nullptr,bool activeGesture=false) const {
         if(!applicationActive() || QApplication::activeModalWidget())return false;
-        auto *focus=QApplication::focusWidget();if(!focus || textEditor(focus) || (receiver!=focus && textEditor(receiver)))return false;
-        for(auto *widget=focus;widget;widget=widget->parentWidget()) {
-            if(widget->inherits("UiActionsEditorDialogImp") || widget->objectName()=="openGateInputCustomizationPanel" ||
-               qobject_cast<QComboBox *>(widget))return false;
-        }
-        return resolveMainWindow()!=nullptr;
+        auto *focus=QApplication::focusWidget();
+        if(!focus && !activeGesture)return false;
+        const auto blocked=[](QWidget *target) {
+            if(textEditor(target))return true;
+            for(auto *widget=target;widget;widget=widget->parentWidget())
+                if(widget->inherits("UiActionsEditorDialogImp") || widget->objectName()=="openGateInputCustomizationPanel" ||
+                   qobject_cast<QComboBox *>(widget))return true;
+            return false;
+        };
+        if(blocked(focus) || (receiver!=focus && blocked(receiver)))return false;
+        auto *main=resolveMainWindow();
+        if(!main)return false;
+        if(focus)return true;
+        auto *window=QApplication::activeWindow();
+        return window && !qobject_cast<QDialog *>(window) && (!receiver || receiver->window()==window);
     }
     bool doubleTapEligible(const QString &id) const {
         const auto command=descriptors.value(id);

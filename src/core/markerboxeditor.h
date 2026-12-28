@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markerboxfields.h"
+#include "markerboxvalue.h"
 #include <QApplication>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QPointer>
 #include <QLabel>
@@ -25,11 +27,10 @@ public:
         grid->setHorizontalSpacing(5);
         grid->setVerticalSpacing(3);
         grid->setColumnStretch(1,1);
-        grid->setColumnStretch(3,1);
         grid->setRowStretch(2,1);
-        time=field("openGateMarkerTime");
-        duration=field("openGateMarkerDuration");
-        name=field("openGateMarkerName");
+        time=field("openGateMarkerTime",Qt::ElideMiddle);
+        duration=field("openGateMarkerDuration",Qt::ElideMiddle);
+        name=field("openGateMarkerName",Qt::ElideRight);
         notes=new QTextEdit(this);
         notes->setObjectName("openGateMarkerNotes");
         notes->setReadOnly(true);
@@ -43,18 +44,21 @@ public:
         durationLabel=label("Duration");
         nameLabel=label("Name");
         notesLabel=label("Notes");
-        grid->addWidget(timeLabel,0,0);
-        grid->addWidget(time,0,1);
-        grid->addWidget(durationLabel,0,2);
-        grid->addWidget(duration,0,3);
+        auto *times=new QHBoxLayout;
+        times->setContentsMargins(0,0,0,0);
+        times->addWidget(timeLabel);
+        times->addWidget(time,1);
+        times->addWidget(durationLabel);
+        times->addWidget(duration,1);
+        grid->addLayout(times,0,0,1,2);
         grid->addWidget(nameLabel,1,0);
-        grid->addWidget(name,1,1,1,3);
+        grid->addWidget(name,1,1);
         grid->addWidget(notesLabel,2,0,Qt::AlignTop);
-        grid->addWidget(notes,2,1,1,3);
+        grid->addWidget(notes,2,1);
         extra=new QLabel(this);
         extra->setTextFormat(Qt::PlainText);
         extra->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
-        grid->addWidget(extra,3,1,1,3);
+        grid->addWidget(extra,3,1);
         setStyleSheet("QLabel { color:#dbdce1; background:transparent; }"
                       "QLineEdit,QTextEdit { background:#191a1d; color:#f5f5f6; border:1px solid #101114; padding:2px; }"
                       "QLineEdit:focus,QTextEdit:focus { border-color:#e95950; }");
@@ -106,9 +110,9 @@ public:
         visible(duration,durationLabel,"Duration");
         visible(name,nameLabel,"Name");
         visible(notes,notesLabel,"Notes");
-        time->setText(content.text.time);
-        duration->setText(content.columns.value("Duration"));
-        if(name->text()!=content.text.name)name->setText(content.text.name);
+        time->display(content.text.time);
+        duration->display(content.columns.value("Duration"));
+        if(!editing)name->display(content.text.name);
         if(notes->toPlainText()!=content.text.notes)notes->setPlainText(content.text.notes);
         const auto other=content.additional(fields);
         extra->setText(other);
@@ -160,8 +164,8 @@ protected:
         return true;
     }
 private:
-    QLineEdit *field(const QString &id) {
-        auto *result=new QLineEdit(this);
+    MarkerBoxValue *field(const QString &id,Qt::TextElideMode mode) {
+        auto *result=new MarkerBoxValue(this,mode);
         result->setObjectName(id);
         result->setReadOnly(true);
         result->setMinimumWidth(0);
@@ -177,7 +181,7 @@ private:
     }
     QList<QWidget *> targets() const {return {time,duration,name,notes->viewport()};}
     void editable(bool active) {
-        name->setReadOnly(!active);
+        name->editable(active);
         notes->setReadOnly(!active);
         name->setFocusPolicy(active?Qt::StrongFocus:Qt::NoFocus);
         notes->setFocusPolicy(active?Qt::StrongFocus:Qt::NoFocus);
@@ -193,7 +197,7 @@ private:
     }
     bool editing=false;
     MarkerText original;
-    QLineEdit *time=nullptr,*duration=nullptr,*name=nullptr;
+    MarkerBoxValue *time=nullptr,*duration=nullptr,*name=nullptr;
     QTextEdit *notes=nullptr;
     QLabel *timeLabel=nullptr,*durationLabel=nullptr,*nameLabel=nullptr,*notesLabel=nullptr,*extra=nullptr;
 };

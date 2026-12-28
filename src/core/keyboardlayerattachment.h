@@ -74,6 +74,7 @@ private:
     QSizePolicy nativeCommandPolicy;
     QPointer<KeyboardGestureLayerWidget> layer;
     QPointer<KeyboardLayerArtwork> artwork;
+    QPointer<QLabel> gestureAssignment;
     QKeySequence selectedKey;
     int nativeModifiers=0,nativePhysicalModifiers=0;
     QTimer refresh;
@@ -120,6 +121,11 @@ private:
         if(commandsHost)NativeKeyboardCommandCategories::install(commandsHost,editor,&editingState->draft,
             currentProfile,[this]{syncSave();});
         artwork=new KeyboardLayerArtwork(keyboard);
+        gestureAssignment=new QLabel(tr("Cycle Gesture Speed"),info);
+        gestureAssignment->setObjectName("openGateGestureSpeedAssignment");
+        gestureAssignment->setAttribute(Qt::WA_TransparentForMouseEvents);
+        gestureAssignment->setAlignment(Qt::AlignCenter);
+        gestureAssignment->hide();
         layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info,editingState);layer->changed=[this,changed]{if(changed)changed();if(chords && chords->isVisible())chords->refresh(false);refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();
         button=new QPushButton(tr("Double Tap"),keyboard);button->setObjectName("openGateKeyboardDoubleTapSelector");button->setCheckable(true);
         button->setFocusPolicy(Qt::NoFocus);
@@ -209,7 +215,25 @@ private:
         connect(reset,&QAction::triggered,this,[this]{if(layer)layer->resetDoubleTap();});
     }
     bool saveLayers(){return layer && layer->save();}
-    void syncSave(){if(footerSave && nativeSave){footerSave->setGeometry(nativeSave->geometry());footerSave->setVisible(layer && layer->dirty());if(footerSave->isVisible())footerSave->raise();}}
+    void syncSave(){
+        if(footerSave && nativeSave){
+            footerSave->setGeometry(nativeSave->geometry());
+            footerSave->setVisible(layer && layer->dirty());
+            if(footerSave->isVisible())footerSave->raise();
+        }
+        if(!gestureAssignment || !layer || !artwork || !info)return;
+        const auto profile=layer->selectedProfile();
+        const bool regular=layer->isHidden() && (!chords || chords->isHidden());
+        const auto key=regular && !profile.isEmpty()?editingState->draft.entry(profile).speedKey:QKeySequence{};
+        artwork->showGestureSpeed(key,nativeModifiers,regular);
+        const bool selected=!key.isEmpty() && key==selectedKey;
+        if(selected) {
+            const auto width=qMax(0,info->width()-160);
+            gestureAssignment->setGeometry(100,0,width,qMin(30,info->height()));
+            gestureAssignment->raise();
+        }
+        gestureAssignment->setVisible(selected);
+    }
     void showBrowser(bool visible,QWidget *editor) {
         if(!browser || !commandsHost)return;
         auto *deviceSearch=browser->findChild<QLineEdit *>("openGateDeviceCommandSearch");

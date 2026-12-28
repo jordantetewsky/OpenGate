@@ -213,18 +213,38 @@ int main(int argc,char **argv) {
         assert(bar==&shared.bar && index==0 && anchor==&shared && placement==DropPlacement::Right);
         ++transfers;
     };
-    const auto right=edge(shared,DropPlacement::Right);
-    drag(shared,right,true);
+    // The window manager can position a new splitter after its first event
+    // cycle. Resolve the screen edge for each independent gesture.
+    const auto right=[&]{return edge(shared,DropPlacement::Right);};
+    drag(shared,right(),true);
     assert(!transfers);
     const auto tab=shared.bar.mapToGlobal(shared.bar.tabRect(0).center());
     send(shared.bar,QEvent::MouseButtonPress,tab);
-    send(shared.bar,QEvent::MouseMove,right);
-    send(shared.bar,QEvent::MouseButtonRelease,right);
+    send(shared.bar,QEvent::MouseMove,right());
+    send(shared.bar,QEvent::MouseButtonRelease,right());
     shared.bar.setTabData(0,c);
     app.processEvents();
     assert(!transfers);
-    drag(shared,right);
+    drag(shared,right());
     assert(transfers==1 && single.count()==1);
+    splitInput.split=[&](QTabBar *bar,int index,QWidget *,DropPlacement){
+        assert(index==1 && bar->tabData(index)==c);
+        ++transfers;
+    };
+    send(shared.bar,QEvent::MouseButtonPress,shared.bar.mapToGlobal(shared.bar.tabRect(0).center()));
+    shared.bar.moveTab(0,1);
+    send(shared.bar,QEvent::MouseMove,right());
+    send(shared.bar,QEvent::MouseButtonRelease,right());
+    app.processEvents();
+    assert(transfers==2);
+    splitInput.canSplit=[](QTabBar *,int){return false;};
+    send(shared.bar,QEvent::MouseButtonPress,shared.bar.mapToGlobal(shared.bar.tabRect(0).center()));
+    send(shared.bar,QEvent::MouseMove,right());
+    auto *preview=shared.findChild<QWidget *>("openGateTimelineDropPreview");
+    assert(!preview || !preview->isVisible());
+    send(shared.bar,QEvent::MouseButtonRelease,right());
+    app.processEvents();
+    assert(transfers==2);
     NativeTimelineTabs native(splitLayout);
     native.split(&shared.bar,0,&shared,DropPlacement::Right);
     assert(!native.busy() && shared.bar.count()==2);

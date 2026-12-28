@@ -67,7 +67,7 @@ public:
             else settings->setMarkerLine(next);
         });
         const auto project=preview.project();
-        choices(*menu,"Duration Preview",{"Name /// Notes","Notes /// Name"},preview.notesFirst(),
+        choices(*menu,"Duration Preview",{"Name / Notes","Notes / Name"},preview.notesFirst(),
                 [order=QPointer<MarkerPreviewOrder>(&preview),project](int i){
             if(order)order->set(project,i==1);
         });

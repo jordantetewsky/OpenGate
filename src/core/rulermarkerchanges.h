@@ -33,9 +33,10 @@ public:
     using Moves=QHash<qint64,qint64>;
     Moves moves;
     QSet<qint64> removed,added;
+    QSet<qint64> resized;
     bool ambiguous=false;
     QSet<qint64> unresolved;
-    bool empty() const {return !ambiguous && moves.isEmpty() && removed.isEmpty() && added.isEmpty();}
+    bool empty() const {return !ambiguous && moves.isEmpty() && removed.isEmpty() && added.isEmpty() && resized.isEmpty();}
     static RulerMarkerChanges compare(const Snapshot &before,const Snapshot &after) {
         RulerMarkerChanges result;
         if(before==after) {
@@ -45,39 +46,27 @@ public:
             if(same)return result;
         }
         QHash<Marker,QList<qint64>> oldGroups,newGroups;
+        // Resolve may replace the native swatch, duration and text together.
+        // A unique copied field is stronger evidence than those editable values.
+        matchOwners(before,after,result,[](const Marker &marker){return marker.payloadKey;});
+        matchOwners(before,after,result,[](const Marker &marker){return marker.token;});
         for(auto it=before.cbegin();it!=before.cend();++it) {
+            if(result.moves.contains(it.key()))continue;
             result.removed.insert(it.key());
             oldGroups[it.value()].append(it.key());
         }
+        QSet<qint64> matched;
+        for(auto frame:result.moves)matched.insert(frame);
         for(auto it=after.cbegin();it!=after.cend();++it) {
+            if(matched.contains(it.key()))continue;
             result.added.insert(it.key());
             newGroups[it.value()].append(it.key());
         }
-        // Native identities disambiguate identical tags. A pointer is only
-        // compared within the same payload and never persisted or dereferenced.
         for(auto group=oldGroups.cbegin();group!=oldGroups.cend();++group) {
             const auto dest=newGroups.value(group.key());
             if(dest.isEmpty())continue;
-            QHash<quintptr,qint64> tokens;
-            QSet<quintptr> duplicate;
-            QSet<quintptr> seen;
-            for(auto frame:group.value()) {
-                const auto token=before[frame].token;
-                if(token && seen.contains(token))duplicate.insert(token);
-                seen.insert(token);
-            }
-            for(auto frame:dest) {
-                const auto token=after[frame].token;
-                if(token)tokens.insert(token,tokens.contains(token)?-1:frame);
-            }
-            for(auto frame:group.value()) {
-                const auto token=before[frame].token;
-                if(token && !duplicate.contains(token) && tokens.value(token,-1)>=0)result.match(frame,tokens.take(token));
-            }
-            QList<qint64> from,to;
-            for(auto frame:group.value())if(result.removed.contains(frame))from.append(frame);
-            for(auto frame:dest)if(result.added.contains(frame))to.append(frame);
-            if(from.isEmpty() || to.isEmpty())continue;
+            const auto &from=group.value();
+            const auto &to=dest;
             if(from.size()!=to.size()) {
                 // A paste can add an identical marker while the source stays
                 // in place. Keep stationary owners before matching the rest.
@@ -103,32 +92,38 @@ public:
             if(boundaries>1)result.ambiguous=true;
             if(!result.ambiguous)for(int i=0;i<from.size();++i)result.match(from[i],to[i]);
         }
-        // A ripple can change both the frame and the duration in the same
-        // action. Match a unique owner before considering reused positions.
-        QHash<Marker,QList<qint64>> oldRanges,newRanges;
-        for(auto frame:result.removed) {
-            auto marker=before[frame];
-            marker.duration=1;
-            oldRanges[marker].append(frame);
-        }
-        for(auto frame:result.added) {
-            auto marker=after[frame];
-            marker.duration=1;
-            newRanges[marker].append(frame);
-        }
-        for(auto it=oldRanges.cbegin();it!=oldRanges.cend();++it) {
-            const auto dest=newRanges.value(it.key());
+        // A copied tag can lose its native swatch as the edit is applied.
+        // Match a unique textual owner when the duration or end is preserved.
+        QHash<Marker,QList<qint64>> oldText,newText;
+        const auto groupText=[](const Snapshot &snapshot,const QSet<qint64> &frames,auto &groups) {
+            for(auto frame:frames) {
+                auto marker=snapshot[frame];
+                if(marker.name.isEmpty() && marker.notes.isEmpty() && marker.payloadKey.isEmpty())continue;
+                marker.color.clear();
+                marker.duration=1;
+                groups[marker].append(frame);
+            }
+        };
+        groupText(before,result.removed,oldText);
+        groupText(after,result.added,newText);
+        for(auto it=oldText.cbegin();it!=oldText.cend();++it) {
+            const auto dest=newText.value(it.key());
             if(it->size()!=1 || dest.size()!=1)continue;
             const auto from=it->first(),to=dest.first();
-            const auto &marker=it.key();
-            if(marker.name.isEmpty() && marker.notes.isEmpty() && marker.payloadKey.isEmpty())continue;
-            if(from+before[from].duration==to+after[to].duration ||
-               (marker.token && marker.token==after[to].token))result.match(from,to);
+            if(before[from].duration==after[to].duration ||
+               from+before[from].duration==to+after[to].duration)result.match(from,to);
         }
         // A name, note, color or duration edit at the same frame retains
         // ownership. A left-edge resize can also change frame and duration.
-        for(auto frame:QSet<qint64>(result.removed))
-            if(result.added.contains(frame))result.match(frame,frame);
+        for(auto frame:QSet<qint64>(result.removed)) {
+            if(!result.added.contains(frame))continue;
+            const auto &old=before[frame];
+            const auto &current=after[frame];
+            if(old.duration!=current.duration && old.color!=current.color &&
+               old.name==current.name && old.notes==current.notes && old.payloadKey==current.payloadKey)
+                result.resized.insert(frame);
+            result.match(frame,frame);
+        }
         if(result.ambiguous) {
             // A deferred edit must not lend an old position's decoration
             // to a different marker, including when the two ranges overlap.
@@ -138,12 +133,36 @@ public:
                 result.unresolved.insert(it.value());
             }
             result.moves.clear();
+            result.resized.clear();
             result.added.clear();
             result.removed.clear();
         }
         return result;
     }
 private:
+    template<class Identity>
+    static void matchOwners(const Snapshot &before,const Snapshot &after,RulerMarkerChanges &result,Identity identity) {
+        using Key=decltype(identity(Marker{}));
+        const auto unique=[&](const Snapshot &markers) {
+            QHash<Key,qint64> positions;
+            for(auto it=markers.cbegin();it!=markers.cend();++it) {
+                const auto key=identity(it.value());
+                if(key!=Key{})positions.insert(key,positions.contains(key)?-1:it.key());
+            }
+            return positions;
+        };
+        const auto sources=unique(before),targets=unique(after);
+        QSet<qint64> occupied;
+        for(auto frame:result.moves)occupied.insert(frame);
+        for(auto it=sources.cbegin();it!=sources.cend();++it) {
+            const auto from=it.value(),to=targets.value(it.key(),-1);
+            if(from<0 || to<0 || from==to || result.moves.contains(from) || occupied.contains(to))continue;
+            if(!before[from].payloadKey.isEmpty() && before[from].payloadKey!=after[to].payloadKey)continue;
+            if(before[from].payloadKey.isEmpty() && (before[from].name!=after[to].name ||
+               before[from].notes!=after[to].notes))continue;
+            result.moves.insert(from,to);
+        }
+    }
     void match(qint64 from,qint64 to) {
         removed.remove(from);
         added.remove(to);

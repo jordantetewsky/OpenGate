@@ -113,7 +113,8 @@ public:
         return rebindRuler(timeline,change,{});
     }
     using Restored=QHash<qint64,MarkerPaintRecord>;
-    bool rebindRuler(const QString &timeline,const RulerMarkerChanges &change,const Restored &restored) {
+    bool rebindRuler(const QString &timeline,const RulerMarkerChanges &change,const Restored &restored,
+                     const RulerMarkerChanges::Snapshot *after=nullptr) {
         auto &document=load(timeline);
         if(!document.valid)return false;
         auto next=document.rows;
@@ -130,6 +131,16 @@ public:
         for(auto it=moved.cbegin();it!=moved.cend();++it) {
             if(next.contains(it.key()))return false;
             next.insert(it.key(),it.value());
+        }
+        if(after) {
+            const auto updateNative=[&](qint64 frame) {
+                auto paint=next.find(key(frame));
+                const auto marker=after->constFind(frame);
+                if(paint==next.end() || marker==after->cend() || marker->color.isEmpty())return;
+                if(!paint->usesNativeHead())paint->native=marker->color;
+            };
+            for(auto frame:change.moves)updateNative(frame);
+            for(auto frame:change.resized)updateNative(frame);
         }
         if(next!=document.rows && !save({timeline,{},0},document,next))return false;
         auto &bindings=historyAnchors[timeline];

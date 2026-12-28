@@ -145,7 +145,15 @@ int main(int argc,char **argv){
     auto *view=new QTreeView(host);view->setModel(&source);
     auto *nativeField=new QLineEdit(host);nativeField->setText("split");
     KeyboardDoubleTapProfiles doubles(temp.filePath("doubles.json"));KeyboardHeldEditProfiles holds(temp.filePath("holds.json"));
-    KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[]{},loader);
+    auto editing=std::make_shared<KeyboardLayerEditingState>(doubles,holds);
+    editing->draft.entry("Editing").speedKey=QKeySequence(Qt::Key_Y);
+    KeyboardLayerAttachment::install(&editor,doubles,holds,[]{return QString("Editing");},[]{},loader,editing);
+    editor.show();
+    keyboard->selectKey(Qt::Key_Y,0);
+    auto *gestureAssignment=info->findChild<QLabel *>("openGateGestureSpeedAssignment");
+    assert(gestureAssignment && gestureAssignment->isVisible());
+    keyboard->selectKey(Qt::Key_Y,Qt::ShiftModifier);
+    assert(!gestureAssignment->isVisible());
     editor.show();settle();auto *toggle=keyboard->findChild<QPushButton *>("openGateKeyboardDoubleTapSelector");assert(toggle && host->isVisible() && toggle->focusPolicy()==Qt::NoFocus);toggle->click();assert(toggle->isChecked());
     keyboard->selectKey(Qt::Key_R,0);settle();
     auto *keyBrowser=dynamic_cast<NativeCommandBrowser *>(editor.findChild<QWidget *>("openGateDeviceCommandBrowser"));assert(keyBrowser);
@@ -221,9 +229,29 @@ int main(int argc,char **argv){
     const auto cycle=find(&nativeCommands,"Cycle Gesture Speed");
     assert(cycle.parent()==openGateGroup && !cycle.data(357).isValid());
     nativeNav->setCurrentIndex(openGateNav);
-    auto *speedKey=nativeHost->findChild<QKeySequenceEdit *>("openGateGestureSpeedKey");
-    assert(speedKey && nativeResults->indexWidget(cycle.sibling(cycle.row(),1))==speedKey);
-    speedKey->setKeySequence(QKeySequence(Qt::Key_B));
+    nativeEditor.resize(850,650);
+    nativeHost->resize(850,650);
+    nativeEditor.show();
+    settle();
+    const auto cell=cycle.sibling(cycle.row(),1);
+    assert(!nativeResults->indexWidget(cell) && cell.data().toString().isEmpty());
+    const auto assign=[&](int code) {
+        nativeResults->expand(cycle.parent());
+        nativeResults->scrollTo(cell);
+        const auto point=nativeResults->visualRect(cell).center();
+        QMouseEvent click(QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(nativeResults->viewport(),&click);
+        assert(cell.data()=="Press shortcut");
+        QKeyEvent press(QEvent::KeyPress,code,Qt::NoModifier);
+        QApplication::sendEvent(nativeResults,&press);
+    };
+    assign(Qt::Key_B);
+    assert(cell.data()=="B");
+    assign(Qt::Key_Escape);
+    assert(cell.data()=="B");
+    assign(Qt::Key_Backspace);
+    assert(cell.data().toString().isEmpty());
+    assign(Qt::Key_B);
     assert(edited && speedDraft.dirty(speedPreset) && speedDraft.entry(speedPreset).speedKey==QKeySequence(Qt::Key_B));
     nativeNav->setCurrentIndex(speedNav);
     assert(nativeResults->isRowHidden(cycle.row(),cycle.parent()));
@@ -232,7 +260,7 @@ int main(int argc,char **argv){
     nativeNav->setCurrentIndex(allCommands->index());
     for(const auto &query:QStringList{"speed","gesture","cycle gesture speed","toggle"}) {
         nativeSearch->setText(query);
-        assert(!nativeResults->isRowHidden(cycle.row(),cycle.parent()) && speedKey->keySequence()==QKeySequence(Qt::Key_B));
+        assert(!nativeResults->isRowHidden(cycle.row(),cycle.parent()) && cell.data()=="B");
     }
     nativeSearch->setText("split");
     assert(nativeResults->isRowHidden(cycle.row(),cycle.parent()));
@@ -246,15 +274,15 @@ int main(int argc,char **argv){
     GestureSpeedShortcut reopened(speedDir.filePath("speed.json"));
     assert(reopened.key(speedPreset)==QKeySequence(Qt::Key_B));
     nativeSearch->setText("gesture");
-    speedKey->setKeySequence(QKeySequence(Qt::Key_C));
+    assign(Qt::Key_C);
     assert(speedDraft.dirty(speedPreset));
     speedDraft.revert(speedPreset);
     nativeSearch->setText("speed");
-    assert(speedKey->keySequence()==QKeySequence(Qt::Key_B));
+    assert(cell.data()=="B");
     speedPreset="Second preset";
     nativeSearch->setText("gesture");
-    assert(speedKey->keySequence().isEmpty());
-    speedKey->setKeySequence(QKeySequence(Qt::Key_G));
+    assert(cell.data().toString().isEmpty());
+    assign(Qt::Key_G);
     assert(speedDraft.save(speedPreset).isEmpty());
     GestureSpeedShortcut reloaded(speedDir.filePath("speed.json"));
     assert(reloaded.key("Gesture fixture")==QKeySequence(Qt::Key_B));

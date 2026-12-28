@@ -8,14 +8,14 @@ namespace Unbound {
 // colors are unavailable or when a marker itself has a similar hue.
 class MarkerBoxControl final : public QToolButton {
 public:
-    enum Kind {Close,Timecode,KeepAbove};
+    enum Kind {Close,Timecode,KeepAbove,Fields};
     MarkerBoxControl(QWidget *parent,Kind kind,const QString &label):QToolButton(parent),kind(kind) {
         setFixedSize(22,22);
         setAutoRaise(true);
         setFocusPolicy(Qt::NoFocus);
         setToolTip(label);
         setAccessibleName(label);
-        setCheckable(kind!=Close);
+        setCheckable(kind==Timecode || kind==KeepAbove);
     }
 protected:
     void paintEvent(QPaintEvent *) override {
@@ -23,6 +23,12 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         painter.translate(width()*.5,height()*.5);
         painter.scale(width()/22.,height()/22.);
+        if(kind==Fields) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(underMouse()?Qt::white:QColor("#b9bbc1"));
+            for(int x:{-5,0,5})painter.drawEllipse(QPointF(x,0),1.35,1.35);
+            return;
+        }
         QColor color=kind==Close?QColor("#ee605a"):kind==Timecode?QColor("#d88948"):QColor("#59a6c7");
         if(kind!=Close && !isChecked())color=QColor("#73767c");
         if(underMouse())color=color.lighter(115);

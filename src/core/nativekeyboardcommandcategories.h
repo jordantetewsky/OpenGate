@@ -211,6 +211,7 @@ private:
             name->setFlags(Qt::ItemIsEnabled);
             auto *cell=new QStandardItem;
             cell->setFlags(Qt::ItemIsEnabled);
+            cell->setToolTip(tr("Tap during a jog or drag to cycle Fine, Normal and Fast. Click to assign, Delete to clear, Escape to cancel."));
             general->appendRow({name,cell});
             speedRow=name->index();
         }
@@ -270,7 +271,7 @@ private:
                 if(show){
                     if(!query.isEmpty() || selected==OpenGateCommandLabels::commands)results->expand(index.parent());
                     speedKey->present(results,index);
-                }
+                } else speedKey->cancel();
             }
         }
         changing=false;

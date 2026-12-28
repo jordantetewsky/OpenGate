@@ -455,7 +455,7 @@ private:
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();
             if(continuousGesture)return false;
-            if(pendingCommand.isEmpty())queueJog(delta,horizontal && lastRouteJog);
+            if(pendingCommand.isEmpty())queueJog(delta,lastRouteJog);
         } else if(gesturePage=="edit" && operationFor(action.kind)!=Operation::Invalid) {
             const auto operation=operationFor(action.kind);
             if(continuousGesture && operation!=activeOperation)return false;

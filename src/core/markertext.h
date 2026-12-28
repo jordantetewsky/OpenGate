@@ -27,10 +27,10 @@ struct MarkerText {
     bool operator==(const MarkerText &other) const {
         return time==other.time && name==other.name && notes==other.notes;
     }
-    QString combined() const {
+    QString combined(bool notesFirst=false) const {
         if(name.isEmpty())return notes;
         if(notes.isEmpty())return name;
-        return name+" /// "+notes;
+        return notesFirst?notes+" / "+name:name+" / "+notes;
     }
     void drawBand(QPainter &p,const QRectF &bounds,bool notesFirst=false) const {
         if(bounds.height()<10 || bounds.width()<12 || (name.isEmpty() && notes.isEmpty()))return;
@@ -48,7 +48,7 @@ struct MarkerText {
         const auto second=startWithNotes?name:notes;
         auto label=QString(first).replace('\n',' ');
         const auto remaining=width-firstMetrics.horizontalAdvance(label);
-        const auto divider=QStringLiteral(" /// ");
+        const auto divider=QStringLiteral(" / ");
         QString tail;
         if(second.isEmpty()) {
             label=firstMetrics.elidedText(label,Qt::ElideRight,width);

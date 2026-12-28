@@ -79,7 +79,7 @@ public:
         if(!visit([&](Position key,std::uintptr_t marker){
             if(key.fraction!=0 || key.frame<0 || result.contains(key.frame) || !marker)return false;
             const auto record=fields(marker);
-            if(record.color.isEmpty())return false;
+            if(record.color.isEmpty() && !pointer(marker+0x18))return false;
             result.insert(key.frame,identity(marker,record,copiedFields));
             return true;
         }))return {};

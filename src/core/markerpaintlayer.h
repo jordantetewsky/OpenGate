@@ -62,6 +62,7 @@ struct MarkerProjection {
 struct MarkerPresentation {
     QRect tracks;
     QRegion clips,playhead;
+    QRegion scrollbars;
     QVector<MarkerProjection> markers;
     bool fairlight=false;
     bool fairlightLines=true;
@@ -116,6 +117,7 @@ public:
     void present(MarkerPresentation next,bool changed=false) {
         if(geometry()!=parentWidget()->rect())setGeometry(parentWidget()->rect());
         if(!changed && next.tracks==presentation.tracks && next.clips==presentation.clips &&
+           next.scrollbars==presentation.scrollbars &&
            next.fairlightLines==presentation.fairlightLines && next.markers==presentation.markers &&
            next.fairlight==presentation.fairlight) {
             movePlayhead(std::move(next.playhead));
@@ -155,10 +157,12 @@ public:
         const QRect rulerClip(presentation.tracks.left(),0,presentation.tracks.width(),height());
         if(!presentation.tracks.isEmpty())foreground&=rulerClip;
         damage &= rect();
+        damage-=presentation.scrollbars;
         coverage=damage;
         damage-=presentation.playhead;
         foreground &= rect();
         damage+=foreground+highlights;
+        damage-=presentation.scrollbars;
         if(audit)for(const auto &marker:presentation.markers) {
             if(!audit->matches(marker.anchor))continue;
             QRegion expected;
@@ -278,6 +282,7 @@ private:
     void refreshMask(const QRegion &changed) {
         const auto previous=damage;
         damage=coverage.subtracted(presentation.playhead)+foreground+highlights;
+        damage-=presentation.scrollbars;
         const auto removed=previous.subtracted(damage);
         if(!removed.isEmpty())parentWidget()->update(removed);
         if(damage.isEmpty()){hide();return;}

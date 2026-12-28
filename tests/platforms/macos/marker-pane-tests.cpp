@@ -40,6 +40,29 @@ int main(int argc,char **argv) {
     auto *box1=show(*a,160);
     auto *box2=show(*b,400);
     assert(box1 && box2 && box1->isVisible() && box2->isVisible());
+    auto *button=box1->findChild<QToolButton *>("openGateMarkerBoxFieldButton");
+    auto *menu=box1->findChild<QMenu *>("openGateMarkerBoxFields");
+    assert(button && button->isVisible() && menu);
+    button->click();
+    app.processEvents();
+    assert(menu->isVisible());
+    for(auto *choice:menu->actions()) {
+        if(choice->data()!="Start TC" && choice->data()!="Notes")continue;
+        assert(choice->isChecked());
+        const auto point=menu->actionGeometry(choice).center();
+        QMouseEvent release(QEvent::MouseButtonRelease,point,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+        app.sendEvent(menu,&release);
+        assert(menu->isVisible() && !choice->isChecked());
+    }
+    menu->hide();
+    for(auto *box:{box1,box2}) {
+        assert(box->findChild<QLineEdit *>("openGateMarkerTime")->isHidden());
+        assert(box->findChild<QTextEdit *>("openGateMarkerNotes")->isHidden());
+    }
+    box2->selectField("Start TC",true);
+    box2->selectField("Notes",true);
+    assert(box1->findChild<QLineEdit *>("openGateMarkerTime")->isVisible());
+    assert(box1->findChild<QTextEdit *>("openGateMarkerNotes")->isVisible());
     assert(box1->parentWidget()==first.viewport() && box2->parentWidget()==second.viewport());
     assert(box1->x()==160 && box2->x()==400);
     assert(!a->boxes.contains({"two",{},100}) && !b->boxes.contains({"one",{},100}));

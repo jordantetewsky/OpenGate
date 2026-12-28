@@ -97,7 +97,7 @@ private:
                 if(restore.paint.contains(frame))paints.insert(frame,restore.paint[frame]);
                 if(restore.layouts.contains(frame))layouts.insert(frame,restore.layouts[frame]);
             }
-            if(!store.rebindRuler(timeline,change,paints))return false;
+            if(!store.rebindRuler(timeline,change,paints,&after))return false;
             if(apply)apply(timeline,change,layouts);
             else boxes.rebind(change,layouts);
             removed=std::move(next);

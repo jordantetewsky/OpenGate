@@ -125,7 +125,7 @@ static void markerFields() {
     payload[12]=3;
     const auto marker=NativeEditMarkerText::fields(quintptr(tag));
     assert(marker.color=="Green");
-    assert(marker.duration==231 && marker.text.combined()=="testing 12 /// "+QString(296,'X'));
+    assert(marker.duration==231 && marker.text.combined()=="testing 12 / "+QString(296,'X'));
     const MacNativeMarkerIdentity::Range range{0,50,250,1};
     const auto durationMarker=NativeFairlightMarkerProjection::project(marker,"timeline",range,{0,40,800,400},12);
     assert(durationMarker.head.isEmpty() && durationMarker.duration.left()==-200);

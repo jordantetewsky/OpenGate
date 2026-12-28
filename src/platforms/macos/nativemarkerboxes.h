@@ -13,9 +13,12 @@ public:
     std::function<void(MarkerAnchor)> edit;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
     void bind(const QPointer<QObject> &owner) {sequence=owner;}
+    NativeEditMarkerText source() const {return NativeEditMarkerText(sequence);}
     bool hasSequence() const {return !sequence.isNull();}
     explicit NativeMarkerBoxes(QString fieldsPath=settingsProfilePath("MarkerBoxFields.json"))
-        :session(std::move(fieldsPath)) {
+        :NativeMarkerBoxes(std::make_shared<MarkerBoxFields>(std::move(fieldsPath))) {}
+    explicit NativeMarkerBoxes(std::shared_ptr<MarkerBoxFields> fields)
+        :session(std::move(fields)) {
         session.edit=[this](MarkerAnchor anchor){if(edit)edit(anchor);};
         session.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
             if(commit)commit(anchor,before,next);
@@ -32,7 +35,9 @@ public:
         timestamp(anchor,values.first());
         durations[anchor.frame]=values.last();
     }
-    void occlusion(const MarkerPresentation &current) {session.occlusion(current.playhead,current.clips);}
+    void occlusion(const MarkerPresentation &current) {
+        session.occlusion(current.playhead,current.clips,current.scrollbars);
+    }
     void previewText(MarkerPresentation &frame) const {
         if(session.empty())return;
         for(auto &marker:frame.markers) {

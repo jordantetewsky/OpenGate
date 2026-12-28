@@ -14,9 +14,19 @@ class TimelineTabDrag : public QObject {
 public:
     using Split=std::function<void(QTabBar *,int,QWidget *,DropPlacement)>;
     Split split;
+    std::function<bool(QTabBar *,int)> canSplit;
     explicit TimelineTabDrag(TimelineStackLayout &layout):layout(layout) {}
     void watch(QTabBar *tabBar) {
-        if(tabBar)tabBar->installEventFilter(this);
+        if(!tabBar || watched.contains(tabBar))return;
+        watched.insert(tabBar);
+        tabBar->installEventFilter(this);
+        connect(tabBar,&QObject::destroyed,this,[this,tabBar]{watched.remove(tabBar);});
+        connect(tabBar,&QTabBar::tabMoved,this,[this,tabBar](int from,int to){
+            if(bar!=tabBar || tab<0)return;
+            if(tab==from)tab=to;
+            else if(from<tab && to>=tab)--tab;
+            else if(from>tab && to<=tab)++tab;
+        });
     }
     ~TimelineTabDrag() override {delete overlay.data();}
 protected:
@@ -55,10 +65,16 @@ protected:
         if(type==QEvent::MouseMove) {
             auto *mouse=static_cast<QMouseEvent *>(event);
             if(!(mouse->buttons()&Qt::LeftButton) || !source){cancel();return false;}
+            if(rejected)return true;
             if(!dragging) {
                 const auto margin=QApplication::startDragDistance();
                 if((mouse->globalPos()-origin).manhattanLength()<margin ||
                    bar->rect().adjusted(-margin,-margin,margin,margin).contains(mouse->pos()))return false;
+                if(tab>=0 && (tab>=bar->count() || bar->tabData(tab)!=data ||
+                   (canSplit && !canSplit(bar,tab)))) {
+                    rejected=true;
+                    return true;
+                }
                 dragging=true;
             }
             preview(mouse->globalPos());
@@ -80,8 +96,19 @@ protected:
                        layout.owner()->indexOf(moving)<0 || layout.owner()->indexOf(anchor)<0)return;
                     if(index<0) {
                         if(pressed->count()==1)layout.place(moving,anchor,edge);
-                    } else if(split && pressed->count()>1 && index<pressed->count() &&
-                              pressed->tabData(index)==token)split(pressed,index,anchor,edge);
+                    } else if(split && pressed->count()>1) {
+                        if(index<pressed->count() && pressed->tabData(index)==token) {
+                            split(pressed,index,anchor,edge);
+                            return;
+                        }
+                        if(!token.isValid())return;
+                        int match=-1;
+                        for(int i=0;i<pressed->count();++i)if(pressed->tabData(i)==token) {
+                            if(match>=0)return;
+                            match=i;
+                        }
+                        if(match>=0)split(pressed,match,anchor,edge);
+                    }
                 });
             }
             cancel();
@@ -93,11 +120,13 @@ private:
     struct Hit {QWidget *target=nullptr;DropSelection drop;};
     TimelineStackLayout &layout;
     QPointer<QTabBar> bar;
+    QSet<QTabBar *> watched;
     int tab=-1;
     QVariant data;
     QPointer<QWidget> source,destination,overlay;
     QPoint origin;
     bool dragging=false;
+    bool rejected=false;
     DropPlacement placement=DropPlacement::None;
     Hit targetAt(QPoint global) const {
         auto *owner=layout.owner();
@@ -137,6 +166,7 @@ private:
         overlay->raise();
     }
     void cancel() {
+        rejected=false;
         if(overlay)overlay->hide();
         bar.clear();
         tab=-1;
