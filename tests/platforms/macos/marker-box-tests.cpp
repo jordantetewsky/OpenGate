@@ -150,6 +150,10 @@ int main(int argc,char **argv) {
     assert(session.empty());
     box=session.open(anchor,content,Qt::green);
     assert(box && box->x()==180);
+    session.present(&surface,"A",tracks,axis,{100},36);
+    assert(box->x()==216);
+    session.present(&surface,"A",tracks,axis);
+    assert(box->x()==180);
     session.relocate(anchor,{"A",{},110});
     session.present(&surface,"A",tracks,axis);
     assert(box->x()==220);

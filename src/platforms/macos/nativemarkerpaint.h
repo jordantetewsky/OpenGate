@@ -159,8 +159,11 @@ protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(rulerDrag.forwarding())return false;
         const auto type=event->type();
-        if(type==QEvent::MouseMove && layer && object==layer->parentWidget() &&
-           rulerDrag.motion(layer->parentWidget(),*static_cast<QMouseEvent *>(event)))return true;
+        if(type==QEvent::MouseMove && layer && object==layer->parentWidget() && rulerDrag.active()) {
+            const bool consumed=rulerDrag.motion(layer->parentWidget(),*static_cast<QMouseEvent *>(event));
+            schedule(false);
+            if(consumed)return true;
+        }
         if(type==QEvent::MouseMove && move.active() && layer && object==layer->parentWidget()) {
             auto *mouse=static_cast<QMouseEvent *>(event);
             if(mouse->buttons()&Qt::LeftButton) {
@@ -182,17 +185,17 @@ protected:
             }
         }
         if(type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
-            move.cancel();
-            rulerDrag.cancel();
             if(auto *view=editView(widget)) {
                 const auto surface=NativeEditMarkerProjection(view).surface();
                 if(layer && layer->parentWidget()==surface && widget==surface) {
-                    const auto *press=static_cast<QMouseEvent *>(event);
+                    move.cancel();
+                    rulerDrag.cancel();
+                    auto *press=static_cast<QMouseEvent *>(event);
                     const auto marker=layer->markerAt(surface->mapToGlobal(press->pos()));
                     if(marker && rulerSelection.contains(marker->anchor) &&
                        rulerDrag.press(view,widget,*press,true))return true;
                     if(rulerSelection.press(*press,marker,layer->current()))return true;
-                    if(!marker)rulerDrag.press(view,widget,*press);
+                    if(!marker && rulerDrag.press(view,widget,*press))return true;
                     if(marker)move.begin(layer->current(),*marker,press->pos().x());
                 }
             }
@@ -200,7 +203,10 @@ protected:
         if(type==QEvent::MouseButtonRelease && layer && widget==layer->parentWidget())
             rulerSelection.release(widget,*static_cast<QMouseEvent *>(event),layer->current());
         if(type==QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton &&
-           rulerDrag.release(widget,*static_cast<QMouseEvent *>(event)))return true;
+           rulerDrag.release(widget,*static_cast<QMouseEvent *>(event))) {
+            schedule(true);
+            return true;
+        }
         if(type==QEvent::MouseButtonRelease && move.active() &&
            static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             const auto token=move.release();
@@ -452,7 +458,7 @@ private:
         QTimer::singleShot(0,this,[this] {
             pending=false;
             const auto region=std::exchange(paintDamage,QRegion{});
-            if(!dirty && layer && activeView && activeView->isVisible() && !move.active() &&
+            if(!dirty && layer && activeView && activeView->isVisible() && !move.active() && !rulerDrag.active() &&
                NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region)) {
                 if(boxes.active())boxes.occlusion(layer->current());
                 return;
@@ -467,6 +473,7 @@ private:
         QWidget *surface=nullptr;
         MarkerPresentation projection;
         MarkerFrameAxis axis;
+        int dragOffset=0;
         if(main) {
             if(page=="edit") {
                 if(!activeView || !activeView->isVisible() || !activeView->scene()) {
@@ -486,6 +493,7 @@ private:
                     projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches);
                     move.project(projection);
                     rulerSelection.project(projection,timeline);
+                    dragOffset=rulerDrag.project(projection,timeline);
                 }
             } else if(page=="fairlight") {
                 surface=main->findChild<QWidget *>("FL Timeline");
@@ -522,7 +530,7 @@ private:
         }
         layer->setPreviewOrder(previewOrder.notesFirst());
         layer->present(std::move(projection),force);
-        if(page=="edit")boxes.present(*layer,timeline,axis,move.active());
+        if(page=="edit")boxes.present(*layer,timeline,axis,move.active() || rulerDrag.active(),dragOffset);
         if(hover)hover->refresh();
     }
 };

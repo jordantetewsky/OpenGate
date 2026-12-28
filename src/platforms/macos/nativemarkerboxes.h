@@ -38,13 +38,20 @@ public:
     void relocated(const MarkerAnchor &from,const MarkerAnchor &to) {
         session.relocate(from,to);
         rows.remove(from.frame);
-        observed.remove(from.frame);
-        durations.remove(from.frame);
+        const auto time=observed.take(from.frame);
+        if(!time.isEmpty()) {
+            const auto clock=MarkerTimecode::parse(time,NativeEditMarkerText{}.nominalRate());
+            if(clock)observed[to.frame]=clock->format(*clock->count(time)+to.frame-from.frame);
+        }
+        if(durations.contains(from.frame))durations[to.frame]=durations.take(from.frame);
         numbers.remove(from.frame);
     }
-    void present(MarkerPaintLayer &layer,const QString &timeline,const MarkerFrameAxis &axis,bool moving) {
+    void present(MarkerPaintLayer &layer,const QString &timeline,const MarkerFrameAxis &axis,bool moving,int dragOffset=0) {
         if(session.timeline()!=timeline)switchTimeline(timeline);
-        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis);
+        QSet<qint64> selected;
+        if(dragOffset && active())for(const auto &marker:layer.current().markers)
+            if(marker.selected)selected.insert(marker.anchor.frame);
+        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset);
         if(!active())return;
         const NativeEditMarkerText source;
         if(!moving && source.available()) {

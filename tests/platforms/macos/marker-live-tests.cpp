@@ -314,5 +314,15 @@ int main(int argc,char **argv) {
         moved.remove("second");
         assert(!motion.measure(moved));
     }
+    {
+        auto range=MarkerProjection::fromBounds({"timeline",{},100},"Green",
+            QRectF(30,10,160,16),QRect(30,10,160,16),1);
+        const auto head=range.head;
+        range.translatePreview(40,QRect(20,0,200,300));
+        assert(range.head==head.translated(40,0));
+        assert(range.duration==QRectF(70,10,160,16));
+        assert(range.visibleDuration==QRectF(70,10,150,16));
+        assert(range.anchor.frame==100);
+    }
     std::puts("PASS: marker tags, native fields, fallback paint, range handles, direct hover, native swatch spacing and ruler selection.");
 }

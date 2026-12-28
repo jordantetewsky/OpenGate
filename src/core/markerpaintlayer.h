@@ -42,6 +42,12 @@ struct MarkerProjection {
         }
         return marker;
     }
+    void translatePreview(int dx,const QRect &tracks) {
+        head.translate(dx,0);
+        if(duration.isEmpty())return;
+        duration.translate(dx,0);
+        visibleDuration=duration.intersected(QRectF(tracks.left(),duration.top(),tracks.width(),duration.height()));
+    }
     MarkerSpan span() const {return {head,duration,visibleDuration};}
     bool operator==(const MarkerProjection &other) const {
         return anchor.timeline==other.anchor.timeline && anchor.key()==other.anchor.key() &&

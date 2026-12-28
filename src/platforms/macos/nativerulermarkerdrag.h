@@ -12,14 +12,23 @@
 namespace Unbound {
 // A selected marker can also start the same native clip drag. Read the result
 // after its release, so snapping, auto-scroll and rejected drops use Resolve's
-// committed positions. Nothing runs on intermediate mouse moves.
+// committed positions. Intermediate moves only update the visual offset.
 class NativeRulerMarkerDrag : public QObject {
 public:
     NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store,NativeMarkerBoxes &boxes)
         :selection(selection),store(store),boxes(boxes) {}
     void cancel() {drag.reset();}
+    bool active() const {return drag.has_value();}
+    int project(MarkerPresentation &current,const QString &timeline) const {
+        if(!drag || !drag->started || timeline!=drag->timeline)return 0;
+        for(auto &marker:current.markers) {
+            if(marker.anchor.clip.isEmpty() && drag->frames.contains(marker.anchor.frame))
+                marker.translatePreview(drag->offset,current.tracks);
+        }
+        return drag->offset;
+    }
     bool forwarding() const {return dispatching;}
-    bool press(QGraphicsView *view,QWidget *receiver,const QMouseEvent &event,bool fromMarker=false) {
+    bool press(QGraphicsView *view,QWidget *receiver,QMouseEvent &event,bool fromMarker=false) {
         cancel();
         if(!view || selection.selected().isEmpty() || event.modifiers()!=Qt::NoModifier)return false;
         NativeEditMarkerProjection edit(view);
@@ -54,17 +63,26 @@ public:
         drag=Drag{view,receiver,point,timeline,selection.selected(),std::move(targets),TimelineClipDisplacement(before)};
         logEvent("marker-selection.drag-begin",{{"clips",clips.size()},{"markers",drag->frames.size()},{"ruler",fromMarker}});
         if(fromMarker)drag->clipPress=target.global;
-        return fromMarker;
+        else {
+            // Preserve the original native press, including device and source.
+            // The presentation router can send nested presses to the viewport.
+            QScopedValueRollback<bool> guard(dispatching,true);
+            QApplication::sendEvent(receiver,&event);
+        }
+        return true;
     }
     bool motion(QWidget *receiver,const QMouseEvent &event) {
-        if(!drag || !drag->clipPress || drag->receiver!=receiver || !(event.buttons()&Qt::LeftButton))return false;
+        if(!drag || drag->receiver!=receiver || !(event.buttons()&Qt::LeftButton))return false;
         const auto offset=event.pos()-drag->press;
         if(!drag->started) {
-            if(offset.manhattanLength()<QApplication::startDragDistance())return true;
+            if(offset.manhattanLength()<QApplication::startDragDistance())return drag->clipPress.has_value();
             drag->started=true;
-            send(receiver,QEvent::MouseButtonPress,*drag->clipPress);
+            if(drag->clipPress)send(receiver,QEvent::MouseButtonPress,*drag->clipPress);
         }
-        if(drag)send(receiver,QEvent::MouseMove,*drag->clipPress+QPoint(offset.x(),0));
+        if(!drag)return false;
+        drag->offset=offset.x();
+        if(!drag->clipPress)return false;
+        send(receiver,QEvent::MouseMove,*drag->clipPress+QPoint(offset.x(),0));
         return true;
     }
     bool release(QWidget *receiver,QMouseEvent &event) {
@@ -74,7 +92,10 @@ public:
         const auto deliver=[&]{
             if(start->clipPress)
                 send(receiver,QEvent::MouseButtonRelease,*start->clipPress+QPoint(event.pos().x()-start->press.x(),0));
-            else QApplication::sendEvent(receiver,&event);
+            else {
+                QScopedValueRollback<bool> guard(dispatching,true);
+                QApplication::sendEvent(receiver,&event);
+            }
         };
         const bool valid=start->view && (event.pos()-start->press).manhattanLength()>=QApplication::startDragDistance() &&
                          start->timeline==MacNativeMarkerIdentity::timeline();
@@ -112,6 +133,7 @@ private:
         TimelineClipDisplacement clips;
         std::optional<QPoint> clipPress{};
         bool started=false;
+        int offset=0;
     };
     NativeRulerMarkerSelection &selection;
     MarkerPaintStore &store;

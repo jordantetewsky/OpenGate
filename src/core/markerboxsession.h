@@ -46,7 +46,8 @@ public:
         sequence.clear();
         surface=nullptr;
     }
-    void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next) {
+    void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next,
+                 const QSet<qint64> &moving={},int offset=0) {
         if(sequence!=timeline) {
             clear();
             if(!timeline.isEmpty())pending=layouts.load(timeline);
@@ -55,6 +56,8 @@ public:
         surface=parent;
         area=tracks;
         axis=next;
+        for(auto it=entries.begin();it!=entries.end();++it)
+            it->previewOffset=moving.contains(it.key()) && !it->placed ? offset : 0;
         arrange();
     }
     void setAxis(const MarkerFrameAxis &next){axis=next;}
@@ -168,6 +171,7 @@ private:
         int y=0;
         int x=0;
         bool placed=false;
+        int previewOffset=0;
         bool waitingForScale=false;
         bool onScreen=true;
     };
@@ -272,7 +276,8 @@ private:
                     entry.waitingForScale=false;
                 }
             }
-            const auto x=entry.waitingForScale?std::optional<qreal>(entry.x):axis.position(entry.frame);
+            auto x=entry.waitingForScale?std::optional<qreal>(entry.x):axis.position(entry.frame);
+            if(x)*x+=entry.previewOffset;
             if(!x || *x>area.right() || *x+box->width()<=area.left()) {
                 entry.onScreen=false;
                 box->hide();
