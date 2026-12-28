@@ -2,6 +2,7 @@
 #pragma once
 #include <QElapsedTimer>
 #include <QMouseEvent>
+#include <QScreen>
 #include <QSplitter>
 #include <QVBoxLayout>
 #include <QThread>
@@ -12,6 +13,10 @@ void dividerPerformanceChecks(Check check) {
     struct Result {int updates=0;QList<int> sizes;qint64 cpuNs=0;bool live=false;bool tracked=true; qint64 maxSettleMs=0;};
     auto measure=[](bool optimized,bool paced){
         QWidget host;host.setAttribute(Qt::WA_DontShowOnScreen);host.resize(1000,600);
+        // Give the test window an explicit position before mapping the press.
+        // Otherwise macOS can center it after the first mouse event.
+        if(auto *screen=QGuiApplication::primaryScreen())
+            host.move(screen->availableGeometry().topLeft()+QPoint(40,40));
         auto layout=new QVBoxLayout(&host);
         QSplitter *split=optimized?static_cast<QSplitter *>(new Unbound::PanelSplitter(Qt::Horizontal,&host)):new QSplitter(Qt::Horizontal,&host);
         split->setHandleWidth(6);split->setOpaqueResize(true);split->setChildrenCollapsible(false);layout->addWidget(split);
