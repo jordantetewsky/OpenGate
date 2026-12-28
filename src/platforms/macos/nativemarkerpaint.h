@@ -355,7 +355,7 @@ private:
                 // can schedule a second dialog or a second history entry.
                 const auto anchor=target->anchor;
                 box->finishEdit(false);
-                QTimer::singleShot(0,this,[this,window=QPointer<QWidget>(&dialog),anchor,draft]{
+                QTimer::singleShot(0,this,[window=QPointer<QWidget>(&dialog),anchor,draft]{
                     if(!window || !window->isVisible() || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
                     const bool applied=NativeMarkerBoxEdit::synchronize(*window,draft->first,draft->second);
                     logEvent("marker-box.native-sync",{{"applied",applied}});
