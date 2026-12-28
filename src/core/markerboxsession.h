@@ -15,6 +15,7 @@ class MarkerBoxSession : public QObject {
 public:
     using Placement=MarkerBox::Placement;
     std::function<void(MarkerAnchor)> edit;
+    std::function<void(MarkerAnchor)> beginEdit;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
     explicit MarkerBoxSession(QString path=settingsProfilePath("MarkerBoxFields.json"))
         :fields(path),layouts(QFileInfo(path).dir().filePath("MarkerBoxLayouts.json")) {
@@ -87,6 +88,10 @@ public:
             entry.box->place=[this,box=entry.box](Placement mode){place(box,mode);};
             entry.box->dropped=[this,box=entry.box](QPoint global){drop(box,global);};
             entry.box->dismissed=[this,box=entry.box]{close(box);};
+            if(beginEdit)entry.box->editingStarted=[this,box=entry.box]{
+                for(auto it=entries.cbegin();it!=entries.cend();++it)
+                    if(it->box==box){beginEdit({sequence,{},it.key()});return;}
+            };
             if(commit)entry.box->commit=[this,box=entry.box](const MarkerText &before,const MarkerText &next){
                 for(auto it=entries.cbegin();it!=entries.cend();++it)
                     if(it->box==box){commit({sequence,{},it.key()},before,next);return;}

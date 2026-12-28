@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QGridLayout>
 #include <QKeyEvent>
+#include <QPointer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QTextEdit>
@@ -69,12 +70,17 @@ public:
             if(!editing || !old || !isAncestorOf(old) || (next && isAncestorOf(next)))return;
             QTimer::singleShot(0,this,[this]{
                 auto *focus=QApplication::focusWidget();
+                if(companion && companion->isVisible() &&
+                   (!focus || focus==companion || companion->isAncestorOf(focus)))return;
                 if(editing && (!focus || !isAncestorOf(focus)))finish(true);
             });
         });
     }
     std::function<void(const MarkerText &,const MarkerText &)> commit;
     std::function<void(const MarkerText &)> changed;
+    std::function<void()> started;
+    std::function<void(bool)> finished;
+    QPointer<QWidget> companion;
     std::optional<std::pair<MarkerText,MarkerText>> draft() const {
         if(!editing)return {};
         return std::make_pair(original,MarkerText{original.time,name->text(),notes->toPlainText()});
@@ -125,6 +131,7 @@ public:
             notes->setFocus();
             notes->setTextCursor(notes->cursorForPosition(point));
         }
+        if(started)started();
         return true;
     }
     void finish(bool save) {
@@ -134,6 +141,7 @@ public:
         editable(false);
         if(!save)changed(original);
         if(save && !(edit->first==edit->second))commit(edit->first,edit->second);
+        if(finished)finished(save && !(edit->first==edit->second));
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {

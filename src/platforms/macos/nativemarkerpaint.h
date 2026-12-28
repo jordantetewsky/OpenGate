@@ -47,7 +47,15 @@ public:
             rulerSelection.rebind(from.timeline,change);
         };
         boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
+        boxes.beginEdit=[this](MarkerAnchor anchor){
+            QTimer::singleShot(0,this,[this,anchor]{
+                auto *box=boxes.placement().boxAt(anchor.frame);
+                if(box && boxes.contains(anchor) && box->draft() && !box->editingFinished)openBoxEditor(anchor);
+            });
+        };
         boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
+            auto *box=boxes.placement().boxAt(anchor.frame);
+            if(box && box->editingFinished)return;
             const auto token=++draftToken;
             pendingEdit=InlineEdit{anchor,before,next};
             openBoxEditor(anchor);
@@ -405,20 +413,15 @@ private:
         }
         if(boxes.contains(target->anchor))boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
         if(auto *box=boxes.placement().boxAt(target->anchor.frame);box && boxes.contains(target->anchor)) {
-            NativeMarkerBoxEdit::mirror(dialog,*box);
-            if(auto draft=box->draft()) {
-                // An ordinary ruler double-click can open the native editor
-                // during an inline edit. Transfer the text before focus loss
-                // can schedule a second dialog or a second history entry.
+            if(box->draft()) {
                 const auto anchor=target->anchor;
-                box->finishEdit(false);
-                box->mirrorText(draft->second.name,draft->second.notes);
-                QTimer::singleShot(0,this,[window=QPointer<QWidget>(&dialog),anchor,draft]{
-                    if(!window || !window->isVisible() || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
-                    const bool applied=NativeMarkerBoxEdit::synchronize(*window,draft->first,draft->second);
-                    logEvent("marker-box.native-sync",{{"applied",applied}});
+                QTimer::singleShot(0,this,[window=QPointer<QWidget>(&dialog),target=QPointer<MarkerBox>(box),anchor]{
+                    if(!window || !window->isVisible() || !target || !target->draft() ||
+                       MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+                    const bool linked=NativeMarkerBoxEdit::mirror(*window,*target);
+                    logEvent("marker-box.native-sync",{{"applied",linked}});
                 });
-            }
+            } else NativeMarkerBoxEdit::mirror(dialog,*box);
         }
         if(pendingEdit && pendingEdit->anchor.timeline==timeline && pendingEdit->anchor.key()==target->anchor.key()) {
             const auto draft=*pendingEdit;

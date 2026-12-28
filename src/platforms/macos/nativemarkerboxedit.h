@@ -3,6 +3,8 @@
 #include "../../core/markertext.h"
 #include "../../core/markerbox.h"
 #include <QPointer>
+#include <QScopedValueRollback>
+#include <memory>
 #include <QAbstractButton>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -76,23 +78,52 @@ public:
         }
         return name->text()==next.name && (before.notes==next.notes || notesValue(notes)==next.notes);
     }
-    static void mirror(QWidget &dialog,MarkerBox &box) {
+    static bool mirror(QWidget &dialog,MarkerBox &box) {
         auto *name=dialog.findChild<QLineEdit *>("m_MarkerNameValueEdit");
-        if(!name)return;
+        if(!name)return false;
         auto *notes=notesField(dialog);
         disconnectMirror(dialog);
+        const auto draft=box.draft();
+        if(draft && (name->text()!=draft->first.name ||
+                     (notes && notesValue(notes)!=draft->first.notes)))return false;
         auto *link=new QObject(&dialog);
         link->setObjectName("openGateMarkerTextLink");
+        auto writing=std::make_shared<bool>(false);
+        auto current=std::make_shared<MarkerText>(draft?draft->first:box.text());
         const auto update=[target=QPointer<MarkerBox>(&box),name=QPointer<QLineEdit>(name),
-                           notes=QPointer<QWidget>(notes)]{
-            if(target && name)target->mirrorText(name->text(),notes?std::optional<QString>(notesValue(notes)):std::nullopt);
+                           notes=QPointer<QWidget>(notes),writing,current]{
+            if(!target || !name || *writing)return;
+            QScopedValueRollback<bool> guard(*writing,true);
+            current->name=name->text();
+            if(notes)current->notes=notesValue(notes);
+            target->mirrorText(current->name,notes?std::optional<QString>(current->notes):std::nullopt);
         };
         QObject::connect(name,&QLineEdit::textChanged,link,update);
         if(auto *rich=qobject_cast<QTextEdit *>(notes))QObject::connect(rich,&QTextEdit::textChanged,link,update);
         if(auto *plain=qobject_cast<QPlainTextEdit *>(notes))QObject::connect(plain,&QPlainTextEdit::textChanged,link,update);
         if(auto *line=qobject_cast<QLineEdit *>(notes))QObject::connect(line,&QLineEdit::textChanged,link,update);
-        QObject::connect(link,&QObject::destroyed,&box,[&box]{box.endMirror();});
-        box.beginMirror();
+        QObject::connect(link,&QObject::destroyed,&box,[&box]{
+            box.endMirror();
+            if(box.draft())box.finishEdit(false);
+        });
+        box.beginMirror(&dialog);
+        if(!draft)return true;
+
+        box.draftChanged=[window=QPointer<QWidget>(&dialog),writing,current](const MarkerText &next){
+            if(!window || *writing)return;
+            QScopedValueRollback<bool> guard(*writing,true);
+            if(synchronize(*window,*current,next))*current=next;
+        };
+        box.editingFinished=[window=QPointer<QWidget>(&dialog),target=QPointer<MarkerBox>(&box),
+                             guard=QPointer<QObject>(link),current](bool save){
+            if(!window || !target || !guard)return;
+            auto *done=doneButton(*window);
+            if(!save)window->close();
+            else if(done && done->isEnabled() && current->name==target->text().name &&
+                    current->notes==target->text().notes)done->click();
+        };
+        if(!(draft->first==draft->second))box.draftChanged(draft->second);
+        return true;
     }
     static void disconnectMirror(QWidget &dialog) {
         if(auto *link=dialog.findChild<QObject *>("openGateMarkerTextLink"))delete link;

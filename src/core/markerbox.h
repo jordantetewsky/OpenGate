@@ -58,6 +58,9 @@ public:
     std::function<void()> engaged;
     std::function<void()> edit;
     std::function<void(const MarkerText &,const MarkerText &)> commit;
+    std::function<void()> editingStarted;
+    std::function<void(const MarkerText &)> draftChanged;
+    std::function<void(bool)> editingFinished;
     std::function<void()> resized;
     std::function<void()> scaleChanged;
     bool behindClips=false;
@@ -139,7 +142,16 @@ public:
             }
         });
         editor=new MarkerBoxEditor(this);
-        editor->changed=[this](const MarkerText &text){content.text=text;refreshFields();};
+        editor->started=[this]{if(editingStarted)editingStarted();};
+        editor->changed=[this](const MarkerText &text){
+            content.text=text;
+            refreshFields();
+            if(editor->draft() && draftChanged)draftChanged(text);
+        };
+        editor->finished=[this](bool save){
+            const auto finish=editingFinished;
+            if(finish)finish(save);
+        };
         editor->commit=[this](const MarkerText &before,const MarkerText &next){commit(before,next);};
         layout->addWidget(editor,1);
         auto *grip=new MarkerBoxGrip(this);
@@ -191,8 +203,17 @@ public:
         const auto label=content.text.name.isEmpty()?QString("Marker"):content.text.name;
         setWindowTitle(label);
     }
-    void beginMirror(){mirroring=true;}
-    void endMirror(){mirroring=false;}
+    const MarkerText &text() const {return content.text;}
+    void beginMirror(QWidget *companion=nullptr) {
+        mirroring=true;
+        editor->companion=companion;
+    }
+    void endMirror() {
+        mirroring=false;
+        editor->companion.clear();
+        draftChanged={};
+        editingFinished={};
+    }
     void mirrorText(const QString &name,const std::optional<QString> &notes) {
         if(!mirroring)return;
         content.text.name=name;

@@ -11,8 +11,10 @@ namespace Unbound {
 class NativeMarkerBoxes : public QObject {
 public:
     std::function<void(MarkerAnchor)> edit;
+    std::function<void(MarkerAnchor)> beginEdit;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
     NativeMarkerBoxes() {
+        session.beginEdit=[this](MarkerAnchor anchor){if(beginEdit)beginEdit(anchor);};
         session.edit=[this](MarkerAnchor anchor){if(edit)edit(anchor);};
         session.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
             if(commit)commit(anchor,before,next);
