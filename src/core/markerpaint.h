@@ -110,16 +110,7 @@ public:
                 const qreal x=side?duration.right():duration.left();
                 if(x<visibleDuration.left()-.5 || x>visibleDuration.right()+.5)continue;
                 const auto bounds=span.handle(side);
-                const qreal outer=side?bounds.right():bounds.left();
-                const qreal inner=x;
-                const auto top=bounds.top();
-                const auto bottom=bounds.bottom();
-                QPainterPath cap;
-                cap.moveTo(outer,top);
-                cap.lineTo(inner,top);
-                cap.lineTo(inner,bottom);
-                cap.lineTo(outer,top+(bottom-top)*.72);
-                cap.closeSubpath();
+                const auto cap=handleShape(bounds,side);
                 p.save();
                 p.setRenderHint(QPainter::Antialiasing);
                 p.setClipPath(cap,Qt::IntersectClip);
@@ -132,6 +123,30 @@ public:
         if(head.isEmpty()){p.restore();return;}
         // Leave the native border visible and preserve the pointed marker tip.
         const QRectF body=head.adjusted(1,1,-1,-1);
+        const auto shape=pointShape(body);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setClipPath(shape,Qt::IntersectClip);
+        paint.fill(p,body,preset,basis,textures);
+        p.restore();
+    }
+    static void highlight(QPainter &p,const MarkerSpan &span) {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(Qt::white,1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        if(span.duration.isEmpty()) {
+            if(!span.head.isEmpty())p.drawPath(pointShape(span.head.adjusted(1,1,-1,-1)));
+        } else if(!span.visible.isEmpty()) {
+            for(int side=0;side<2;++side) {
+                const auto x=side?span.duration.right():span.duration.left();
+                if(x<span.visible.left()-.5 || x>span.visible.right()+.5)continue;
+                p.drawPath(handleShape(span.handle(side).adjusted(1,1,-1,-1),side));
+            }
+        }
+        p.restore();
+    }
+private:
+    static QPainterPath pointShape(const QRectF &body) {
         QPainterPath shape;
         shape.moveTo(body.topLeft());
         shape.lineTo(body.topRight());
@@ -139,12 +154,19 @@ public:
         shape.lineTo(body.center().x(),body.bottom());
         shape.lineTo(body.left(),body.top()+body.height()*.72);
         shape.closeSubpath();
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setClipPath(shape,Qt::IntersectClip);
-        paint.fill(p,body,preset,basis,textures);
-        p.restore();
+        return shape;
     }
-private:
+    static QPainterPath handleShape(const QRectF &bounds,int side) {
+        const auto outer=side?bounds.right():bounds.left();
+        const auto inner=side?bounds.left():bounds.right();
+        QPainterPath cap;
+        cap.moveTo(outer,bounds.top());
+        cap.lineTo(inner,bounds.top());
+        cap.lineTo(inner,bounds.bottom());
+        cap.lineTo(outer,bounds.top()+bounds.height()*.72);
+        cap.closeSubpath();
+        return cap;
+    }
     ColorPresetPaint paint;
 };
 }

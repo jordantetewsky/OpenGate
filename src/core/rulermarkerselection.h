@@ -37,6 +37,14 @@ public:
                 frames.insert(marker.anchor.frame);
         }
     }
+    bool preview(const QString &sequence,const MarkerPresentation &current,const QRectF &rectangle,
+                 const QSet<qint64> &initial) {
+        const auto previous=frames;
+        frames=initial;
+        timeline=sequence;
+        marquee(sequence,current,rectangle,true);
+        return previous!=frames;
+    }
     bool active(const QString &sequence) const {return !timeline.isEmpty() && sequence==timeline;}
     bool contains(const MarkerAnchor &anchor) const {
         return anchor.clip.isEmpty() && active(anchor.timeline) && frames.contains(anchor.frame);

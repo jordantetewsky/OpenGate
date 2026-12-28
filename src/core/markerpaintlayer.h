@@ -97,15 +97,8 @@ public:
         if(next==presentation.playhead)return;
         const auto changed=presentation.playhead.xored(next);
         presentation.playhead=std::move(next);
-        if(!changed.intersects(coverage) && !changed.intersects(foreground))return;
-        const auto previous=damage;
-        damage=coverage.subtracted(presentation.playhead)+foreground;
-        const auto removed=previous.subtracted(damage);
-        if(!removed.isEmpty())parentWidget()->update(removed);
-        if(damage.isEmpty()){hide();return;}
-        if(mask()!=damage)setMask(damage);
-        if(isHidden()){show();raise();}
-        update(changed.intersected(damage));
+        if(!changed.intersects(coverage) && !changed.intersects(foreground) && !changed.intersects(highlights))return;
+        refreshMask(changed);
     }
     void setPreviewOrder(bool notesFirst) { previewNotesFirst=notesFirst; }
     void present(MarkerPresentation next,bool changed=false) {
@@ -119,10 +112,11 @@ public:
         const auto old=damage;
         damage={};
         foreground={};
+        highlights={};
         presentation=std::move(next);
         for(const auto &marker:presentation.markers) {
             foreground+=marker.labelBounds().toAlignedRect();
-            if(marker.selected)foreground+=selectionBounds(marker).toAlignedRect();
+            if(marker.selected)highlights+=selectionBounds(marker);
             const auto record=paintFor(marker);
             if(!record)continue;
             const auto span=marker.span();
@@ -152,7 +146,7 @@ public:
         coverage=damage;
         damage-=presentation.playhead;
         foreground &= rect();
-        damage+=foreground;
+        damage+=foreground+highlights;
         if(audit)for(const auto &marker:presentation.markers) {
             if(!audit->matches(marker.anchor))continue;
             QRegion expected;
@@ -182,6 +176,21 @@ public:
         return {};
     }
     const MarkerPresentation &current() const {return presentation;}
+    void selectRuler(const QString &timeline,const QSet<qint64> &frames) {
+        QRegion changed;
+        for(auto &marker:presentation.markers) {
+            const bool selected=marker.anchor.clip.isEmpty() && marker.anchor.timeline==timeline &&
+                                frames.contains(marker.anchor.frame);
+            if(marker.selected==selected)continue;
+            marker.selected=selected;
+            const auto bounds=selectionBounds(marker);
+            changed+=bounds;
+            if(selected)highlights+=bounds;
+            else highlights-=bounds;
+        }
+        if(changed.isEmpty())return;
+        refreshMask(changed);
+    }
     void helpText(const MarkerAnchor &anchor,const MarkerText &text) {
         for(auto &marker:presentation.markers) {
             if(marker.anchor.timeline!=anchor.timeline || marker.anchor.key()!=anchor.key())continue;
@@ -249,18 +258,33 @@ protected:
             const auto record=paintFor(marker);
             if(record && !record->usesNativeHead())renderer.glyph(painter,record->paint,marker.span(),textures);
             if(!marker.duration.isEmpty())marker.text.drawBand(painter,marker.labelBounds(),previewNotesFirst);
-            if(marker.selected) {
-                painter.save();
-                painter.setPen(QPen(Qt::white,1.5));
-                painter.drawRect(selectionBounds(marker).adjusted(1,1,-1,-1));
-                painter.restore();
-            }
+            if(marker.selected)renderer.highlight(painter,marker.span());
         }
         if(audit)audit->painted(event->region());
     }
 private:
-    static QRectF selectionBounds(const MarkerProjection &marker) {
-        return marker.duration.isEmpty()?marker.head:marker.visibleDuration;
+    void refreshMask(const QRegion &changed) {
+        const auto previous=damage;
+        damage=coverage.subtracted(presentation.playhead)+foreground+highlights;
+        const auto removed=previous.subtracted(damage);
+        if(!removed.isEmpty())parentWidget()->update(removed);
+        if(damage.isEmpty()){hide();return;}
+        if(mask()!=damage)setMask(damage);
+        if(isHidden()){show();raise();}
+        update(changed.intersected(damage));
+    }
+    QRegion highlights;
+    QRegion selectionBounds(const MarkerProjection &marker) const {
+        QRegion result;
+        const auto span=marker.span();
+        if(span.duration.isEmpty())result+=span.head.toAlignedRect();
+        else if(!span.visible.isEmpty()) {
+            if(span.visible.left()<=span.duration.left()+.5)result+=span.handle(0).toAlignedRect();
+            if(span.visible.right()>=span.duration.right()-.5)result+=span.handle(1).toAlignedRect();
+        }
+        if(!presentation.tracks.isEmpty())
+            result&=QRect(presentation.tracks.left(),0,presentation.tracks.width(),height());
+        return result.intersected(rect());
     }
     MarkerPaintStore &records;
     bool previewNotesFirst=false;

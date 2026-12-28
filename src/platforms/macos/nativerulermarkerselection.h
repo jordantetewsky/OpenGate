@@ -41,9 +41,12 @@ public:
         const NativeEditMarkerProjection edit(view);
         const auto at=event.pos();
         const bool inTracks=current.tracks.contains(at);
-        if(inTracks && !hit && !current.clips.contains(at) &&
+        const bool inRuler=at.x()>=current.tracks.left() && at.x()<=current.tracks.right() &&
+                           at.y()>=0 && at.y()<current.tracks.top();
+        if((inTracks || inRuler) && !hit && !current.clips.contains(at) &&
            (event.modifiers()==Qt::NoModifier || event.modifiers()==Qt::ShiftModifier)) {
-            band=Band{edit.surface(),at,event.modifiers()==Qt::ShiftModifier};
+            const bool extend=event.modifiers()==Qt::ShiftModifier;
+            band=Band{edit.surface(),at,extend?selection.selected():QSet<qint64>{}};
         }
         bool selectedClip=false;
         if(inTracks && event.modifiers()==Qt::NoModifier && !selection.selected().isEmpty())
@@ -53,16 +56,15 @@ public:
         if(result!=RulerMarkerSelection::Click::Unchanged)changed();
         return result==RulerMarkerSelection::Click::Consumed;
     }
-    void release(QWidget *receiver,const QMouseEvent &event,const MarkerPresentation &current) {
-        if(!band || receiver!=band->surface || event.button()!=Qt::LeftButton)return;
-        const auto start=std::exchange(band,{});
-        const auto at=event.pos();
-        if((at-start->point).manhattanLength()<QApplication::startDragDistance())return;
-        const auto timeline=MacNativeMarkerIdentity::timeline();
-        if(timeline.isEmpty())return;
-        const QRectF rectangle=QRect(start->point,at).normalized();
-        selection.marquee(timeline,current,rectangle,start->extend);
-        changed();
+    void motion(QWidget *receiver,const QMouseEvent &event,MarkerPaintLayer &layer) {
+        if(!band || receiver!=band->surface || !(event.buttons()&Qt::LeftButton))return;
+        updateBand(event.pos(),layer);
+    }
+    bool release(QWidget *receiver,const QMouseEvent &event,MarkerPaintLayer &layer) {
+        if(!band || receiver!=band->surface || event.button()!=Qt::LeftButton)return false;
+        updateBand(event.pos(),layer);
+        band.reset();
+        return true;
     }
     bool contains(const MarkerAnchor &anchor) const {return selection.contains(anchor);}
     const QSet<qint64> &selected() const {return selection.selected();}
@@ -76,7 +78,17 @@ public:
         }
     }
 private:
-    struct Band {QPointer<QWidget> surface;QPoint point;bool extend;};
+    struct Band {QPointer<QWidget> surface;QPoint point;QSet<qint64> initial;bool started=false;};
+    void updateBand(QPoint at,MarkerPaintLayer &layer) {
+        if(!band->started && (at-band->point).manhattanLength()<QApplication::startDragDistance())return;
+        band->started=true;
+        const auto &current=layer.current();
+        if(current.markers.isEmpty())return;
+        const auto &timeline=current.markers.first().anchor.timeline;
+        if(timeline.isEmpty())return;
+        if(selection.preview(timeline,current,QRect(band->point,at).normalized(),band->initial))
+            layer.selectRuler(timeline,selection.selected());
+    }
     std::optional<Band> band;
     const QPointer<QGraphicsView> &view;
     Changed changed;

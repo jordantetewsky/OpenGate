@@ -334,6 +334,13 @@ int main(int argc,char **argv) {
         mixed.markers={MarkerProjection{cut,{110,10,12,16},"Red"},
                        MarkerProjection{clip,{120,80,12,16},"Blue"},
                        MarkerProjection::fromBounds({cut.timeline,{},160},"Green",{190,10,100,16},{190,10,100,16},1.)};
+        assert(selection.preview(cut.timeline,mixed,{100,0,150,110},{}));
+        assert((selection.selected()==QSet<qint64>{100,160}));
+        assert(selection.preview(cut.timeline,mixed,{100,0,45,110},{}));
+        assert(selection.selected()==QSet<qint64>{100});
+        assert(!selection.preview(cut.timeline,mixed,{100,0,50,110},{}));
+        assert(selection.preview(cut.timeline,mixed,{100,50,150,80},{160}));
+        assert(selection.selected()==QSet<qint64>{160});
         selection.marquee(cut.timeline,mixed,{100,0,150,110},false);
         assert((selection.selected()==QSet<qint64>{100,160}));
         selection.marquee(cut.timeline,mixed,{100,50,150,80},true);

@@ -188,6 +188,8 @@ protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(rulerDrag.forwarding())return false;
         const auto type=event->type();
+        if(type==QEvent::MouseMove && layer && object==layer->parentWidget())
+            rulerSelection.motion(layer->parentWidget(),*static_cast<QMouseEvent *>(event),*layer);
         if(type==QEvent::MouseMove && layer && object==layer->parentWidget() && rulerDrag.active()) {
             const bool consumed=rulerDrag.motion(layer->parentWidget(),*static_cast<QMouseEvent *>(event));
             schedule(false);
@@ -228,16 +230,18 @@ protected:
                     const auto marker=layer->markerAt(surface->mapToGlobal(press->pos()));
                     if(marker && rulerSelection.contains(marker->anchor) &&
                        rulerDrag.press(view,widget,*press,true))return true;
-                    if(rulerSelection.press(*press,marker,layer->current()))return true;
+                    const bool consumed=rulerSelection.press(*press,marker,layer->current());
+                    layer->selectRuler(boxes.placement().timeline(),rulerSelection.selected());
+                    if(consumed)return true;
                     if(!marker && rulerDrag.press(view,widget,*press))return true;
                     if(marker)move.begin(layer->current(),*marker,press->pos().x());
                 }
             }
         }
         if(type==QEvent::MouseButtonRelease && layer && widget==layer->parentWidget()) {
-            rulerSelection.release(widget,*static_cast<QMouseEvent *>(event),layer->current());
+            const bool marquee=rulerSelection.release(widget,*static_cast<QMouseEvent *>(event),*layer);
             const auto *release=static_cast<QMouseEvent *>(event);
-            if(editPress && (release->pos()!=*editPress || move.active() || rulerDrag.active())) {
+            if(!marquee && editPress && (release->pos()!=*editPress || move.active() || rulerDrag.active())) {
                 reconcile=true;
                 schedule(true);
             }

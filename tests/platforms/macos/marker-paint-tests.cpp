@@ -391,6 +391,15 @@ int main(int argc,char **argv) {
     assert(image.pixelColor(60,7).red()>230 && image.pixelColor(430,7).blue()>230);
     assert(image.pixelColor(44,20).red()>230 && image.pixelColor(444,810).blue()>230);
     assert(image.pixelColor(244,80).alpha()==0);
+    const auto unselected=image.copy();
+    layer.selectRuler(ruler.timeline,{ruler.frame});
+    assert(layer.current().markers.first().selected);
+    image.fill(Qt::transparent);
+    layer.render(&image,layer.mask().boundingRect().topLeft(),layer.mask(),QWidget::DrawChildren);
+    assert(image.copy(34,1,16,15)!=unselected.copy(34,1,16,15));
+    assert(image.copy(70,1,350,15)==unselected.copy(70,1,350,15));
+    layer.selectRuler(ruler.timeline,{});
+    assert(!layer.current().markers.first().selected);
     frame.markers[0].text={"00:00:10:00","Name","Notes"};
     frame.tracks.setLeft(150);
     layer.present(frame,true);
