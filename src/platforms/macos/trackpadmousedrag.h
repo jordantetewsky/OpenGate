@@ -79,6 +79,7 @@ public:
         }
         if(horizontal)return {};
         last=start.destination;
+        follow.apply(last);
         if((!send(QEvent::MouseMove,last) && !follow.ownsGrab()) || !down || !surface) {
             finish(false);
             return "The timeline did not accept the drag movement.";

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include <QScrollBar>
 #include "../../core/timelinecontentviewport.h"
 #include "../../core/timelineclipselection.h"
 
@@ -89,6 +90,11 @@ public:
         if(best.surface) {
             auto *view=host?host->nativeView():qobject_cast<QGraphicsView *>(target->parentWidget());
             if(view)best.destination=adjacent(*view,*target,host,best.global,direction,&best.rowHeight);
+            if(direction && best.destination.isNull() && best.track && best.rowHeight>0) {
+                const auto *bar=best.track->verticalScrollBar();
+                const bool room=direction<0?bar->value()>bar->minimum():bar->value()<bar->maximum();
+                if(room)best.destination=best.global+QPoint(0,direction*best.rowHeight);
+            }
         }
         return best;
     }

@@ -137,7 +137,7 @@ static void run(bool scaled) {
     assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1).isEmpty());
     drag.sample(.001,0,1,false,180);
     const auto step=(scaled?160.:80.)/surface->window()->screen()->geometry().height();
-    for(int i=0;i<3;++i) {
+    for(int i=0;i<6;++i) {
         drag.sample(step,0,1,false,180);
         assert(drag.flush(true).isEmpty() && drag.active());
     }
@@ -157,8 +157,8 @@ static void run(bool scaled) {
     const auto before=clip->pos();
     assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1).isEmpty());
     drag.sample(.001,0,1,false,180);
-    const double distance=(scaled?160.:80.)/surface->window()->screen()->geometry().height();
-    drag.sample(distance,0,1,false,180);
+    const double distance=(scaled?320.:160.)/surface->window()->screen()->geometry().height();
+    assert(qAbs(drag.sample(distance,0,1,false,180).y()+(scaled?160.:80.))<1);
     drag.flush(true);
     assert(drag.active() && clip->pos().y()<before.y()-70);
     drag.sample(-distance,0,-1,false,180);
@@ -247,6 +247,16 @@ static void run(bool scaled) {
 }
 
 int main(int argc,char **argv) {
+    using Contact=TrackpadDragMotion::Contact;
+    Contact hand;
+    hand.begin(4,123);
+    assert(hand.sample(3,4,12,1)==Contact::Result::Pause);
+    assert(hand.sample(4,4,123,1.04)==Contact::Result::Resume);
+    assert(hand.sample(4,4,123,1.05)==Contact::Result::Continue);
+    assert(hand.sample(0,0,0,1.06)==Contact::Result::Finish);
+    assert(hand.sample(3,3,12,1.07)==Contact::Result::Finish);
+    assert(hand.sample(3,4,12,1.10)==Contact::Result::Pause);
+    assert(hand.sample(4,4,123,1.19)==Contact::Result::Finish);
     QApplication app(argc,argv);
     QTemporaryDir temp;
     qputenv("UNBOUND_DIAGNOSTICS_DIR",temp.path().toUtf8());

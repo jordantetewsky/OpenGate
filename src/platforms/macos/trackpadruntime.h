@@ -71,7 +71,7 @@ private:
     TrackpadPhysics physics;
     TrackpadHardware hardware;
     TrackpadHaptics haptics;bool hapticEnabled=false;
-    TrackpadMouseDrag mouseDrag;TrackpadPhysics::Sample previousContact,dragContact;double linearSensitivity=180;
+    TrackpadMouseDrag mouseDrag;TrackpadPhysics::Sample previousContact;TrackpadDragMotion::Contact dragContact;double linearSensitivity=180;
     TrackpadTimelinePinch pinch;
     bool pinchEnabled=false;
     TrackpadCommandRouter commands;
@@ -245,6 +245,16 @@ private:
                 dragFailure.clear();
                 gesturePage=page;monitorAction.clear();monitorDirection.clear();continuous.finish();continuousGesture=false;activeOperation=Operation::Invalid;pendingContinuous=0;pending=0;pendingCommand.clear();gestureRouted=false;heldGesture=false;lastRouteJog=false;commands.end();
             } else if(sample.fingers!=contactCount && !gestureRouted)pending=0;
+            using Contact=TrackpadDragMotion::Contact;
+            const auto contact=mouseDrag.active()?dragContact.sample(sample.fingers,sample.rawContacts,
+                sample.identity,sample.time):Contact::Result::Continue;
+            if(contact==Contact::Result::Pause)continue;
+            if(contact==Contact::Result::Resume) {
+                previousContact=sample;
+                physics.stop();
+                physics.sample(sample,mouseDrag.usesVerticalInput());
+                continue;
+            }
             const auto before=previousContact;previousContact=sample;
             const bool sameContacts=before.fingers==sample.fingers && before.identity==sample.identity && sample.fingers>=3;
             contactCount=sample.fingers;
@@ -255,7 +265,7 @@ private:
             }
             const bool navigationStep = delta && gestureRouted && !mouseDrag.active() &&
                 route(delta, sample.time);
-            if(mouseDrag.active() && (sample.fingers!=dragContact.fingers || sample.identity!=dragContact.identity)) {
+            if(contact==Contact::Result::Finish) {
                 const auto error=mouseDrag.finish();
                 if(!error.isEmpty())dragFailed(error);
                 physics.stop();
@@ -409,7 +419,7 @@ private:
             recordDelivery(now,action.label,drag->conversion?delta*drag->conversion:delta);
             // Give the drag first refusal on its hold key before keyboard chords.
             if(drag->key)qApp->installEventFilter(this);
-            dragContact=previousContact;pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
+            dragContact.begin(previousContact.fingers,previousContact.identity);pending=0;pendingContinuous=0;pendingCommand.clear();lastRouteJog=false;
         } else if(action.kind==TrackpadCommandRouter::Route::Jog && gesturePage=="edit") {
             if(TrackpadMonitorFeed::observed())monitorAction=keyboardMode.label();
             if(continuousGesture)return false;
