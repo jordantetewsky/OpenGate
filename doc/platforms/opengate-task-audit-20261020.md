@@ -1,3 +1,21 @@
+## December 28 local installation 613c1b5e
+
+The Mac loader passed its bootstrap test. The local package SHA-256 was
+`3f3aed4abe25f5cdbf8fa3655e97ec0027b2b12430ff6514be9f29a88e097ba1`.
+All 86 files matched the manifest before and after installation. The app,
+helper bundle and widget library passed signature verification at both stages.
+Transaction CD88E145-4710-4CAA-9265-00CA85971735 preserved all 86 files
+of 62f8480b, verified against the previous manifest. All 109 sampled
+settings files retained their hashes through installation and restart.
+
+Resolve PID 10692 loaded 613c1b5e and reported controls ready, native keyboard
+menu attachment, workspace menu attachment, command discovery and native
+workflow wake. The preset loaded 66 commands and the active Speed Editor
+profile reported three mapped buttons. Startup left the live checks in the
+candidate checklist open, including hotkeys, submenu use, the previous
+marker grab crash, note handoff, mixed selection with undo and redo,
+horizontal drag feel and the Original Edit flash.
+
 ## December 27 interaction review · Mac candidate 613c1b5e
 
 Only direct Edit header selection and batch Lane Color targeting were merged
@@ -43,7 +61,7 @@ The four-finger fixtures passed. Live gesture feel and track creation are open.
 
 The clean universal helper passed signature verification. SHA-256
 `d0815fdb0228c67e9950157612e52b5149aa5a57bc2b747f99efa143ecc3a1c3`.
-The installed build is still 62f8480b. The candidate is integrated locally.
+The prior installation was 62f8480b. The candidate was integrated locally.
 The numbered native entry contract was reviewed. The paired and assembled
 fixtures passed for first open, workspace save and update protection,
 native return and temporary maximize, paired visibility, hidden-key entry,
