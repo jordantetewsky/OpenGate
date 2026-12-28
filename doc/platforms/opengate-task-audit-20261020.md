@@ -1,3 +1,21 @@
+## December 28 local installation a4b954b9
+
+The package SHA-256 was
+`a5dbe76cf944973f9d4a4038fa2e4f321bfa3ead69681ca403b76c1232e4804b`.
+All 86 files matched the manifest before and after installation. The app,
+helper bundle and widget library passed signature checks. Transaction
+03F4FE83-72F6-453F-9206-D3C70239FDE8 preserved all 86 files of 613c1b5e,
+verified against its manifest. All 110 sampled settings files retained
+their hashes through installation and restart.
+
+Resolve PID 13851 loaded a4b954b9 and reported controls ready, native
+keyboard and workspace menu attachment, command discovery and the workflow
+bridge. The preset loaded 66 commands and the active Speed Editor profile
+reported three mapped buttons. The paired first-open and native entry
+fixtures cover the workspace routes described below. Live hotkeys, the
+command submenu, marker grabs, grouped movement and undo, vertical follow,
+native rendering and the remaining checklist interactions are open.
+
 ## December 28 Mac candidate a4b954b9
 
 The 12:50:02 recording of 613c1b5e showed Z selecting markers behind the
@@ -40,7 +58,7 @@ input, Relay and Deliver still need live checks. Windows is untested.
 
 The signed universal Mac helper passed the bootstrap and signature checks.
 Widget SHA-256 `66b96efd2b02181b6b0cf7c6dd8da079cecec7b5861d62ec9261988b3e2c556a`.
-Built locally on integration/dec28-candidate. Installed version 613c1b5e.
+Built locally on integration/dec28-candidate. Prior installation 613c1b5e.
 The four feature branches retain their commits. No merge to main, push,
 installation or publication in this pass.
 
