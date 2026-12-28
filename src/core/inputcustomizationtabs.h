@@ -17,8 +17,12 @@ protected:
     QSize tabSizeHint(int index) const override {
         const auto metrics=fontMetrics();
         const auto padding=qMax(16,metrics.height());
-        return QTabBar::tabSizeHint(index).expandedTo(
+        auto size=QTabBar::tabSizeHint(index).expandedTo(
             QSize(metrics.horizontalAdvance(tabText(index))+2*padding,metrics.height()+padding));
+        // A native style may provide less vertical padding than the size
+        // hint. Fit the entire outline inside that header when text still fits.
+        if(isVisible() && height()>=metrics.height()+4 && height()<size.height())size.setHeight(height());
+        return size;
     }
     QSize minimumTabSizeHint(int index) const override {return tabSizeHint(index);}
     void paintEvent(QPaintEvent *) override {
