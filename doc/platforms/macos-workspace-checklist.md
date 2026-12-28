@@ -2,10 +2,10 @@
 
 # Mac workspace checklist
 
-December 28 candidate 56a61960 passed the standard native-entry fixture and
+December 28 installed build 56a61960 passed the standard native-entry fixture and
 the paired first-open and restart fixture with Resolve's Show Page defaults
 reset. See the [task audit](opengate-task-audit-20261020.md) for the live
-gaps and the separate installed revision f06f8aab.
+gaps and the verified rollback copy of f06f8aab.
 
 Current integration branch: `macos-panel-discovery-and-layout`. Feature ownership,
 remaining scope and verification are tracked in the [integration ledger](macos-integration-ledger.md).

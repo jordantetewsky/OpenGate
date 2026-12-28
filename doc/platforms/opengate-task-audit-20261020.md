@@ -1,10 +1,26 @@
+## December 28 local installation 56a61960
+
+The local installer SHA-256 was
+`7bdad35c3bd8a4b7330f17c016c075e40da8a23a9a3450d6ccc14773afd8f6ee`.
+All 86 files matched the manifest in the package and on disk. The app,
+loader and widget passed strict signature verification. Transaction
+1FB545B0-CE8A-4B30-9661-BAFAF8D2F762 preserved all 86 files from
+f06f8aab. All 29 settings JSON files matched before and after installation.
+
+Resolve Studio 21.1.1 PID 37222 loaded 56a61960 and reported controls ready,
+the workflow bridge, native keyboard menu attachment, workspace menu
+attachment and command discovery. The paired first-open and standard
+native-entry fixture mapping below remains applicable. Actual shortcut
+execution, command submenu use, direct marker resize and the complete live
+workspace sequence remain open. The installation was local.
+
 ## December 28 direct marker resize candidate 56a61960
 
 The signed universal macOS bundle is retained at
 build/macos/candidates/56a61960/Unbound.dvcp.bundle. Both binaries passed
 strict verification and the bootstrap lifecycle test passed. Widget SHA-256
 `5288fbf446c3e34b4352f3b7e0e1469985c1e8e6b93dbaf8d5f1c5a335682e06`.
-The installed revision remains f06f8aab.
+The installed revision at build time was f06f8aab.
 
 MarkerBox now uses its existing first-interaction handler before the grip
 measures the starting size. MarkerFrameAxis bounds the pin frame to the
