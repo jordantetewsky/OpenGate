@@ -3,6 +3,7 @@
 #include "markerboxfields.h"
 #include "markerboxcontrol.h"
 #include "markerboxeditor.h"
+#include "markerboxscale.h"
 #include "colorpresetpaint.h"
 #include <QFrame>
 #include <QApplication>
@@ -23,6 +24,7 @@ namespace Unbound {
 // resize only itself, even when nested in a managed timeline.
 class MarkerBoxGrip : public QWidget {
 public:
+    std::function<void()> resizeStarted;
     explicit MarkerBoxGrip(QWidget *parent):QWidget(parent) {
         setCursor(Qt::SizeFDiagCursor);
         setFixedSize(14,14);
@@ -34,6 +36,7 @@ protected:
         for(int inset:{4,8,12})painter.drawLine(13-inset,13,13,13-inset);
     }
     void mousePressEvent(QMouseEvent *event) override {
+        if(resizeStarted)resizeStarted();
         origin=event->globalPos();
         size=parentWidget()->size();
     }
@@ -56,6 +59,7 @@ public:
     std::function<void()> edit;
     std::function<void(const MarkerText &,const MarkerText &)> commit;
     std::function<void()> resized;
+    std::function<void()> scaleChanged;
     bool behindClips=false;
     std::function<void(QString,bool)> selectField;
     explicit MarkerBox(QWidget *parent,MarkerBoxFields &fields):QFrame(parent),fields(fields) {
@@ -111,6 +115,14 @@ public:
             connect(menu->addAction("Edit Marker"),&QAction::triggered,this,[this]{if(edit)edit();});
             connect(menu->addAction("Dock at Timeline Edge"),&QAction::triggered,this,[this]{place(Placement::Docked);});
             connect(menu->addAction("Float"),&QAction::triggered,this,[this]{place(Placement::Floating);});
+            auto *follow=menu->addAction("Scale with Timeline Zoom");
+            follow->setCheckable(true);
+            follow->setChecked(scale.follows);
+            connect(follow,&QAction::triggered,this,[this](bool on){
+                scale.follows=on;
+                scale.expanded=false;
+                if(scaleChanged)scaleChanged();
+            });
             auto *behind=menu->addAction("Behind Clips");
             behind->setCheckable(true);
             behind->setChecked(behindClips);
@@ -132,7 +144,40 @@ public:
         layout->addWidget(editor,1);
         auto *grip=new MarkerBoxGrip(this);
         grip->setObjectName("openGateMarkerBoxSize");
+        grip->resizeStarted=[this]{
+            if(compact || size()!=scale.full) {
+                scale.expanded=true;
+                applyZoom(step);
+            }
+        };
         layout->addWidget(grip,0,Qt::AlignRight);
+    }
+    void restoreSize(QSize full,qreal reference,bool follows) {
+        scale.full=full;
+        scale.reference=reference;
+        scale.follows=follows;
+        applyZoom(step);
+    }
+    QSize fullSize() const {return scale.full;}
+    qreal referenceZoom() const {return scale.reference;}
+    bool followsZoom() const {return scale.follows;}
+    bool isCompact() const {return compact;}
+    void applyZoom(qreal next) {
+        step=next;
+        if(dragging || editor->draft())return;
+        const auto display=scale.display(step);
+        if(compact==display.compact && size()==display.size)return;
+        const bool changingForm=compact!=display.compact;
+        applyingZoom=true;
+        projectedSize=display.size;
+        if(changingForm) {
+            compact=display.compact;
+            editor->setVisible(!compact);
+            setMinimumSize(compact?QSize(210,52):QSize(230,112));
+        }
+        resize(display.size);
+        if(changingForm)refreshFields();
+        applyingZoom=false;
     }
     void showContent(const MarkerBoxContent &next,const QColor &accent) {
         if(mirroring || (editor->draft() && next.text==editor->draft()->first))return;
@@ -157,9 +202,16 @@ public:
     void refreshFields(){
         editor->display(content,fields);
         const auto end=fields.includes("End TC")?content.columns.value("End TC"):QString{};
-        const auto header=end.isEmpty()?QString("Marker"):QString("End  ")+end;
+        QString header=end.isEmpty()?QString("Marker"):QString("End  ")+end;
+        if(compact) {
+            const auto name=content.text.name.isEmpty()?QString("Marker"):content.text.name;
+            const auto duration=content.columns.value("Duration");
+            const auto suffix=duration.isEmpty()?QString{}:QString("  ")+duration;
+            const int available=qMax(32,width()-92-title->fontMetrics().horizontalAdvance(suffix));
+            header=title->fontMetrics().elidedText(name,Qt::ElideRight,available)+suffix;
+        }
         if(title->text()!=header)title->setText(header);
-        title->setToolTip(header);
+        title->setToolTip(compact?content.text.name+" · Click to expand":header);
     }
     void setPaint(const ColorPreset &paint) {
         if(swatch && *swatch==paint)return;
@@ -214,6 +266,9 @@ protected:
     }
     void resizeEvent(QResizeEvent *event) override {
         QFrame::resizeEvent(event);
+        if(applyingZoom || size()==projectedSize)return;
+        projectedSize={};
+        scale.resize(size(),step);
         if(resized)resized();
     }
     void closeEvent(QCloseEvent *event) override {
@@ -256,6 +311,10 @@ protected:
             dragging=false;
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
             if(moved && dropped)dropped(global);
+            else if(!moved && (compact || (scale.expanded && object==title))) {
+                scale.expanded=!scale.expanded;
+                if(scaleChanged)scaleChanged();
+            }
         }
         return true;
     }
@@ -276,6 +335,11 @@ private:
     std::optional<QPoint> press;
     bool dragging=false;
     bool mirroring=false;
+    MarkerBoxScale scale;
+    qreal step=0;
+    bool compact=false;
+    bool applyingZoom=false;
+    QSize projectedSize;
 public:
     void moveTo(QPoint next) {
         if(pos()==next)return;

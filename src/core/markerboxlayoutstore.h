@@ -16,6 +16,8 @@ public:
         QSize size;
         int placement=0;
         bool floating=false;
+        qreal referenceZoom=0;
+        bool followsZoom=true;
     };
     using Layouts=QHash<qint64,Layout>;
     explicit MarkerBoxLayoutStore(QString path):path(std::move(path)) {}
@@ -34,6 +36,8 @@ public:
             item.size={data["width"].toInt(),data["height"].toInt()};
             item.placement=data["placement"].toInt(-1);
             item.floating=data["floating"].toBool();
+            item.referenceZoom=qMax(0.,data["referenceZoom"].toDouble());
+            item.followsZoom=data["followsZoom"].toBool(true);
             if(item.frame<0 || item.size.width()<156 || item.size.height()<76 ||
                item.size.width()>8192 || item.size.height()>8192 ||
                (item.placement!=0 && item.placement!=1 && item.placement!=3))continue;
@@ -49,7 +53,8 @@ public:
             boxes.insert(QString::number(it.key()),QJsonObject{
                 {"frame",double(item.frame)},{"x",item.position.x()},{"y",item.position.y()},
                 {"left",item.window.x()},{"top",item.window.y()},{"width",item.size.width()},
-                {"height",item.size.height()},{"placement",item.placement},{"floating",item.floating}});
+                {"height",item.size.height()},{"placement",item.placement},{"floating",item.floating},
+                {"referenceZoom",item.referenceZoom},{"followsZoom",item.followsZoom}});
         }
         auto all=read();
         if(boxes.isEmpty())all.remove(sequence);

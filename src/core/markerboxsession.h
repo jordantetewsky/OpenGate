@@ -91,6 +91,7 @@ public:
                     if(it->box==box){commit({sequence,{},it.key()},before,next);return;}
             };
             entry.box->resized=[this]{arrange();if(!arranging)saveTimer.start(180);};
+            entry.box->scaleChanged=[this]{arrange();saveTimer.start(180);};
             entry.box->edit=[this,box=entry.box]{
                 if(!edit)return;
                 for(auto it=entries.cbegin();it!=entries.cend();++it)
@@ -112,13 +113,14 @@ public:
             entry.floating=item.floating;
             entry.x=qBound(area.left(),item.position.x(),qMax(area.left(),area.right()-24));
             entry.y=qBound(area.top(),item.position.y(),qMax(area.top(),area.bottom()-24));
-            entry.box->resize(item.size);
+            entry.box->restoreSize(item.size,item.referenceZoom,item.followsZoom);
             if(entry.floating) {
                 entry.box->attach(surface,entry.mode,true);
                 if(QGuiApplication::screenAt(item.window))entry.box->move(item.window);
             }
         } else if(destination)placeAt(entry,surface->mapFromGlobal(*destination));
         if(!existing)arrange();
+        else entry.box->applyZoom(axis.step);
         if(!restored)saveTimer.start(180);
         entry.box->raise();
         return entry.box;
@@ -198,8 +200,8 @@ private:
         for(auto it=entries.cbegin();it!=entries.cend();++it) {
             const auto &entry=it.value();
             if(!entry.box)continue;
-            items.insert(it.key(),{entry.frame,{entry.x,entry.y},entry.box->pos(),entry.box->size(),
-                                  int(entry.mode),entry.floating});
+            items.insert(it.key(),{entry.frame,{entry.x,entry.y},entry.box->pos(),entry.box->fullSize(),
+                                  int(entry.mode),entry.floating,entry.box->referenceZoom(),entry.box->followsZoom()});
         }
         layouts.save(sequence,items);
     }
@@ -269,6 +271,7 @@ private:
         auto *box=entry.box.data();
         if(!box || !surface || box->moving())return;
         box->attach(surface,entry.mode,entry.floating);
+        box->applyZoom(entry.mode==Placement::Pinned && !entry.floating?axis.step:0);
         entry.onScreen=true;
         if(entry.floating) {
             box->clearMask();
