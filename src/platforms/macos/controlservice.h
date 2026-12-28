@@ -20,6 +20,7 @@
 #include "speededitorkeyboarddelivery.h"
 #include "keyboardgestureinput.h"
 #include "nativemarkerpaint.h"
+#include "nativetimelinestacks.h"
 #include <QToolTip>
 #include "../../core/keyboardlayerattachment.h"
 #endif
@@ -118,6 +119,7 @@ public:
             return picker?picker->markerCompletion():std::function<void(bool)>{};
         };
         keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
+        new NativeTimelineStacks(this);
         auto *markerPaint=new NativeMarkerPaint(this);
         MacSpeedEditorNativeOperation::editCapture()=[paint=QPointer<NativeMarkerPaint>(markerPaint)]
             (auto operation,const auto &state) -> MacSpeedEditorNativeOperation::EditCompletion {
