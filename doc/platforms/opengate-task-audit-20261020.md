@@ -1,3 +1,23 @@
+## December 28 direct marker resize candidate 56a61960
+
+The signed universal macOS bundle is retained at
+build/macos/candidates/56a61960/Unbound.dvcp.bundle. Both binaries passed
+strict verification and the bootstrap lifecycle test passed. Widget SHA-256
+`5288fbf446c3e34b4352f3b7e0e1469985c1e8e6b93dbaf8d5f1c5a335682e06`.
+The installed revision remains f06f8aab.
+
+MarkerBox now uses its existing first-interaction handler before the grip
+measures the starting size. MarkerFrameAxis bounds the pin frame to the
+layout store's supported range. The optimized marker preview fixture sent
+the first press through the timeline surface to the grip, verified the same
+box stayed open, checked that the drag never reached the timeline and
+restored the exact dimensions after a session reload near frame zero.
+
+The macOS marker box, pane, ripple and live fixtures passed. The paired
+first-open and standard native-entry fixtures passed with the existing
+QPainter warnings in the standard run. The contract mapping and live
+verification gaps below still apply, including physical hover and resize.
+
 ## December 28 keyboard and timeline candidate 1a825c8f
 
 The clean integration/dec28-source-transfer build is retained at

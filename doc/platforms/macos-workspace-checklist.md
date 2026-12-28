@@ -2,7 +2,7 @@
 
 # Mac workspace checklist
 
-December 28 candidate 1a825c8f passed the standard native-entry fixture and
+December 28 candidate 56a61960 passed the standard native-entry fixture and
 the paired first-open and restart fixture with Resolve's Show Page defaults
 reset. See the [task audit](opengate-task-audit-20261020.md) for the live
 gaps and the separate installed revision f06f8aab.
