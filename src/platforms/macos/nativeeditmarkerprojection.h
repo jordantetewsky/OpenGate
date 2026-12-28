@@ -123,7 +123,9 @@ public:
                         marker.text.name=fields.text.name;
                         marker.text.notes=fields.text.notes;
                     }
-                    if(marker.native.isEmpty())marker.native=fields.color;
+                    // A graphics item can temporarily carry the stock pixmap
+                    // from its old position. The sequence tag owns the color.
+                    if(!fields.color.isEmpty())marker.native=fields.color;
                     marker.frameCount=fields.duration;
                     if(auto clock=MarkerTimecode::parse(marker.text.time,text->nominalRate()))
                         marker.endTime=clock->end(marker.text.time,fields.duration);
@@ -139,6 +141,11 @@ public:
             }
         };
         visit(root,items);
+        if(axis && axis->valid && !axis->step && !result.playhead.isEmpty()) {
+            const auto frame=NativeEditTiming::playhead(root);
+            if(frame && *frame!=axis->origin)
+                axis->observe(*frame,result.playhead.boundingRect().center().x());
+        }
         for(auto *nested:TimelineClipSelection::views(root))
             if(nested!=root && nested->scene())visit(nested,nested->items(nested->viewport()->rect()));
         return result;

@@ -76,9 +76,14 @@ public:
             });
         });
     }
+    void setScale(qreal factor) {
+        auto *grid=static_cast<QGridLayout *>(layout());
+        grid->setHorizontalSpacing(qRound(5*factor));
+        grid->setVerticalSpacing(qRound(3*factor));
+        for(auto *input:{time,duration,name})input->setFixedHeight(qRound(22*factor));
+    }
     std::function<void(const MarkerText &,const MarkerText &)> commit;
     std::function<void(const MarkerText &)> changed;
-    std::function<void()> started;
     std::function<void(bool)> finished;
     QPointer<QWidget> companion;
     std::optional<std::pair<MarkerText,MarkerText>> draft() const {
@@ -131,7 +136,6 @@ public:
             notes->setFocus();
             notes->setTextCursor(notes->cursorForPosition(point));
         }
-        if(started)started();
         return true;
     }
     void finish(bool save) {

@@ -239,6 +239,10 @@ int main(int argc,char **argv) {
     assert(box->width()==320 && box->height()>box->fontMetrics().height()*4);
     assert(!QToolTip::isVisible() && !layer.current().markers.first().labelBounds().isEmpty());
     QDialog dialog;
+    NativeMarkerBoxEdit::conceal(dialog);
+    assert(dialog.testAttribute(Qt::WA_DontShowOnScreen));
+    NativeMarkerBoxEdit::release(dialog);
+    assert(!dialog.testAttribute(Qt::WA_DontShowOnScreen));
     dialog.setObjectName("UiTagNote");
     QLineEdit name(&dialog);
     name.setObjectName("m_MarkerNameValueEdit");

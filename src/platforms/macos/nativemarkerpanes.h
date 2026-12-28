@@ -59,6 +59,7 @@ public:
         }
         void present(MarkerPresentation frame,const MarkerFrameAxis &axis,bool force,bool moving=false,int offset=0) {
             if(!layer)return;
+            boxes.previewText(frame);
             layer->present(std::move(frame),force);
             boxes.present(*layer,timeline,axis,moving,offset);
             if(hover)hover->refresh();

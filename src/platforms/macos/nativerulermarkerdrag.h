@@ -22,7 +22,7 @@ public:
     int project(MarkerPresentation &current,const QString &timeline) const {
         if(!drag || !input.preview() || timeline!=drag->timeline)return 0;
         for(auto &marker:current.markers) {
-            if(marker.anchor.clip.isEmpty() && drag->frames.contains(marker.anchor.frame))
+            if(marker.anchor.clip.isEmpty() && !marker.paintSource && drag->frames.contains(marker.anchor.frame))
                 marker.translatePreview(input.preview(),current.tracks);
         }
         return input.preview();

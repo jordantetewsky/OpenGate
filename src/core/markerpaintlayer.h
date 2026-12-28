@@ -71,6 +71,17 @@ struct MarkerPresentation {
         for(const auto &marker:markers)keys.insert(marker.anchor.key());
         return keys;
     }
+    // While Resolve is editing, the document still owns the paint at the
+    // original frame. Resolve each destination against that frame exactly once.
+    void previewRuler(const RulerMarkerChanges &change) {
+        if(change.moves.isEmpty())return;
+        QHash<qint64,qint64> owners;
+        for(auto it=change.moves.cbegin();it!=change.moves.cend();++it)owners.insert(it.value(),it.key());
+        for(auto &marker:markers) {
+            if(!marker.anchor.clip.isEmpty() || !owners.contains(marker.anchor.frame))continue;
+            marker.paintSource=MarkerAnchor{marker.anchor.timeline,{},owners.value(marker.anchor.frame)};
+        }
+    }
     std::optional<MarkerAnchor> addedMarker(const QSet<QString> &before,const QString &color) const {
         std::optional<MarkerAnchor> added;
         for(const auto &marker:markers) {
@@ -301,14 +312,13 @@ private:
         return result;
     }
     std::optional<MarkerPaintRecord> basePaint(const MarkerProjection &marker) {
-        if(marker.paintSource)
-            if(const auto *record=records.find(*marker.paintSource))return *record;
         if(temporary && temporary->anchor.timeline==marker.anchor.timeline &&
            temporary->anchor.key()==marker.anchor.key()) {
             const auto *saved=records.find(marker.anchor,marker.native);
             return MarkerPaintRecord{temporary->paint,marker.native,saved?saved->line:MarkerLineOverrides{}};
         }
-        if(const auto *record=records.find(marker.anchor,marker.native))return *record;
+        const auto &owner=marker.paintSource?*marker.paintSource:marker.anchor;
+        if(const auto *record=records.find(owner,marker.paintSource?QString{}:marker.native))return *record;
         if(marker.swatch.isValid())return MarkerPaintRecord{
             MarkerColorCommands::stockPreset("Native",marker.swatch),"Native",{}};
         if(!marker.anchor.clip.isEmpty() || (presentation.fairlight && marker.native.isEmpty()))return {};

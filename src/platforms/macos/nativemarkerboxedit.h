@@ -9,12 +9,48 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTextEdit>
+#include "../../core/markerpaintlayer.h"
 
 namespace Unbound {
 // Use Resolve's existing Done action so a text edit follows its ordinary
 // marker history. Require a matching original before changing any field.
 class NativeMarkerBoxEdit {
 public:
+    static bool request(MarkerPaintLayer &layer,const MarkerAnchor &anchor) {
+        QPointer<QWidget> surface=layer.parentWidget();
+        if(!surface || !surface->isVisible())return false;
+        for(const auto &marker:layer.current().markers) {
+            if(marker.anchor.timeline!=anchor.timeline || marker.anchor.key()!=anchor.key())continue;
+            const auto bounds=marker.head.isEmpty()?marker.visibleDuration:marker.head;
+            if(bounds.isEmpty())return false;
+            const auto local=bounds.center().toPoint();
+            const auto global=surface->mapToGlobal(local);
+            const auto target=layer.markerAt(global);
+            if(!target || target->anchor.key()!=anchor.key())return false;
+            for(auto type:{QEvent::MouseButtonPress,QEvent::MouseButtonRelease,
+                           QEvent::MouseButtonDblClick,QEvent::MouseButtonRelease}) {
+                if(!surface)return false;
+                const bool release=type==QEvent::MouseButtonRelease;
+                QMouseEvent event(type,local,surface->mapTo(surface->window(),local),global,Qt::LeftButton,
+                                  release?Qt::NoButton:Qt::LeftButton,Qt::NoModifier,Qt::MouseEventSynthesizedByApplication);
+                QApplication::sendEvent(surface,&event);
+            }
+            return true;
+        }
+        return false;
+    }
+    // An inline commit uses Resolve's ordinary Done handler once. Keep the
+    // temporary editor offscreen before Qt creates its native window.
+    static void conceal(QWidget &dialog) {
+        if(dialog.testAttribute(Qt::WA_DontShowOnScreen))return;
+        dialog.setProperty("openGateInlineCommit",true);
+        dialog.setAttribute(Qt::WA_DontShowOnScreen,true);
+    }
+    static void release(QWidget &dialog) {
+        if(!dialog.property("openGateInlineCommit").toBool())return;
+        dialog.setProperty("openGateInlineCommit",{});
+        dialog.setAttribute(Qt::WA_DontShowOnScreen,false);
+    }
     static QStringList timing(QWidget &dialog) {
         QStringList values;
         const QRegularExpression pattern("^\\d{1,3}:\\d{2}:\\d{2}[:;]\\d{2,3}$");

@@ -58,8 +58,8 @@ public:
     std::function<void()> engaged;
     std::function<void()> edit;
     std::function<void(const MarkerText &,const MarkerText &)> commit;
-    std::function<void()> editingStarted;
     std::function<void(const MarkerText &)> draftChanged;
+    std::function<void()> previewChanged;
     std::function<void(bool)> editingFinished;
     std::function<void()> resized;
     std::function<void()> scaleChanged;
@@ -77,9 +77,10 @@ public:
         installEventFilter(this);
         setFocusPolicy(Qt::NoFocus);
         auto *layout=new QVBoxLayout(this);
+        normalFont=font();
         layout->setContentsMargins(8,5,8,4);
         layout->setSpacing(3);
-        auto *bar=new QHBoxLayout;
+        bar=new QHBoxLayout;
         bar->setSpacing(1);
         layout->addLayout(bar);
         title=new QLabel(this);
@@ -142,13 +143,14 @@ public:
             }
         });
         editor=new MarkerBoxEditor(this);
-        editor->started=[this]{if(editingStarted)editingStarted();};
         editor->changed=[this](const MarkerText &text){
             content.text=text;
             refreshFields();
             if(editor->draft() && draftChanged)draftChanged(text);
+            if(editor->draft() && previewChanged)previewChanged();
         };
         editor->finished=[this](bool save){
+            if(previewChanged)previewChanged();
             const auto finish=editingFinished;
             if(finish)finish(save);
         };
@@ -179,20 +181,37 @@ public:
         if(dragging || editor->draft())return;
         const auto display=scale.display(step);
         if(compact==display.compact && size()==display.size)return;
-        const bool changingForm=compact!=display.compact;
         applyingZoom=true;
         projectedSize=display.size;
-        if(changingForm) {
+        if(compact!=display.compact || factor!=display.factor) {
             compact=display.compact;
+            factor=display.factor;
             editor->setVisible(!compact);
-            setMinimumSize(compact?QSize(210,52):QSize(230,112));
+            auto scaled=normalFont;
+            if(normalFont.pixelSize()>0)scaled.setPixelSize(qMax(11,qRound(normalFont.pixelSize()*factor)));
+            else if(normalFont.pointSizeF()>0)scaled.setPointSizeF(qMax(9.,normalFont.pointSizeF()*factor));
+            setFont(scaled);
+            layout()->setContentsMargins(qRound(8*factor),compact?0:qRound(5*factor),
+                                         qRound(8*factor),compact?0:qRound(4*factor));
+            layout()->setSpacing(qRound(3*factor));
+            bar->setSpacing(qRound(factor));
+            title->setFixedHeight(qRound(24*factor));
+            for(auto *control:findChildren<MarkerBoxControl *>()) {
+                control->setVisible(!compact);
+                control->setFixedSize(QSize(22,22)*factor);
+            }
+            auto *grip=findChild<QWidget *>("openGateMarkerBoxSize");
+            grip->setVisible(!compact);
+            grip->setFixedSize(QSize(14,14)*factor);
+            editor->setScale(factor);
+            setMinimumSize(compact?QSize(100,26):QSize(230,112)*factor);
         }
         resize(display.size);
-        if(changingForm)refreshFields();
+        refreshFields();
         applyingZoom=false;
     }
     void showContent(const MarkerBoxContent &next,const QColor &accent) {
-        if(mirroring || (editor->draft() && next.text==editor->draft()->first))return;
+        if(mirroring || editor->draft())return;
         if(color==accent && content.text==next.text && content.columns==next.columns)return;
         content=next;
         refreshFields();
@@ -226,13 +245,11 @@ public:
         QString header=end.isEmpty()?QString("Marker"):QString("End  ")+end;
         if(compact) {
             const auto name=content.text.name.isEmpty()?QString("Marker"):content.text.name;
-            const auto duration=content.columns.value("Duration");
-            const auto suffix=duration.isEmpty()?QString{}:QString("  ")+duration;
-            const int available=qMax(32,width()-92-title->fontMetrics().horizontalAdvance(suffix));
-            header=title->fontMetrics().elidedText(name,Qt::ElideRight,available)+suffix;
+            header=title->fontMetrics().elidedText(name,Qt::ElideRight,width()-22);
         }
         if(title->text()!=header)title->setText(header);
-        title->setToolTip(compact?content.text.name+" · Click to expand":header);
+        const auto preview=content.text.name+'\n'+content.text.notes;
+        title->setToolTip(compact?QString("<qt>%1</qt>").arg(preview.toHtmlEscaped().replace('\n',"<br>")):header);
     }
     void setPaint(const ColorPreset &paint) {
         if(swatch && *swatch==paint)return;
@@ -287,7 +304,7 @@ protected:
     }
     void resizeEvent(QResizeEvent *event) override {
         QFrame::resizeEvent(event);
-        if(applyingZoom || size()==projectedSize)return;
+        if(applyingZoom || size()==projectedSize || compact)return;
         projectedSize={};
         scale.resize(size(),step);
         if(resized)resized();
@@ -332,6 +349,7 @@ protected:
             dragging=false;
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
             if(moved && dropped)dropped(global);
+            else if(!moved && commit && editor->start(object,mouse->pos(),content.text))return true;
             else if(!moved && (compact || (scale.expanded && object==title))) {
                 scale.expanded=!scale.expanded;
                 if(scaleChanged)scaleChanged();
@@ -357,6 +375,9 @@ private:
     bool dragging=false;
     bool mirroring=false;
     MarkerBoxScale scale;
+    QFont normalFont;
+    QHBoxLayout *bar=nullptr;
+    qreal factor=1;
     qreal step=0;
     bool compact=false;
     bool applyingZoom=false;

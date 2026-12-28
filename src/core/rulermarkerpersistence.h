@@ -13,6 +13,11 @@ public:
         :store(store),boxes(boxes) {}
     std::function<void(const QString &,const RulerMarkerChanges &,const MarkerBoxLayoutStore::Layouts &)> apply;
     bool tracking(const QString &timeline) const {return snapshots.contains(timeline);}
+    RulerMarkerChanges preview(const QString &timeline,const std::optional<Snapshot> &current) const {
+        const auto baseline=snapshots.constFind(timeline);
+        if(!current || baseline==snapshots.cend())return {};
+        return RulerMarkerChanges::compare(*baseline,*current);
+    }
     void acknowledge(const QString &timeline,const Snapshot &snapshot) {
         if(!snapshots.contains(timeline) && snapshots.size()>=16)snapshots.erase(snapshots.begin());
         snapshots[timeline]=snapshot;
@@ -85,9 +90,16 @@ private:
                 if(auto paint=store.find({timeline,{},frame}))next.paint.insert(frame,*paint);
                 if(auto layout=boxes.layout(frame))next.layouts.insert(frame,*layout);
             }
-            if(!store.rebindRuler(timeline,change,restore.paint))return false;
-            if(apply)apply(timeline,change,restore.layouts);
-            else boxes.rebind(change,restore.layouts);
+            // Inverse metadata belongs only to markers recreated by this edit.
+            MarkerPaintStore::Restored paints;
+            MarkerBoxLayoutStore::Layouts layouts;
+            for(auto frame:change.added) {
+                if(restore.paint.contains(frame))paints.insert(frame,restore.paint[frame]);
+                if(restore.layouts.contains(frame))layouts.insert(frame,restore.layouts[frame]);
+            }
+            if(!store.rebindRuler(timeline,change,paints))return false;
+            if(apply)apply(timeline,change,layouts);
+            else boxes.rebind(change,layouts);
             removed=std::move(next);
         }
         acknowledge(timeline,after);

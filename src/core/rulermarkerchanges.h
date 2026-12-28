@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QString>
 #include <optional>
+#include <algorithm>
 
 namespace Unbound {
 // A snapshot describes a completed native edit. Positions are deliberately
@@ -78,7 +79,13 @@ public:
             for(auto frame:dest)if(result.added.contains(frame))to.append(frame);
             if(from.isEmpty() || to.isEmpty())continue;
             if(from.size()!=to.size()) {
-                result.ambiguous=true;
+                // A paste can add an identical marker while the source stays
+                // in place. Keep stationary owners before matching the rest.
+                const QSet<qint64> stationary(to.cbegin(),to.cend());
+                for(auto frame:from)if(stationary.contains(frame))result.match(frame,frame);
+                if(std::any_of(from.cbegin(),from.cend(),[&](qint64 f){return result.removed.contains(f);}) &&
+                   std::any_of(to.cbegin(),to.cend(),[&](qint64 f){return result.added.contains(f);}))
+                    result.ambiguous=true;
                 continue;
             }
             // A ripple may leave an earlier run untouched and translate the
@@ -96,16 +103,32 @@ public:
             if(boundaries>1)result.ambiguous=true;
             if(!result.ambiguous)for(int i=0;i<from.size();++i)result.match(from[i],to[i]);
         }
+        // A ripple can change both the frame and the duration in the same
+        // action. Match a unique owner before considering reused positions.
+        QHash<Marker,QList<qint64>> oldRanges,newRanges;
+        for(auto frame:result.removed) {
+            auto marker=before[frame];
+            marker.duration=1;
+            oldRanges[marker].append(frame);
+        }
+        for(auto frame:result.added) {
+            auto marker=after[frame];
+            marker.duration=1;
+            newRanges[marker].append(frame);
+        }
+        for(auto it=oldRanges.cbegin();it!=oldRanges.cend();++it) {
+            const auto dest=newRanges.value(it.key());
+            if(it->size()!=1 || dest.size()!=1)continue;
+            const auto from=it->first(),to=dest.first();
+            const auto &marker=it.key();
+            if(marker.name.isEmpty() && marker.notes.isEmpty() && marker.payloadKey.isEmpty())continue;
+            if(from+before[from].duration==to+after[to].duration ||
+               (marker.token && marker.token==after[to].token))result.match(from,to);
+        }
         // A name, note, color or duration edit at the same frame retains
         // ownership. A left-edge resize can also change frame and duration.
         for(auto frame:QSet<qint64>(result.removed))
             if(result.added.contains(frame))result.match(frame,frame);
-        if(result.removed.size()==1 && result.added.size()==1) {
-            const auto from=*result.removed.cbegin(),to=*result.added.cbegin();
-            auto old=before[from];
-            old.duration=after[to].duration;
-            if(old==after[to] && (!old.name.isEmpty() || !old.notes.isEmpty()))result.match(from,to);
-        }
         if(result.ambiguous) {
             // A deferred edit must not lend an old position's decoration
             // to a different marker, including when the two ranges overlap.

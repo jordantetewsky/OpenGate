@@ -30,7 +30,7 @@ public:
     }
     void project(MarkerPresentation &current,const QString &timeline) {
         if(!selection.active(timeline)){selection.clear();return;}
-        for(auto &marker:current.markers)marker.selected=selection.contains(marker.anchor);
+        for(auto &marker:current.markers)marker.selected=selection.contains(marker.paintSource.value_or(marker.anchor));
     }
     bool press(const QMouseEvent &event,const std::optional<MarkerProjection> &hit,const MarkerPresentation &current) {
         band.reset();

@@ -11,13 +11,11 @@ namespace Unbound {
 class NativeMarkerBoxes : public QObject {
 public:
     std::function<void(MarkerAnchor)> edit;
-    std::function<void(MarkerAnchor)> beginEdit;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
     void bind(const QPointer<QObject> &owner) {sequence=owner;}
     bool hasSequence() const {return !sequence.isNull();}
     explicit NativeMarkerBoxes(QString fieldsPath=settingsProfilePath("MarkerBoxFields.json"))
         :session(std::move(fieldsPath)) {
-        session.beginEdit=[this](MarkerAnchor anchor){if(beginEdit)beginEdit(anchor);};
         session.edit=[this](MarkerAnchor anchor){if(edit)edit(anchor);};
         session.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
             if(commit)commit(anchor,before,next);
@@ -35,6 +33,16 @@ public:
         durations[anchor.frame]=values.last();
     }
     void occlusion(const MarkerPresentation &current) {session.occlusion(current.playhead,current.clips);}
+    void previewText(MarkerPresentation &frame) const {
+        if(session.empty())return;
+        for(auto &marker:frame.markers) {
+            if(!contains(marker.anchor))continue;
+            const auto *box=session.boxAt(marker.anchor.frame);
+            if(!box || !box->draft())continue;
+            marker.text.name=box->text().name;
+            marker.text.notes=box->text().notes;
+        }
+    }
     bool active() const {return !session.empty() || !session.savedFrames().isEmpty();}
     void suspend(const QString &timeline) {
         if(timeline!=session.timeline())switchTimeline(timeline);
@@ -69,7 +77,7 @@ public:
         if(session.timeline()!=timeline)switchTimeline(timeline);
         QSet<qint64> selected;
         if(dragOffset && active())for(const auto &marker:layer.current().markers)
-            if(marker.selected)selected.insert(marker.anchor.frame);
+            if(marker.selected)selected.insert(marker.paintSource.value_or(marker.anchor).frame);
         session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset);
         if(!active())return;
         const NativeEditMarkerText source(sequence);

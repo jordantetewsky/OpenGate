@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/rulermarkerpersistence.h"
 #include "../../../src/core/rulermarkerselection.h"
+#include "../../../src/core/rulermarkerclipboard.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <cassert>
@@ -42,8 +43,37 @@ int main(int argc,char **argv) {
     const RulerMarkerChanges::Marker visual{"Visual","Notes","Fuchsia",120};
     const Snapshot before{{2898,visual}},after{{2790,visual}};
     assert(persistence.reconcile(timeline,before));
+    RulerMarkerClipboard clipboard;
+    assert(clipboard.copy(timeline,2900,{2898},before,store,boxes));
+    const auto copy=clipboard.paste(4000,before);
+    assert(copy && copy->markers[3998]==visual && copy->decoration.paint[3998].paint==*paint);
+    assert(copy->decoration.layouts[3998].size==size && copy->decoration.layouts[3998].frame==4018);
+    assert(!clipboard.paste(2900,before) && !clipboard.paste(1,before));
+    RulerMarkerPersistence::Transaction paste;
+    paste.timeline=timeline;
+    paste.before=before;
+    paste.after=before;
+    paste.after.insert(3998,visual);
+    paste.reverse=copy->decoration;
+    assert(persistence.swap(paste) && store.find({timeline,{},3998}) && boxes.layout(3998));
+    assert(persistence.swap(paste) && !store.find({timeline,{},3998}) && !boxes.layout(3998));
+    assert(persistence.swap(paste) && store.find({timeline,{},3998})->line.opacity==24);
+    assert(persistence.swap(paste) && store.find(original) && boxes.boxAt(2898)==box);
+    auto rainbow=*paint;
+    rainbow.id="rainbow";
+    rainbow.stops={{"start",Qt::red,0},{"end",Qt::cyan,1}};
+    assert(store.assign(original,&rainbow,"Fuchsia"));
+    MarkerPresentation preview;
+    preview.markers.append({shifted,QRectF(100,0,10,14),"Green"});
+    preview.previewRuler(persistence.preview(timeline,after));
+    MarkerPaintLayer layer(&surface,store);
+    assert(layer.boxPaint(preview.markers.first())==rainbow);
+    assert(store.find(original) && !store.find(shifted));
+    const auto pasted=RulerMarkerChanges::compare(before,{{2898,visual},{4000,visual}});
+    assert(!pasted.ambiguous && pasted.added==QSet<qint64>{4000});
     assert(!persistence.reconcile(timeline,std::nullopt));
     assert(persistence.reconcile(timeline,after));
+    assert(store.find(shifted)->paint==rainbow);
     present();
     assert(boxes.boxAt(2790)==box && box->pos()==QPoint(320,170) && box->fullSize()==size);
     assert(binding->frame==2790 && selection.contains(shifted));

@@ -222,15 +222,15 @@ int main(int argc,char **argv) {
     box=session.open({"zoom",{},100},content,Qt::green);
     box->resize(440,230);
     const auto full=box->size();
-    const auto title=box->findChild<QLabel *>("openGateMarkerBoxHandle");
+    auto *title=box->findChild<QLabel *>("openGateMarkerBoxHandle");
     zoom.step=1.5;
     session.present(&surface,"zoom",tracks,zoom);
     assert(!box->isCompact() && box->width()==330 && box->fullSize()==full);
     zoom.step=.5;
     session.present(&surface,"zoom",tracks,zoom);
-    assert(box->isCompact() && box->height()==52 && box->fullSize()==full);
-    assert(title->text().contains("00:03:26:00"));
-    assert(box->findChild<QWidget *>("openGateMarkerBoxSize")->isVisible());
+    assert(box->isCompact() && box->height()==26 && box->fullSize()==full);
+    assert(title->text().startsWith("Flick") && title->toolTip().contains(content.text.notes));
+    assert(!box->findChild<QWidget *>("openGateMarkerBoxSize")->isVisible());
     const auto click=[&]{
         const QPoint point(5,5);
         const auto global=title->mapToGlobal(point);
@@ -247,11 +247,13 @@ int main(int argc,char **argv) {
     session.present(&surface,"zoom",tracks,zoom);
     box=session.open({"zoom",{},100},content,Qt::green);
     assert(box->isCompact() && box->fullSize()==full);
+    title=box->findChild<QLabel *>("openGateMarkerBoxHandle");
     zoom.step=2;
     session.present(&surface,"zoom",tracks,zoom);
     assert(!box->isCompact() && box->size()==full);
     zoom.step=.5;
     session.present(&surface,"zoom",tracks,zoom);
+    click();
     auto *grip=box->findChild<QWidget *>("openGateMarkerBoxSize");
     const auto corner=grip->mapToGlobal({5,5});
     QMouseEvent resizeDown(QEvent::MouseButtonPress,{5,5},corner,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
