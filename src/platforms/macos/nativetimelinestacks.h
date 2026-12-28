@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativemarkerproject.h"
-#include "nativeedittiming.h"
+#include "nativetimelinetabs.h"
 #include "../../core/timelinetabdrag.h"
 #include "../../core/nativeeditmenutarget.h"
 #include <QAbstractButton>
@@ -15,6 +14,12 @@ namespace Unbound {
 class NativeTimelineStacks : public QObject {
 public:
     explicit NativeTimelineStacks(QObject *parent):QObject(parent) {
+        drag.split=[this](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
+            tabs.split(bar,index,anchor,edge);
+            if(tabs.busy())schedule(false);
+        };
+        deadline.setSingleShot(true);
+        connect(&deadline,&QTimer::timeout,this,[this]{tabs.expire();});
         qApp->installEventFilter(this);
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{layout.flush();});
         for(auto *widget:QApplication::allWidgets())if(widget->objectName()=="timelineViewsSplitter")
@@ -29,7 +34,7 @@ protected:
                 prepare(*menu);
         }
         if(type!=QEvent::Show && type!=QEvent::ChildRemoved && type!=QEvent::ChildAdded)return false;
-        if(type!=QEvent::Show && object==layout.owner()) {
+        if(type!=QEvent::Show && object==layout.owner() && static_cast<QChildEvent *>(event)->child()->isWidgetType()) {
             schedule(type==QEvent::ChildRemoved);
             return false;
         }
@@ -48,12 +53,10 @@ protected:
         return false;
     }
 private:
-    static QUuid identity(QWidget *pane) {
-        const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
-        return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
-    }
-    TimelineStackLayout layout{identity};
+    TimelineStackLayout layout{NativeTimelineTabs::identity};
     TimelineTabDrag drag{layout};
+    NativeTimelineTabs tabs{layout};
+    QTimer deadline;
     QPointer<QSplitter> pending;
     bool queued=false,removedPane=false;
     std::optional<Qt::Orientation> requested;
@@ -105,7 +108,8 @@ private:
             if(!pending || !pending->isVisible())return;
             const auto project=MacNativeMarkerProject::current();
             if(project.isNull())return;
-            const bool sameOwner=pending==layout.owner();
+            const bool sameOwner=pending==layout.owner() && layout.project()==project;
+            if(removed || !sameOwner)tabs.cancel();
             layout.attach(pending,project);
             layout.settle(removed && sameOwner);
             if(requested && pending->count()>1) {
@@ -113,10 +117,13 @@ private:
                 requested.reset();
             }
             if(removed || !sameOwner)requested.reset();
+            if(tabs.settle())schedule(false);
+            if(!removed && !requested && !tabs.busy())tabs.restore();
+            if(tabs.busy() && !deadline.isActive())deadline.start(500);
+            else if(!tabs.busy())deadline.stop();
             for(auto *bar:pending->findChildren<QTabBar *>())
                 if(bar->inherits("UiTiTimelineTabBar") || bar->objectName()=="UiQEditStackedTimelineActiveSourceTimelineTabBar" ||
                    bar->objectName()=="UiQEditStackedTimelineActiveTabBar")drag.watch(bar);
-
         });
     }
 };

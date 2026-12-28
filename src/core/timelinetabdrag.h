@@ -9,9 +9,11 @@
 
 namespace Unbound {
 // Let the original tab bar handle clicks, close, menus and in-strip reorder.
-// A drag leaving the strip may position an existing single-tab stack.
+// Only a drop outside the strip may move a pane or split a shared strip.
 class TimelineTabDrag : public QObject {
 public:
+    using Split=std::function<void(QTabBar *,int,QWidget *,DropPlacement)>;
+    Split split;
     explicit TimelineTabDrag(TimelineStackLayout &layout):layout(layout) {}
     void watch(QTabBar *tabBar) {
         if(tabBar)tabBar->installEventFilter(this);
@@ -27,16 +29,20 @@ protected:
             auto *mouse=static_cast<QMouseEvent *>(event);
             if(mouse->button()!=Qt::LeftButton || mouse->modifiers()!=Qt::NoModifier)return false;
             const int index=tabBar->tabAt(mouse->pos());
-            if(index<0 || !tabBar->isTabEnabled(index) || tabBar->count()!=1)return false;
+            if(index<0 || !tabBar->isTabEnabled(index))return false;
+            const bool shared=tabBar->count()>1;
+            if(shared && !split)return false;
             for(auto *child=tabBar->childAt(mouse->pos());child && child!=tabBar;child=child->parentWidget())
                 if(qobject_cast<QAbstractButton *>(child))return false;
             auto *owner=layout.owner();
-            if(!owner || owner->count()<2)return false;
+            if(!owner || (!shared && owner->count()<2))return false;
             auto *pane=static_cast<QWidget *>(tabBar);
             while(pane && pane->parentWidget()!=owner)pane=pane->parentWidget();
             if(!pane)return false;
             bar=tabBar;
             source=pane;
+            tab=shared?index:-1;
+            data=shared?tabBar->tabData(index):QVariant{};
             origin=mouse->globalPos();
             return false;
         }
@@ -66,8 +72,16 @@ protected:
             if(hit.target && hit.target==destination && hit.drop.placement==placement) {
                 const auto moving=source,anchor=destination;
                 const auto edge=placement;
-                QTimer::singleShot(0,this,[this,moving,anchor,edge]{
-                    if(moving && anchor)layout.place(moving,anchor,edge);
+                const auto pressed=bar;
+                const auto index=tab;
+                const auto token=data;
+                QTimer::singleShot(0,this,[this,moving,anchor,edge,pressed,index,token]{
+                    if(!moving || !anchor || !pressed || !layout.owner() ||
+                       layout.owner()->indexOf(moving)<0 || layout.owner()->indexOf(anchor)<0)return;
+                    if(index<0) {
+                        if(pressed->count()==1)layout.place(moving,anchor,edge);
+                    } else if(split && pressed->count()>1 && index<pressed->count() &&
+                              pressed->tabData(index)==token)split(pressed,index,anchor,edge);
                 });
             }
             cancel();
@@ -79,6 +93,8 @@ private:
     struct Hit {QWidget *target=nullptr;DropSelection drop;};
     TimelineStackLayout &layout;
     QPointer<QTabBar> bar;
+    int tab=-1;
+    QVariant data;
     QPointer<QWidget> source,destination,overlay;
     QPoint origin;
     bool dragging=false;
@@ -88,7 +104,7 @@ private:
         if(!owner || !source || owner->indexOf(source)<0)return {};
         for(int i=0;i<owner->count();++i) {
             auto *view=owner->widget(i);
-            if(view==source || !view->isVisible())continue;
+            if((view==source && tab<0) || !view->isVisible())continue;
             const QRect frame(view->mapToGlobal({}),view->size());
             if(!frame.contains(global))continue;
             const auto drop=selectPanelDrop(frame,global,view==destination?placement:DropPlacement::None);
@@ -123,6 +139,8 @@ private:
     void cancel() {
         if(overlay)overlay->hide();
         bar.clear();
+        tab=-1;
+        data.clear();
         source.clear();
         destination.clear();
         placement=DropPlacement::None;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/timelinetabdrag.h"
+#include "../../../src/platforms/macos/nativetimelinetabs.h"
 #include "../../../src/core/timelineattachedpresentation.h"
 #include <QApplication>
 #include <QGraphicsView>
@@ -171,9 +172,11 @@ int main(int argc,char **argv) {
     assert(next.orientation()==Qt::Vertical && next.widget(0)==&reopenedTarget);
     restored.attach(&next,project);
     restored.settle(false);
+    assert(restored.missing()==QList<QUuid>{a});
     Pane reopenedSource(next,a);
     app.processEvents();
     restored.settle(false);
+    assert(restored.missing().isEmpty());
     assert(next.orientation()==Qt::Horizontal && next.widget(0)==&reopenedSource);
     reopenedTarget.setParent(nullptr);
     restored.settle(true);
@@ -185,11 +188,45 @@ int main(int argc,char **argv) {
     app.processEvents();
     TimelineStackLayout reload(identify,dir.path());
     reload.attach(&afterClose,project);
+    assert(reload.missing().isEmpty());
     assert(afterClose.count()==2 && afterClose.widget(1)==&newView && afterClose.orientation()==Qt::Vertical);
     assert(!reload.place(&current,&current,DropPlacement::Right));
     Pane removed(afterClose,b);
     app.processEvents();
     reload.settle(false);
     assert(afterClose.orientation()==Qt::Vertical && afterClose.widget(2)==&removed);
-    std::puts("PASS: four edges, 1000 moves, no early writes, clicks, reorder, cancel, stale drop, scene ownership, delayed restore and close");
+    QSplitter single(Qt::Vertical);
+    single.setAttribute(Qt::WA_DontShowOnScreen);
+    single.resize(1100,800);
+    Pane shared(single,a);
+    shared.bar.addTab("Source");
+    shared.bar.setTabData(0,b);
+    shared.bar.setTabData(1,a);
+    single.show();
+    app.processEvents();
+    TimelineStackLayout splitLayout(identify,dir.path());
+    splitLayout.attach(&single,otherProject);
+    TimelineTabDrag splitInput(splitLayout);
+    splitInput.watch(&shared.bar);
+    int transfers=0;
+    splitInput.split=[&](QTabBar *bar,int index,QWidget *anchor,DropPlacement placement){
+        assert(bar==&shared.bar && index==0 && anchor==&shared && placement==DropPlacement::Right);
+        ++transfers;
+    };
+    const auto right=edge(shared,DropPlacement::Right);
+    drag(shared,right,true);
+    assert(!transfers);
+    const auto tab=shared.bar.mapToGlobal(shared.bar.tabRect(0).center());
+    send(shared.bar,QEvent::MouseButtonPress,tab);
+    send(shared.bar,QEvent::MouseMove,right);
+    send(shared.bar,QEvent::MouseButtonRelease,right);
+    shared.bar.setTabData(0,c);
+    app.processEvents();
+    assert(!transfers);
+    drag(shared,right);
+    assert(transfers==1 && single.count()==1);
+    NativeTimelineTabs native(splitLayout);
+    native.split(&shared.bar,0,&shared,DropPlacement::Right);
+    assert(!native.busy() && shared.bar.count()==2);
+    std::puts("PASS: four edges, 1000 moves, clicks, reorder, shared strip, stale drop, scene ownership, delayed restore and close");
 }

@@ -13,8 +13,8 @@
 #include <functional>
 
 namespace Unbound {
-// The native splitter owns membership and each view owns its scene. A saved
-// arrangement can reorder only views that are still open in this project.
+// The native splitter owns membership and each view owns its scene.
+// Saved arrangements are keyed by project and verified sequence identities.
 class TimelineStackLayout : public QObject {
 public:
     using Identity=std::function<QUuid(QWidget *)>;
@@ -42,6 +42,27 @@ public:
         waiting=saved["views"].toArray().size()>1 && !restore();
     }
     QSplitter *owner() const {return splitter;}
+    QUuid project() const {return active;}
+    // Only restore missing members of a known project and a known subset.
+    // The adapter still has to prove each sequence is available in Resolve.
+    QList<QUuid> missing() const {
+        if(!waiting || !splitter || active.isNull())return {};
+        QList<QUuid> ids;
+        const auto entries=saved["views"].toArray();
+        if(entries.size()>32)return {};
+        for(const auto &value:entries) {
+            const auto entry=value.toObject();
+            const auto id=QUuid(entry["id"].toString());
+            const int size=entry["size"].toInt();
+            if(id.isNull() || ids.contains(id) || size<1 || size>65536)return {};
+            ids.append(id);
+        }
+        for(int i=0;i<splitter->count();++i) {
+            auto *view=splitter->widget(i);
+            if(!view->isVisible() || !ids.removeOne(identify(view)))return {};
+        }
+        return ids;
+    }
     bool orient(Qt::Orientation next) {
         if(!splitter || splitter->count()<2 || !fits(next))return false;
         if(splitter->orientation()==next)return true;
@@ -63,7 +84,10 @@ public:
         const int destination=to-(from<to?1:0)+(before?0:1);
         auto sizes=splitter->sizes();
         if(sizes.size()!=splitter->count() || sizes.contains(0))return false;
-        if(from==destination && splitter->orientation()==orientation)return true;
+        if(from==destination && splitter->orientation()==orientation) {
+            remember();
+            return true;
+        }
         if(!fits(orientation))return false;
         const bool updates=splitter->updatesEnabled();
         if(updates)splitter->setUpdatesEnabled(false);
@@ -122,7 +146,8 @@ public:
             order.append(current.take(id));
             sizes.append(extent);
         }
-        if(!current.isEmpty() || order.size()!=splitter->count())return false;
+        if(!current.isEmpty() || order.size()!=splitter->count() ||
+           order.size()!=saved["views"].toArray().size())return false;
         const auto orientation=saved["horizontal"].toBool()?Qt::Horizontal:Qt::Vertical;
         if(!fits(orientation) || splitter->sizes().contains(0))return false;
         if(splitter->orientation()!=orientation)splitter->setOrientation(orientation);
