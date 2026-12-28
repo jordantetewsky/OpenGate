@@ -72,13 +72,14 @@ public:
         const NativeEditMarkerText source;
         if(!moving && source.available()) {
             for(auto frame:session.savedFrames()) {
-                if(!source.atFrame(frame))continue;
+                if(session.suppressedFrame(frame) || !source.atFrame(frame))continue;
                 open(layer,{timeline,{},frame},{});
             }
         }
         occlusion(layer.current());
         if(moving)return;
         for(auto frame:session.frames()) {
+            if(session.suppressedFrame(frame))continue;
             const auto marker=read(layer,frame,source);
             if(!marker)continue;
             session.update(frame,content(*marker,source.nominalRate()),layer.accent(*marker));

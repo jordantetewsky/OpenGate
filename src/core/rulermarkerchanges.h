@@ -33,6 +33,7 @@ public:
     Moves moves;
     QSet<qint64> removed,added;
     bool ambiguous=false;
+    QSet<qint64> unresolved;
     bool empty() const {return !ambiguous && moves.isEmpty() && removed.isEmpty() && added.isEmpty();}
     static RulerMarkerChanges compare(const Snapshot &before,const Snapshot &after) {
         RulerMarkerChanges result;
@@ -106,6 +107,13 @@ public:
             if(old==after[to] && (!old.name.isEmpty() || !old.notes.isEmpty()))result.match(from,to);
         }
         if(result.ambiguous) {
+            // A deferred edit must not lend an old position's decoration
+            // to a different marker, including when the two ranges overlap.
+            result.unresolved=result.removed+result.added;
+            for(auto it=result.moves.cbegin();it!=result.moves.cend();++it) {
+                result.unresolved.insert(it.key());
+                result.unresolved.insert(it.value());
+            }
             result.moves.clear();
             result.added.clear();
             result.removed.clear();

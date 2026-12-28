@@ -40,7 +40,17 @@ public:
     History history;
     explicit MarkerPaintStore(QString directory=settingsProfilePath("MarkerPaint"))
         :directory(std::move(directory)) {}
+    void suppressRuler(const QString &timeline,const QSet<qint64> &frames) {
+        if(frames.isEmpty())suppressed.remove(timeline);
+        else suppressed.insert(timeline,frames);
+    }
+    bool suppressedRuler(const MarkerAnchor &anchor) const {
+        if(!anchor.clip.isEmpty() || suppressed.isEmpty())return false;
+        const auto it=suppressed.constFind(anchor.timeline);
+        return it!=suppressed.cend() && it->contains(anchor.frame);
+    }
     const MarkerPaintRecord *find(const MarkerAnchor &anchor,const QString &native={}) {
+        if(suppressedRuler(anchor))return nullptr;
         if(!anchor.valid())return nullptr;
         const auto &rows=load(anchor.timeline).rows;
         const auto it=rows.constFind(anchor.key());
@@ -49,7 +59,7 @@ public:
         return &it.value();
     }
     bool assign(const MarkerAnchor &anchor,const ColorPreset *paint,const QString &native,bool verified=true) {
-        if(!anchor.valid() || (paint && (!paint->opaque() || native.isEmpty())))return false;
+        if(suppressedRuler(anchor) || !anchor.valid() || (paint && (!paint->opaque() || native.isEmpty())))return false;
         auto &document=load(anchor.timeline);
         if(!document.valid)return false;
         auto next=document.rows;
@@ -73,6 +83,7 @@ public:
         return edit(anchor,next,"Marker Color");
     }
     bool replace(const MarkerAnchor &anchor,const Snapshot &expected,const Snapshot &next) {
+        if(suppressedRuler(anchor))return false;
         if(!anchor.valid() || (next && (!next->paint.opaque() || next->native.isEmpty())))return false;
         auto &document=load(anchor.timeline);
         if(!document.valid || !(snapshot(anchor)==expected))return false;
@@ -190,6 +201,7 @@ private:
     struct Document {Rows rows;bool valid=true;};
     QString directory;
     QHash<QString,Document> documents;
+    QHash<QString,QSet<qint64>> suppressed;
     QString path(const QString &timeline) const {
         return directory+"/"+QCryptographicHash::hash(timeline.toUtf8(),QCryptographicHash::Sha256).toHex()+".json";
     }

@@ -26,7 +26,17 @@ public:
     bool empty() const {return entries.isEmpty();}
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
-    bool contains(qint64 frame) const {return entries.contains(frame);}
+    bool contains(qint64 frame) const {return entries.contains(frame) && !suppressed.contains(frame);}
+    bool suppressedFrame(qint64 frame) const {return suppressed.contains(frame);}
+    void suppress(const QSet<qint64> &frames) {
+        if(suppressed==frames)return;
+        suppressed=frames;
+        needsArrange=true;
+        for(auto frame:frames)if(auto *box=boxAt(frame)) {
+            entries[frame].onScreen=false;
+            box->hide();
+        }
+    }
     MarkerBox *boxAt(qint64 frame) const {return entries.value(frame).box.data();}
     QList<qint64> savedFrames() const {return pending.keys();}
     bool dragging() const {
@@ -43,6 +53,7 @@ public:
     void clear() {
         if(saveTimer.isActive())save();
         pending.clear();
+        suppressed.clear();
         const auto old=std::exchange(entries,{});
         for(const auto &entry:old)if(entry.box)delete entry.box.data();
         sequence.clear();
@@ -78,7 +89,7 @@ public:
     }
     MarkerBox *open(const MarkerAnchor &anchor,const MarkerBoxContent &content,const QColor &accent,
                     std::optional<QPoint> destination={},MarkerBox *existing=nullptr) {
-        if(!surface || anchor.timeline!=sequence || !anchor.clip.isEmpty())return nullptr;
+        if(!surface || anchor.timeline!=sequence || !anchor.clip.isEmpty() || suppressedFrame(anchor.frame))return nullptr;
         auto &entry=entries[anchor.frame];
         if(!entry.box) {
             entry.box=existing?existing:createBox(surface);
@@ -227,6 +238,7 @@ private:
     QRegion playhead,clips;
     MarkerFrameAxis axis;
     QHash<qint64,Entry> entries;
+    QSet<qint64> suppressed;
     bool arranging=false;
     bool needsArrange=false;
     static MarkerBoxLayoutStore::Layout layoutFor(const Entry &entry) {
@@ -253,6 +265,7 @@ private:
         });
         QRegion occupied;
         for(auto frame:order) {
+            if(suppressed.contains(frame))continue;
             auto &entry=entries[frame];
             position(entry,occupied);
             if(entry.box && entry.onScreen && !entry.floating)
