@@ -1,3 +1,48 @@
+## December 28 live marker candidate d983503d
+
+Built locally on integration/dec28-live-marker-candidate. Both Mac binaries
+contain arm64 and x86_64. Strict signature validation and the native bootstrap
+passed. Widget SHA-256
+`a1822cc2a4652bcd80da4a7d8c7428a22181ca54a93ff36ee552c8b80dd1d5b2`.
+Installed version 755c7312, rollback a4b954b9. No installation, push, merge
+to main or publication. This candidate includes the changes in 7b188c1f.
+
+The marker box opens the native editor when inline editing starts. The link
+synchronizes text changes in both directions while the native draft is open.
+The previous finish-time handoff is retained only when the link is unavailable.
+The Qt fixture checked name, multiline notes, native edits, continued typing
+in the box, one Done click and zero Done clicks on Cancel. Confirm native
+popup focus, edit ownership, Undo and Redo in Resolve. Marker box, live marker,
+paint and AddressSanitizer preview fixtures passed.
+
+NativeRulerEditHistory submits a reversible metadata action in the verified
+held-edit compound on ARM64 Studio 21.1.1 when the ruler actually changes.
+The shared operation session uses a single edit capture instead of the former
+Move-only capture. The native operation fixture checked one capture and one
+completion across twenty updates each for Move and Trim In. The marker ripple
+fixture exercised the forward and reverse callbacks, repeated reconciliation,
+deleted layout recovery and rejection of stale state. The native callback
+itself still requires live verification. UiUndoStack exposes no completion
+signal in its Qt metadata. Native mouse and menu edits use the completed
+marker map and the ruler frames already collected during projection. No
+new playback timer or polling loop. Edits with indistinguishable native tags
+remain ambiguous. Native history inspection used the local ARM64 binary
+after the analysis service timed out. No live process was instrumented.
+
+Native operation, routing, command runtime and horizontal and vertical drag
+fixtures passed. Native-entry returned zero failures with inactive QPainter
+warnings. The viewport fixture failed one physical cursor assertion during
+the parallel run and nine pointer checks on the next run. The same compiled
+fixture then passed in isolation. No pointer routing source changed. The
+performance fixture displayed 20 of 20 drag frames at all five scales.
+At 100 percent, drag p95 was 14.909 ms and moving playhead loop p95 was
+2.995 ms. These timings do not establish live project latency.
+
+The entry contract review below remains applicable. Live ordinary hotkeys,
+the command submenu, both Edit workspaces, unsaved layout and band visibility
+across restart, native return, viewer and Mixer sizing, GPU playback and
+physical input remain open. The shared code was tested on macOS only.
+
 ## December 28 candidate 7b188c1f
 
 Built locally on integration/dec28-ripple-candidate. Both Mac binaries

@@ -170,7 +170,7 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   both layouts. Verify smooth playback, playhead painting, page return and
   the full native-entry flow with a disposable project.
 
-## 11. December 28 candidate 7b188c1f
+## 11. December 28 candidate d983503d
 
 - [ ] **11a** On a disposable copy of the project, ripple-delete 108 frames
   before Visual. Check the marker at 00:01:56:06 and Undo back to 00:02:00:18
@@ -183,7 +183,9 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   moved the ruler. Check deletion, Undo and a new marker at the old position.
 - [ ] **11c** Compare clock, screen and floating pins. Pan away and return,
   zoom through compact size, click to expand, resize and reopen the project.
-  Edit notes in the native dialog and the box. Check Done, Cancel, Undo and Redo.
+  Double-click a box field and type. Check the native dialog before finishing.
+  Type in the dialog and return to the box. Check one Undo/Redo for the full
+  edit. Cancel a second draft and check that it creates no history entry.
 - [ ] **11d** Repeat the 9:55:55 recording. Click a point marker and compare
   its highlight to Resolve's. Sweep a marquee over a marker and clip, reverse
   before release and repeat with Shift. Verify the highlight changes during
@@ -191,6 +193,11 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 - [ ] **11e** Repeat 10d–10f with different finger counts. Compare playback,
   click response, playhead and box damage at five scales in both Edit layouts.
   Check ordinary hotkeys and command submenu after a normal launch.
+- [ ] **11f** Hold Trim In or Trim Out and jog across a ripple boundary.
+  Compare the native marker positions, paint, line settings and pinned box
+  before release, after release, after one Undo and after one Redo.
+  Repeat with a mouse trim and a menu ripple delete. Check the native history
+  for a single step and repeat with Ripple Timeline Markers off.
 
 
 ## Evidence log
