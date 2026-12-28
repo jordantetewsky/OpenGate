@@ -34,32 +34,58 @@ public:
             return true;
         }
         const auto &before=snapshots[timeline];
-        const auto change=RulerMarkerChanges::compare(before,*current);
-        if(!change.empty()) {
-            Removed removed{timeline,before,*current,{},{}};
-            for(auto frame:change.removed) {
-                if(auto paint=store.find({timeline,{},frame}))removed.paint.insert(frame,*paint);
-                if(auto layout=boxes.layout(frame))removed.layouts.insert(frame,*layout);
-            }
-            const auto restore=action==Action::Edit?Removed{}:inverse(timeline,before,*current);
-            if(!store.rebindRuler(timeline,change,restore.paint))return false;
-            if(apply)apply(timeline,change,restore.layouts);
-            else boxes.rebind(change,restore.layouts);
-            if(!removed.paint.isEmpty() || !removed.layouts.isEmpty()) {
-                if(history.size()>=64)history.removeFirst();
-                history.append(std::move(removed));
-            }
+        const auto restore=action==Action::Edit?Removed{}:inverse(timeline,before,*current);
+        Removed removed;
+        if(!transition(timeline,before,*current,restore,removed))return false;
+        if(!removed.paint.isEmpty() || !removed.layouts.isEmpty()) {
+            if(history.size()>=64)history.removeFirst();
+            history.append(std::move(removed));
         }
-        acknowledge(timeline,*current);
         return true;
     }
-private:
     struct Removed {
         QString timeline;
         Snapshot before,after;
         MarkerPaintStore::Restored paint;
         MarkerBoxLayoutStore::Layouts layouts;
     };
+    // Retained by one native custom action for the lifetime of its compound.
+    // Undo can arrive before the native marker map itself has been restored.
+    struct Transaction {
+        QString timeline;
+        Snapshot before,after;
+        Removed forward,reverse;
+        bool applied=false;
+    };
+    bool swap(Transaction &edit) {
+        const auto &from=edit.applied?edit.after:edit.before;
+        const auto &to=edit.applied?edit.before:edit.after;
+        auto &removed=edit.applied?edit.reverse:edit.forward;
+        const auto &restore=edit.applied?edit.forward:edit.reverse;
+        if(!tracking(edit.timeline) || snapshots.value(edit.timeline)!=from)return false;
+        if(!transition(edit.timeline,from,to,restore,removed))return false;
+        edit.applied=!edit.applied;
+        return true;
+    }
+private:
+    bool transition(const QString &timeline,const Snapshot &before,const Snapshot &after,
+                    const Removed &restore,Removed &removed) {
+        if(boxes.timeline()!=timeline)return false;
+        const auto change=RulerMarkerChanges::compare(before,after);
+        if(!change.empty()) {
+            Removed next{timeline,before,after,{},{}};
+            for(auto frame:change.removed) {
+                if(auto paint=store.find({timeline,{},frame}))next.paint.insert(frame,*paint);
+                if(auto layout=boxes.layout(frame))next.layouts.insert(frame,*layout);
+            }
+            if(!store.rebindRuler(timeline,change,restore.paint))return false;
+            if(apply)apply(timeline,change,restore.layouts);
+            else boxes.rebind(change,restore.layouts);
+            removed=std::move(next);
+        }
+        acknowledge(timeline,after);
+        return true;
+    }
     MarkerPaintStore &store;
     MarkerBoxSession &boxes;
     QHash<QString,Snapshot> snapshots;

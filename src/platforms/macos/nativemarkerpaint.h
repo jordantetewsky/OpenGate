@@ -9,6 +9,7 @@
 #include "nativemarkerhistory.h"
 #include "nativerulermarkerselection.h"
 #include "nativerulermarkerdrag.h"
+#include "nativeruleredithistory.h"
 #include "../../core/markercolorselection.h"
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
@@ -27,7 +28,13 @@ namespace Unbound {
 // supply coordinates and identity. The picker and marker menu share the store.
 class NativeMarkerPaint : public QObject {
 public:
-    std::function<bool()> heldMove() {return rulerDrag.heldMove(activeView);}
+    std::function<bool()> heldEdit(bool moveClips,std::uintptr_t transaction,std::uintptr_t compound) {
+        if(!activeView || !layer || layer->current().fairlight)return {};
+        if(moveClips) {
+            if(auto drag=rulerDrag.heldMove(activeView))return drag;
+        }
+        return trimHistory.capture(boxes.placement().timeline(),transaction,compound);
+    }
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
         persistence.apply=[this](const QString &timeline,const RulerMarkerChanges &change,
@@ -240,7 +247,7 @@ protected:
                        rulerDrag.press(view,widget,*press,true))return true;
                     const bool consumed=rulerSelection.press(*press,marker,layer->current());
                     layer->selectRuler(boxes.placement().timeline(),rulerSelection.selected());
-                    if(consumed)return true;
+                    if(consumed){editPress.reset();return true;}
                     if(!marker && rulerDrag.press(view,widget,*press))return true;
                     if(marker)move.begin(layer->current(),*marker,press->pos().x());
                 }
@@ -254,6 +261,7 @@ protected:
                 schedule(true);
             }
             editPress.reset();
+            if(reconcile)schedule(true);
         }
         if(type==QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton &&
            rulerDrag.release(widget,*static_cast<QMouseEvent *>(event))) {
@@ -266,6 +274,7 @@ protected:
             schedule(true);
             QTimer::singleShot(120,this,[this,token]{move.expire(token);});
         }
+        if(type==QEvent::Hide && layer && widget==layer->parentWidget())editPress.reset();
         if(type==QEvent::Hide && widget->objectName()=="UiTagNote" && layer) {
             reconcile=true;
             NativeMarkerBoxEdit::disconnectMirror(*widget);
@@ -335,7 +344,9 @@ private:
     NativeMarkerSwatches swatches;
     quint64 historyToken=0,editToken=0;
     RulerMarkerPersistence persistence{records,boxes.placement()};
+    NativeRulerEditHistory trimHistory{persistence};
     RulerMarkerPersistence::Action action=RulerMarkerPersistence::Action::Edit;
+    QSet<qint64> projectedFrames;
     std::optional<QPoint> editPress;
     bool reconcile=false;
     MarkerPaintAudit audit{this};
@@ -553,12 +564,17 @@ private:
                         boxes.suspend(timeline);
                         reconcile=true;
                     }
-                    if(!rulerDrag.active() && reconcile) {
+                    QSet<qint64> frames;
+                    projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches,&frames);
+                    if(frames!=projectedFrames) {
+                        projectedFrames=std::move(frames);
+                        reconcile=true;
+                    }
+                    if(!editPress && !rulerDrag.active() && !trimHistory.active() && reconcile) {
                         persistence.reconcile(timeline,NativeEditMarkerText{}.snapshot(),action);
                         reconcile=false;
                         action=RulerMarkerPersistence::Action::Edit;
                     }
-                    projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches);
                     move.project(projection,persistence.tracking(timeline));
                     rulerSelection.project(projection,timeline);
                     dragOffset=rulerDrag.project(projection,timeline);
@@ -573,7 +589,11 @@ private:
                 }
             }
         }
-        if(page!="edit" || !surface)rulerSelection.clear();
+        if(page!="edit" || !surface) {
+            rulerSelection.clear();
+            editPress.reset();
+            projectedFrames.clear();
+        }
         if(page!="edit" || !surface || (layer && layer->parentWidget()!=surface))boxes.suspend(timeline);
         if(layer && layer->parentWidget()!=surface)delete layer.data();
         if(!surface)return;

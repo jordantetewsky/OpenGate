@@ -119,8 +119,11 @@ public:
         };
         keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
         auto *markerPaint=new NativeMarkerPaint(this);
-        MacSpeedEditorNativeOperation::moveCapture()=[paint=QPointer<NativeMarkerPaint>(markerPaint)]{
-            return paint?paint->heldMove():MacSpeedEditorNativeOperation::MoveCompletion{};
+        MacSpeedEditorNativeOperation::editCapture()=[paint=QPointer<NativeMarkerPaint>(markerPaint)]
+            (auto operation,const auto &state) -> MacSpeedEditorNativeOperation::EditCompletion {
+            if(!paint)return {};
+            return paint->heldEdit(operation==MacSpeedEditorNativeOperation::Operation::Move,
+                                   state.transaction,state.compound);
         };
         markerPaint->palette=[this]() -> ColorPalette * {
             auto *picker=controls?controls->colorSelector():nullptr;

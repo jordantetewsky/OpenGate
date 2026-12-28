@@ -57,7 +57,7 @@ public:
         return true;
     }
     MarkerPresentation collect(const QString &timeline,MarkerFrameAxis *axis=nullptr,
-                               NativeMarkerSwatches *swatches=nullptr) const {
+                               NativeMarkerSwatches *swatches=nullptr,QSet<qint64> *rulerFrames=nullptr) const {
         MarkerPresentation result;
         if(!root->scene() || timeline.isEmpty())return result;
         const auto items=root->scene()->items();
@@ -88,6 +88,7 @@ public:
                     clipId=MacNativeMarkerIdentity::clipId(container);
                     if(clipId.isEmpty())continue;
                 } else if(view!=root)continue;
+                else if(rulerFrames)rulerFrames->insert(native->frame);
                 auto visible=bounds.boundingRect().intersected(surface()->rect());
                 if(clipId.isEmpty() && !result.tracks.isEmpty())
                     visible=visible.intersected(QRect(result.tracks.left(),0,result.tracks.width(),surface()->height()));

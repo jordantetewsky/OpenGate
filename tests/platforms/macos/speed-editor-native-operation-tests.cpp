@@ -31,10 +31,12 @@ void groupedMoveBoundary() {
     Fixture f;
     auto api=f.api();
     int captured=0,completed=0,ended=0;
-    api.captureMove=[&]() -> MoveCompletion {
+    api.captureEdit=[&](Operation selected,const Snapshot &state) -> EditCompletion {
+        assert(state.transaction && state.compound);
+        assert(selected==Operation::Move || selected==Operation::TrimIn);
         ++captured;
-        return [&]{
-            assert(f.value.transaction && f.ends==0);
+        return [&,expected=f.ends]{
+            assert(f.value.transaction && f.ends==expected);
             ++completed;
             return true;
         };
@@ -46,8 +48,13 @@ void groupedMoveBoundary() {
     assert(captured==1 && !completed && !ended);
     assert(session.finish().ok && session.finish().ok);
     assert(completed==1 && ended==1);
-    assert(session.begin(Operation::TrimIn).ok && session.finish().ok);
-    assert(captured==1 && completed==1 && ended==2);
+    assert(session.begin(Operation::TrimIn).ok);
+    for(int i=0;i<20;++i)assert(session.update(4096,1).ok);
+    assert(captured==2 && completed==1 && ended==1);
+    assert(session.finish().ok && session.finish().ok);
+    assert(captured==2 && completed==2 && ended==2);
+    assert(session.begin(Operation::AudioLevel).ok && session.finish().ok);
+    assert(captured==2 && completed==2 && ended==2);
 }
 void admissionAndMovement() {
     Fixture f;Session session(f.api());
