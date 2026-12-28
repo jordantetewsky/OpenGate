@@ -101,6 +101,8 @@ int main(int argc,char **argv) {
     native.setAttribute(Qt::WA_DontShowOnScreen);
     native.show();
     TimelineInputRouter router(&surface,native.viewport(),[](QPointF p){return p/2;},[]{return 2.;});
+    int forwarded=0;
+    router.beforePointer=[&](const QMouseEvent &,QPointF){++forwarded;};
     auto *item=scene.addRect(50,2,10,8);
     item->setToolTip("00:00:14:07\nScene marker\nNative help");
     point.text={};
@@ -145,6 +147,24 @@ int main(int argc,char **argv) {
     const auto before=box->grab().toImage();
     auto *handle=box->findChild<QLabel *>("openGateMarkerBoxHandle");
     const auto header=handle->geometry();
+    // The first press is on the preview itself, before any menu or pin click.
+    const auto headerPoint=handle->mapToGlobal(handle->rect().center());
+    const auto headerStart=surface.mapFromGlobal(headerPoint);
+    const QPoint travel(380,90);
+    forwarded=0;
+    // A forwarded native screen position must not override the visible hit.
+    QMouseEvent headerDown(QEvent::MouseButtonPress,headerStart,headerPoint+QPoint(400,0),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent headerMove(QEvent::MouseMove,headerStart+travel,headerPoint+travel,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent headerUp(QEvent::MouseButtonRelease,headerStart+travel,headerPoint+travel,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&headerDown);
+    assert(pinned==box && session.count()==1 && forwarded==0);
+    app.sendEvent(&surface,&headerMove);
+    assert(box->mapToGlobal({})==origin+travel && forwarded==0);
+    app.sendEvent(&surface,&headerUp);
+    assert(forwarded==0 && box->isVisible());
+    session.remove(point.anchor.frame);
+    box=help({110,10});
+    handle=box->findChild<QLabel *>("openGateMarkerBoxHandle");
     auto *grab=box->findChild<QTextEdit *>("openGateMarkerBoxText")->viewport();
     const auto hit=grab->mapToGlobal({5,5});
     const QPoint delta(90,70);

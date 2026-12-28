@@ -18,6 +18,7 @@
 #include "timelinecursorrelay.h"
 #include "timelinepointercoordinates.h"
 #include "timelineviewportdragdispatch.h"
+#include "markerboxinput.h"
 
 namespace Unbound {
 // Route presentation-local input to the original native viewport/child. Native
@@ -29,6 +30,7 @@ public:
                         std::function<double()> scale)
         : QObject(display), display(display), native(nativeViewport), mapping(std::move(mapping)), scale(std::move(scale)), cursors(display), coordinates(display,nativeViewport,this->mapping) {
         display->installEventFilter(this);
+        MarkerBoxInput::attach(display);
         display->setFocusPolicy(Qt::StrongFocus);
         display->setFocusProxy(nativeViewport);
         display->setMouseTracking(true);

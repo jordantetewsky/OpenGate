@@ -32,6 +32,7 @@ public:
             if(box && box->geometry().contains(at))return;
             if(!target->head.contains(at) && !target->visibleDuration.contains(at))dismiss();
         });
+        MarkerBoxInput::attach(surface());
         qApp->installEventFilter(this);
     }
     ~MarkerHover() override {
@@ -58,7 +59,11 @@ protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
         auto *widget=qobject_cast<QWidget *>(object);
-        if(widget && (box || !session.empty()) && input.deliver(surface(),widget,event))return true;
+        if(box && widget==surface() && (type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick) &&
+           MarkerBoxInput::hit(widget,static_cast<QMouseEvent *>(event)->pos())) {
+            leave.stop();
+            return false;
+        }
         if(box && widget && (widget==box || box->isAncestorOf(widget))) {
             if(type==QEvent::Leave && widget==box)deferLeave();
             if(type==QEvent::Enter || type==QEvent::MouseMove)leave.stop();
@@ -119,7 +124,6 @@ protected:
 private:
     MarkerPaintLayer &layer;
     MarkerBoxSession &session;
-    MarkerBoxInput input;
     QPointer<MarkerBox> box;
     QTimer timer;
     QTimer leave;
