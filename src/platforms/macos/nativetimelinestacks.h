@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativemarkerproject.h"
+#include "nativeedittiming.h"
 #include "../../core/timelinetabdrag.h"
 #include <QGraphicsView>
 #include <utility>
@@ -41,14 +42,7 @@ protected:
 private:
     static QUuid identity(QWidget *pane) {
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
-        if(views.size()!=1 || !views.first()->scene() || !views.first()->scene()->inherits("UiTiSequenceScene"))return {};
-        const auto types=MacNativeColorDocumentTypes::resolve();
-        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline)return {};
-        using namespace MacNativeActiveTimeline;
-        const auto handle=pointerAt(quintptr(views.first()->scene())+0x168);
-        const auto sequence=weakTarget(handle,types->expiredMask);
-        if(!sequence || pointerAt(sequence)!=types->slide+types->sequenceVtable)return {};
-        return QUuid(reinterpret_cast<QObject *>(sequence)->property("UniqueSequenceId").toString());
+        return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
     }
     TimelineStackLayout layout{identity};
     TimelineTabDrag drag{layout};

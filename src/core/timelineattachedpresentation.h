@@ -9,6 +9,8 @@
 #include <QSet>
 #include <QTimer>
 #include <optional>
+#include <algorithm>
+#include <utility>
 #include <functional>
 #include "diagnostics.h"
 
@@ -30,10 +32,8 @@ public:
             return;
         release(); root = timeline; page = nativePage;
         root->installEventFilter(this); page->installEventFilter(this);
-        collect(toolbar, "frameEditToolbarTop");
-        collect(tabs, "timelineTabsHolder");
+        collect(toolbar, root->findChild<QWidget *>("frameEditToolbarTop"));
         if (toolbar.leaf && !toolbar.wanted) toolbar.wanted = visibleIntent(toolbar);
-        if (tabs.leaf && !tabs.wanted) tabs.wanted = visibleIntent(tabs);
         wire();
     }
     void release() {
@@ -42,18 +42,18 @@ public:
         if (page) page->removeEventFilter(this);
         for (const auto &connection : connections) disconnect(connection);
         connections.clear(); wired.clear();
-        toolbar.path.clear(); tabs.path.clear();
+        toolbar.path.clear(); strips.clear();
         root = nullptr; page = nullptr;
     }
     QJsonObject snapshot() const {
         QJsonObject result;
         if (toolbar.wanted) result["timeline_toolbar_visible"] = *toolbar.wanted;
-        if (tabs.wanted) result["timeline_tabs_visible"] = *tabs.wanted;
+        if (tabsVisible) result["timeline_tabs_visible"] = *tabsVisible;
         return result;
     }
     void restoreState(const QJsonObject &saved) {
         if (saved.contains("timeline_toolbar_visible")) toolbar.wanted = saved["timeline_toolbar_visible"].toBool();
-        if (saved.contains("timeline_tabs_visible")) tabs.wanted = saved["timeline_tabs_visible"].toBool();
+        if (saved.contains("timeline_tabs_visible")) tabsVisible = saved["timeline_tabs_visible"].toBool();
         reconcile();
     }
     void pageReturned() {
@@ -72,8 +72,8 @@ protected:
 private:
     struct Node { QPointer<QWidget> widget; int minimum, maximum; };
     struct Band { QPointer<QWidget> leaf; QList<Node> path; std::optional<bool> wanted; };
-    void collect(Band &band, const QString &name) {
-        band.leaf = root->findChild<QWidget *>(name);
+    void collect(Band &band, QWidget *leaf) {
+        band.leaf = leaf;
         band.path.clear();
         for (auto widget = band.leaf.data(); widget && widget != root; widget = widget->parentWidget())
             band.path.append({widget, widget->minimumHeight(), widget->maximumHeight()});
@@ -89,15 +89,38 @@ private:
     void sample() {
         if (!root || !page || !page->isVisible() || settled.isActive()) return;
         wire();
-        const auto tools=visibleIntent(toolbar), strip=visibleIntent(tabs);
-        const bool different=toolbar.wanted!=tools || tabs.wanted!=strip;
-        toolbar.wanted = tools; tabs.wanted = strip;
+        const auto tools=visibleIntent(toolbar);
+        const auto strip=strips.isEmpty()?tabsVisible:std::optional<bool>(std::any_of(
+            strips.cbegin(),strips.cend(),[](const Band &band){return visibleIntent(band);}));
+        const bool different=toolbar.wanted!=tools || tabsVisible!=strip;
+        toolbar.wanted = tools; tabsVisible = strip;
         if (different && changed) changed();
     }
     void wire() {
         if(!root)return;
-        if(!toolbar.leaf) { collect(toolbar,"frameEditToolbarTop");if(toolbar.leaf&&!toolbar.wanted)toolbar.wanted=visibleIntent(toolbar); }
-        if(!tabs.leaf) { collect(tabs,"timelineTabsHolder");if(tabs.leaf&&!tabs.wanted)tabs.wanted=visibleIntent(tabs); }
+        if(!toolbar.leaf) { collect(toolbar,root->findChild<QWidget *>("frameEditToolbarTop"));if(toolbar.leaf&&!toolbar.wanted)toolbar.wanted=visibleIntent(toolbar); }
+        const auto holders=root->findChildren<QWidget *>("timelineTabsHolder");
+        QList<Band> current;
+        for(auto *holder:holders) {
+            auto found=std::find_if(strips.cbegin(),strips.cend(),
+                [holder](const Band &band){return band.leaf==holder;});
+            Band band;
+            if(found!=strips.cend())band=*found;
+            else {
+                collect(band,holder);
+                // The splitter owns pane visibility. Restore only the header.
+                for(int i=0;i<band.path.size();++i) {
+                    auto *node=band.path[i].widget.data();
+                    if(node && node->parentWidget() && node->parentWidget()->objectName()=="timelineViewsSplitter") {
+                        band.path=band.path.mid(0,i);
+                        break;
+                    }
+                }
+            }
+            current.append(band);
+        }
+        strips=std::move(current);
+        if(!tabsVisible && !strips.isEmpty())tabsVisible=visibleIntent(strips.first());
         auto intent = [this] { if (page && page->isVisible() && !settled.isActive()) remember.start(); };
         for (auto action : root->findChildren<QAction *>()) if (!wired.contains(action)) {
             wired.insert(action);
@@ -136,17 +159,23 @@ private:
         if (!root || !page || !page->isVisible()) return;
         wire();
         QPointer<QWidget> focus=QApplication::focusWidget(), active=QApplication::activeWindow();
-        apply(toolbar); apply(tabs);
+        apply(toolbar);
+        for(auto &band:strips) {
+            band.wanted=tabsVisible;
+            apply(band);
+        }
         if (root->layout()) { root->layout()->invalidate(); root->layout()->activate(); }
         if(focus && focus->isVisible() && QApplication::activeWindow()==active)focus->setFocus(Qt::OtherFocusReason);
         logEvent("timeline.attached.presentation", {{"toolbar", toolbar.wanted.value_or(false)},
-            {"tabs", tabs.wanted.value_or(false)}, {"native_choice_reset", false}});
+            {"tabs", tabsVisible.value_or(false)}, {"native_choice_reset", false}});
     }
 public:
     std::function<void()> changed;
 private:
     QPointer<QWidget> root, page;
-    Band toolbar, tabs;
+    Band toolbar;
+    QList<Band> strips;
+    std::optional<bool> tabsVisible;
     QTimer settled, remember;
     QSet<QObject *> wired;
     QList<QMetaObject::Connection> connections;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeeditmarkerprojection.h"
+#include "nativeedittiming.h"
 #include "nativefairlightmarkerprojection.h"
 #include "nativemarkerdialog.h"
 #include "nativemarkerproject.h"
@@ -314,6 +315,11 @@ protected:
         }
         if(widget->objectName()=="FL Timeline" && type==QEvent::Paint)
             NativeFairlightMarkerProjection::begin(widget);
+        if((type==QEvent::Show || type==QEvent::Hide) && widget->objectName()=="m_TiTimelineView")
+            projectedTimeline.clear();
+        if(type==QEvent::Paint && layer && activeView && widget->parentWidget() &&
+           widget->parentWidget()->objectName()=="m_TiTimelineView" && widget->parentWidget()!=activeView)
+            return false;
         if(widget->objectName()=="WStackPage_Conform" || widget->objectName()=="WStackPage_Audio" ||
            widget->objectName()=="FL Timeline" || widget->objectName()=="openGateTimelineContentLayer" ||
            widget->objectName()=="m_TiTimelineView" || (layer && widget==layer->parentWidget()) ||
@@ -352,7 +358,8 @@ private:
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
     QPointer<MarkerHover> hover;
-    QPointer<QGraphicsView> activeView;
+    QPointer<QGraphicsView> activeView,projectedView;
+    QString projectedTimeline;
     NativeRulerMarkerSelection rulerSelection{activeView,[this]{schedule(true);}};
     NativeRulerMarkerDrag rulerDrag{rulerSelection,records,boxes};
     QElapsedTimer contextAge;
@@ -546,15 +553,11 @@ private:
         int dragOffset=0;
         if(main) {
             if(page=="edit") {
-                if(!activeView || !activeView->isVisible() || !activeView->scene()) {
-                    activeView=nullptr;
-                    for(auto *view:QApplication::allWidgets()) {
-                        if(view->objectName()!="m_TiTimelineView" || !view->isVisible())continue;
-                        auto *root=qobject_cast<QGraphicsView *>(view);
-                        if(!root || !root->scene())continue;
-                        activeView=root;
-                        break;
-                    }
+                if(projectedTimeline!=timeline || activeView!=projectedView ||
+                   (activeView && (!activeView->isVisible() || !activeView->scene()))) {
+                    activeView=NativeEditTiming::viewForSequence(QUuid(timeline));
+                    projectedView=activeView;
+                    projectedTimeline=timeline;
                 }
                 if(activeView) {
                     NativeEditMarkerProjection edit(activeView);

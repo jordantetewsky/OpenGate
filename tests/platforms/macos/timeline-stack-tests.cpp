@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/timelinetabdrag.h"
+#include "../../../src/core/timelineattachedpresentation.h"
 #include <QApplication>
 #include <QGraphicsView>
 #include <QPushButton>
@@ -26,6 +27,34 @@ struct Pane : QWidget {
         owner.addWidget(this);
     }
 };
+void checkStripVisibility() {
+    QWidget page;
+    page.setAttribute(Qt::WA_DontShowOnScreen);
+    QWidget timeline(&page);
+    timeline.setObjectName("frameConformTimelines");
+    QSplitter splitter(&timeline);
+    splitter.setObjectName("timelineViewsSplitter");
+    QWidget first,second;
+    splitter.addWidget(&first);
+    splitter.addWidget(&second);
+    QWidget header1(&first),header2(&second);
+    header1.setObjectName("frameHeaderContainer");
+    header2.setObjectName("frameHeaderContainer");
+    QWidget tabs1(&header1),tabs2(&header2);
+    tabs1.setObjectName("timelineTabsHolder");
+    tabs2.setObjectName("timelineTabsHolder");
+    page.show();
+    TimelineAttachedPresentation presentation;
+    presentation.attach(&timeline,&page);
+    presentation.restoreState({{"timeline_tabs_visible",false}});
+    assert(header1.isHidden() && header2.isHidden());
+    second.hide();
+    presentation.restoreState({{"timeline_tabs_visible",true}});
+    assert(!header1.isHidden() && !header2.isHidden() && second.isHidden());
+    second.setParent(nullptr);
+    presentation.restoreState({{"timeline_tabs_visible",false}});
+    assert(header1.isHidden() && !header2.isHidden());
+}
 void send(QTabBar &bar,QEvent::Type type,QPoint global) {
     const bool move=type==QEvent::MouseMove;
     QMouseEvent event(type,bar.mapFromGlobal(global),global,move?Qt::NoButton:Qt::LeftButton,
@@ -47,6 +76,7 @@ void drag(Pane &source,QPoint target,bool cancel=false) {
 }
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
+    checkStripVisibility();
     QTemporaryDir dir;
     const auto project=QUuid::createUuid(),otherProject=QUuid::createUuid();
     const auto a=QUuid::createUuid(),b=QUuid::createUuid(),c=QUuid::createUuid();

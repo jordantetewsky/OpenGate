@@ -27,6 +27,9 @@ public:
     QGraphicsView *nativeMotionTarget() const {
         if (pageId != "edit" || !visiblePage) return nullptr;
         QGraphicsView *target = nullptr;
+        const auto pointed=timelineViews();
+        if(pointed.size()==1 && NativeTimelineClipPaint::usesOriginalViewport(pointed.first()))
+            return pointed.first();
         for (auto *view : visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView")) {
             if (!NativeTimelineClipPaint::usesOriginalViewport(view)) continue;
             if (target) return nullptr;

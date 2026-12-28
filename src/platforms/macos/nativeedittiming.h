@@ -3,6 +3,8 @@
 #include "nativeactivetimeline.h"
 #include "nativeclipcolorrecord.h"
 #include <QGraphicsView>
+#include <QApplication>
+#include <QUuid>
 #include <cmath>
 
 namespace Unbound {
@@ -21,14 +23,36 @@ public:
         }
     };
     struct Span {Position start,duration;};
-    static std::optional<qint64> playhead(QGraphicsView *view) {
-        if(!view || !view->scene() || !view->scene()->inherits("UiTiSequenceScene"))return {};
+    static QUuid sequenceId(QGraphicsView *view) {
         const auto types=MacNativeColorDocumentTypes::resolve();
         if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline)return {};
+        const auto handle=sceneHandle(view);
+        if(!handle)return {};
+        using namespace MacNativeActiveTimeline;
+        const auto sequence=weakTarget(handle,types->expiredMask);
+        if(!sequence || pointerAt(sequence)!=types->slide+types->sequenceVtable)return {};
+        return QUuid(reinterpret_cast<QObject *>(sequence)->property("UniqueSequenceId").toString());
+    }
+    static QGraphicsView *viewForSequence(const QUuid &id) {
+        QGraphicsView *only=nullptr;
+        int count=0;
+        for(auto *widget:QApplication::allWidgets()) {
+            if(widget->objectName()!="m_TiTimelineView" || !widget->isVisible())continue;
+            auto *view=qobject_cast<QGraphicsView *>(widget);
+            if(!view || !view->scene())continue;
+            const auto sequence=sequenceId(view);
+            if(!sequence.isNull() && sequence==id)return view;
+            ++count;
+            only=sequence.isNull()?view:nullptr;
+        }
+        return count==1?only:nullptr;
+    }
+    static std::optional<qint64> playhead(QGraphicsView *view) {
+        const auto types=MacNativeColorDocumentTypes::resolve();
+        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline)return {};
+        const auto handle=sceneHandle(view);
+        if(!handle || handle!=MacNativeActiveTimeline::sequenceHandle(*types))return {};
         const auto scene=quintptr(view->scene());
-        const auto handle=MacNativeActiveTimeline::pointerAt(scene+0x168);
-        const auto active=MacNativeActiveTimeline::sequenceHandle(*types);
-        if(!active || handle!=active)return {};
         Position value{};
         if(!MacNativeImageVerification::copyMemory(scene+0x388,&value,sizeof(value)))return {};
         return value.whole();
@@ -42,6 +66,10 @@ public:
         return value;
     }
 private:
+    static std::uintptr_t sceneHandle(QGraphicsView *view) {
+        if(!view || !view->scene() || !view->scene()->inherits("UiTiSequenceScene"))return 0;
+        return MacNativeActiveTimeline::pointerAt(quintptr(view->scene())+0x168);
+    }
     static_assert(sizeof(Position)==16 && sizeof(Span)==32,"Resolve ARM64 frame layout");
 };
 }
