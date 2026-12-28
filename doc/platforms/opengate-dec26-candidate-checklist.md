@@ -144,7 +144,7 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 ## 10. December 28 live checks
 
 - Built `755c7312` on `integration/dec28-speed-candidate`. The installed
-  build remains `a4b954b9`. Use the December 28 recordings at 8:09, 8:12
+  build is `755c7312` with rollback to `a4b954b9`. Use the December 28 recordings at 8:09, 8:12
   and 8:22 AM for the live checks below. The audit records the fixture results.
 
 - [ ] **10a** Hover a ruler marker without clicking. Before the preview

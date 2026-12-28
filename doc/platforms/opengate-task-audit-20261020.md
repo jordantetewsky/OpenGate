@@ -1,3 +1,18 @@
+## December 28 local installation 755c7312
+
+The local installer SHA-256 was
+`9c5d7b3996f526f75b1c353ea841f0f7bb20d36e629aa6659e2ef11d06389c67`.
+All 86 files matched the manifest before and after installation. The app,
+loader and widget passed strict signature verification. Transaction
+928C6171-19E0-40D4-8EB3-02F8E12A10D8 preserved all 86 files of a4b954b9,
+verified against its manifest. All 110 sampled settings matched after restart.
+
+Resolve PID 16917 loaded 755c7312 and reported controls ready, keyboard
+and workspace menu attachment, command discovery and the workflow bridge.
+The preset loaded 66 commands and the active Speed Editor profile reported
+three mapped buttons. Live hotkeys, command submenu use and the interactions
+in section 10 of the checklist remain open. No push, main merge or publication.
+
 ## December 28 Mac candidate 755c7312
 
 The local universal widget and helper were built on integration/dec28-speed-candidate.
