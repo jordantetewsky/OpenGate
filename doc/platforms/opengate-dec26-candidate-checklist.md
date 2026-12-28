@@ -242,7 +242,26 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   deletion and ripple behavior separately. Check one Undo and Redo for
   each edit, including custom paint and marker boxes.
 
+## 14. December 28 candidate f06f8aab
+
+- [ ] **14a** Open two different timelines side by side. Put a point on the
+  same timecode in both and pin a box to each with the clock control. Pan,
+  zoom, switch focus, close a pane, reopen and restart. Each box should stay
+  inside its own timeline and follow its own timecode. Check the blue floating
+  control separately.
+- [ ] **14b** Hover a small point, move into the box while the playhead advances
+  and grab it. Repeat with one point and with a duration. Pan an offset pin out
+  of view and back. Check deletion and Undo on the owner only.
+- [ ] **14c** Compare the 120-pixel duration with the screenshot. Test Name
+  first and Notes first, both handles, clipped ends and a crossing playhead.
+  Repeat in Original Edit and OpenGate.
+
 ## Evidence log
+
+- Local build f06f8aab passed bootstrap, signatures and marker fixtures.
+  See the [audit](opengate-task-audit-20261020.md) for the supplied-identity
+  test and live gaps. Installed build 755c7312.
+
 
 - Local build 722ded4e reduced header motion p95 from 34.4 to 9.9 ms at
   100%. Release took 28.9 ms. The [audit](opengate-task-audit-20261020.md)

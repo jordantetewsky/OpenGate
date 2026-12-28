@@ -1,3 +1,49 @@
+## December 28 marker panes candidate f06f8aab
+
+Built locally on integration/dec28-marker-panes. Both binaries contain arm64
+and x86_64. Bootstrap and strict signature checks on the retained bundle
+build/macos/candidates/f06f8aab passed. Widget SHA-256
+`60cdb68cf2fbed5beb95beacb562c759ec327fe2c26c4aca236bc1e79cd97a29`.
+Installed 755c7312, rollback a4b954b9. No installation, push, merge to main or
+publication. Retained the separate header-speed build 722ded4e.
+
+MarkerHover now follows the existing anchor while its preview is open. A
+removed marker still dismisses the preview. MarkerBoxSession keeps the last
+measured pin offset when only its owner point is visible. The visible duration
+already excludes the handle margins. MarkerProjection reserves two units at
+each end, and MarkerText uses the remaining width for the first field and
+divider. A 120-unit range has 116 units before text padding. The installed
+revision has the original hover and missing-scale rules.
+
+NativeMarkerPanes replaces the single active-layer switch with one presentation,
+box session and metadata history per identified sequence. NativeEditTiming
+exposes the verified sequence. NativeEditMarkerProjection and NativeEditMarkerText
+read the relevant document. NativeMarkerPaint coordinates the active edit.
+NativeRulerMarkerDrag delivers the move result through the owning pane callback.
+View discovery runs on attachment and ownership changes. The other visible
+panes use their own paint events, with coalesced damage and no polling. The
+clock pin stays inside the pane. The blue floating pin retains its window
+behavior. An unknown sequence in a multi-view layout cannot safely be assigned
+to a pane. Multiple views of the same sequence share one presentation.
+
+Mac fixtures passed for independent same-frame pin placement, hiding on pan,
+return, closing one box, point redraw, narrow and clipped labels, live marker
+fields, paint, ripple metadata and timeline placement. The pane fixture uses
+supplied identities. Actual native discovery, passive-pane editing, same-sequence
+duplicates, live rendering, project restart and input latency are open.
+The native-entry fixture returned zero failures with inactive QPainter
+warnings. The workflow menu observer and keyboard gesture context passed.
+Entry actions 1–5 and 11–12 use the paired startup, native return and restart
+evidence below. Entries 6–10 use assembled native entry, viewport and pane
+fixtures for the bands, Panels, title drag, maximize, layout and controls.
+Ordinary-launch shortcuts, command submenu, key-hidden restart, physical input,
+GPU playback, Relay/Deliver, Windows and the complete live flow remain open.
+
+The mixed edit gap remains. A drag can submit one native compound. Copy and
+Paste lack ruler transfer. A native change after Delete or Ripple Delete can
+be reconciled with existing metadata. The test supplies before and after maps,
+so it cannot establish a single native Undo entry for a joint deletion.
+
 ## December 28 track-header candidate 722ded4e
 
 Built and signed on integration/dec28-timeline-snap. Both binaries passed
