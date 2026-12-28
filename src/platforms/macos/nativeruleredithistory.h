@@ -35,7 +35,9 @@ private:
         if(timeline!=MacNativeMarkerIdentity::timeline())return false;
         const auto after=NativeEditMarkerText{}.snapshot();
         if(!after)return false;
-        if(RulerMarkerChanges::compare(before,*after).empty())return true;
+        const auto change=RulerMarkerChanges::compare(before,*after);
+        if(change.ambiguous)return false;
+        if(change.empty())return true;
         auto *stack=MacNativeHistory::verifiedStack(binding);
         std::uintptr_t fields[2]{};
         if(!stack || !MacNativeImageVerification::copyMemory(transaction,fields,sizeof(fields)) ||

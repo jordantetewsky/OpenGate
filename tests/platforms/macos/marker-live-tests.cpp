@@ -63,7 +63,7 @@ static void markerFields() {
     }
     assert(MacNativeMarkerIdentity::pixmapColor("MarkerBlueUnknown").isEmpty());
     const QByteArray name="testing 12",notes(296,'X');
-    quint64 first[10]{},second[10]{},third[10]{},tag[12]{},payload[14]{};
+    quint64 first[10]{},second[10]{},third[10]{},tag[12]{},payload[28]{};
     const QByteArray duration="231";
     const auto put=[](quint64 *field,const QByteArray &data) {
         field[2]=quintptr(data.constData());
@@ -91,6 +91,13 @@ static void markerFields() {
     assert(durationMarker.head.isEmpty() && durationMarker.duration.left()==-200);
     assert(durationMarker.visibleDuration==QRectF(0,28,720,12));
     assert(durationMarker.span().tintBounds({0,40,800,400})==QRectF(0,40,720,400));
+    const QByteArray copied="different native payload";
+    payload[19]=quintptr(copied.constData());
+    const quint32 copiedLength=copied.size();
+    std::memcpy(reinterpret_cast<char *>(payload)+0x98+0x2c,&copiedLength,sizeof(copiedLength));
+    const auto identity=NativeEditMarkerText::identity(quintptr(tag),marker,true);
+    assert(identity.token==quintptr(payload) && !identity.payloadKey.isEmpty());
+    assert(NativeEditMarkerText::identity(quintptr(tag),marker,false).payloadKey.isEmpty());
     payload[12]=1000;
     assert(NativeEditMarkerText::fields(quintptr(tag)).text==MarkerText{});
     assert(NativeEditMarkerText::fields(quintptr(tag)).color=="Green");

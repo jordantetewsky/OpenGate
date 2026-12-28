@@ -72,6 +72,7 @@ private:
                     const Removed &restore,Removed &removed) {
         if(boxes.timeline()!=timeline)return false;
         const auto change=RulerMarkerChanges::compare(before,after);
+        if(change.ambiguous)return false;
         if(!change.empty()) {
             Removed next{timeline,before,after,{},{}};
             for(auto frame:change.removed) {

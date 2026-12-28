@@ -93,8 +93,32 @@ int main(int argc,char **argv) {
     assert(RulerMarkerSelection::drop(frames,frames,selected,-50)==Drop::Rejected);
     const auto move=RulerMarkerChanges::compare({{100,visual},{200,visual}},{{200,visual},{300,visual}});
     assert(move.moves.value(100)==200 && move.moves.value(200)==300);
+    const auto partial=RulerMarkerChanges::compare({{100,visual},{200,visual},{300,visual}},
+                                                    {{100,visual},{160,visual},{260,visual}});
+    assert(!partial.ambiguous && partial.moves.size()==2 && partial.moves.value(200)==160 &&
+           partial.moves.value(300)==260);
     const auto ambiguous=RulerMarkerChanges::compare({{100,visual},{200,visual}},{{90,visual},{310,visual}});
-    assert(ambiguous.moves.isEmpty());
+    assert(ambiguous.ambiguous && ambiguous.moves.isEmpty() && ambiguous.removed.isEmpty());
+    auto first=visual,second=visual;
+    first.payloadKey="copied A";
+    second.payloadKey="copied B";
+    const Snapshot identical{{100,first},{200,second}};
+    first.token=1;
+    second.token=2;
+    const auto distinguish=RulerMarkerChanges::compare(identical,{{90,second},{310,first}});
+    assert(!distinguish.ambiguous && distinguish.moves.value(100)==310 && distinguish.moves.value(200)==90);
+    const auto exchanged=RulerMarkerChanges::compare(identical,{{100,second},{200,first}});
+    assert(exchanged.moves.value(100)==200 && exchanged.moves.value(200)==100);
+    auto shared=visual;
+    shared.token=101;
+    const auto duplicate=RulerMarkerChanges::compare({{100,shared},{200,shared}},{{90,shared},{310,visual}});
+    assert(duplicate.ambiguous && duplicate.moves.isEmpty());
+    assert(persistence.reconcile(timeline,Snapshot{{100,visual},{200,visual}}));
+    assert(store.assign({timeline,{},100},&*paint,"Fuchsia"));
+    boxes.open({timeline,{},100},content,Qt::green);
+    assert(!persistence.reconcile(timeline,Snapshot{{90,visual},{310,visual}}));
+    assert(store.find({timeline,{},100}) && boxes.contains(100));
+    assert(!store.find({timeline,{},90}) && !store.find({timeline,{},310}));
     auto resized=visual;
     resized.duration=60;
     assert(RulerMarkerChanges::compare(before,{{2958,resized}}).moves.value(2898)==2958);

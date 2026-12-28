@@ -5,6 +5,7 @@
 #include "../../core/rulermarkerchanges.h"
 #include "../../core/markertimecode.h"
 #include <cmath>
+#include <QCryptographicHash>
 
 namespace Unbound {
 // Resolve builds its ruler tooltip and marker range from the sequence's marker map.
@@ -23,6 +24,7 @@ public:
     NativeEditMarkerText() {
         const auto types=MacNativeColorDocumentTypes::resolve();
         const auto table=types?blobTable(types->layout):0;
+        copiedFields=types && types->layout==MacNativeColorDocumentTypes::Layout::Baseline;
         if(!table)return;
         const auto sequence=MacNativeActiveTimeline::sequence();
         if(!sequence)return;
@@ -78,7 +80,7 @@ public:
             if(key.fraction!=0 || key.frame<0 || result.contains(key.frame) || !marker)return false;
             const auto record=fields(marker);
             if(record.color.isEmpty())return false;
-            result.insert(key.frame,{record.text.name,record.text.notes,record.color,record.duration,marker});
+            result.insert(key.frame,identity(marker,record,copiedFields));
             return true;
         }))return {};
         return result;
@@ -109,6 +111,18 @@ private:
         return true;
     }
 public:
+    static RulerMarkerChanges::Marker identity(std::uintptr_t marker,const RulerMarker &record,bool copiedFields) {
+        const auto payload=pointer(marker+0x18);
+        RulerMarkerChanges::Marker result{record.text.name,record.text.notes,record.color,record.duration,payload};
+        // Studio 21.1.1 ARM64 copies this independent string in the tag
+        // assignment routine. It may be empty or shared. Never write it,
+        // persist its contents or assume it is a UUID.
+        if(payload && copiedFields) {
+            const auto field=string(payload+0x98);
+            if(!field.isEmpty())result.payloadKey=QCryptographicHash::hash(field.toUtf8(),QCryptographicHash::Sha256);
+        }
+        return result;
+    }
     static RulerMarker fields(std::uintptr_t marker) {
         if(!marker || !pointer(marker+0x20))return {};
         // Resolve 21.1.1's ruler reads the tag payload at +0x18, then
@@ -145,7 +159,7 @@ private:
         }
         return 0;
     }
-    bool availableMap=false;
+    bool availableMap=false,copiedFields=false;
     int rate=0;
     std::uintptr_t root=0;
     static std::uintptr_t pointer(std::uintptr_t address) {
