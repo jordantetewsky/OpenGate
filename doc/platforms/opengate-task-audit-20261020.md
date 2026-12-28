@@ -1,3 +1,55 @@
+## December 28 marker and gesture tester preview 95218a26
+
+Built locally on integration/dec28-source-transfer. The universal bundle is
+in build/macos/candidates/95218a26/Unbound.dvcp.bundle. Both slices passed
+strict signature checks. The bootstrap handshake and lifecycle passed.
+The unsigned, unnotarized tester package is in
+build/macos/candidates/0.0.3-prototype-95218a2-pkg95218a2.
+Its verified SHA-256 is
+`67d598e421f14bbf80e975abe426f4f0b363fba047e329a26b5c51d4b535aa2f`.
+The installer includes the launcher, plug-in, workflow commands and support
+export. The first-install preset now matches the compiled viewer and timeline
+rows. The fresh and existing profile tests passed. The installed revision
+remains 56a61960. No merge, push or publication occurred.
+
+MarkerBoxFields now shares field choices across panes. MarkerBoxFieldMenu
+owns the checkable menu. MarkerBoxValue replaces default line-edit scrolling
+with width-aware elision. The compact preview honors hidden fields and uses
+one slash between name and note. MarkerHover handles reused native tooltips.
+NativeEditMarkerProjection uses ruler geometry first and samples at most one
+visible clip for missing scale. The paint and placement masks exclude scrollbars.
+RulerMarkerChanges and MarkerPaintStore preserve the custom paint on confirmed
+movement and same-frame duration changes with native swatch drift. The marker
+box, pane, preview, live-data, ripple and paint fixtures passed. The cursor
+fixture measured 1.718, 2.514 and 4.001 ms p95 with 24 solid, dashed and
+dotted gradients. These timings cover synthetic cursor movement.
+
+LastWorkspacePage owns the last visited page independently of Show Page
+visibility. GestureSpeedKeyEditor uses the shortcut cell and preset draft
+instead of a permanent editor. The keyboard artwork and Active Key area
+indicate the contextual binding. Input assignment, keyboard gesture context,
+keyboard layer, trackpad monitor, workflow menu and page navigation passed.
+TimelineTabDrag follows reordering and checks whether NativeTimelineTabs can
+open the requested sequence before showing a target. The shared-tab fixture
+passed 15 consecutive runs after recalculating the drop edge for each drag.
+
+The hidden receipt in build/macos/verification/95218a266c-hidden-20261228T220212Z
+records 54 of 57 passing. Keyframes and standard native-entry passed on
+separate reruns. The original runs recorded offscreen window positions and
+maximize bounds failures. Retained-window-close failed again at the attempt
+to float Inspector after native return, also reproduced on the earlier
+5726b981 source. All three failures remain in the tester manifest.
+
+Contract 1–3 and 5 use paired first-open, the workspace menu, footer choices,
+native return and the restart child. Items 4 and 6–10 use the native-entry
+drag, Panels, band, maximize, group and restoration checks. The paired build
+also failed Original Edit viewer controls and three native splitter checks.
+Items 11–12 use page departure, unsaved Edit restoration and restart.
+Live startup, physical input, ordinary-launch shortcuts, the command submenu,
+native GPU rendering, Source-only tabs, marker edits and undo in Resolve,
+Relay/Deliver and Windows remain unverified. Marker paint still uses OpenGate
+storage. The native customData write path remains unresolved.
+
 ## December 28 local installation 56a61960
 
 The local installer SHA-256 was
