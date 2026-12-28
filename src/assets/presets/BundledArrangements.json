@@ -47,11 +47,15 @@
                       },
                       {
                         "panel": "widgetEditTimelinePlayer"
+                      },
+                      {
+                        "panel": "widgetEditInspector"
                       }
                     ],
                     "sizes": [
-                      1,
-                      1
+                      36,
+                      37,
+                      27
                     ]
                   },
                   {
@@ -65,24 +69,20 @@
                       }
                     ],
                     "sizes": [
-                      4,
-                      1
+                      86,
+                      14
                     ]
                   }
                 ],
                 "sizes": [
-                  3,
-                  2
+                  46,
+                  54
                 ]
-              },
-              {
-                "panel": "widgetEditInspector"
               }
             ],
             "sizes": [
-              2,
-              6,
-              2
+              18,
+              82
             ]
           },
           "panels": {
