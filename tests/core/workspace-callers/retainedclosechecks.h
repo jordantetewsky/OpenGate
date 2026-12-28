@@ -123,11 +123,27 @@ inline void checkRetainedClose(PanelControls &controls, QWidget &main, QStackedW
     auto nativeAction=main.findChild<QAction *>("unboundRestoreNativeWorkspace");
     check(nativeAction!=nullptr,"native return remains accessible");if(nativeAction)nativeAction->trigger();settle(700);
     check(!binding->active()&&!inspector->active(),"native return releases closed hosts and restores native ownership");
-    button("undock_widgetEditInspector");inspector=session("Inspector");
-    if(!inspector){check(false,"Inspector can float again after native return");return;}
+    auto *undock=controls.findChild<QPushButton *>("undock_widgetEditInspector");
+    check(undock && !undock->isEnabled(),"Original Edit blocks managed Inspector placement");
+    if(undock)undock->click();
+    settle(400);
+    check(!binding->active() && !session("Inspector"),"a native placement attempt leaves the original workspace active");
+    auto *key=main.findChild<QAbstractButton *>("openGatePage_edit");
+    check(key && key->isEnabled(),"the OpenGate key is available after native return");
+    if(!key)return;
+    key->click();settle(2000);
+    inspector=session("Inspector");
+    check(binding->active() && inspector && inspector->hiddenByUser(),"the key restores the unsaved closed Inspector");
+    if(!inspector || !inspector->window())return;
+    recall("widgetEditInspector");
+    check(inspector->floating() && inspector->window()->isVisible(),"Inspector floats again through Panels in OpenGate");
     inspector->window()->close();settle(300);button("dock_widgetEditInspector");
+    if(inspector->active())std::fprintf(stderr,"Inspector Dock: %s\n",qPrintable(component<PanelManagerView>(&controls)->status->text()));
     check(!inspector->active(),"explicit Dock restores a closed panel to its original native slot");
     restoration->preset(store.find(id),true);settle(2000);
+    inspector=session("Inspector");
+    check(binding->active() && inspector && inspector->hiddenByUser() && group() && group()->windowHidden(),
+          "the saved closed workspace reopens after docking Inspector");
     // Application quit preserves current Qt ownership for native renderer
     // teardown. Ordinary Native return/Dock were checked immediately above.
     QVector<QPair<QPointer<QWidget>,QPointer<QWidget>>> quitParents;

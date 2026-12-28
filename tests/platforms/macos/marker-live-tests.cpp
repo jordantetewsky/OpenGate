@@ -5,6 +5,7 @@
 #include "../../../src/platforms/macos/nativeeditmenutrigger.h"
 #include <QStandardItemModel>
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
+#include "../../../src/platforms/macos/nativeeditmarkerplacement.h"
 #include "../../../src/platforms/macos/nativerulermarkerselection.h"
 #include "../../../src/platforms/macos/nativerulermarkerdrag.h"
 #include "../../../src/core/timelineinputrouter.h"
@@ -21,6 +22,12 @@
 using namespace Unbound;
 
 static void nativeEditTargets() {
+    const QSet<qint64> before{20,50};
+    assert(!NativeEditMarkerPlacement::createdAt(before,before,112567));
+    assert(NativeEditMarkerPlacement::createdAt(before,{20,50,112567},112567));
+    assert(!NativeEditMarkerPlacement::createdAt(before,{20,50,112567},50));
+    assert(!NativeEditMarkerPlacement::createdAt(before,{20,50,112567,112568},112567));
+    assert(!NativeEditMarkerPlacement::createdAt(before,{20,112567},112567));
     QAction paste;
     paste.setObjectName("editPaste");
     QShortcutEvent shortcut(QKeySequence("Ctrl+V"),1);

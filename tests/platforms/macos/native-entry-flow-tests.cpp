@@ -68,6 +68,7 @@ int main(int argc,char **argv) {
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");auto footRow=new QHBoxLayout(footer);outer->addWidget(footer);
  int homeCalls=0,settingsCalls=0;for(const auto &name:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto button=new QPushButton(name,footer);button->setObjectName(name);footRow->addWidget(button);if(QString(name)=="buttonHome")QObject::connect(button,&QPushButton::clicked,[&]{++homeCalls;});if(QString(name)=="buttonConfig")QObject::connect(button,&QPushButton::clicked,[&]{++settingsCalls;});}
  auto navigation=workspace->addAction("Show Page Navigation");navigation->setCheckable(true);navigation->setChecked(true);QObject::connect(navigation,&QAction::toggled,footer,&QWidget::setVisible);
+ main.move(QGuiApplication::primaryScreen()->availableGeometry().topLeft()+QPoint(40,40));
  main.show();settle();
  if(!restart) {
   Unbound::ArrangementStore legacy;QString a,b;legacy.create("Native Emulator",{{"page","edit"}},a);legacy.create("Previous Test Layout",{{"page","edit"}},b);
@@ -122,8 +123,12 @@ int main(int argc,char **argv) {
  check(sourceDoor&&sourceDoor->isVisible()&&sourceDoor->width()>=18&&callerControls&&callerControls->width()>=56,"viewer caller buttons receive actual usable layout width, not only a maximum");
  if(callerStrip)callerStrip->setFixedWidth(32);settle();auto overflow=main.findChild<QToolButton *>("openGateToolbarOverflow");
  QStringList expectedDoors{"Source Monitor", "Program Monitor"};
- if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")==1)
+ if(qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_INPUT_CUSTOMIZATION")==1) {
   expectedDoors.append("Keyboard && Panels");
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+  expectedDoors.append("Gesture Monitor");
+#endif
+ }
  QStringList overflowDoors;
  if(overflow&&overflow->menu())
   for(const auto action:overflow->menu()->actions())overflowDoors.append(action->text());

@@ -43,8 +43,14 @@ public:
     static QWidget *restorationParent(QWidget *nativePage,QWidget *originalParent,QLayout *originalLayout) {
         if (!nativePage || !originalParent || originalParent!=nativePage || !originalLayout || originalParent->layout()==originalLayout) return originalParent;
         auto retained=originalLayout->parentWidget();
-        return retained && retained->layout()==originalLayout &&
-            retained->property("unboundNativeLayoutRemainder").toBool() && contains(nativePage,retained)
+        if(!retained || retained->layout()!=originalLayout)return originalParent;
+        // A full managed workspace parks the original layout under the main
+        // window. The original slot remains in that layout until Native return.
+        if(retained->parentWidget()==nativePage->window() &&
+           retained->objectName()=="unboundNativeLayoutStash" &&
+           retained->property("unboundParkedNativePage").value<QObject *>()==nativePage)
+            return retained;
+        return retained->property("unboundNativeLayoutRemainder").toBool() && contains(nativePage,retained)
             ? retained : originalParent;
     }
     static QWidget *logicalParent(QWidget *nativePage,QWidget *currentParent) {
@@ -134,10 +140,16 @@ public:
         // native control merely because its presentation container is retiring.
         auto parking=new QWidget(main); parking->hide(); parking->setLayout(customLayout);
         auto nativeVisibility=baselineVisibility;
-        if (remainder) {
-            nativeVisibility.clear();
-            for (auto child : stash->findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly))
-                if (!child->isWindow()) nativeVisibility.append({child,child->isHidden(),child->geometry()});
+        if (remainder) nativeVisibility.clear();
+        // A panel docked after mounting replaces its original placeholder.
+        // Preserve the incoming widget's visibility across the Qt reparent
+        // even though it was absent from the initial page snapshot.
+        QSet<QWidget *> captured;
+        for(const auto &item:nativeVisibility)if(item.widget)captured.insert(item.widget);
+        for(auto *child:stash->findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly)) {
+            if(child->isWindow() || captured.contains(child))continue;
+            if(remainder || nativeLayout->indexOf(child)>=0)
+                nativeVisibility.append({child,child->isHidden(),child->geometry()});
         }
         page->setLayout(nativeLayout);
         if (page->layout()!=nativeLayout) {

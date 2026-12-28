@@ -45,6 +45,7 @@ int main(int argc,char **argv){
  QObject::connect(buttons["KeyframeEditor"],&QPushButton::clicked,[&](bool checked){QTimer::singleShot(0,keyframes,[=]{keyframes->setVisible(checked);});});
  QButtonGroup radio;radio.addButton(buttons["MediaPool"]);radio.addButton(buttons["EditIndex"]);radio.setExclusive(true);
  int nativeCalls=0;for(auto button:buttons)QObject::connect(button,&QPushButton::clicked,[&]{++nativeCalls;});
+ main.move(QGuiApplication::primaryScreen()->availableGeometry().topLeft()+QPoint(40,40));
  main.show();settle();
  {
  PanelControls controls;settle(1800);auto binding=component<Unbound::NativeWorkspaceBinding>(&controls);

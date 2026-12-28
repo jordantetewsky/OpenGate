@@ -23,6 +23,11 @@ int main(int argc,char **argv) {
         if (button) button->click(); QApplication::processEvents(); check(calls==1,"click dispatches once after native event closes");
         controls.wire(timeline,[&] { calls+=10; },[](QPoint) {});
         if (button) button->click(); QApplication::processEvents(); check(calls==11,"rewiring updates callback without duplicate connections");
+        const auto profiles=[](QWidget *parent){return new QWidget(parent);};
+        controls.wireProfiles(timeline,profiles);
+        check(!timeline->findChild<QToolButton *>("unboundTimelineUndock"),"native mode removes the managed placement button");
+        controls.wire(timeline,[&]{++calls;},[](QPoint){},profiles);
+        check(timeline->findChildren<QToolButton *>("unboundTimelineUndock").size()==1,"managed return restores one placement button");
         layout->insertWidget(1,toolbar); check(timeline->isAncestorOf(toolbar),"reattached toolbar remains inside Timeline transfer subtree");
     }
     check(!timeline->findChild<QWidget *>("unboundTimelineHeader"),"controller teardown removes its own chrome");

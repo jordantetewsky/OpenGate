@@ -31,22 +31,19 @@ public:
             row=new QWidget(timeline); row->setObjectName("unboundTimelineHeader");
             auto tools=new QHBoxLayout(row); tools->setContentsMargins(4,0,4,0); tools->setSpacing(4);
             title=new QLabel("Timeline",row);tools->addWidget(title); if(accessory)tools->addWidget(accessory(row),1);else tools->addStretch();
-            button=new NativeUndockButton(row); button->setObjectName("unboundTimelineUndock");
-            button->setIcon(QIcon(new PanelUndockGlyph)); button->setIconSize(QSize(18,18));
-            button->setFixedSize(24,24); button->setAutoRaise(true); button->setFocusPolicy(Qt::NoFocus);
-            button->setToolTip("Undock Timeline; drag to detach and move"); button->setAccessibleName(button->toolTip());
-            tools->addWidget(button); layout->insertWidget(0,row);
-            connect(button,&QToolButton::clicked,this,[this] {
-                logEvent("timeline.header.undock",{{"origin","timeline-header"}});
-                QTimer::singleShot(0,this,[this] { if (invoke) invoke(); });
-            });
+            layout->insertWidget(0,row);
         }
-        invoke=std::move(toggle); button->drag=std::move(drag);
+        invoke=std::move(toggle);
+        if(invoke && !button)createPlacementButton();
+        if(!invoke && button)delete button.data();
         bool grouped=false;
         for (auto parent=timeline;parent;parent=parent->parentWidget())
             grouped |= parent->objectName()=="unboundGroupCell_frameConformTimelines";
         if(title)title->setVisible(!floating && bool(invoke));
-        button->setVisible(!floating && bool(invoke));
+        if(button) {
+            button->drag=std::move(drag);
+            button->setVisible(!floating);
+        }
         row->setVisible(!grouped && (!floating || bool(accessory)));
     }
     void release() {
@@ -56,6 +53,22 @@ public:
         originalLayout=nullptr;
     }
 private:
+    void createPlacementButton() {
+        button=new NativeUndockButton(row);
+        button->setObjectName("unboundTimelineUndock");
+        button->setIcon(QIcon(new PanelUndockGlyph));
+        button->setIconSize(QSize(18,18));
+        button->setFixedSize(24,24);
+        button->setAutoRaise(true);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setToolTip("Undock Timeline; drag to detach and move");
+        button->setAccessibleName(button->toolTip());
+        row->layout()->addWidget(button);
+        connect(button,&QToolButton::clicked,this,[this] {
+            logEvent("timeline.header.undock",{{"origin","timeline-header"}});
+            QTimer::singleShot(0,this,[this] { if (invoke) invoke(); });
+        });
+    }
     QPointer<QBoxLayout> originalLayout;
     QBoxLayout::Direction originalDirection=QBoxLayout::TopToBottom;
     QPointer<QWidget> row;

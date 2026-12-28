@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeeditmarkerprojection.h"
+#include "nativeeditmarkerplacement.h"
 #include "nativeedittiming.h"
 #include "nativefairlightmarkerprojection.h"
 #include "nativemarkerdialog.h"
@@ -162,9 +163,6 @@ public:
         const auto timeline=MacNativeMarkerIdentity::timeline();
         auto *view=editView(selection.surface);
         const auto existing=view ? NativeEditMarkerProjection(view).target(timeline) : std::nullopt;
-        const auto before=existing ? std::optional<MarkerAnchor>(existing->anchor)
-                          : selection.page=="fairlight" ? NativeFairlightMarkerProjection::target(selection.surface,timeline)
-                          : std::nullopt;
         const auto action=MarkerColorCommands::id(swatch.markerColor);
         if(existing) {
             activeView=view;
@@ -172,27 +170,27 @@ public:
             if(saved && selection.editAfterCommit)openEditor(selection,existing->anchor);
             return saved;
         }
+        if(view && !timeline.isEmpty()) {
+            const NativeEditMarkerPlacement placement(view,timeline);
+            if(!selection.commands.apply(action))return false;
+            finishPlacement(placement,swatch.paint,swatch.markerColor,selection);
+            return true;
+        }
+        const auto before=selection.page=="fairlight" ?
+            NativeFairlightMarkerProjection::target(selection.surface,timeline):std::nullopt;
         if(!selection.commands.apply(action))return false;
         if(timeline.isEmpty())return true;
         // Resolve can add the graphics item at the end of its command turn.
-        QPointer<QGraphicsView> root=view;
         const auto page=selection.page;
-        QTimer::singleShot(0,this,[this,timeline,root,page,before,swatch,selection] {
+        QTimer::singleShot(0,this,[this,timeline,page,before,swatch,selection] {
             if(timeline!=MacNativeMarkerIdentity::timeline() || currentWorkspacePage(resolveMainWindow())!=page)return;
-            auto target=before;
-            if(page=="edit") {
-                const auto marker=root?NativeEditMarkerProjection(root).target(timeline):std::nullopt;
-                target.reset();
-                if(marker && (marker->native.isEmpty() || marker->native==swatch.markerColor))
-                    target=marker->anchor;
-            }
-            if(!target || (before && before->key()!=target->key())) {
+            if(!before) {
                 logEvent("marker-color.target-unavailable",{{"page",page}});
                 return;
             }
-            const bool saved=records.assign(*target,&swatch.paint,swatch.markerColor);
-            if(saved && selection.editAfterCommit)openEditor(selection,*target);
-            logEvent("marker-color.paint",{{"saved",saved},{"page",page},{"clip",!target->clip.isEmpty()}});
+            const bool saved=records.assign(*before,&swatch.paint,swatch.markerColor);
+            if(saved && selection.editAfterCommit)openEditor(selection,*before);
+            logEvent("marker-color.paint",{{"saved",saved},{"page",page},{"clip",!before->clip.isEmpty()}});
         });
         return true;
     }
@@ -565,17 +563,27 @@ private:
     void placeFromMenu(QGraphicsView *view,QAction &action,ColorPreset paint,QString color) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
         if(timeline.isEmpty() || !view->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return;
-        const auto before=NativeEditMarkerProjection(view).collect(timeline).markerKeys();
-        QPointer<QGraphicsView> root=view;
+        const NativeEditMarkerPlacement placement(view,timeline);
         QPointer<NativeMarkerPaint> owner=this;
         action.trigger();
-        if(!owner)return;
-        QTimer::singleShot(0,this,[this,root,timeline,before,paint,color] {
-            if(!root || !root->scene() || timeline!=MacNativeMarkerIdentity::timeline() ||
-               currentWorkspacePage(resolveMainWindow())!="edit")return;
-            const auto target=NativeEditMarkerProjection(root).collect(timeline).addedMarker(before,color);
+        if(owner)finishPlacement(placement,paint,color,std::nullopt);
+    }
+    void finishPlacement(const NativeEditMarkerPlacement &placement,const ColorPreset &paint,const QString &color,
+                         const std::optional<MarkerColorSelection> &selection,int attempt=0) {
+        QTimer::singleShot(attempt?20:0,this,[this,placement,paint,color,selection,attempt] {
+            if(!placement.current())return;
+            const auto target=placement.added(color);
+            if(!target && attempt<6) {
+                finishPlacement(placement,paint,color,selection,attempt+1);
+                return;
+            }
             const bool saved=target && records.assign(*target,&paint,color);
-            logEvent("marker-color.menu-paint",{{"saved",saved},{"clip",target && !target->clip.isEmpty()}});
+            if(saved) {
+                schedule(true);
+                if(selection && selection->editAfterCommit)openEditor(*selection,*target);
+            }
+            logEvent(selection?"marker-color.paint":"marker-color.menu-paint",
+                     {{"saved",saved},{"clip",target && !target->clip.isEmpty()},{"attempt",attempt}});
         });
     }
     void schedule(bool force, const QRegion &damage={}) {
