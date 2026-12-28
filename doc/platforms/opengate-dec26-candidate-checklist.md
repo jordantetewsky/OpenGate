@@ -143,6 +143,15 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 
 ## Evidence log
 
+- Local candidate `613c1b5e` passed the four-finger baseline, marker preview,
+  box, live-data, paint, header sweep and workspace fixtures. Only track
+  selection went to main. The installed build is still `62f8480b`.
+  Repeat the 10:53 grab and float sequence, the 11:04 note handoff, the
+  11:05 Original Edit sweep and Z selection, and the 11:17 rectangle across
+  ruler and clips. Check the saved Page jump setting at both zoom extremes.
+  Verify a drag from each selected surface and one Undo and Redo. The
+  fixture checks do not establish live acceptance.
+
 - Candidate `62f8480b` is installed and loaded in Resolve. Rollback is `1b563f57`.
   Repeat 6d with the saved four-finger profile and Shift held before contact.
   For the box, drag the header and body straight from hover, then click the

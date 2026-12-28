@@ -1,3 +1,56 @@
+## December 27 interaction review · Mac candidate 613c1b5e
+
+Only direct Edit header selection and batch Lane Color targeting were merged
+and pushed to personal/main at 62a40dae. The signed Mac helper on the isolated
+main integration branch passed the header and Lane Color fixtures. The Mac
+adapter replaced selector buttons with TimelineEditHeaderInput. The shared
+viewport exposes the same inverse mapping to routing and hit testing. Windows
+retains its selector path. The 11:02 recording demonstrates the operation
+in the installed build. The 11:05 recording shows an Original Edit flash.
+The candidate's reversing sweep fixture compared the painted body, clip and
+playhead pixels at each step. It passed without reproducing the live flash.
+
+The 10:53 crash report for 62f8480b shows repeated MarkerBoxInput forwarding.
+MarkerBoxInput now accepts only surface events, and MarkerBox stops parent
+propagation. The preview fixture covers an ignored child, padding, dragging
+and clock clicks. MarkerBoxSession separates the clock from a floating window.
+MarkerBoxLayoutStore saves placements and sizes by sequence, with no marker
+content. NativeMarkerBoxes checks the native marker before reopening. The
+fixture passed for float, pan, return, timeline isolation and reopening.
+
+The 11:04 note edit stayed in the inline widget while Resolve's field was
+empty. MarkerBoxEditor now publishes changes to the box. NativeMarkerBoxEdit
+transfers the current text when the native dialog opens, and focus loss or
+explicit completion requests one Done action. Tests verified field transfer
+and a single Done click. Per-keystroke native document writes and live undo
+are unverified. The document commit happens at completion.
+
+The 11:17 recording shows native ruler-only group drags. The inspected
+21.1.1 ARM64 ruler path calls the native marker move at 0x1053cacc4. Native
+marquee release now updates ruler membership across the tracks and a selected
+marker can initiate the selected clip drag. Unmeasurable movements no longer
+commit the compound. Tests covered point and duration hits, manual extension
+and clip marker exclusion. The live mixed move, exact playhead boundary and
+single-step undo/redo still need verification in both layouts.
+
+The 1b563f57 and 62f8480b sample streams matched. The latter routed the
+legacy Shift pair through a simulated pointer even with Shift up. The Mac
+router now retains native horizontal movement and its Page jump setting.
+The runtime changes operation at the modifier boundary. The horizontal
+fixture matches all 81 samples for each swipe and turn at 0.125, 1 and
+8 pixels per frame, using simulated clip positions for the follow check.
+The four-finger fixtures passed. Live gesture feel and track creation are open.
+
+The clean universal helper passed signature verification. SHA-256
+`d0815fdb0228c67e9950157612e52b5149aa5a57bc2b747f99efa143ecc3a1c3`.
+The installed build is still 62f8480b. The candidate is integrated locally.
+The numbered native entry contract was reviewed. The paired and assembled
+fixtures passed for first open, workspace save and update protection,
+native return and temporary maximize, paired visibility, hidden-key entry,
+title drag, vacancy reclaim, flat Panels, band combinations, page return
+and restart. Native GPU paint, ordinary hotkey dispatch, command submenu
+use, live workspace navigation, hardware, Relay/Deliver and Windows remain open.
+
 ## December 27 local installation 62f8480b
 
 The native bootstrap passed. The local package SHA-256 was
