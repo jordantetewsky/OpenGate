@@ -206,7 +206,36 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   or paint. Undo and check that the original fields and placement return.
 
 
+## 12. December 28 candidate 24bdbba7
+
+- [ ] **12a** In both Edit layouts, use Display Stacked Timelines and the
+  native add-view control to open two panes with one tab each. Test a normal
+  tab click, the dropdown, plus, close, a drag inside the strip and Escape.
+  Drag one tab to all four edges of the other pane. Check the preview, release,
+  divider sizes, active editor, original scenes and playhead in both panes.
+- [ ] **12b** Change the divider and switch pages, reopen the project and
+  restart Resolve. Check order and size. Close a pane, restart and verify
+  that it stays closed. Test a different project and an unsaved workspace.
+  Record separately the shared-strip tear-off, return to a strip and Source
+  docking cases that still require native tab transfer.
+- [ ] **12c** Use the purple audio edits in the screenshot. Zoom through the
+  width where the bodies become flat lavender and back. Repeat with a solid,
+  gradient and texture on both Edit pages. Compare the neighboring unassigned
+  edits, label, waveform, fade, selection and playhead. Check each visible
+  pixel of a narrow edit and the full body after returning to the first zoom.
+- [ ] **12d** Compare playback, scrubbing, drag and resize on the same project
+  and monitor settings. Record input misses and frame time spikes at 100% and
+  147%. Check both active panes and the ordinary keyboard and command menu
+  paths. Repeat section 11 for marker behavior.
+
 ## Evidence log
+
+- Local Mac build 24bdbba7 passed signature and bootstrap checks. The new
+  fixtures checked single-tab pane placement, project isolation and narrow
+  clip paint. The viewport rerun passed after three cursor failures. See the
+  [candidate audit](opengate-task-audit-20261020.md) for timing and scope.
+  The installed build is 755c7312.
+
 
 - Built `a4b954b9` on `integration/dec28-candidate` and verified it loaded
   in Resolve. Rollback is `613c1b5e`. Replay the December 28 12:50:02 recording on a disposable

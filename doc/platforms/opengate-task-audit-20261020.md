@@ -1,3 +1,66 @@
+## December 28 timeline layout and zoom candidate 24bdbba7
+
+Built and signed on integration/dec28-timeline-stack-foundation. Both binaries
+contain arm64 and x86_64. Strict signature validation and the native bootstrap
+passed. The copy in build/macos/candidates/24bdbba7 passed both signature checks.
+Widget SHA-256
+`09d79acdb29071269a5a00a73030237789472ea360d03cfaf6ebe0422e39752f`.
+Standalone marker build 33dc51e0 retained. Installed 755c7312, rollback
+a4b954b9. No installation, push, merge to main or publication.
+
+The ARM64 input preview attaches to the shared native splitter in Original
+Edit and OpenGate. A single-tab pane can move beside or above an existing
+pane. The native tab bar handles clicks and in-strip reordering. A drag
+preview lives inside the destination, with a single layout change on release.
+TimelineStackLayout owns project-scoped order, direction and divider sizes.
+It restores only surviving native views with verified sequence IDs. The
+fixture covered four edges, 1,000 moves without an early write or resize,
+cancellation, stale release, a button hit, reordering, delayed view arrival,
+project isolation, pane closure and two headers. Native creation of a second
+pane, moving one tab out of a shared strip, merging tabs and separate Source
+docking still need a verified native membership operation. The fixture uses
+Qt views and supplied identities. Resolve's actual splitter and tab classes,
+startup and close notifications still need a live check.
+
+TimelineAttachedPresentation replaced first-holder lookup with per-header
+paths bounded by each pane. NativeEditTiming shares the verified scene handle
+between playhead and sequence lookup. NativeMarkerPaint replaced first-visible
+view selection with an active-sequence lookup and retains one layer. Trackpad
+motion checks the pointed or focused view at gesture admission. No new periodic
+playback work. Marker paint, live marker data, horizontal and vertical drag
+fixtures passed. Test active-pane changes, inactive marker visibility and
+physical gesture routing on both Edit pages.
+
+The two flat rectangles in the zoom screenshot both measured RGB 129, 103, 134.
+The old saturation and proportional coverage tests rejected the low-saturation
+body and a narrow inset. ClipFillRegionMap now owns the shared geometry rule,
+ClipStylePaint uses it for presets and ClipFillPaintDevice preserves the
+nonempty narrow footprint. The regression failed on the sampled color before
+the change. Solid, gradient and grain tests passed across widths down to one
+physical pixel, including adjacent colors, waveform ink, zoom return and
+overlap rejection. Native preview, skin, menu and dense paint fixtures passed.
+Verify Resolve's actual compact draw commands, especially alternate skin and
+raster paths. Shared paint and header changes were tested on Mac only.
+
+Synthetic timeline performance kept 20/20 frames current at all five scales.
+At 100% the input p95 was 0.023 ms, moving paint p95 0.068 ms and pan p95
+16.013 ms. Resize reached 159.801 ms at 147%. These measurements cover a
+Qt workload without media decoding or native GPU playback. The viewport suite
+initially failed three physical cursor checks and returned zero failures on an
+isolated rerun. No live latency conclusion.
+
+Entry contract 1–5 used paired first-open, workspace protection, Native return,
+footer visibility and unsaved restart fixtures. Items 6–10 used the assembled
+native-entry and paired fixtures for flat Panels, both bands, direct title
+drag, vacancy, maximize, viewer and Mixer ownership. The viewport fixture
+covered native input and scaled drawing. Items 11–12 used page return,
+fresh-process restart and the assembled entry fixture. Native-entry returned
+zero failures with inactive QPainter warnings. Keyboard search and saved Cycle
+Gesture Speed assignment passed. The workflow menu observer and gesture
+context passed. Live ordinary-launch hotkeys, submenu execution, native title
+drag, physical input, GPU paint, history, key-hidden restart, Relay/Deliver
+and the complete assembled user flow remain open.
+
 ## December 28 marker candidate 33dc51e0
 
 Built and signed on integration/dec28-marker-candidate. The standalone
