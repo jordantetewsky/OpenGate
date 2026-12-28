@@ -10,6 +10,8 @@
 #include <QHash>
 #include <QSet>
 #include <functional>
+#include <memory>
+#include "rulermarkerchanges.h"
 
 namespace Unbound {
 // A clip marker and a ruler marker can share a frame. Neither color nor
@@ -92,19 +94,51 @@ public:
     }
     bool relocateRuler(const QString &timeline,const QSet<qint64> &frames,qint64 delta) {
         if(timeline.isEmpty() || frames.isEmpty() || !delta || delta<INT32_MIN || delta>INT32_MAX)return false;
+        RulerMarkerChanges change;
+        for(auto frame:frames) {
+            if(frame<0 || frame>INT32_MAX || frame+delta<0 || frame+delta>INT32_MAX)return false;
+            change.moves.insert(frame,frame+delta);
+        }
+        return rebindRuler(timeline,change,{});
+    }
+    using Restored=QHash<qint64,MarkerPaintRecord>;
+    bool rebindRuler(const QString &timeline,const RulerMarkerChanges &change,const Restored &restored) {
         auto &document=load(timeline);
         if(!document.valid)return false;
         auto next=document.rows;
         Rows moved;
-        for(auto frame:frames) {
-            if(frame<0 || frame>INT32_MAX || frame+delta<0 || frame+delta>INT32_MAX)return false;
-            const MarkerAnchor from{timeline,{},frame},to{timeline,{},frame+delta};
-            if(!frames.contains(to.frame) && next.contains(to.key()))return false;
-            if(next.contains(from.key()))moved.insert(to.key(),next.take(from.key()));
+        const auto key=[&](qint64 frame){return MarkerAnchor{timeline,{},frame}.key();};
+        for(auto frame:change.removed)next.remove(key(frame));
+        for(auto it=change.moves.cbegin();it!=change.moves.cend();++it) {
+            const auto from=key(it.key()),to=key(it.value());
+            if(next.contains(from))moved.insert(to,next.take(from));
         }
-        if(moved.isEmpty())return true;
-        for(auto it=moved.cbegin();it!=moved.cend();++it)next.insert(it.key(),it.value());
-        return save({timeline,{},*frames.cbegin()+delta},document,next);
+        for(auto it=change.moves.cbegin();it!=change.moves.cend();++it)
+            if(next.contains(key(it.value())))return false;
+        for(auto it=restored.cbegin();it!=restored.cend();++it)moved.insert(key(it.key()),it.value());
+        for(auto it=moved.cbegin();it!=moved.cend();++it) {
+            if(next.contains(it.key()))return false;
+            next.insert(it.key(),it.value());
+        }
+        if(next!=document.rows && !save({timeline,{},0},document,next))return false;
+        auto &bindings=historyAnchors[timeline];
+        QHash<qint64,std::weak_ptr<MarkerAnchor>> shifted;
+        for(auto it=change.moves.cbegin();it!=change.moves.cend();++it) {
+            if(auto anchor=bindings.take(it.key()).lock()) {
+                anchor->frame=it.value();
+                shifted.insert(it.value(),anchor);
+            }
+        }
+        for(auto it=shifted.cbegin();it!=shifted.cend();++it)bindings.insert(it.key(),it.value());
+        return true;
+    }
+    std::shared_ptr<MarkerAnchor> historyAnchor(const MarkerAnchor &anchor) {
+        if(!anchor.clip.isEmpty())return std::make_shared<MarkerAnchor>(anchor);
+        auto &reference=historyAnchors[anchor.timeline][anchor.frame];
+        if(auto existing=reference.lock())return existing;
+        auto result=std::make_shared<MarkerAnchor>(anchor);
+        reference=result;
+        return result;
     }
     bool overrideLine(const MarkerAnchor &anchor,const MarkerLineOverrides &value,const QString &native={}) {
         const auto *record=find(anchor);
@@ -151,6 +185,7 @@ private:
     }
     MarkerAnchor previewAnchor;
     std::optional<int> opacity;
+    QHash<QString,QHash<qint64,std::weak_ptr<MarkerAnchor>>> historyAnchors;
     using Rows=QHash<QString,MarkerPaintRecord>;
     struct Document {Rows rows;bool valid=true;};
     QString directory;

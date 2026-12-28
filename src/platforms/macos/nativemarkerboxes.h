@@ -35,16 +35,30 @@ public:
         if(timeline!=session.timeline())switchTimeline(timeline);
         session.suspend();
     }
-    void relocated(const MarkerAnchor &from,const MarkerAnchor &to) {
-        session.relocate(from,to);
-        rows.remove(from.frame);
-        const auto time=observed.take(from.frame);
-        if(!time.isEmpty()) {
-            const auto clock=MarkerTimecode::parse(time,NativeEditMarkerText{}.nominalRate());
-            if(clock)observed[to.frame]=clock->format(*clock->count(time)+to.frame-from.frame);
+    void rebind(const RulerMarkerChanges &change,const MarkerBoxLayoutStore::Layouts &restored) {
+        session.rebind(change,restored);
+        auto times=observed;
+        auto lengths=durations;
+        for(auto frame:change.removed) {
+            times.remove(frame);
+            lengths.remove(frame);
         }
-        if(durations.contains(from.frame))durations[to.frame]=durations.take(from.frame);
-        numbers.remove(from.frame);
+        for(auto from:change.moves.keys()) {
+            times.remove(from);
+            lengths.remove(from);
+        }
+        const auto rate=observed.isEmpty()?0:NativeEditMarkerText{}.nominalRate();
+        for(auto it=change.moves.cbegin();it!=change.moves.cend();++it) {
+            const auto from=it.key(),to=it.value();
+            const auto time=observed.value(from);
+            if(const auto clock=MarkerTimecode::parse(time,rate))
+                times[to]=clock->format(*clock->count(time)+to-from);
+            if(durations.contains(from))lengths[to]=durations.value(from);
+        }
+        observed=std::move(times);
+        durations=std::move(lengths);
+        rows.clear();
+        numbers.clear();
     }
     void present(MarkerPaintLayer &layer,const QString &timeline,const MarkerFrameAxis &axis,bool moving,int dragOffset=0) {
         if(session.timeline()!=timeline)switchTimeline(timeline);
@@ -56,7 +70,7 @@ public:
         const NativeEditMarkerText source;
         if(!moving && source.available()) {
             for(auto frame:session.savedFrames()) {
-                if(!source.atFrame(frame)) {session.remove(frame);continue;}
+                if(!source.atFrame(frame))continue;
                 open(layer,{timeline,{},frame},{});
             }
         }
@@ -64,16 +78,7 @@ public:
         if(moving)return;
         for(auto frame:session.frames()) {
             const auto marker=read(layer,frame,source);
-            if(!marker) {
-                if(source.available()) {
-                    session.remove(frame);
-                    rows.remove(frame);
-                    observed.remove(frame);
-                    durations.remove(frame);
-                    numbers.remove(frame);
-                }
-                continue;
-            }
+            if(!marker)continue;
             session.update(frame,content(*marker,source.nominalRate()),layer.accent(*marker));
             session.setPaint(frame,layer.boxPaint(*marker));
         }

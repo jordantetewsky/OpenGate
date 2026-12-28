@@ -202,7 +202,8 @@ int main(int argc,char **argv) {
     assert(other->pos()==QPoint(480,170) && box->pos()==QPoint(470,160));
     session.relocate(anchor,{"A",{},110});
     session.present(&surface,"A",tracks,single);
-    assert(box->pos()==QPoint(470,160));
+    // The authored offset is 100 frames. The anchor moved ten frames at 2 px/frame.
+    assert(box->pos()==QPoint(490,160));
     session.clear();
     MarkerFrameAxis zoom;
     zoom.observe(100,240,101,200);

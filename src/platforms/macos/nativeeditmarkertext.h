@@ -2,6 +2,7 @@
 #pragma once
 #include "nativemarkeridentity.h"
 #include "../../core/markertext.h"
+#include "../../core/rulermarkerchanges.h"
 #include "../../core/markertimecode.h"
 #include <cmath>
 
@@ -70,6 +71,18 @@ private:
         return {};
     }
 public:
+    std::optional<RulerMarkerChanges::Snapshot> snapshot() const {
+        if(!availableMap)return {};
+        RulerMarkerChanges::Snapshot result;
+        if(!visit([&](Position key,std::uintptr_t marker){
+            if(key.fraction!=0 || key.frame<0 || result.contains(key.frame) || !marker)return false;
+            const auto record=fields(marker);
+            if(record.color.isEmpty())return false;
+            result.insert(key.frame,{record.text.name,record.text.notes,record.color,record.duration,marker});
+            return true;
+        }))return {};
+        return result;
+    }
     QVector<RulerMarker> rulerMarkers() const {
         QVector<RulerMarker> markers;
         if(!visit([&](Position key,std::uintptr_t marker){

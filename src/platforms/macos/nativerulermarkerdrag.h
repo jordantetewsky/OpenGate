@@ -17,6 +17,7 @@ class NativeRulerMarkerDrag : public QObject {
 public:
     NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store,NativeMarkerBoxes &boxes)
         :selection(selection),store(store),boxes(boxes) {}
+    std::function<void(const QString &,const RulerMarkerChanges &)> applied;
     void cancel() {drag.reset();input=RulerDragInput{};}
     bool active() const {return drag.has_value();}
     int project(MarkerPresentation &current,const QString &timeline) const {
@@ -129,14 +130,15 @@ private:
                    frames=start.frames,delta,applied](MacNativeHistory::UiActUpdates &) mutable noexcept {
             try {
                 if(!owner || !owner->store.relocateRuler(timeline,frames,delta))return;
-                auto order=frames.values();
-                std::sort(order.begin(),order.end(),[delta](qint64 a,qint64 b){return delta>0?a>b:a<b;});
+                RulerMarkerChanges change;
                 QSet<qint64> next;
-                for(auto frame:order) {
-                    owner->boxes.relocated({timeline,{},frame},{timeline,{},frame+delta});
+                for(auto frame:frames) {
+                    change.moves.insert(frame,frame+delta);
                     next.insert(frame+delta);
                 }
-                owner->selection.relocate(timeline,frames,delta);
+                owner->boxes.rebind(change,{});
+                owner->selection.rebind(timeline,change);
+                if(owner->applied)owner->applied(timeline,change);
                 frames=std::move(next);
                 delta=-delta;
                 *applied=true;

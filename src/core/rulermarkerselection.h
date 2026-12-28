@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "rulermarkerchanges.h"
 #include "markerpaintlayer.h"
 #include <QSet>
 
@@ -62,6 +63,13 @@ public:
             return Click::Changed;
         }
         return Click::Unchanged;
+    }
+    void rebind(const QString &sequence,const RulerMarkerChanges &change) {
+        if(!active(sequence))return;
+        QSet<qint64> next;
+        for(auto frame:frames)if(!change.removed.contains(frame))
+            next.insert(change.moves.value(frame,frame));
+        frames=std::move(next);
     }
     void relocate(const QString &sequence,const QSet<qint64> &from,qint64 delta) {
         if(!active(sequence))return;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "rulermarkerchanges.h"
 #include "markerbox.h"
 #include "markerpaintlayer.h"
 #include "markerframeaxis.h"
@@ -58,7 +59,7 @@ public:
         area=tracks;
         axis=next;
         for(auto it=entries.begin();it!=entries.end();++it) {
-            const int dx=moving.contains(it.key()) && !it->placed ? offset : 0;
+            const int dx=moving.contains(it.key()) && it->mode==Placement::Pinned && !it->floating ? offset : 0;
             if(it->previewOffset!=dx)changed=true;
             it->previewOffset=dx;
         }
@@ -134,8 +135,8 @@ public:
         if(it!=entries.end() && it->box)it->box->setPaint(paint);
     }
     QList<qint64> frames() const {return entries.keys();}
-    void remove(qint64 frame) {
-        if(auto *box=boxAt(frame))box->finishEdit(true);
+    void remove(qint64 frame,bool commitDraft=true) {
+        if(auto *box=boxAt(frame))box->finishEdit(commitDraft);
         pending.remove(frame);
         const auto item=entries.take(frame);
         if(item.box) {
@@ -147,10 +148,39 @@ public:
     }
     void relocate(const MarkerAnchor &from,const MarkerAnchor &to) {
         if(from.timeline!=sequence || to.timeline!=sequence || !from.clip.isEmpty() ||
-           !entries.contains(from.frame) || entries.contains(to.frame))return;
-        auto entry=entries.take(from.frame);
-        if(!entry.placed)entry.frame=to.frame;
-        entries.insert(to.frame,entry);
+           entries.contains(to.frame) || pending.contains(to.frame))return;
+        RulerMarkerChanges change;
+        change.moves.insert(from.frame,to.frame);
+        rebind(change,{});
+    }
+    std::optional<MarkerBoxLayoutStore::Layout> layout(qint64 frame) const {
+        if(pending.contains(frame))return pending.value(frame);
+        const auto it=entries.constFind(frame);
+        if(it==entries.cend() || !it->box)return {};
+        return layoutFor(*it);
+    }
+    void rebind(const RulerMarkerChanges &change,const MarkerBoxLayoutStore::Layouts &restored) {
+        if(sequence.isEmpty())return;
+        QHash<qint64,Entry> moved;
+        MarkerBoxLayoutStore::Layouts saved=restored;
+        for(auto frame:change.removed)
+            if(entries.contains(frame) || pending.contains(frame))remove(frame,false);
+        for(auto it=change.moves.cbegin();it!=change.moves.cend();++it) {
+            const auto from=it.key(),to=it.value();
+            if(entries.contains(from)) {
+                auto entry=entries.take(from);
+                if(!entry.placed || axis.step>0)entry.frame+=to-from;
+                moved.insert(to,entry);
+            }
+            if(pending.contains(from)) {
+                auto item=pending.take(from);
+                item.frame+=to-from;
+                saved.insert(to,item);
+            }
+        }
+        if(moved.isEmpty() && saved.isEmpty())return;
+        for(auto it=moved.cbegin();it!=moved.cend();++it)entries.insert(it.key(),it.value());
+        for(auto it=saved.cbegin();it!=saved.cend();++it)pending.insert(it.key(),it.value());
         needsArrange=true;
         saveTimer.start(180);
     }
@@ -194,14 +224,17 @@ private:
     QHash<qint64,Entry> entries;
     bool arranging=false;
     bool needsArrange=false;
+    static MarkerBoxLayoutStore::Layout layoutFor(const Entry &entry) {
+        return {entry.frame,{entry.x,entry.y},entry.box->pos(),entry.box->fullSize(),
+                int(entry.mode),entry.floating,entry.box->referenceZoom(),entry.box->followsZoom()};
+    }
     void save() {
         saveTimer.stop();
         auto items=pending;
         for(auto it=entries.cbegin();it!=entries.cend();++it) {
             const auto &entry=it.value();
             if(!entry.box)continue;
-            items.insert(it.key(),{entry.frame,{entry.x,entry.y},entry.box->pos(),entry.box->fullSize(),
-                                  int(entry.mode),entry.floating,entry.box->referenceZoom(),entry.box->followsZoom()});
+            items.insert(it.key(),layoutFor(entry));
         }
         layouts.save(sequence,items);
     }

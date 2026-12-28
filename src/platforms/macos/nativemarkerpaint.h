@@ -13,6 +13,7 @@
 #include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
 #include "../../core/markermove.h"
+#include "../../core/rulermarkerpersistence.h"
 #include "../../core/markercolormenu.h"
 #include "../../core/nativeeditmenutarget.h"
 #include "../../core/nativecommandactivity.h"
@@ -28,9 +29,21 @@ class NativeMarkerPaint : public QObject {
 public:
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
+        persistence.apply=[this](const QString &timeline,const RulerMarkerChanges &change,
+                                 const MarkerBoxLayoutStore::Layouts &restored) {
+            boxes.rebind(change,restored);
+            rulerSelection.rebind(timeline,change);
+        };
+        rulerDrag.applied=[this](const QString &timeline,const RulerMarkerChanges &change){
+            persistence.acknowledgeMove(timeline,change);
+            schedule(true);
+        };
         move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){
-            boxes.relocated(from,to);
-            if(from.clip.isEmpty())rulerSelection.relocate(from.timeline,{from.frame},to.frame-from.frame);
+            if(!from.clip.isEmpty())return;
+            RulerMarkerChanges change;
+            change.moves.insert(from.frame,to.frame);
+            boxes.rebind(change,{});
+            rulerSelection.rebind(from.timeline,change);
         };
         boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
         boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
@@ -43,7 +56,18 @@ public:
             });
         };
         previewOrder.changed=[this]{schedule(true);};
-        if(auto *activity=NativeCommandActivity::shared())
+        if(auto *activity=NativeCommandActivity::shared()) {
+            editToken=activity->subscribe(this,[this](const QString &sources) {
+                if(!layer || !activeView)return;
+                if(sources.contains("editUndo"))action=RulerMarkerPersistence::Action::Undo;
+                else if(sources.contains("editRedo"))action=RulerMarkerPersistence::Action::Redo;
+                else if(!sources.contains("native-shortcut:") && !sources.contains("native-operation") &&
+                        !sources.contains("edit",Qt::CaseInsensitive) && !sources.contains("trim",Qt::CaseInsensitive) &&
+                        !sources.contains("marker",Qt::CaseInsensitive) && !sources.contains("ripple",Qt::CaseInsensitive) &&
+                        !sources.contains("delete",Qt::CaseInsensitive) && !sources.contains("paste",Qt::CaseInsensitive))return;
+                reconcile=true;
+                schedule(true);
+            });
             historyToken=activity->subscribeActions(this,[this](QAction *action) {
                 const auto id=action->objectName();
                 if(!layer || (id!="editUndo" && id!="editRedo"))return;
@@ -51,6 +75,7 @@ public:
                 schedule(true);
                 if(move.active())QTimer::singleShot(350,this,[this,token]{move.expire(token);});
             });
+        }
         records.changed=[this](const MarkerAnchor &anchor){
             audit.request(anchor);
             schedule(true);
@@ -92,7 +117,10 @@ public:
         return {};
     }
     ~NativeMarkerPaint() override {
-        if(auto *activity=NativeCommandActivity::existing())activity->unsubscribe(historyToken);
+        if(auto *activity=NativeCommandActivity::existing()) {
+            activity->unsubscribe(historyToken);
+            activity->unsubscribe(editToken);
+        }
         if(qApp)qApp->removeEventFilter(this);
         delete layer.data();
     }
@@ -195,6 +223,7 @@ protected:
                     move.cancel();
                     rulerDrag.cancel();
                     auto *press=static_cast<QMouseEvent *>(event);
+                    editPress=press->pos();
                     const auto marker=layer->markerAt(surface->mapToGlobal(press->pos()));
                     if(marker && rulerSelection.contains(marker->anchor) &&
                        rulerDrag.press(view,widget,*press,true))return true;
@@ -204,8 +233,15 @@ protected:
                 }
             }
         }
-        if(type==QEvent::MouseButtonRelease && layer && widget==layer->parentWidget())
+        if(type==QEvent::MouseButtonRelease && layer && widget==layer->parentWidget()) {
             rulerSelection.release(widget,*static_cast<QMouseEvent *>(event),layer->current());
+            const auto *release=static_cast<QMouseEvent *>(event);
+            if(editPress && (release->pos()!=*editPress || move.active() || rulerDrag.active())) {
+                reconcile=true;
+                schedule(true);
+            }
+            editPress.reset();
+        }
         if(type==QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton &&
            rulerDrag.release(widget,*static_cast<QMouseEvent *>(event))) {
             schedule(true);
@@ -218,6 +254,7 @@ protected:
             QTimer::singleShot(120,this,[this,token]{move.expire(token);});
         }
         if(type==QEvent::Hide && widget->objectName()=="UiTagNote" && layer) {
+            reconcile=true;
             NativeMarkerBoxEdit::disconnectMirror(*widget);
             layer->preview({},nullptr);
             if(boxes.active())schedule(true);
@@ -283,7 +320,11 @@ private:
     std::optional<InlineEdit> pendingEdit;
     quint64 draftToken=0;
     NativeMarkerSwatches swatches;
-    quint64 historyToken=0;
+    quint64 historyToken=0,editToken=0;
+    RulerMarkerPersistence persistence{records,boxes.placement()};
+    RulerMarkerPersistence::Action action=RulerMarkerPersistence::Action::Edit;
+    std::optional<QPoint> editPress;
+    bool reconcile=false;
     MarkerPaintAudit audit{this};
     QPointer<MarkerPaintLayer> layer;
     QPointer<MarkerHover> hover;
@@ -500,8 +541,17 @@ private:
                     NativeEditMarkerProjection edit(activeView);
                     surface=edit.surface();
                     swatches.select(timeline);
+                    if(boxes.placement().timeline()!=timeline) {
+                        boxes.suspend(timeline);
+                        reconcile=true;
+                    }
+                    if(!rulerDrag.active() && reconcile) {
+                        persistence.reconcile(timeline,NativeEditMarkerText{}.snapshot(),action);
+                        reconcile=false;
+                        action=RulerMarkerPersistence::Action::Edit;
+                    }
                     projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches);
-                    move.project(projection);
+                    move.project(projection,persistence.tracking(timeline));
                     rulerSelection.project(projection,timeline);
                     dragOffset=rulerDrag.project(projection,timeline);
                 }

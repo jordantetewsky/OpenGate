@@ -66,6 +66,9 @@ public:
     }
     bool contains(const MarkerAnchor &anchor) const {return selection.contains(anchor);}
     const QSet<qint64> &selected() const {return selection.selected();}
+    void rebind(const QString &timeline,const RulerMarkerChanges &change) {
+        selection.rebind(timeline,change);
+    }
     void relocate(const QString &timeline,const QSet<qint64> &frames,qint64 delta) {
         if(selection.active(timeline)) {
             selection.relocate(timeline,frames,delta);

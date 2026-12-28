@@ -36,7 +36,12 @@ public:
     }
     quint64 release() {released=true;return generation;}
     void expire(quint64 token) {if(released && token==generation)cancel();}
-    void project(MarkerPresentation &next) {
+    void project(MarkerPresentation &next,bool nativeRuler=false) {
+        if(nativeRuler && ((source && source->anchor.clip.isEmpty() && released) ||
+                          (history && history->from.clip.isEmpty()))) {
+            cancel();
+            return;
+        }
         if(history) {
             const auto &from=history->from;
             const auto &to=history->to;

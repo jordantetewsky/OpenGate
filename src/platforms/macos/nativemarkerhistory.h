@@ -13,7 +13,8 @@ public:
             if(!guard || anchor.timeline!=MacNativeMarkerIdentity::timeline())return false;
             if(!colorHistoryBinding())return store.replace(anchor,before,after);
             const auto sequence=MacNativeActiveTimeline::sequence();
-            const auto swap=[guard,sequence,anchor,&store,before=std::move(before),after=std::move(after)]() mutable {
+            const auto swap=[guard,sequence,binding=store.historyAnchor(anchor),&store,before=std::move(before),after=std::move(after)]() mutable {
+                const auto &anchor=*binding;
                 if(!guard || !sequence || sequence!=MacNativeActiveTimeline::sequence() ||
                    anchor.timeline!=MacNativeMarkerIdentity::timeline())return false;
                 if(anchor.clip.isEmpty()) {
