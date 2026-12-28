@@ -60,8 +60,8 @@ public:
     std::function<void(QString,bool)> selectField;
     explicit MarkerBox(QWidget *parent,MarkerBoxFields &fields):QFrame(parent),fields(fields) {
         setObjectName("openGateMarkerBox");
-        setMinimumSize(156,76);
-        resize(330,126);
+        setMinimumSize(230,112);
+        resize(330,156);
         setFrameShape(QFrame::NoFrame);
         setAttribute(Qt::WA_OpaquePaintEvent);
         setAttribute(Qt::WA_NoMousePropagation);
@@ -124,28 +124,8 @@ public:
                 connect(choice,&QAction::triggered,this,[this,name](bool on){if(selectField)selectField(name,on);});
             }
         });
-        body=new QTextEdit(this);
-        body->setObjectName("openGateMarkerBoxText");
-        body->setReadOnly(true);
-        body->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(body,&QWidget::customContextMenuRequested,this,[this,menu](QPoint at){
-            menu->popup(body->viewport()->mapToGlobal(at));
-        });
-        body->viewport()->installEventFilter(this);
-        body->viewport()->setCursor(Qt::OpenHandCursor);
-        body->setStyleSheet("QTextEdit { background:#191a1d; color:#f5f5f6; border:1px solid #101114; padding:3px; }");
-        body->viewport()->setAutoFillBackground(false);
-        body->setFocusPolicy(Qt::NoFocus);
-        body->setAcceptRichText(false);
-        body->setFrameShape(QFrame::NoFrame);
-        body->setLineWrapMode(QTextEdit::WidgetWidth);
-        body->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        body->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        body->setMinimumSize(0,0);
-        layout->addWidget(body,1);
         editor=new MarkerBoxEditor(this);
         editor->changed=[this](const MarkerText &text){content.text=text;refreshFields();};
-        editor->done=[this]{body->show();refreshFields();};
         editor->commit=[this](const MarkerText &before,const MarkerText &next){commit(before,next);};
         layout->addWidget(editor,1);
         auto *grip=new MarkerBoxGrip(this);
@@ -165,10 +145,9 @@ public:
         setWindowTitle(label);
     }
     void refreshFields(){
-        const auto text=content.display(fields);
-        if(body->toPlainText()!=text)body->setPlainText(text);
-        const auto time=content.timeRow(fields);
-        const auto header=time.isEmpty()?content.text.name:time;
+        editor->display(content,fields);
+        const auto end=fields.includes("End TC")?content.columns.value("End TC"):QString{};
+        const auto header=end.isEmpty()?QString("Marker"):QString("End  ")+end;
         if(title->text()!=header)title->setText(header);
         title->setToolTip(header);
     }
@@ -182,15 +161,15 @@ public:
         // This is done once, before the box is first shown.
         resize(width,maximumHeight);
         layout()->activate();
-        body->document()->setTextWidth(body->viewport()->width());
-        const int chrome=height()-body->viewport()->height();
-        resize(width,qMin(maximumHeight,chrome+qCeil(body->document()->size().height())));
+        editor->layout()->setGeometry(editor->rect());
+        const int chrome=height()-editor->noteFieldHeight();
+        resize(width,qMin(maximumHeight,chrome+editor->noteHeight()));
     }
     void readOnlyPreview() {
         for(auto *control:findChildren<MarkerBoxControl *>())control->hide();
         setCursor(Qt::ArrowCursor);
         title->unsetCursor();
-        body->viewport()->unsetCursor();
+        editor->readOnlyPreview();
         findChild<QWidget *>("openGateMarkerBoxSize")->hide();
     }
     void attach(QWidget *surface,Placement next,bool floating) {
@@ -232,7 +211,7 @@ protected:
         if(dismissed)dismissed();
     }
     bool eventFilter(QObject *object,QEvent *event) override {
-        if(object!=this && object!=title && (!body || object!=body->viewport()))return false;
+        if(object!=this && object!=title && (!editor || !editor->draggable(object)))return false;
         if(!place && !engaged)return false;
         const auto type=event->type();
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
@@ -240,11 +219,8 @@ protected:
             press.reset();
             dragging=false;
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
-            if(object==body->viewport() && commit) {
-                const bool notes=body->cursorForPosition(static_cast<QMouseEvent *>(event)->pos()).blockNumber()>0;
-                body->hide();
-                editor->start(content.text,notes);
-            } else if(edit)edit();
+            if(commit && editor->start(object,static_cast<QMouseEvent *>(event)->pos(),content.text))return true;
+            if(edit)edit();
             return true;
         }
         if(type!=QEvent::MouseButtonPress && type!=QEvent::MouseMove && type!=QEvent::MouseButtonRelease)return false;
@@ -282,7 +258,6 @@ private:
     QColor color;
     std::optional<ColorPreset> swatch;
     QLabel *title=nullptr;
-    QTextEdit *body=nullptr;
     MarkerBoxEditor *editor=nullptr;
     QToolButton *pin=nullptr;
     QToolButton *above=nullptr;
@@ -297,7 +272,7 @@ public:
         move(next);
         if(!isWindow() && parentWidget())parentWidget()->update(QRegion(old).subtracted(geometry()));
         update();
-        body->viewport()->update();
+        editor->update();
     }
 };
 }

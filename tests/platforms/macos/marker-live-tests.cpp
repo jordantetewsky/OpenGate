@@ -179,8 +179,8 @@ int main(int argc,char **argv) {
     QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
     app.processEvents();
     auto *box=surface.findChild<MarkerBox *>("openGateMarkerBox");
-    assert(box && box->findChild<QLabel *>("openGateMarkerBoxHandle")->text()=="00:00:38:10");
-    assert(box->findChild<QTextEdit *>("openGateMarkerBoxText")->toPlainText()=="testing 12\n"+QString(296,'X'));
+    assert(box && box->findChild<QLineEdit *>("openGateMarkerTime")->text()=="00:00:38:10");
+    assert(box->findChild<QTextEdit *>("openGateMarkerNotes")->toPlainText()==QString(296,'X'));
     assert(box->width()==320 && box->height()>box->fontMetrics().height()*4);
     assert(!QToolTip::isVisible() && !layer.current().markers.first().labelBounds().isEmpty());
     QDialog dialog;

@@ -43,20 +43,13 @@ struct MarkerBoxContent {
         for(const auto &name:columns.keys())if(!result.contains(name))result.append(name);
         return result;
     }
-    QString timeRow(const MarkerBoxFields &selection) const {
-        const auto start=selection.includes("Start TC")?text.time:QString{};
-        const auto end=selection.includes("End TC")?columns.value("End TC"):QString{};
-        return !start.isEmpty() && !end.isEmpty()?start+"  –  "+end:start+end;
-    }
-    QString display(const MarkerBoxFields &selection) const {
-        QStringList lines;
-        if(selection.includes("Name") && !text.name.isEmpty())lines.append(text.name);
-        if(selection.includes("Notes") && !text.notes.isEmpty())lines.append(text.notes);
+    QString additional(const MarkerBoxFields &selection) const {
+        QStringList values;
         for(const auto &name:fields()) {
-            if(name=="Start TC" || name=="End TC" || name=="Name" || name=="Notes")continue;
-            if(selection.includes(name) && !columns.value(name).isEmpty())lines.append(name+"  "+columns.value(name));
+            if(name=="Start TC" || name=="End TC" || name=="Name" || name=="Notes" || name=="Duration")continue;
+            if(selection.includes(name) && !columns.value(name).isEmpty())values.append(name+"  "+columns.value(name));
         }
-        return lines.join('\n');
+        return values.join("   ");
     }
 };
 }

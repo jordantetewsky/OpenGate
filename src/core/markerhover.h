@@ -45,14 +45,19 @@ public:
         if(!current || current->anchor.timeline!=target->anchor.timeline ||
            current->anchor.key()!=target->anchor.key())dismiss();
         else if(!sameMarker(*current)) {
-            const auto oldText=target->text;
-            if(!current->text.time.isEmpty())target->text.time=current->text.time;
-            if(!current->text.name.isEmpty() || !current->text.notes.isEmpty()) {
-                target->text.name=current->text.name;
-                target->text.notes=current->text.notes;
+            // Preserve tooltip-only text across redraws, but take live timing,
+            // geometry and swatches from the new marker projection.
+            const auto previous=target->text;
+            *target=*current;
+            if(target->text.time.isEmpty())target->text.time=previous.time;
+            if(target->text.name.isEmpty() && target->text.notes.isEmpty()) {
+                target->text.name=previous.name;
+                target->text.notes=previous.notes;
             }
-            if(box && !(oldText==target->text))display();
-            target->selected=current->selected;
+            if(box) {
+                display();
+                box->setPaint(layer.boxPaint(*target));
+            }
         }
     }
 protected:
@@ -205,7 +210,7 @@ private:
         const int top=qCeil(bounds.bottom());
         const int width=qMin(320,area.width());
         const int available=area.bottom()-top+1;
-        if(width<156 || available<76)return;
+        if(width<230 || available<112)return;
         previewSize=surface()->size();
         box=session.createBox(surface());
         box->dismissed=[this]{dismiss();};

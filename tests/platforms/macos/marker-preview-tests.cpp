@@ -59,16 +59,17 @@ int main(int argc,char **argv) {
     };
     auto *box=help({110,10});
     assert(box->geometry().topLeft()==QPoint(105,20));
-    auto *text=box->findChild<QTextEdit *>("openGateMarkerBoxText");
-    assert(box->findChild<QLabel *>("openGateMarkerBoxHandle")->text()=="00:00:14:07");
-    assert(text->toPlainText()=="Marker 1\n"+note);
+    auto *text=box->findChild<QTextEdit *>("openGateMarkerNotes");
+    assert(box->findChild<QLineEdit *>("openGateMarkerTime")->text()=="00:00:14:07");
+    assert(text->toPlainText()==note);
+    assert(box->findChild<QLineEdit *>("openGateMarkerName")->text()=="Marker 1");
     assert(box->height()>box->fontMetrics().height()*4);
     assert(text->verticalScrollBar()->maximum()==0);
     const auto first=box->geometry();
     assert(help({118,12})->geometry()==first);
     box=help({410,10});
     assert(box->geometry().topLeft()==QPoint(410,20));
-    assert(box->findChild<QTextEdit *>("openGateMarkerBoxText")->toPlainText()=="Pickup\nLook & listen");
+    assert(box->findChild<QTextEdit *>("openGateMarkerNotes")->toPlainText()=="Look & listen");
     assert(box->height()<first.height());
     QMouseEvent drag(QEvent::MouseMove,QPointF(410,10),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
     QApplication::sendEvent(&surface,&drag);
@@ -82,12 +83,12 @@ int main(int argc,char **argv) {
     box=help({850,10});
     assert(box->geometry().topLeft()==QPoint(530,20));
     assert(box->geometry().bottom()==frame.tracks.bottom());
-    assert(box->findChild<QTextEdit *>("openGateMarkerBoxText")->verticalScrollBar()->maximum()>0);
+    assert(box->findChild<QTextEdit *>("openGateMarkerNotes")->verticalScrollBar()->maximum()>0);
     frame.markers[0].text.notes="Changed";
     layer.present(frame);
     hover.refresh();
     assert(box->isVisible());
-    assert(box->findChild<QTextEdit *>("openGateMarkerBoxText")->toPlainText()=="Marker 1\nChanged");
+    assert(box->findChild<QTextEdit *>("openGateMarkerNotes")->toPlainText()=="Changed");
     frame.markers.clear();
     layer.present(frame);
     hover.refresh();
@@ -114,7 +115,7 @@ int main(int argc,char **argv) {
     app.processEvents();
     QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
     box=surface.findChild<MarkerBox *>("openGateMarkerBox");
-    assert(box && box->findChild<QTextEdit *>("openGateMarkerBoxText")->toPlainText()=="Scene marker\nNative help");
+    assert(box && box->findChild<QTextEdit *>("openGateMarkerNotes")->toPlainText()=="Native help");
     assert(!QToolTip::isVisible());
     point.text=MarkerText::fromTooltip("00:00:14:07\nScene marker\nNative help");
     frame.markers={point};
@@ -165,25 +166,13 @@ int main(int argc,char **argv) {
     session.remove(point.anchor.frame);
     box=help({110,10});
     handle=box->findChild<QLabel *>("openGateMarkerBoxHandle");
-    auto *grab=box->findChild<QTextEdit *>("openGateMarkerBoxText")->viewport();
+    auto *grab=box->findChild<QTextEdit *>("openGateMarkerNotes")->viewport();
     const auto hit=grab->mapToGlobal({5,5});
     const QPoint delta(90,70);
     const auto start=surface.mapFromGlobal(hit);
     QMouseEvent down(QEvent::MouseButtonPress,start,hit,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent move(QEvent::MouseMove,start+delta,hit+delta,Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent up(QEvent::MouseButtonRelease,start+delta,hit+delta,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
-    // An ignored child event bubbles through the box. It must never
-    // be forwarded again or start a selection on the timeline.
-    auto *padding=new QWidget(box);
-    padding->setGeometry(0,0,7,5);
-    padding->show();
-    const auto pad=padding->mapToGlobal({2,2});
-    QMouseEvent padPress(QEvent::MouseButtonPress,surface.mapFromGlobal(pad),pad,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
-    QMouseEvent padRelease(QEvent::MouseButtonRelease,surface.mapFromGlobal(pad),pad,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
-    app.sendEvent(&surface,&padPress);
-    app.sendEvent(&surface,&padRelease);
-    assert(pinned==box && box->isVisible() && session.count()==1);
-    delete padding;
     app.sendEvent(&surface,&down);
     assert(pinned==box && box->isVisible() && handle->geometry()==header);
     app.sendEvent(&surface,&move);
@@ -203,12 +192,32 @@ int main(int argc,char **argv) {
     assert(pinned->pos()==QPoint(228,90));
     MarkerAnchor edited;
     session.edit=[&](MarkerAnchor owner){edited=owner;};
-    auto *body=pinned->findChild<QTextEdit *>("openGateMarkerBoxText");
+    auto *body=pinned->findChild<QTextEdit *>("openGateMarkerNotes");
     QMouseEvent edit(QEvent::MouseButtonDblClick,{5,5},body->mapToGlobal({5,5}),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     app.sendEvent(body->viewport(),&edit);
     assert(edited.key()==point.anchor.key());
     session.remove(point.anchor.frame);
     assert(session.empty() && !pinned->isVisible());
+    box=help({110,10});
+    // An ignored child event bubbles through the box. It must never
+    // be forwarded again or start a selection on the timeline.
+    auto *padding=new QWidget(box);
+    padding->setGeometry(0,0,7,5);
+    padding->show();
+    const auto pad=padding->mapToGlobal({2,2});
+    QMouseEvent padPress(QEvent::MouseButtonPress,surface.mapFromGlobal(pad),pad,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent padRelease(QEvent::MouseButtonRelease,surface.mapFromGlobal(pad),pad,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    // Repeated ignored presses must not bounce between the child and the
+    // box, even when the native input router is installed on the surface.
+    forwarded=0;
+    for(int i=0;i<128;++i) {
+        app.sendEvent(&surface,&padPress);
+        app.sendEvent(&surface,&padRelease);
+    }
+    assert(forwarded==0);
+    assert(pinned==box && box->isVisible() && session.count()==1);
+    delete padding;
+    session.remove(point.anchor.frame);
     // A click through the actual preview is also a direct entry point.
     box=help({110,10});
     auto *clock=box->findChildren<MarkerBoxControl *>().at(1);
@@ -220,7 +229,7 @@ int main(int argc,char **argv) {
     app.sendEvent(&surface,&click);
     app.sendEvent(&surface,&lift);
     assert(session.count()==1 && pinned==box && box->isVisible() && clock->isChecked());
-    assert(pinned->findChild<QLabel *>("openGateMarkerBoxHandle")->text()=="00:00:14:07");
+    assert(pinned->findChild<QLineEdit *>("openGateMarkerTime")->text()=="00:00:14:07");
     session.remove(point.anchor.frame);
     box=help({110,10});
     QPointer<MarkerBox> transient=box;
