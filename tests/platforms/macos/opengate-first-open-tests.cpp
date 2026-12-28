@@ -83,8 +83,8 @@ int main(int argc,char **argv){
  auto showEdit=showPage->addAction("Edit");
  showEdit->setObjectName("workspaceShowPageEdit");
  showEdit->setCheckable(true);
- // Simulate Resolve restoring its own Edit preference before OpenGate attaches.
- showEdit->setChecked(!restart);
+ // Resolve starts with the native defaults even after a hidden page was saved.
+ showEdit->setChecked(true);
  showPage->addAction("Fusion");
  auto edit=footer->findChild<QPushButton *>("buttonConformPanel");
  edit->setCheckable(true);
@@ -374,6 +374,7 @@ int main(int argc,char **argv){
   settle();
   toggle=showPage->findChild<QAction *>("openGateShowEditPage");
   check(toggle && showPage->actions().value(1)==toggle,"restored menu has the current visibility action");
+  check(!showEdit->isChecked() && edit->isHidden(),"the original menu reflects the choice made in its replacement");
   if(!toggle)return 1;
   toggle->trigger();
   if(destination)destination->trigger();
@@ -425,7 +426,7 @@ int main(int argc,char **argv){
   settle(1800);
   check(page->isVisible() && binding->active() && key->isChecked(),"key enters Edit from another page");
   toggle->trigger();settle();
-  showEdit->trigger();settle();
+  if(showEdit->isChecked()){showEdit->trigger();settle();}
   check(edit->isHidden() && key->isHidden() && binding->active(),"both hidden before restart");
   QProcess child;
   child.setProgram(app.applicationFilePath());

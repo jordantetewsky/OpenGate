@@ -98,6 +98,11 @@ public:
         clipDrag->setObjectName("trackpadAssignClipDrag");
         clipDrag->setToolTip(tr("Drag a clip horizontally. Hold the vertical drag key to change tracks, then release it to move horizontally again."));
         contextRow->addWidget(clipDrag);
+        clearGesture=new QPushButton(tr("Clear gesture"),this);
+        clearGesture->setObjectName("trackpadClearGesture");
+        clearGesture->setToolTip(tr("Clear this movement and modifier across all panels on this page."));
+        contextRow->addWidget(clearGesture);
+        connect(clearGesture,&QPushButton::clicked,this,[this]{save({{"type","none"}},true);});
         dragKey=new TrackpadDragKey(selector);
         dragKey->setToolTip(tr("During Drag Clips, hold this key to move between tracks. Release it to move left or right."));
         fingerRow->addWidget(new QLabel(tr("Hold during a clip drag to change tracks"),selector));
@@ -112,6 +117,17 @@ public:
         table->viewport()->installEventFilter(this);table->setRootIsDecorated(false);table->setAlternatingRowColors(true);table->header()->setSectionResizeMode(0,QHeaderView::Stretch);table->header()->setSectionResizeMode(1,QHeaderView::Stretch);
         for(int i=0;i<panelIds.size();++i)new QTreeWidgetItem(table,{panelLabels[i],{}});
         layout->addWidget(table,1);
+        table->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(table,&QTreeWidget::customContextMenuRequested,this,[this](QPoint at){
+            auto *row=table->itemAt(at);
+            if(!row || selected<0 || row==table->topLevelItem(0))return;
+            table->setCurrentItem(row);
+            QMenu menu(this);
+            menu.setProperty("unboundOwnMenu",true);
+            menu.addAction(tr("Clear in %1 only").arg(panel->currentText()),this,[this]{save({{"type","none"}});});
+            menu.addAction(tr("Use Application assignment"),this,[this]{save({});});
+            menu.exec(table->viewport()->mapToGlobal(at));
+        });
         status=new QLabel(this);status->setWordWrap(true);layout->addWidget(status);
         connect(table,&QTreeWidget::itemClicked,this,[this](QTreeWidgetItem *,int){arm(true);});
         connect(table,&QTreeWidget::itemDoubleClicked,this,[this](QTreeWidgetItem *row,int column){
@@ -132,7 +148,7 @@ public:
         browser->assignRequested=[this]{assignSelected();};browser->catalogChanged=[this]{refresh();arm(true);};refresh();
     }}
     bool hasSelectedGesture() const{return selected>=0;}
-    void resetSelectedGesture(){save({});}
+    void resetSelectedGesture(){save({},true);}
     bool bindNativeCommands(){const bool bound=browser && editor && browser->bind(editor);arm(true);return bound;}
     std::function<void()> changed;
     std::function<void(QString,QString,int)> previewChanged;
@@ -140,7 +156,7 @@ private:
     std::shared_ptr<TrackpadProfileDraft> draft;QPointer<QWidget> editor;QPointer<NativeCommandBrowser> browser;
     QWidget *selector;QGridLayout *directionGrid=nullptr;QComboBox *fingers,*page,*panel,*context;QLabel *heading,*status;QStringList directionLabels;QTreeWidget *table=nullptr;
     QList<QPushButton *> directions,modifiers;QPushButton *mouseDrag=nullptr;
-    QPushButton *clipDrag=nullptr;
+    QPushButton *clipDrag=nullptr,*clearGesture=nullptr;
     QPushButton *plain=nullptr;
     TrackpadDragKey *dragKey=nullptr;
     TrackpadDragSummary *dragSummary=nullptr;
@@ -290,11 +306,6 @@ private:
         if(type=="trim-out")return tr("Trim Out");
         return TrackpadGestureBindings::commandDisplayLabel(binding);
     }
-    bool ownsBinding(int index,const QString &direction) const {
-        if(!draft)return false;
-        if(!(combined()?TrackpadGestureBindings::pairedBinding(draft->value.bindings,count(),scope(index),direction):TrackpadGestureBindings::explicitBinding(draft->value.bindings,count(),scope(index),direction)).isEmpty())return true;
-        return panel->itemData(index)=="any" && layer()=="default" && page->currentData()=="edit";
-    }
     void updateModifierLayer(){refresh();arm(true);}
     void selectDirection(int index) {
         selected=index;
@@ -319,6 +330,7 @@ private:
                                  draft->value.verticalDragKey,dragKey->text());
         else dragSummary->hide();
         if(mouseDrag){mouseDrag->setEnabled(page->currentData()=="edit" && panel->currentData()=="timeline" && (combined() || mode()==TrackpadPhysics::Mode::Linear));mouseDrag->setText(mouseDragAssigned()?tr("Remove Mouse Drag"):tr("Assign Mouse Drag"));}
+        clearGesture->setEnabled(draft && selected>=0);
         if(clipDrag) {
             const bool vertical=gesture()=="up" || gesture()=="down";
             clipDrag->setEnabled(draft && selected>=0 && page->currentData()=="edit" && mode()!=TrackpadPhysics::Mode::Off);
@@ -356,9 +368,8 @@ private:
             directions[i]->setToolTip(assignmentLabel(direction)+"\n"+name+"\n"+sourceLabel(source)+(explanation.isEmpty()?QString():"\n"+explanation));
             directions[i]->setFixedHeight(explanation.isEmpty()?38:54);
             const auto timeline=effective(timelineIndex(),direction);
-            const auto contextName=target==0 && page->currentData()=="edit" &&
-                TrackpadGestureBindings::clipDragDirections().contains(direction) && timeline!=effective(target,direction)
-                ?tr("Application · %1\nTimeline · %2").arg(name,label(timeline)):name;
+            const auto contextName=target==0 && page->currentData()=="edit" && timeline!=effective(target,direction)
+                ?tr("Timeline · %1\nApplication · %2").arg(label(timeline),name):name;
             if(contextName!=name)directions[i]->setFixedHeight(explanation.isEmpty()?54:68);
             directions[i]->setText(directionLabels[i]+"\n"+contextName+(explanation.isEmpty()?QString():"\n"+explanation));
         }
@@ -367,7 +378,7 @@ private:
             for(const auto &direction:TrackpadGestureBindings::gestures()) {
                 if(!visibleDirection(TrackpadGestureBindings::gestures().indexOf(direction)))continue;
                 const auto id=bindingId(effective(panel->currentIndex(),direction));
-                if(!id.isEmpty() && ownsBinding(panel->currentIndex(),direction))labels[id].append(assignmentLabel(direction));
+                if(!id.isEmpty())labels[id].append(assignmentLabel(direction));
             }
             browser->setAssignments(std::move(labels));
         }
@@ -394,8 +405,10 @@ private:
     void removeAssignment(const QString &id,const QString &label) {
         if(!draft || selected<0)return;
         const auto directions=TrackpadGestureBindings::gestures();
-        for(int i=0;i<directions.size();++i)if(visibleDirection(i) && ownsBinding(panel->currentIndex(),directions[i]) && assignmentLabel(directions[i])==label && bindingId(effective(panel->currentIndex(),directions[i]))==id){
-            if(selected!=i)selectDirection(i);save({{"type","none"}});return;
+        for(int i=0;i<directions.size();++i)if(visibleDirection(i) && assignmentLabel(directions[i])==label && bindingId(effective(panel->currentIndex(),directions[i]))==id){
+            if(selected!=i)selectDirection(i);
+            save({{"type","none"}},true);
+            return;
         }
     }
     void arm(bool reveal=false){if(browser){if(selected<0){browser->cancelChoosing();browser->clearCommandSelection();}else {
@@ -441,9 +454,12 @@ private:
         save({{"type","command"},{"id",id},{"label",browser->commandLabel(id)},
               {"repeat",TrackpadGestureBindings::navigationCommand(id)}});
     }
-    void save(const QJsonObject &binding){
+    void save(const QJsonObject &binding,bool allPanels=false){
         if(!draft || selected<0)return;
-        if(combined())TrackpadGestureBindings::assignPair(draft->value.bindings,count(),scope(panel->currentIndex()),gesture(),binding);
+        if(allPanels || panel->currentData()=="any")
+            TrackpadGestureBindings::assignAcrossPanels(draft->value.bindings,count(),page->currentData().toString(),
+                                                        layer(),gesture(),combined(),binding);
+        else if(combined())TrackpadGestureBindings::assignPair(draft->value.bindings,count(),scope(panel->currentIndex()),gesture(),binding);
         else TrackpadGestureBindings::assign(draft->value.bindings,count(),scope(panel->currentIndex()),gesture(),binding);
         draft->changed();status->setText(tr("Assignment changed. Save to apply."));refresh();arm();if(changed)changed();
     }

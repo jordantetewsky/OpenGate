@@ -36,7 +36,10 @@ static void removeChip(QTreeView *view,const QModelIndex &command,const QString 
     const auto chip=command.sibling(command.row(),1);assert(chip.data(DeviceCommandProjection::AssignmentLabelsRole).toStringList().contains(label));
     for(auto parent=chip.parent();parent.isValid();parent=parent.parent())view->expand(parent);
     view->scrollTo(chip);settle();const auto rect=view->visualRect(chip);
-    const auto point=QPoint(rect.left()+view->fontMetrics().horizontalAdvance(label)+20,rect.center().y());
+    const auto point=QPoint(qMin(rect.right()-34,rect.left()+view->fontMetrics().horizontalAdvance(label)+20),rect.center().y());
+    if(!view->viewport()->rect().contains(point))
+        std::fprintf(stderr,"assignment %s at %d,%d in %dx%d\n",qPrintable(label),point.x(),point.y(),
+                     view->viewport()->width(),view->viewport()->height());
     assert(view->viewport()->rect().contains(point));
     QMouseEvent press(QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QMouseEvent release(QEvent::MouseButtonRelease,point,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
@@ -97,10 +100,25 @@ int main(int argc,char **argv){
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"shift+selected","clockwise")["type"]=="audio-level");
     // Explicit panel selection remains stable when selecting a direction.
     auto *table=trackpad.findChild<QTreeWidget *>("trackpadActiveGestureAssignments");assert(table);
+    // A single clear must remove the effective timeline override as well as
+    // the Application command without disturbing another movement.
+    auto *clear=trackpad.findChild<QPushButton *>("trackpadClearGesture");
+    assert(clear);
+    auto *down=trackpad.findChild<QPushButton *>("trackpadAssignment_down");
+    down->click();choose(browser,"audio level","Audio Level");save->click();
+    table->setCurrentItem(table->topLevelItem(1));
+    choose(browser,"split","Split Clips");save->click();
+    table->setCurrentItem(table->topLevelItem(0));
+    assert(TrackpadGestureBindings::resolve(prefs->value().bindings,3,"edit:timeline:shift+selected","down")["id"]=="fixture.0");
+    assert(down->text().contains("Timeline") && down->text().contains(table->topLevelItem(1)->text(1)));
+    clear->click();save->click();
+    assert(TrackpadGestureBindings::resolve(prefs->value().bindings,3,"edit:timeline:shift+selected","down")["type"]=="none");
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"edit:timeline:shift+selected","down").isEmpty());
+    assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"shift+selected","clockwise")["type"]=="audio-level");
     table->setCurrentItem(table->topLevelItem(1));up->click();choose(browser,"audio level","Audio Level");save->click();
     assert(TrackpadGestureBindings::explicitBinding(prefs->value().bindings,3,"edit:timeline:shift+selected","up")["type"]=="audio-level");
     up->click();table->setCurrentItem(table->topLevelItem(0));up->click();settle();
-    assert(table->currentItem()==table->topLevelItem(0) && !up->text().contains("Audio Level"));
+    assert(table->currentItem()==table->topLevelItem(0) && up->text().contains("Timeline · Audio Level"));
     table->setCurrentItem(table->topLevelItem(1));settle();
     assert(up->text().contains("Audio Level") && browser->selectedCommand()=="speed-editor.native.audio-level");
     assert(table->currentItem()->text(2)=="Timeline · ⇧ Shift · Any selected clips");

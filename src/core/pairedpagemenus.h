@@ -12,6 +12,7 @@ class PairedPageMenus : public QObject {
 public:
     std::function<void(QMenu &,QAction *,bool)> insert;
     std::function<void(QAction *)> nativeVisibility;
+    std::function<void(QMenu &)> visibilityMenu;
     void attach(QWidget *window) {
         if(root==window)return;
         root=window;
@@ -74,6 +75,7 @@ private:
         populate(*menu,visibility);
     }
     void populate(QMenu &menu,bool visibility) {
+        if(visibility && visibilityMenu)visibilityMenu(menu);
         const auto actions=menu.actions();
         for(int i=0;i<actions.size();++i) {
             if(label(actions[i]->text())!="Edit" && !(visibility && actions[i]->objectName()=="workspaceShowPageEdit"))continue;

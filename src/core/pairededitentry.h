@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "atomicjsonfile.h"
-#include "settingsprofile.h"
 #include "pairedpagemenus.h"
+#include "pagenavigationchoices.h"
 #include <QAbstractButton>
 #include <QBoxLayout>
 #include <QMenu>
@@ -146,14 +145,11 @@ public:
         sync();
     }
     void loadPreference() {
-        const auto workspace=qEnvironmentVariable("UNBOUND_WORKSPACE_FILE");
-        preference=workspace.isEmpty() ? settingsProfilePath("PageNavigation.json")
-                                       : QFileInfo(workspace).dir().filePath("PageNavigation.json");
-        QFile file(preference);
-        if (file.open(QIODevice::ReadOnly))
-            visible=QJsonDocument::fromJson(file.readAll()).object()["show_opengate"].toBool(true);
+        choices.load();
+        visible=choices.openGate();
     }
     void abandonForQuit() {
+        choices.detach();
         menus.detach();
         if(nativeVisibility)disconnect(nativeVisibility,nullptr,this,nullptr);
         nativeVisibility=nullptr;
@@ -169,6 +165,7 @@ public:
         pending=false;
     }
     void detach() {
+        choices.detach();
         menus.detach();
         if(nativeVisibility)disconnect(nativeVisibility,nullptr,this,nullptr);
         nativeVisibility=nullptr;
@@ -186,7 +183,10 @@ public:
         edit=nullptr;
         pending=false;
     }
-    void menuChanged(QObject *object,QEvent::Type type){menus.changed(object,type);}
+    void menuChanged(QObject *object,QEvent::Type type){
+        if(type==QEvent::Show)choices.showing(qobject_cast<QAbstractButton *>(object));
+        menus.changed(object,type);
+    }
     void refresh(QWidget *main, QWidget *footer) {
         if (!main || !footer || !onEdit || !managed) return;
         auto *button=footer->findChild<QAbstractButton *>("buttonConformPanel");
@@ -214,6 +214,7 @@ public:
             });
         }
         menus.insert=[this](QMenu &menu,QAction *before,bool show){insertPage(menu,before,show);};
+        menus.visibilityMenu=[this,surface=QPointer<QWidget>(footer)](QMenu &menu){choices.bind(surface,menu);};
         menus.nativeVisibility=[this](QAction *action){
             if(!action->isCheckable())return;
             if(action==nativeVisibility){sync();return;}
@@ -242,11 +243,7 @@ private:
                 connect(action,&QAction::toggled,this,[this](bool enabled) {
                     visible=enabled;
                     sync();
-                    if (!preference.isEmpty()) {
-                        QDir().mkpath(QFileInfo(preference).absolutePath());
-                        if (!AtomicJsonFile::write(preference,{{"show_opengate",visible}}))
-                            qWarning("OpenGate could not save the page navigation preference.");
-                    }
+                    choices.openGate(visible);
                 });
             } else connect(action,&QAction::triggered,this,&PairedEditEntry::enter);
         }
@@ -273,7 +270,7 @@ private:
         }
         key->setChecked(active);
     }
-    QString preference;
+    PageNavigationChoices choices;
     QPointer<InactiveEditAppearance> appearance;
     QPointer<QAbstractButton> edit;
     QPointer<OpenGateEditButton> key;

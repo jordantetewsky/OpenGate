@@ -154,6 +154,28 @@ public:
         const auto rotation=rotationDirection(horizontalDirection(gesture));
         if(rotation!=horizontalDirection(gesture))assign(bindings,fingers,scope,rotation,value);
     }
+    // One gesture across panels. An explicit "none" also blocks the built-in
+    // jog and any fallback from a less specific selection or modifier.
+    static void assignAcrossPanels(QJsonObject &bindings,int fingers,const QString &page,
+                                   const QString &layer,const QString &gesture,bool combined,
+                                   const QJsonObject &value) {
+        const auto write=[&](const QString &scope,const QJsonObject &binding) {
+            if(combined)assignPair(bindings,fingers,scope,gesture,binding);
+            else assign(bindings,fingers,scope,gesture,binding);
+        };
+        const auto scopes=bindings[group(fingers)].toObject().keys();
+        for(const auto &scope:scopes) {
+            const auto parts=scope.split(':');
+            if((parts.size()==3?parts.first():QString("edit"))!=page)continue;
+            const auto context=parts.last();
+            auto keys=context.split('+');
+            if(selectionLayer(keys.last()))keys.removeLast();
+            const auto modifier=keys.isEmpty()?QString("default"):keys.join('+');
+            if(context==layer || (modifier==layer && !selectionLayer(layer.split('+').last())))
+                write(scope,{});
+        }
+        write(contextKey(page,"any",layer),value);
+    }
     static bool valid(const QJsonObject &bindings) {
         for(auto finger=bindings.begin();finger!=bindings.end();++finger) {
             if((finger.key()!="three" && finger.key()!="four") || !finger.value().isObject())return false;
