@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboardheldjogcapture.h"
+#include "../../core/gesturespeed.h"
 #include "speededitornativeoperation.h"
 #include "../../core/keyboardheldeditsession.h"
 #include "../../core/diagnostics.h"
@@ -24,10 +25,12 @@ public:
     }
     ~KeyboardHeldEditAdapter() override {finish(false);}
     bool active() const{return session.pending();}
-    bool usesGestureSpeed() const {
+    GestureSpeed::Action gestureSpeedAction() const {
         using Native=MacSpeedEditorNativeOperation::Operation;
         const auto op=session.currentOperation();
-        return op==Native::Roll || op==Native::TrimIn || op==Native::TrimOut || op==Native::Move;
+        if(op==Native::Move)return GestureSpeed::Action::Drag;
+        if(op==Native::Roll || op==Native::TrimIn || op==Native::TrimOut)return GestureSpeed::Action::Jog;
+        return GestureSpeed::Action::None;
     }
     QString begin(Operation operation) {
         if(active())return "A held edit is already active.";

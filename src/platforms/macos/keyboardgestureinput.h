@@ -32,7 +32,7 @@ public:
     MarkerKeyHold markers;
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
-    std::function<int()> gestureSpeedRow;
+    std::function<GestureSpeed::Action()> gestureSpeedAction;
     using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
@@ -81,16 +81,16 @@ public:
     }
 protected:
     bool eventFilter(QObject *receiver,QEvent *event) override {
-        if(replaying || (!gestureSpeedRow && !markers.shortcut && doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
+        if(replaying || (!gestureSpeedAction && !markers.shortcut && doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
         auto *keyEvent=static_cast<QKeyEvent *>(event);
-        if(gestureSpeedRow && !replayingChord) {
-            const int row=gestureSpeedRow();
-            if((type==QEvent::KeyRelease || row) &&
+        if(gestureSpeedAction && !replayingChord) {
+            const auto action=gestureSpeedAction();
+            if((type==QEvent::KeyRelease || action!=GestureSpeed::Action::None) &&
                speedKeys.handle(*keyEvent,
-                   row && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
-                   eligible(qobject_cast<QWidget *>(receiver))?row:0,preset))return true;
+                   action!=GestureSpeed::Action::None && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
+                   eligible(qobject_cast<QWidget *>(receiver))?action:GestureSpeed::Action::None,preset))return true;
         }
         if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
         if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {

@@ -15,8 +15,8 @@ public:
         grid->setContentsMargins(0,0,0,0);
         grid->setSpacing(4);
         for(int row=0;row<2;++row) {
-            const int fingers=row+3;
-            const auto title=row?tr("4-finger Drag"):tr("3-finger Jog");
+            const auto action=row?GestureSpeed::Action::Drag:GestureSpeed::Action::Jog;
+            const auto title=row?tr("Clip Drag"):tr("Timeline Jog");
             labels[row]=new QLabel(title,this);
             grid->addWidget(labels[row],row,0);
             auto *group=new QButtonGroup(this);
@@ -24,24 +24,24 @@ public:
                 const auto mode=GestureSpeed::Mode(column);
                 auto *key=new Key(this);
                 key->setText(GestureSpeed::label(mode));
-                key->setObjectName("openGateSpeed"+QString::number(fingers)+key->text());
+                key->setObjectName("openGateSpeed"+QString(row?"Drag":"Jog")+key->text());
                 key->setAccessibleName(title+" "+key->text());
                 key->setToolTip(tr("%1 · %2×").arg(title).arg(mode==GestureSpeed::Mode::Fine?.25:
                     mode==GestureSpeed::Mode::Normal?1.:row?1.5:2.));
                 group->addButton(key,column);
                 keys[row][column]=key;
                 grid->addWidget(key,row,column+1);
-                connect(key,&QAbstractButton::clicked,this,[fingers,mode]{GestureSpeed::session().select(fingers,mode);});
+                connect(key,&QAbstractButton::clicked,this,[action,mode]{GestureSpeed::session().select(action,mode);});
             }
         }
         GestureSpeed::session().observe(this,[this]{sync();});
         sync();
     }
-    void highlight(int fingers) {
-        if(active==fingers)return;
-        active=fingers;
+    void highlight(GestureSpeed::Action action) {
+        if(active==action)return;
+        active=action;
         for(int row=0;row<2;++row)
-            labels[row]->setStyleSheet(fingers==row+3?"color:#eeeeee":"color:#96989b");
+            labels[row]->setStyleSheet(int(action)==row+1?"color:#eeeeee":"color:#96989b");
     }
 private:
     class Key : public QAbstractButton {
@@ -71,9 +71,9 @@ private:
     };
     QLabel *labels[2]{};
     Key *keys[2][3]{};
-    int active=-1;
+    GestureSpeed::Action active=GestureSpeed::Action::None;
     void sync() {
-        for(int row=0;row<2;++row)keys[row][int(GestureSpeed::session().mode(row+3))]->setChecked(true);
+        for(int row=0;row<2;++row)keys[row][int(GestureSpeed::session().mode(row?GestureSpeed::Action::Drag:GestureSpeed::Action::Jog))]->setChecked(true);
     }
 };
 }

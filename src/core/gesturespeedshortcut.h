@@ -43,21 +43,21 @@ public:
         presets=next;
         return true;
     }
-    bool handle(QKeyEvent &event,int row,const QString &preset) {
+    bool handle(QKeyEvent &event,GestureSpeed::Action action,const QString &preset) {
         const auto code=event.key();
         if(claimed && code==claimed) {
             if(event.type()==QEvent::KeyRelease && !event.isAutoRepeat())claimed=0;
             event.accept();
             return true;
         }
-        if((row!=3 && row!=4) || event.type()==QEvent::KeyRelease || preset.isEmpty())return false;
+        if(action==GestureSpeed::Action::None || event.type()==QEvent::KeyRelease || preset.isEmpty())return false;
         const auto binding=key(preset);
         if(binding.isEmpty() || !valid(binding) || (binding[0]&~int(Qt::KeyboardModifierMask))!=code)return false;
         const int modifiers=binding[0]&int(Qt::KeyboardModifierMask);
         if(modifiers!=int(event.modifiers()))return false;
         if(event.type()==QEvent::KeyPress && !event.isAutoRepeat()) {
             claimed=code;
-            GestureSpeed::session().cycle(row);
+            GestureSpeed::session().cycle(action);
         }
         event.accept();
         return true;

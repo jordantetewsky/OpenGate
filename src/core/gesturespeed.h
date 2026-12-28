@@ -10,6 +10,7 @@ namespace Unbound {
 // A gesture owns its remainder, never the next gesture or the physical dial.
 class GestureSpeed {
 public:
+    enum class Action { None, Jog, Drag };
     enum class Mode { Fine, Normal, Fast };
     static GestureSpeed &session() {
         static GestureSpeed value;
@@ -18,21 +19,22 @@ public:
     static QString label(Mode mode) {
         return mode==Mode::Fine?"Fine":mode==Mode::Normal?"Normal":"Fast";
     }
-    Mode mode(int fingers) const {return modes[fingers==4];}
-    double factor(int fingers) const {
-        const auto rate=mode(fingers);
+    Mode mode(Action action) const {return modes[action==Action::Drag];}
+    double factor(Action action) const {
+        if(action==Action::None)return 1.;
+        const auto rate=mode(action);
         if(rate==Mode::Fine)return .25;
         if(rate==Mode::Normal)return 1.;
-        return fingers==3?2.:1.5;
+        return action==Action::Jog?2.:1.5;
     }
-    void select(int fingers,Mode rate) {
-        if((fingers!=3 && fingers!=4) || mode(fingers)==rate)return;
-        modes[fingers==4]=rate;
-        ++revision[fingers==4];
+    void select(Action action,Mode rate) {
+        if(action==Action::None || mode(action)==rate)return;
+        modes[action==Action::Drag]=rate;
+        ++revision[action==Action::Drag];
         if(observer && changed)changed();
     }
-    void cycle(int fingers) {
-        if(fingers==3 || fingers==4)select(fingers,Mode((int(mode(fingers))+1)%3));
+    void cycle(Action action) {
+        if(action!=Action::None)select(action,Mode((int(mode(action))+1)%3));
     }
     void observe(QObject *owner,std::function<void()> callback) {
         observer=owner;
@@ -40,19 +42,19 @@ public:
     }
     class Motion {
     public:
-        void reset() {row=0;remainder=0;}
-        int active() const {return row;}
-        double use(int fingers) {
+        void reset() {row=Action::None;remainder=0;}
+        Action active() const {return row;}
+        double use(Action action) {
             const auto &rates=session();
-            if(row!=fingers || revision!=rates.revision[fingers==4]) {
+            if(row!=action || revision!=rates.revision[action==Action::Drag]) {
                 remainder=0;
-                row=fingers;
-                revision=rates.revision[fingers==4];
+                row=action;
+                revision=rates.revision[action==Action::Drag];
             }
-            return rates.factor(fingers);
+            return rates.factor(action);
         }
-        int scale(int fingers,int delta) {
-            const auto multiplier=use(fingers);
+        int scale(Action action,int delta) {
+            const auto multiplier=use(action);
             if(multiplier==1.)return delta;
             if(remainder*delta<0)remainder=0;
             const auto total=delta*multiplier+remainder;
@@ -61,7 +63,7 @@ public:
             return steps;
         }
     private:
-        int row=0;
+        Action row=Action::None;
         unsigned revision=0;
         double remainder=0;
     };

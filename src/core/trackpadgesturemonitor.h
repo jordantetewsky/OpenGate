@@ -62,7 +62,7 @@ protected:
             }
             const bool pinch=next.fingers==2 && next.magnification!=0;
             if(pinch && !frame.magnification){trails={};angle=0;}
-            speeds->highlight(next.speedRow);
+            speeds->highlight(next.speedAction);
             frame=next;if(!frame.fingers)trails={};const bool jog=actionName.contains("jog") || actionName.contains("scrub");
             angle+=next.delta*(jog?6.283185307179586/32.:.06);
             if(jog && next.delta)clickPulse=true;
@@ -83,7 +83,7 @@ protected:
         update();
     }
     void hideEvent(QHideEvent *) override {
-        if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};speeds->highlight(0);
+        if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};speeds->highlight(GestureSpeed::Action::None);
     }
     void resizeEvent(QResizeEvent *event) override {
         sticky->setGeometry(10,height()-25,width()-20,22);

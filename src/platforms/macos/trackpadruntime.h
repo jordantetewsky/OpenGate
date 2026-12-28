@@ -38,10 +38,10 @@ public:
         QTimer::singleShot(0,this,[this]{refresh();});
     }
     std::function<bool()> heldEditActive;
-    std::function<bool()> heldEditUsesSpeed;
-    int gestureSpeedRow() const {
-        if(!contactCount || blockedUntilLift || mouseDrag.vertical() || !gestureRouted)return 0;
-        if(heldGesture && (!heldEditActive || !heldEditActive()))return 0;
+    std::function<GestureSpeed::Action()> heldEditSpeed;
+    GestureSpeed::Action gestureSpeedAction() const {
+        if(!contactCount || blockedUntilLift || mouseDrag.vertical() || !gestureRouted)return GestureSpeed::Action::None;
+        if(heldGesture && (!heldEditActive || !heldEditActive()))return GestureSpeed::Action::None;
         return speed.active();
     }
     std::function<bool(int)> heldEditMotion;
@@ -288,7 +288,7 @@ private:
             }
             if(mouseDrag.active() && sameContacts) {
                 const bool circular=physics.axis()==TrackpadPhysics::Axis::Circular;
-                const auto factor=mouseDrag.horizontalClip()?speed.use(contactCount):1.;
+                const auto factor=mouseDrag.horizontalClip()?speed.use(GestureSpeed::Action::Drag):1.;
                 const auto motion=mouseDrag.sample(sample.x-before.x,sample.y-before.y,delta,circular,linearSensitivity,factor);
                 if(TrackpadMonitorFeed::observed()) {
                     const auto movement=mouseDrag.vertical()?-motion.y():motion.x();
@@ -299,7 +299,7 @@ private:
                 if(sample.fingers)monitorCoasting=false;
                 const bool ordinaryJog=monitorAction=="Timeline Jog";
                 TrackpadMonitorFeed::Frame frame{sample.x,sample.y,sample.fingers,ordinaryJog || blockedUntilLift || !dragFailure.isEmpty()?0:delta,page,monitorAction,sample.monitorPoints,sample.monitorCount,monitorDirection};
-                frame.speedRow=gestureSpeedRow();
+                frame.speedAction=gestureSpeedAction();
                 frame.navigationStep = navigationStep;
                 frame.bindingSource=bindingSource;
                 frame.failure=dragFailure;
@@ -391,7 +391,7 @@ private:
         const auto sample=hardware.monitorSample();
         const bool coasting=contactCount==0 && physics.moving();
         TrackpadMonitorFeed::Frame frame{sample.x,sample.y,contactCount,delivered,gesturePage,"Timeline Jog",sample.monitorPoints,sample.fingers==contactCount?sample.monitorCount:0,monitorDirection};
-        frame.speedRow=gestureSpeedRow();
+        frame.speedAction=gestureSpeedAction();
         frame.coasting=coasting;monitorCoasting=coasting;TrackpadMonitorFeed::publish(frame);
     }
     bool route(int delta,double now) {
@@ -412,7 +412,8 @@ private:
             if(TrackpadMonitorFeed::observed())monitorAction="Held edit";
             heldGesture=true;
             pendingCommand.clear();
-            if(heldEditUsesSpeed && heldEditUsesSpeed())delta=speed.scale(contactCount,delta);
+            const auto action=heldEditSpeed?heldEditSpeed():GestureSpeed::Action::None;
+            if(action!=GestureSpeed::Action::None)delta=speed.scale(action,delta);
             else speed.reset();
             accumulate(pending,delta);
             return false;
@@ -445,7 +446,7 @@ private:
                 dragFailed(error);
                 return false;
             }
-            if(mouseDrag.horizontalClip())speed.use(contactCount);
+            if(mouseDrag.horizontalClip())speed.use(GestureSpeed::Action::Drag);
             else speed.reset();
             recordDelivery(now,action.label,drag->conversion?delta*drag->conversion:delta);
             // Give the drag first refusal on its hold key before keyboard chords.
@@ -461,7 +462,7 @@ private:
             activeOperation=operation;pending=0;pendingCommand.clear();continuousGesture=true;
             const auto steps=positive?std::abs(delta):-std::abs(delta);
             if(horizontal && operation!=Operation::AudioLevel)
-                accumulate(pendingContinuous,speed.scale(contactCount,steps));
+                accumulate(pendingContinuous,speed.scale(operation==Operation::Move?GestureSpeed::Action::Drag:GestureSpeed::Action::Jog,steps));
             else {
                 speed.reset();
                 accumulate(pendingContinuous,steps);
@@ -475,8 +476,8 @@ private:
         return false;
     }
     void queueJog(int delta,bool eligible) {
-        if(eligible && (contactCount || speed.active()))
-            delta=speed.scale(contactCount?contactCount:speed.active(),delta);
+        if(eligible && (contactCount || speed.active()==GestureSpeed::Action::Jog))
+            delta=speed.scale(GestureSpeed::Action::Jog,delta);
         else speed.reset();
         accumulate(pending,delta);
     }

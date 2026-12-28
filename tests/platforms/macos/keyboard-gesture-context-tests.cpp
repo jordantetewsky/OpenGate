@@ -41,10 +41,11 @@ int main(int argc,char **argv) {
     Unbound::KeyboardHeldEditAdapter adapter([]{return QString();},nullptr);
     Unbound::GestureSpeedShortcut speedKeys(directory.filePath("speed.json"));
     assert(speedKeys.save("Editing",QKeySequence(Qt::Key_B)));
-    int speedRow=0;
+    using Action=Unbound::GestureSpeed::Action;
+    auto speedAction=Action::None;
     Unbound::KeyboardGestureInput input([]{return QString("Editing");},doubles,holds,adapter,nullptr,
         [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;},&chords,speedKeys);
-    input.gestureSpeedRow=[&]{return speedRow;};
+    input.gestureSpeedAction=[&]{return speedAction;};
     main.show();QApplication::setActiveWindow(&main);clips.setFocus();app.processEvents();input.refresh();
     assert(QApplication::focusWidget()==&clips);
     auto tap=[&](QWidget *target,int key,const QString &text){
@@ -85,20 +86,20 @@ int main(int argc,char **argv) {
     QGraphicsView view(&scene,&pool);view.setGeometry(pool.rect());view.show();view.setFocus();text->setFocus();app.processEvents();
     assert(Unbound::textEditor(QApplication::focusWidget()));
     tap(&view,Qt::Key_R,"r");tap(&view,Qt::Key_R,"r");assert(text->toPlainText()=="rr");
-    speedRow=3;
+    speedAction=Action::Jog;
     tap(&view,Qt::Key_B,"b");
     assert(text->toPlainText()=="rrb");
-    assert(Unbound::GestureSpeed::session().mode(3)==Unbound::GestureSpeed::Mode::Normal);
+    assert(Unbound::GestureSpeed::session().mode(Action::Jog)==Unbound::GestureSpeed::Mode::Normal);
     timelineCanvas.setFocus();
     app.processEvents();
     timelineCanvas.typed.clear();
     assert(tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed.isEmpty());
     auto &modes=Unbound::GestureSpeed::session();
-    assert(modes.mode(3)==Unbound::GestureSpeed::Mode::Fast);
-    speedRow=4;
+    assert(modes.mode(Action::Jog)==Unbound::GestureSpeed::Mode::Fast);
+    speedAction=Action::Drag;
     assert(tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed.isEmpty());
-    assert(modes.mode(4)==Unbound::GestureSpeed::Mode::Fast);
-    speedRow=0;
+    assert(modes.mode(Action::Drag)==Unbound::GestureSpeed::Mode::Fast);
+    speedAction=Action::None;
     assert(!tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed=="b");
     timelineCanvas.typed.clear();
     markerHoldChecks(input,main,edit,timelineCanvas,directory.path());

@@ -85,7 +85,7 @@ public:
             []{KeyboardHeldJogCapture::end(JogOwner::ColorSelector);}
         });
         trackpad->heldEditActive=[adapter=heldAdapter]{return adapter && adapter->active();};
-        trackpad->heldEditUsesSpeed=[adapter=heldAdapter]{return adapter && adapter->usesGestureSpeed();};
+        trackpad->heldEditSpeed=[adapter=heldAdapter]{return adapter?adapter->gestureSpeedAction():GestureSpeed::Action::None;};
         trackpad->heldEditMotion=[adapter=heldAdapter](int delta){return adapter && adapter->move(delta);};
         trackpad->finishHeldEdit=[adapter=heldAdapter]{if(adapter)adapter->finish();};
         trackpad->isExtendEditShortcut=[this](const QKeySequence &key){
@@ -107,7 +107,7 @@ public:
         keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();keyboardChords=std::make_unique<KeyboardChordProfiles>();
         keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this,[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},[]{return qApp->applicationState()==Qt::ApplicationActive;},keyboardChords.get());
         keyboardInput->nativeEditClipToggleShortcut=[this]{return controls?controls->nativeEditClipToggleShortcut():QKeySequence{};};
-        keyboardInput->gestureSpeedRow=[this]{return trackpadRuntime?trackpadRuntime->gestureSpeedRow():0;};
+        keyboardInput->gestureSpeedAction=[this]{return trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;};
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
