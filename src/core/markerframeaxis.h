@@ -3,6 +3,7 @@
 #include <QtMath>
 #include <optional>
 #include <cmath>
+#include <cstdint>
 
 namespace Unbound {
 // Geometry comes from the same presentation as the marker heads. Use an
@@ -29,7 +30,10 @@ struct MarkerFrameAxis {
     }
     std::optional<qint64> frame(qreal position) const {
         if(step<=0 || !std::isfinite(position))return {};
-        return origin+qRound64((position-x)/step);
+        // A point preview starts at the head's left edge. Near frame zero
+        // that can fall before the first frame accepted by the layout store.
+        const qreal value=origin+(position-x)/step;
+        return qRound64(qBound<qreal>(0,value,INT32_MAX));
     }
 };
 }

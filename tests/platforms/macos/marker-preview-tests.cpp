@@ -299,5 +299,37 @@ int main(int argc,char **argv) {
     QTimer::singleShot(560,&crossing,&QEventLoop::quit);
     crossing.exec();
     assert(session.empty() && (!transient || !transient->isVisible()));
+    // The first press is on the resize grip, with no prior header grab.
+    box=help({110,10});
+    auto *grip=box->findChild<QWidget *>("openGateMarkerBoxSize");
+    assert(grip && grip->isVisible() && session.empty());
+    const auto corner=grip->mapToGlobal(grip->rect().center());
+    const auto initial=box->size();
+    const QPoint growth(54,36);
+    const auto end=corner+growth;
+    QMouseEvent resizeDown(QEvent::MouseButtonPress,surface.mapFromGlobal(corner),corner,
+                           Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent resizeMove(QEvent::MouseMove,surface.mapFromGlobal(end),end,
+                           Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent resizeUp(QEvent::MouseButtonRelease,surface.mapFromGlobal(end),end,
+                         Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    forwarded=0;
+    windowPress(corner);
+    app.sendEvent(&surface,&resizeDown);
+    assert(session.boxAt(point.anchor.frame)==box && session.count()==1);
+    const auto saved=session.layout(point.anchor.frame);
+    assert(saved && saved->frame==0);
+    app.sendEvent(&surface,&resizeMove);
+    app.sendEvent(&surface,&resizeUp);
+    assert(forwarded==0);
+    app.sendEvent(&surface,&leave);
+    const auto expected=initial+QSize(growth.x(),growth.y());
+    assert(box->isVisible() && box->size()==expected && box->fullSize()==expected);
+    session.clear();
+    session.present(&surface,"timeline",frame.tracks,axis);
+    assert(session.savedFrames().contains(point.anchor.frame));
+    box=session.open(point.anchor,{point.text,{}},layer.accent(point));
+    assert(box && box->isVisible() && box->size()==expected && box->fullSize()==expected);
+    std::puts("PASS: direct hover resize, same widget, no timeline clicks and restored size.");
     std::puts("Marker preview passed: stock band, handles, point, range, wrapped notes, drag, clipped range and scroll.");
 }

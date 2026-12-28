@@ -36,6 +36,7 @@ protected:
         for(int inset:{4,8,12})painter.drawLine(13-inset,13,13,13-inset);
     }
     void mousePressEvent(QMouseEvent *event) override {
+        if(event->button()!=Qt::LeftButton)return;
         if(resizeStarted)resizeStarted();
         origin=event->globalPos();
         size=parentWidget()->size();
@@ -159,6 +160,7 @@ public:
         auto *grip=new MarkerBoxGrip(this);
         grip->setObjectName("openGateMarkerBoxSize");
         grip->resizeStarted=[this]{
+            engage();
             if(compact || size()!=scale.full) {
                 scale.expanded=true;
                 applyZoom(step);
