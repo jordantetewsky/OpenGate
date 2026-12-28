@@ -28,6 +28,7 @@ public:
         vertical=false;
     }
     void deactivate() { claimedKey=0; }
+    bool horizontalClip() const {return !vertical && (axisMode==Mode::Horizontal || axisMode==Mode::Switchable);}
     bool isVertical() const { return vertical; }
     bool usesVerticalInput() const {return vertical && !conversion;}
     bool handleKey(QKeyEvent &event) {

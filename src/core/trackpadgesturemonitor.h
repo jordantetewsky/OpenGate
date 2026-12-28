@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadmonitorfeed.h"
+#include "gesturespeedcontrols.h"
 #include "trackpadgestureart.h"
 #include "clipcolorarc.h"
 #include <QPainter>
@@ -18,7 +19,8 @@ namespace Unbound {
 class TrackpadGestureMonitor : public QWidget {
 public:
     explicit TrackpadGestureMonitor(QWidget *parent):QWidget(parent) {
-        setMinimumSize(240,160);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);sticky=new QCheckBox(tr("Keep last mapped tool visible"),this);sticky->setChecked(true);connect(sticky,&QCheckBox::toggled,this,[this]{update();});redraw.setSingleShot(true);redraw.setInterval(33);
+        speeds=new GestureSpeedControls(this);
+        setMinimumSize(270,210);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);sticky=new QCheckBox(tr("Keep last mapped tool visible"),this);sticky->setChecked(true);connect(sticky,&QCheckBox::toggled,this,[this]{update();});redraw.setSingleShot(true);redraw.setInterval(33);
         connect(&redraw,&QTimer::timeout,this,[this]{
             if(animation.isValid()){
                 const auto duration = navigating ? 100. : 420.;
@@ -60,6 +62,7 @@ protected:
             }
             const bool pinch=next.fingers==2 && next.magnification!=0;
             if(pinch && !frame.magnification){trails={};angle=0;}
+            speeds->highlight(next.speedRow);
             frame=next;if(!frame.fingers)trails={};const bool jog=actionName.contains("jog") || actionName.contains("scrub");
             angle+=next.delta*(jog?6.283185307179586/32.:.06);
             if(jog && next.delta)clickPulse=true;
@@ -80,13 +83,17 @@ protected:
         update();
     }
     void hideEvent(QHideEvent *) override {
-        if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};
+        if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};speeds->highlight(0);
     }
-    void resizeEvent(QResizeEvent *event) override {sticky->setGeometry(10,height()-25,width()-20,22);QWidget::resizeEvent(event);}
+    void resizeEvent(QResizeEvent *event) override {
+        sticky->setGeometry(10,height()-25,width()-20,22);
+        speeds->setGeometry(10,height()-94,width()-20,64);
+        QWidget::resizeEvent(event);
+    }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.fillRect(rect(),palette().color(QPalette::Window));
         const auto fg=palette().color(QPalette::WindowText);
-        const QRectF canvas(10,30,std::max(1,width()-20),std::max(1,height()-85));
+        const QRectF canvas(10,30,std::max(1,width()-20),std::max(1,height()-155));
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
         if (arc.active || (arc.index >= 0 && sticky->isChecked())) {
             ClipColorArc::draw(p, canvas.adjusted(4,4,-4,-4), arc, arcPaint);
@@ -94,7 +101,7 @@ protected:
             const bool marker=!arc.swatches[arc.index].markerColor.isEmpty();
             p.drawText(QRect(10,4,width()-20,23), Qt::AlignVCenter,
                        marker?tr("Marker Color Selector"):tr("Clip Color Selector"));
-            p.drawText(QRect(10,height()-47,width()-20,20), Qt::AlignVCenter,
+            p.drawText(QRect(10,height()-117,width()-20,20), Qt::AlignVCenter,
                 arc.active ? tr("Right-click to cancel") : arc.swatches[arc.index].paint.name);
             return;
         }
@@ -132,11 +139,12 @@ protected:
         }
         if(frame.delta && failure.isEmpty())details+=tr("  ·  %1 increments").arg(frame.delta);
         p.setPen(fg);
-        p.drawText(QRect(10,height()-47,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,
+        p.drawText(QRect(10,height()-117,width()-20,20),Qt::AlignLeft|Qt::AlignVCenter,
                    p.fontMetrics().elidedText(details,Qt::ElideRight,width()-20));
         if(clickPulse){clickPulse=false;if(!redraw.isActive())redraw.start();}
     }
 private:
+    GestureSpeedControls *speeds;
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
     QString lastSource,lastFailure;
     static bool colorAction(const QString &action) {

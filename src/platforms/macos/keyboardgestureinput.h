@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboardheldeditadapter.h"
+#include "../../core/gesturespeedshortcut.h"
 #include "keyboardchordinput.h"
 #include "../../core/clipcolorselector.h"
 #include "../../core/markerkeyhold.h"
@@ -31,6 +32,7 @@ public:
     MarkerKeyHold markers;
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
+    std::function<int()> gestureSpeedRow;
     using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
@@ -78,10 +80,17 @@ public:
     }
 protected:
     bool eventFilter(QObject *receiver,QEvent *event) override {
-        if(replaying || (!markers.shortcut && doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
+        if(replaying || (!gestureSpeedRow && !markers.shortcut && doubleBindings.isEmpty() && holdBindings.isEmpty() && nativeActions.isEmpty() && chordBindings.isEmpty()))return false;
         const auto type=event->type();
         if(type!=QEvent::ShortcutOverride && type!=QEvent::KeyPress && type!=QEvent::KeyRelease)return false;
         auto *keyEvent=static_cast<QKeyEvent *>(event);
+        if(gestureSpeedRow && !replayingChord) {
+            const int row=gestureSpeedRow();
+            if((type==QEvent::KeyRelease || row) &&
+               GestureSpeedShortcut::shared().handle(*keyEvent,
+                   row && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
+                   eligible(qobject_cast<QWidget *>(receiver))?row:0,preset))return true;
+        }
         if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
         if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {
             ClipColorSelector::releaseHeld(keyEvent->key());
@@ -193,7 +202,7 @@ private:
         return NativeCommandDispatch::supports(command) && KeyboardGestureContext::allowsDoubleTap(command.nativeId,QApplication::focusWidget());
     }
     void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
-    void cancel(){markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
+    void cancel(){GestureSpeedShortcut::shared().deactivate();markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
         const auto command=descriptors.value(id);
         if(!NativeCommandDispatch::supports(command))return;

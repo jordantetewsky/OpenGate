@@ -401,6 +401,7 @@ public:
     }
     Result finish() {return finishState(state);}
     bool pending() const {return state->active;}
+    Operation currentOperation() const {return pending()?state->selected:Operation::Invalid;}
 private:
     static bool idle(const Snapshot &snapshot) {
         return !snapshot.transaction && snapshot.kind==-1 && snapshot.alternate==-1 && !snapshot.player &&

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativecommandmodel.h"
+#include "gesturespeedkeyeditor.h"
 #include "diagnostics.h"
 #include <QStandardItemModel>
 #include <QPointer>
@@ -15,7 +16,8 @@ public:
     static constexpr int presentationRole=Qt::UserRole+700;
     static constexpr int recordRole=357;
     static constexpr int categoryRole=358;
-    static void install(QWidget *host,QWidget *editor) {
+    static void install(QWidget *host,QWidget *editor,KeyboardLayerDraft *draft=nullptr,
+                        std::function<QString()> profile={},std::function<void()> changed={}) {
         if(!host || host->findChild<QObject *>("openGateNativeKeyboardCategories"))return;
         auto *commands=qobject_cast<QStandardItemModel *>(nativeCommandModel(editor));
         if(!commands)return;
@@ -31,9 +33,29 @@ public:
             }
         }
         if(!results || !navigation || !categories)return;
-        new NativeKeyboardCommandCategories(host,commands,categories,results,navigation);
+        auto *owner=new NativeKeyboardCommandCategories(host,commands,categories,results,navigation);
+        if(draft && profile && changed)owner->attachSpeedKey(host,*draft,std::move(profile),std::move(changed));
     }
 private:
+    void attachSpeedKey(QWidget *host,KeyboardLayerDraft &draft,std::function<QString()> profile,
+                        std::function<void()> changed) {
+        auto *layout=qobject_cast<QBoxLayout *>(host->layout());
+        auto *parent=host;
+        if(!layout && host->parentWidget()) {
+            parent=host->parentWidget();
+            layout=qobject_cast<QBoxLayout *>(parent->layout());
+        }
+        if(!layout || !navigation->selectionModel())return;
+        auto *field=new GestureSpeedKeyEditor(parent,draft,std::move(profile),std::move(changed));
+        layout->insertWidget(parent==host?0:layout->indexOf(host),field);
+        const auto update=[this,field]{
+            const bool selected=navigation && navigation->currentIndex().data().toString()=="OpenGate UI";
+            if(selected)field->refresh();
+            field->setVisible(selected);
+        };
+        connect(navigation->selectionModel(),&QItemSelectionModel::currentChanged,field,update);
+        update();
+    }
     struct Alias {QPersistentModelIndex original,presentation;};
     QPointer<QStandardItemModel> commands,categories;
     QPointer<QTreeView> results,navigation;

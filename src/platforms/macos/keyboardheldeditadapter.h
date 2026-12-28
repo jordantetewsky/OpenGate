@@ -24,6 +24,11 @@ public:
     }
     ~KeyboardHeldEditAdapter() override {finish(false);}
     bool active() const{return session.pending();}
+    bool usesGestureSpeed() const {
+        using Native=MacSpeedEditorNativeOperation::Operation;
+        const auto op=session.currentOperation();
+        return op==Native::Roll || op==Native::TrimIn || op==Native::TrimOut || op==Native::Move;
+    }
     QString begin(Operation operation) {
         if(active())return "A held edit is already active.";
         finishing=false;lastFailure.clear();

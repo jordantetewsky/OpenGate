@@ -18,6 +18,7 @@ public:
     bool active() const{return down;}
     int rowHeight() const{return trackHeight;}
     using Mode=TrackpadDragMotion::Mode;
+    bool horizontalClip() const {return down && motion.horizontalClip();}
     bool vertical() const {return motion.isVertical();}
     bool usesVerticalInput() const {return motion.usesVerticalInput();}
     bool handleKey(QKeyEvent &event) {
@@ -109,12 +110,13 @@ public:
         if(down)motion.begin(mode,key,horizontalToVertical);
         return down?QString():QString("Could not begin Mouse Drag.");
     }
-    QPointF sample(double dx,double dy,int circularDelta,bool circular,double linearSensitivity) {
+    QPointF sample(double dx,double dy,int circularDelta,bool circular,double linearSensitivity,double speed=1.) {
         if(!down || !surface)return {};
         const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size());
         if(bounds.width()<3 || bounds.height()<3)return {};
         const auto screen=surface->window()->screen();const auto size=screen?screen->geometry().size():bounds.size();
-        const auto offset=motion.displacement({dx,dy},circular,circularDelta,linearSensitivity,size);
+        auto offset=motion.displacement({dx,dy},circular,circularDelta,linearSensitivity,size);
+        if(horizontalClip())offset.rx()*=speed;
         if(mapped && firstSample) {
             firstSample=false;
             return last-origin;

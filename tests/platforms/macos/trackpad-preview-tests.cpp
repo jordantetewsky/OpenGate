@@ -253,8 +253,8 @@ int main(int argc,char **argv) {
         motion.begin(Unbound::TrackpadDragMotion::Mode::Vertical,0,route.horizontalToVertical);
         assert(motion.isVertical() && !motion.usesVerticalInput());
         const bool circular=direction.endsWith("clockwise");
-        assert(motion.displacement({sign*.1,0},circular,sign*10,100,{1000,800})==QPointF(0,-sign*80));
-        assert(motion.displacement({-sign*.1,0},circular,-sign*10,100,{1000,800})==QPointF(0,sign*80));
+        assert(motion.displacement({sign*.1,0},circular,sign*10,100,{1000,800})==QPointF(0,-sign*40));
+        assert(motion.displacement({-sign*.1,0},circular,-sign*10,100,{1000,800})==QPointF(0,sign*40));
     }
     four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Automatic));
     choose("counterclockwise","vertical-drag-up");
@@ -273,15 +273,15 @@ int main(int argc,char **argv) {
     QKeyEvent up(QEvent::KeyRelease,Qt::Key_V,Qt::NoModifier);
     const QSize screen(1000,800);
     drag.begin(Unbound::TrackpadDragMotion::Mode::Vertical,0);
-    assert(drag.displacement({.2,.1},false,0,100,screen)==QPointF(0,-80));
-    assert(drag.displacement({.2,-.1},false,0,100,screen)==QPointF(0,80));
+    assert(drag.displacement({.2,.1},false,0,100,screen)==QPointF(0,-40));
+    assert(drag.displacement({.2,-.1},false,0,100,screen)==QPointF(0,40));
     drag.finish();
     assert(!drag.handleKey(down));
     drag.begin(Unbound::TrackpadDragMotion::Mode::Switchable,restored.value().verticalDragKey);
     assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(100,0));
     assert(drag.handleKey(down));
-    assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(0,-80));
-    assert(drag.displacement({.1,.1},true,-5,100,screen)==QPointF(0,40));
+    assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(0,-40));
+    assert(drag.displacement({.1,.1},true,-5,100,screen)==QPointF(0,20));
     assert(drag.handleKey(up));
     assert(drag.displacement({.1,.1},true,5,100,screen)==QPointF(50,0));
     assert(drag.handleKey(down));

@@ -57,7 +57,8 @@ protected:
             auto *menu=qobject_cast<QMenu *>(QApplication::activePopupWidget());
             if(menu && (presetOptions->isAncestorOf(menu) || (presetOptions->parentWidget() && presetOptions->parentWidget()->isAncestorOf(menu))))attachProfileOptions(menu);
         });
-        if(object==commandsHost && event->type()==QEvent::Show)NativeKeyboardCommandCategories::install(commandsHost,qobject_cast<QWidget *>(parent()));
+        if(object==commandsHost && event->type()==QEvent::Show)NativeKeyboardCommandCategories::install(commandsHost,qobject_cast<QWidget *>(parent()),
+            &editingState->draft,[this]{return layer?layer->selectedProfile():QString{};},[this]{syncSave();});
         if(object==keyboard && event->type()==QEvent::Hide)refresh.stop();
         if(object==keyboard && event->type()==QEvent::Show && button && (button->isChecked() || (chordButton && chordButton->isChecked())))refresh.start();
         return false;
@@ -113,9 +114,11 @@ private:
         if(commandsHost) {
             browser=new NativeCommandBrowser(commandsHost->parentWidget(),std::move(loader));browser->setPalette(commandsHost->palette());browser->hide();nativeCommandPolicy=commandsHost->sizePolicy();
             commandsHost->installEventFilter(this);
-            NativeKeyboardCommandCategories::install(commandsHost,editor);
+
         }
         editingState=state?state:std::make_shared<KeyboardLayerEditingState>(doubles,holds);
+        if(commandsHost)NativeKeyboardCommandCategories::install(commandsHost,editor,&editingState->draft,
+            currentProfile,[this]{syncSave();});
         artwork=new KeyboardLayerArtwork(keyboard);
         layer=new KeyboardGestureLayerWidget(editor,doubles,holds,currentProfile,info,editingState);layer->changed=[this,changed]{if(changed)changed();if(chords && chords->isVisible())chords->refresh(false);refreshArtwork();};layer->artworkChanged=[this]{refreshArtwork();syncSave();};layer->setInlineBrowser(browser);layer->hide();
         button=new QPushButton(tr("Double Tap"),keyboard);button->setObjectName("openGateKeyboardDoubleTapSelector");button->setCheckable(true);
