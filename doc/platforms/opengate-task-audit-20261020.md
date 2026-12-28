@@ -1,3 +1,65 @@
+## December 28 candidate 7b188c1f
+
+Built locally on integration/dec28-ripple-candidate. Both Mac binaries
+contain arm64 and x86_64. Strict signature checks and the loader bootstrap
+passed. Widget SHA-256
+`3a181af87efec0662fef98f06b847b5caa1729b8835851f9bc4f23c4afaa5d92`.
+Installed version 755c7312, rollback a4b954b9. No installation, push, merge
+to main or publication for this candidate.
+
+The regular Keyboard Customization Commands pane presents Cycle Gesture Speed
+beside the results when searching for speed, gesture or toggle, and under
+OpenGate UI. The field uses the active preset's draft and Save. The fixture
+tested All Commands, two presets, revert, reload, and a key used for another
+action outside an active gesture. Timeline Jog and Clip Drag now use resolved
+actions instead of finger counts. The physical dial and vertical motion retain
+their own routing. The held-operation fixture measured one capture and one
+completion across twenty movement updates. Horizontal reversal and page follow
+passed at 0.12, 1 and 8 pixels per frame. Shift movement passed in both Edit
+fixtures. Live ordinary hotkeys, the command submenu, the actual keyboard
+editor, held keys and physical devices remain open.
+
+RulerMarkerChanges compares completed native maps. RulerMarkerPersistence
+coordinates the paint, line, clock and selection changes. The old ruler-only
+frame guess is bypassed with verified maps. The clip marker path remains
+separate. Native grouped motion uses one measured displacement and checks
+whether Resolve already moved the markers before submitting a marker action.
+The ripple fixture covers 2898 to 2790, Undo, Redo, overlaps, resizing,
+deletion, frame reuse, missing maps and restored layouts. The deletion inverse
+is in memory for up to 64 changes. An ambiguous replacement cannot establish
+identity from the map alone. Reconcile on observed edit boundaries. Live
+native Undo, Redo, trim and ripple callbacks need verification. The fixture
+does not establish behavior for unobserved edit paths or a closed project.
+
+The box session now carries the authored offset with a clock pin. Screen pins
+stay in screen coordinates. MarkerBoxScale separates zoom display from saved
+size. The named native Done control replaces guessing from button geometry.
+The native dialog mirrors name and notes while open. The marker paint layer
+updates the previous and current damaged regions. The white selection rectangle
+was replaced with a silhouette highlight. The marquee previews live membership
+from its initial selection. The fixture checked reversal and unchanged band
+pixels. Marker preview passed under AddressSanitizer. The marker paint fixture
+measured moving playhead p95 of 1.749, 2.336 and 3.991 ms for 24 solid, dashed
+and dotted gradients.
+
+Both timeline presenters now pass the repaint region to the shared renderer.
+The viewport suite passed. At 70, 100, 147, 213 and 300 percent the synthetic
+drag showed 20 of 20 frames at each scale. Drag p95 was 22.822, 14.734, 12.946,
+11.452 and 24.821 ms. At 100 percent the moving playhead loop p95 was 3.080 ms.
+These timings describe the fixture. Actual project latency remains open.
+
+Entry contract review. The paired first-open fixture exercises Resolve Layout
+and Original Resolve UI, workspace controls, toolbar, page navigation, panel
+visibility and retained layout. The native-entry fixture checks menu and band
+owners, native return, title and placement paths, maximize and persistence.
+It returned zero failures with inactive QPainter warnings. The workflow menu
+observer and keyboard context fixtures passed. The assembled live path still
+needs title drag, reclaimed space, all band combinations, flat Panels, group
+recall, unsaved restore after restart, Native return, backtick, gold key and
+independent footer choices. Confirm viewer and Mixer sizing, hotkeys, command
+submenu, GPU playback, navigation, page changes and Relay/Deliver in Resolve.
+Shared code was exercised on macOS only. Windows and live Intel remain open.
+
 ## December 28 local installation 755c7312
 
 The local installer SHA-256 was

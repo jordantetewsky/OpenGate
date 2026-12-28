@@ -158,10 +158,10 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   and a quick reversal. Compare vertical travel and the original horizontal
   feel at three zooms. Check real lift, a momentary contact loss and V2.
 - [ ] **10d** In Gesture Monitor, click Fine, Normal and Fast independently
-  for 3-finger Jog and 4-finger Drag. Check the red indicators, hide and
+  for Timeline Jog and Clip Drag. Check the red indicators, hide and
   reopen the panel, lift and start again. Check Normal on a fresh launch.
-- [ ] **10e** In Keyboard Customization → OpenGate UI → Cycle Gesture Speed
-  assign a key already used for an ordinary command. Save and switch presets.
+- [ ] **10e** In Keyboard Customization → Commands → All Commands search for
+  “gesture” and “speed”. Find Cycle Gesture Speed here and under OpenGate UI. Assign a key already used for an ordinary command. Save and switch presets.
   Tap during each eligible gesture and check Fine → Normal → Fast → Fine.
   Verify regular command delivery after lift and typing during rename. Test
   Roll and Trim handles. Verify vertical travel, unrelated swipes and the
@@ -169,6 +169,29 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 - [ ] **10f** Check ordinary launch shortcuts and the command submenu in
   both layouts. Verify smooth playback, playhead painting, page return and
   the full native-entry flow with a disposable project.
+
+## 11. December 28 candidate 7b188c1f
+
+- [ ] **11a** On a disposable copy of the project, ripple-delete 108 frames
+  before Visual. Check the marker at 00:01:56:06 and Undo back to 00:02:00:18
+  at 24 fps. Compare gradient, notes, duration, line, selection and box offset.
+  Redo. Repeat with ripple trim, ripple off, adjacent markers, a stationary
+  destination, an individual left-edge resize and a clip marker at the same frame.
+- [ ] **11b** Test mixed moves by mouse, held Move, four-finger drag and
+  Speed Editor in both directions. Compare exact frames and one Undo/Redo.
+  Repeat with a canceled move, a vertical move and a native ripple that already
+  moved the ruler. Check deletion, Undo and a new marker at the old position.
+- [ ] **11c** Compare clock, screen and floating pins. Pan away and return,
+  zoom through compact size, click to expand, resize and reopen the project.
+  Edit notes in the native dialog and the box. Check Done, Cancel, Undo and Redo.
+- [ ] **11d** Repeat the 9:55:55 recording. Click a point marker and compare
+  its highlight to Resolve's. Sweep a marquee over a marker and clip, reverse
+  before release and repeat with Shift. Verify the highlight changes during
+  movement and the duration band has no white rectangle.
+- [ ] **11e** Repeat 10d–10f with different finger counts. Compare playback,
+  click response, playhead and box damage at five scales in both Edit layouts.
+  Check ordinary hotkeys and command submenu after a normal launch.
+
 
 ## Evidence log
 
