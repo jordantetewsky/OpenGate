@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "markertext.h"
+#include <QApplication>
+#include <QTimer>
+#include <optional>
+#include <utility>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QTextEdit>
@@ -29,15 +33,40 @@ public:
         name->installEventFilter(this);
         notes->installEventFilter(this);
         setStyleSheet("QLineEdit,QTextEdit { background:#191a1d; color:#f5f5f6; border:1px solid #4e5057; }");
-        setToolTip("Return to save the name. Command + Return to save notes. Escape to cancel.");
+        setToolTip("Click away or press Command + Return to save. Escape cancels.");
+        connect(name,&QLineEdit::textChanged,this,[this]{publish();});
+        connect(notes,&QTextEdit::textChanged,this,[this]{publish();});
+        connect(qApp,&QApplication::focusChanged,this,[this](QWidget *old,QWidget *next) {
+            if(!editing || !old || !isAncestorOf(old) || (next && isAncestorOf(next)))return;
+            QTimer::singleShot(0,this,[this]{
+                auto *focus=QApplication::focusWidget();
+                if(editing && (!focus || !isAncestorOf(focus)))finish(true);
+            });
+        });
         hide();
     }
     std::function<void(const MarkerText &,const MarkerText &)> commit;
+    std::function<void(const MarkerText &)> changed;
     std::function<void()> done;
+    std::optional<std::pair<MarkerText,MarkerText>> draft() const {
+        if(!editing)return {};
+        return std::make_pair(original,MarkerText{original.time,name->text(),notes->toPlainText()});
+    }
+    void finish(bool save) {
+        const auto edit=draft();
+        if(!edit)return;
+        editing=false;
+        hide();
+        if(!save && changed)changed(original);
+        done();
+        if(save && !(edit->first==edit->second))commit(edit->first,edit->second);
+    }
     void start(const MarkerText &value,bool focusNotes) {
+        editing=false;
         original=value;
         name->setText(value.name);
         notes->setPlainText(value.notes);
+        editing=true;
         show();
         if(focusNotes)notes->setFocus();
         else {name->setFocus();name->selectAll();}
@@ -51,15 +80,14 @@ protected:
             (object==name || (key->modifiers()&Qt::ControlModifier));
         if(!cancel && !confirm)return false;
         key->accept();
-        if(event->type()==QEvent::KeyPress) {
-            const MarkerText next{original.time,name->text(),notes->toPlainText()};
-            hide();
-            done();
-            if(confirm && !(next==original))commit(original,next);
-        }
+        if(event->type()==QEvent::KeyPress)finish(confirm);
         return true;
     }
 private:
+    bool editing=false;
+    void publish() {
+        if(editing && changed)changed({original.time,name->text(),notes->toPlainText()});
+    }
     MarkerText original;
     QLineEdit *name=nullptr;
     QTextEdit *notes=nullptr;

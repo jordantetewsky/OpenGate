@@ -227,7 +227,14 @@ int main(int argc,char **argv) {
     notes.setPlainText("Original");
     const MarkerText before{"00:13:06:22","Song 5","Original"};
     const MarkerText next{before.time,"New name","New notes"};
+    int accepts=0;
+    QObject::connect(&done,&QPushButton::clicked,[&]{++accepts;});
+    assert(NativeMarkerBoxEdit::synchronize(dialog,before,next));
+    assert(accepts==0 && name.text()==next.name && notes.toPlainText()==next.notes);
+    name.setText(before.name);
+    notes.setPlainText(before.notes);
     assert(NativeMarkerBoxEdit::apply(dialog,before,next));
+    assert(accepts==1);
     assert(name.text()==next.name && notes.toPlainText()==next.notes);
     assert(!NativeMarkerBoxEdit::apply(dialog,before,next));
     {
