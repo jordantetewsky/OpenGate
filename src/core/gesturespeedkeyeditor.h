@@ -3,6 +3,7 @@
 #include "keyboardlayerdraft.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QTreeView>
 #include <QLineEdit>
 #include <QPointer>
@@ -45,20 +46,19 @@ public:
     // the search and its action records. A separate field avoids assigning
     // the same key to two global Resolve actions.
     void attach(QWidget *host,QTreeView *results,QTreeView *navigation) {
-        const auto searches=host->findChildren<QLineEdit *>();
-        for(auto *candidate:searches)
-            if(!isAncestorOf(candidate) && !results->isAncestorOf(candidate) &&
-               !navigation->isAncestorOf(candidate)) {
-                if(search){search=nullptr;break;}
-                search=candidate;
-            }
         category=navigation;
+        for(auto *candidate:host->findChildren<QLineEdit *>()) {
+            if(isAncestorOf(candidate) || (results && results->isAncestorOf(candidate)) ||
+               (navigation && navigation->isAncestorOf(candidate)))continue;
+            searches.append(candidate);
+            connect(candidate,&QLineEdit::textChanged,this,[this]{filter();});
+        }
         if(!insert(host,results)) {
             deleteLater();
             return;
         }
-        connect(navigation->selectionModel(),&QItemSelectionModel::currentChanged,this,[this]{filter();});
-        if(search)connect(search,&QLineEdit::textChanged,this,[this]{filter();});
+        if(navigation && navigation->selectionModel())
+            connect(navigation->selectionModel(),&QItemSelectionModel::currentChanged,this,[this]{filter();});
         filter();
     }
     void refresh() {
@@ -68,16 +68,36 @@ public:
         key->setKeySequence(name.isEmpty()?QKeySequence{}:draft.entry(name).speedKey);
     }
 private:
-    QPointer<QLineEdit> search;
+    QList<QPointer<QLineEdit>> searches;
+    QPointer<QHeaderView> header;
+    int headerHeight=0;
+    bool eventFilter(QObject *object,QEvent *event) override {
+        if(object==header && event->type()==QEvent::Resize && !isHidden())
+            setGeometry(0,headerHeight,header->width(),sizeHint().height());
+        return QWidget::eventFilter(object,event);
+    }
     QPointer<QTreeView> category;
     void filter() {
-        const auto query=search?search->text().trimmed():QString{};
+        QString query;
+        for(const auto &candidate:searches) {
+            if(!candidate || candidate->isHidden())continue;
+            const auto text=candidate->text().trimmed();
+            if(text.isEmpty())continue;
+            query=text;
+            if(candidate->hasFocus() || candidate->isVisible())break;
+        }
         const bool selected=category && category->currentIndex().data().toString()=="OpenGate UI";
         const bool match=query.isEmpty()?selected:
             tr("Cycle Gesture Speed").contains(query,Qt::CaseInsensitive) ||
             tr("Toggle Gesture Speed").contains(query,Qt::CaseInsensitive);
         if(match)refresh();
+        if(header && match==isHidden()) {
+            if(match)headerHeight=header->height();
+            header->setFixedHeight(headerHeight+(match?sizeHint().height():0));
+            if(match)setGeometry(0,headerHeight,header->width(),sizeHint().height());
+        }
         setVisible(match);
+        if(match)raise();
     }
     bool insert(QWidget *host,QTreeView *results) {
         for(auto *item=static_cast<QWidget *>(results);item && item!=host;item=item->parentWidget()) {
@@ -97,11 +117,20 @@ private:
             }
         }
         if(auto *box=qobject_cast<QBoxLayout *>(host->layout())) {
-            if(box->direction()!=QBoxLayout::TopToBottom)return false;
-            box->addWidget(this);
-            return true;
+            if(box->direction()==QBoxLayout::TopToBottom) {
+                box->addWidget(this);
+                return true;
+            }
         }
-        return false;
+        // Some native editors position their trees directly. Reserve space
+        // below the column headings without covering a native shortcut row.
+        if(!results || !results->header() || results->header()->isHidden())return false;
+        header=results->header();
+        headerHeight=header->height();
+        setParent(header);
+        hide();
+        header->installEventFilter(this);
+        return true;
     }
     KeyboardLayerDraft &draft;
     std::function<QString()> preset;

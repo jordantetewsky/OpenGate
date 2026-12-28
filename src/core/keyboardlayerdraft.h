@@ -11,8 +11,9 @@ namespace Unbound {
 class KeyboardLayerDraft {
 public:
     struct Entry {QJsonObject doubles,holds,keyIntervals;int interval=KeyboardDoubleTapProfiles::defaultIntervalMs;QKeySequence speedKey{};};
-    KeyboardLayerDraft(KeyboardDoubleTapProfiles &doubleProfiles,KeyboardHeldEditProfiles &holdProfiles)
-        :doubleProfiles(doubleProfiles),holdProfiles(holdProfiles){}
+    KeyboardLayerDraft(KeyboardDoubleTapProfiles &doubleProfiles,KeyboardHeldEditProfiles &holdProfiles,
+                       GestureSpeedShortcut &speedKeys=GestureSpeedShortcut::shared())
+        :doubleProfiles(doubleProfiles),holdProfiles(holdProfiles),speedKeys(speedKeys){}
     Entry &entry(const QString &preset) {
         if(!drafts.contains(preset) || !dirty(preset)){const auto value=committed(preset);drafts.insert(preset,value);baselines.insert(preset,value);}
         return drafts[preset];
@@ -30,7 +31,7 @@ public:
         if(value.holds!=before.holds) {
             const auto error=holdProfiles.replace(preset,value.holds);if(!error.isEmpty())return error;
         }
-        if(value.speedKey!=before.speedKey && !GestureSpeedShortcut::shared().save(preset,value.speedKey))
+        if(value.speedKey!=before.speedKey && !speedKeys.save(preset,value.speedKey))
             return "Could not save Cycle Gesture Speed.";
         revert(preset);return {};
     }
@@ -38,9 +39,10 @@ public:
 private:
     KeyboardDoubleTapProfiles &doubleProfiles;
     KeyboardHeldEditProfiles &holdProfiles;
+    GestureSpeedShortcut &speedKeys;
     QHash<QString,Entry> drafts,baselines;
     Entry committed(const QString &preset) const {
-        return {doubleProfiles.assignments(preset),holdProfiles.assignments(preset),doubleProfiles.keyIntervals(preset),doubleProfiles.intervalMs(preset),GestureSpeedShortcut::shared().key(preset)};
+        return {doubleProfiles.assignments(preset),holdProfiles.assignments(preset),doubleProfiles.keyIntervals(preset),doubleProfiles.intervalMs(preset),speedKeys.key(preset)};
     }
 };
 }

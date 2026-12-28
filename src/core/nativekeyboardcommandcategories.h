@@ -20,29 +20,29 @@ public:
                         std::function<QString()> profile={},std::function<void()> changed={}) {
         if(!host || host->findChild<QObject *>("openGateNativeKeyboardCategories"))return;
         auto *commands=qobject_cast<QStandardItemModel *>(nativeCommandModel(editor));
-        if(!commands)return;
         QTreeView *results=nullptr,*navigation=nullptr;
         QStandardItemModel *categories=nullptr;
         for(auto *view:host->findChildren<QTreeView *>()) {
             auto *model=source(view->model());
+            if(!model)continue;
             if(model==commands){if(results)return;results=view;continue;}
             auto *items=qobject_cast<QStandardItemModel *>(model);
             if(items && find(items,"OpenGate UI").isValid()){
                 if(navigation)return;
-                navigation=view;categories=items;
+                navigation=view;
+                categories=items;
             }
         }
-        if(!results || !navigation || !categories)return;
-        auto *owner=new NativeKeyboardCommandCategories(host,commands,categories,results,navigation);
-        if(draft && profile && changed)owner->attachSpeedKey(host,*draft,std::move(profile),std::move(changed));
+        // Resolve can create its search controls before populating the model.
+        // The contextual command only needs the search surface and preset.
+        if(draft && profile && changed && !host->findChild<QWidget *>("openGateGestureSpeedKeyEditor")) {
+            auto *field=new GestureSpeedKeyEditor(host,*draft,std::move(profile),std::move(changed));
+            field->attach(host,results,navigation);
+        }
+        if(!results || !navigation || !categories || !commands)return;
+        new NativeKeyboardCommandCategories(host,commands,categories,results,navigation);
     }
 private:
-    void attachSpeedKey(QWidget *host,KeyboardLayerDraft &draft,std::function<QString()> profile,
-                        std::function<void()> changed) {
-        if(!navigation->selectionModel())return;
-        auto *field=new GestureSpeedKeyEditor(host,draft,std::move(profile),std::move(changed));
-        field->attach(host,results,navigation);
-    }
     struct Alias {QPersistentModelIndex original,presentation;};
     QPointer<QStandardItemModel> commands,categories;
     QPointer<QTreeView> results,navigation;
