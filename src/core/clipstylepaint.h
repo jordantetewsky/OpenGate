@@ -29,9 +29,7 @@ class ClipStylePaint {
         const auto region = find(root);
         if (!region)
             return {};
-        const bool fullBody = clipBodyPrimitive(root, source) && clipBodyContains(*region, root) &&
-                              root.width() >= region->rect.width() * .9 &&
-                              root.height() >= region->rect.height() * .9;
+        const bool fullBody = clipBodyMatches(*region,root,source);
         // Native thumbnail modes repaint a partial well after the body skin.
         // Its exact verified palette identifies it without guessing its size.
         if (!fullBody && !skins.mapBodyFill(root, source).isValid())

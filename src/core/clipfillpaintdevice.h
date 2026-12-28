@@ -159,7 +159,14 @@ private:
     private:
         QPainter *out;QColor source,replacement;QBrush brush;FillMapper mapper;RasterObserver rasterObserver;PixmapMapper pixmapMapper;QTransform replayBasis;
         PaintHooks hooks;bool styled=false;
-        void after(const QRectF &rect){if(styled&&hooks.afterBody){out->save();out->setClipRect(rect.adjusted(.5,.5,-.5,-.5),Qt::IntersectClip);hooks.afterBody(out,rect,painter()->deviceTransform());out->restore();}}
+        void after(const QRectF &rect) {
+            if(!styled || !hooks.afterBody)return;
+            const auto inset=rect.adjusted(.5,.5,-.5,-.5);
+            out->save();
+            out->setClipRect(inset.isEmpty()?rect:inset,Qt::IntersectClip);
+            hooks.afterBody(out,rect,painter()->deviceTransform());
+            out->restore();
+        }
         void observeRaster(const QRectF &rect,const char *kind) {if(rasterObserver)rasterObserver(rect,painter()->deviceTransform(),kind);}
         static bool roundedRectangle(const QPainterPath &path) {
             if(path.elementCount()!=17)return false;
