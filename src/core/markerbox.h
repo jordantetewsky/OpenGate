@@ -63,7 +63,9 @@ public:
         setMinimumSize(230,112);
         resize(330,156);
         setFrameShape(QFrame::NoFrame);
-        setAttribute(Qt::WA_OpaquePaintEvent);
+        // Qt accelerates opaque child moves by copying backing-store pixels.
+        // A changing playhead mask can leave fragments of the old box in that copy.
+        setAttribute(Qt::WA_OpaquePaintEvent,false);
         setAttribute(Qt::WA_NoMousePropagation);
         installEventFilter(this);
         setFocusPolicy(Qt::NoFocus);
@@ -281,7 +283,6 @@ public:
         move(next);
         if(!isWindow() && parentWidget())parentWidget()->update(QRegion(old).subtracted(geometry()));
         update();
-        editor->update();
     }
 };
 }

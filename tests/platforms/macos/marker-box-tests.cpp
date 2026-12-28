@@ -23,6 +23,7 @@ int main(int argc,char **argv) {
                                    {{"End TC","00:12:32:11"},{"Marker Number","1"},{"Duration","00:03:26:00"}}};
     auto *box=session.open(anchor,content,Qt::green);
     assert(box && box->isVisible() && box->x()==240);
+    assert(!box->testAttribute(Qt::WA_OpaquePaintEvent));
     assert(session.open(anchor,content,Qt::green)==box && session.count()==1);
     auto *text=box->findChild<QTextEdit *>("openGateMarkerNotes");
     auto *handle=box->findChild<QLabel *>("openGateMarkerBoxHandle");
@@ -43,6 +44,16 @@ int main(int argc,char **argv) {
     app.sendEvent(handle,&release);
     assert(box->pos()==QPoint(324,130));
     const auto fixed=box->pos();
+    // Move across the cursor, then restore the same position after it leaves.
+    // A stale mask would keep the old vertical strip through the note.
+    session.occlusion(QRect(400,42,4,580),{});
+    assert(!box->mask().contains({77,10}));
+    box->moveTo({660,300});
+    session.occlusion(QRect(700,42,4,580),{});
+    assert(!box->mask().contains({41,10}) && box->mask().contains({77,10}));
+    box->moveTo(fixed);
+    session.occlusion({},{});
+    assert(box->mask().isEmpty());
     QMouseEvent tap(QEvent::MouseButtonPress,{5,5},start+delta,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     app.sendEvent(handle,&tap);
     app.sendEvent(handle,&release);

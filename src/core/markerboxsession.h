@@ -52,13 +52,17 @@ public:
             clear();
             if(!timeline.isEmpty())pending=layouts.load(timeline);
         }
+        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || !(axis==next);
         sequence=timeline;
         surface=parent;
         area=tracks;
         axis=next;
-        for(auto it=entries.begin();it!=entries.end();++it)
-            it->previewOffset=moving.contains(it.key()) && !it->placed ? offset : 0;
-        arrange();
+        for(auto it=entries.begin();it!=entries.end();++it) {
+            const int dx=moving.contains(it.key()) && !it->placed ? offset : 0;
+            if(it->previewOffset!=dx)changed=true;
+            it->previewOffset=dx;
+        }
+        if(changed)arrange();
     }
     void setAxis(const MarkerFrameAxis &next){axis=next;}
     MarkerBox *createBox(QWidget *parent) {
@@ -145,6 +149,7 @@ public:
         auto entry=entries.take(from.frame);
         if(!entry.placed)entry.frame=to.frame;
         entries.insert(to.frame,entry);
+        needsArrange=true;
         saveTimer.start(180);
     }
     void addManager(QMenu &parent) {
@@ -186,6 +191,7 @@ private:
     MarkerFrameAxis axis;
     QHash<qint64,Entry> entries;
     bool arranging=false;
+    bool needsArrange=false;
     void save() {
         saveTimer.stop();
         auto items=pending;
@@ -311,7 +317,14 @@ private:
         if(visible.isEmpty()){box->hide();return;}
         visible.translate(-box->pos());
         if(visible==QRegion(box->rect()))visible={};
-        if(box->mask()!=visible)box->setMask(visible);
+        if(box->mask()!=visible) {
+            const auto before=box->mask().isEmpty()?QRegion(box->rect()):box->mask();
+            const auto after=visible.isEmpty()?QRegion(box->rect()):visible;
+            box->setMask(visible);
+            const auto exposed=before.subtracted(after).translated(box->pos());
+            if(!exposed.isEmpty())surface->update(exposed);
+            box->update(after.subtracted(before));
+        }
         if(box->isHidden())box->show();
     }
 };

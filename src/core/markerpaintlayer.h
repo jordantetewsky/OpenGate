@@ -95,15 +95,17 @@ public:
     }
     void movePlayhead(QRegion next) {
         if(next==presentation.playhead)return;
-        const auto exposed=coverage.intersected(presentation.playhead).subtracted(next);
-        const auto covered=damage.intersected(next);
+        const auto changed=presentation.playhead.xored(next);
         presentation.playhead=std::move(next);
-        if(exposed.isEmpty() && covered.isEmpty())return;
+        if(!changed.intersects(coverage) && !changed.intersects(foreground))return;
+        const auto previous=damage;
         damage=coverage.subtracted(presentation.playhead)+foreground;
+        const auto removed=previous.subtracted(damage);
+        if(!removed.isEmpty())parentWidget()->update(removed);
         if(damage.isEmpty()){hide();return;}
-        setMask(damage);
+        if(mask()!=damage)setMask(damage);
         if(isHidden()){show();raise();}
-        if(!exposed.isEmpty())update(exposed);
+        update(changed.intersected(damage));
     }
     void setPreviewOrder(bool notesFirst) { previewNotesFirst=notesFirst; }
     void present(MarkerPresentation next,bool changed=false) {

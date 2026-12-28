@@ -165,10 +165,15 @@ int main(int argc,char **argv) {
         view.setSceneRect(0,0,800,420);
         view.show();
         auto *cursor=scene.addRect(100,0,4,400,Qt::NoPen,Qt::red);
+        auto *guide=scene.addRect(80,64,4,340,Qt::NoPen,Qt::gray);
+        guide->setZValue(20);
         NativeEditMarkerProjection projection(&view);
         MarkerPaintLayer layer(view.viewport(),store);
         auto initial=projection.collect("timeline");
         assert(!initial.playhead.isEmpty());
+        assert(initial.playhead.rectCount()==1);
+        assert(initial.playhead.contains(view.mapFromScene(101,150)));
+        assert(!initial.playhead.contains(view.mapFromScene(81,150)));
         assert(!NativeEditTiming::playhead(&view));
         layer.present(initial);
         cursor->moveBy(30,0);

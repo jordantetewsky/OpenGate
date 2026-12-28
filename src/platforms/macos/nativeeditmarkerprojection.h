@@ -22,14 +22,24 @@ public:
         return viewport?viewport->unclippedTrackBounds(scene):root->viewportTransform().mapRect(scene);
     }
     QRegion playhead(const QList<QGraphicsItem *> &items) const {
-        QRegion result;
+        // Scene items are in front-to-back order. A guide below the ruler
+        // can be as narrow and tall as the cursor, but it must not punch a
+        // second hole in the marker tint or in a pinned note.
+        QRect candidate;
+        const int ruler=viewport?viewport->visibleTracks().top():qRound(32.);
         for(auto *item:items) {
             if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
             const auto cursor=project(item->sceneBoundingRect()).boundingRect();
-            const int width=qMin(cursor.width(),qRound(4*(viewport?viewport->contentScale():1.)));
-            result+=QRect(cursor.center().x()-width/2,cursor.top(),width,cursor.height());
+            if(cursor.isEmpty())continue;
+            if(candidate.isEmpty())candidate=cursor;
+            if(cursor.top()<=ruler) {
+                candidate=cursor;
+                break;
+            }
         }
-        return result;
+        if(candidate.isEmpty())return {};
+        const int width=qMin(candidate.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
+        return QRect(candidate.center().x()-width/2,candidate.top(),width,candidate.height());
     }
     bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage) const {
         if(!root->scene() || damage.isEmpty() || layer.parentWidget()!=surface())return false;

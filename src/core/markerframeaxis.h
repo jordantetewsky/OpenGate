@@ -11,6 +11,9 @@ struct MarkerFrameAxis {
     qint64 origin=0;
     qreal x=0,step=0;
     bool valid=false;
+    bool operator==(const MarkerFrameAxis &other) const {
+        return valid==other.valid && origin==other.origin && x==other.x && step==other.step;
+    }
     void observe(qint64 frame,qreal position,int frames=1,qreal width=0) {
         if(!valid) {
             origin=frame;
