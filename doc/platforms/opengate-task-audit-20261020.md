@@ -1,3 +1,47 @@
+## December 28 marker placement and workspace candidate 2a3b9d85
+
+The installed 56a61960 session logged a Cream fallback for Pastel Gradient
+at 23:00:35 UTC, then marker-color.target-unavailable. The native marker
+dialog saved the gradient at frame 112567 on the second attempt.
+NativeEditMarkerPlacement captures the original marker set, view, sequence
+and playhead. The wheel and menu now share one post-command paint path,
+with bounded retries for delayed native items. The previous single-turn
+playhead hit test for new markers is removed. The marker live, paint, box,
+preview, pane and ripple fixtures passed. Actual wheel placement remains
+unverified in Resolve.
+
+NativeRootLayout now resolves the original slot in the verified parked
+layout and restores the visibility of panels docked after the initial
+snapshot. TimelineControl creates a placement button only for managed
+placement. The retained-close fixture now checks that Original Edit blocks
+detachment, then uses the OpenGate key, Panels recall, explicit Dock and
+saved workspace restoration. The native splitter fixture compares a stock
+Qt reference at the same width, including the late panel and recall. The
+divider fixture fixes the window position before the first pointer sample.
+The paced and burst checks passed 24 repeated runs.
+
+The universal bundle at build/macos/candidates/2a3b9d85/Unbound.dvcp.bundle
+passed strict signature checks for both architectures and bootstrap tests.
+The clean test-only revision fe5f3c4c passed all 57 hidden macOS suites
+with unchanged production source. Receipt
+build/macos/verification/fe5f3c4ce9-hidden-20261228T234527Z/receipt.json.
+The payload inventory and archived files were verified. The unsigned,
+unnotarized tester installer under build/macos/candidates/0.0.3-prototype-2a3b9d8-pkgfe5f3c4
+has SHA-256 `b0fce2949b3f0bcbe2d61cbb291306b97c32bcff754ef9c9623da46f0c433be8`.
+Installed 56a61960 remains in place. No merge, push or publication.
+
+Contract 1–3 and 5 use first-open, workspace menu protection, native return,
+the footer key, independent visibility and restart with both symbols hidden.
+Items 4 and 6–10 use native-entry, paired first-open, Timeline, Keyframes and
+retained-close for temporary maximize, toolbar overflow, flat Panels, direct
+placement, band combinations, group ownership and explicit Dock. Items 11–12
+use page return and unsaved working-state restoration across processes.
+Paired first-open, retained-close and native-entry also passed separately.
+The hidden native-entry run still emits inactive QPainter warnings. Live
+physical input, ordinary launch shortcuts, the command submenu, actual GPU
+paint, Source-only tab transfer, native customData writes, Relay/Deliver
+and Windows remain open. Displayed tests require a closed Resolve session.
+
 ## December 28 marker and gesture tester preview 95218a26
 
 Built locally on integration/dec28-source-transfer. The universal bundle is
