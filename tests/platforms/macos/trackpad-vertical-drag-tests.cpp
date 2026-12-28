@@ -125,6 +125,31 @@ static void run(bool scaled) {
         assert(clip->isSelected() && !drag.active());
     }
     assert(clip->presses==4 && clip->moves==4 && clip->releases==4);
+    // Start midway through a scrollable video section, cross the top of
+    // the visible rows and reverse without releasing the native grab.
+    auto *section=qobject_cast<QGraphicsView *>(view->tracksProxy->widget());
+    section->setSceneRect(0,0,4000,1400);
+    section->verticalScrollBar()->setValue(400);
+    clip->setPos(20,475);
+    TimelineViewportFixture::settle();
+    const auto initial=section->verticalScrollBar()->value();
+    const auto heldPresses=clip->presses,heldReleases=clip->releases;
+    assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1).isEmpty());
+    drag.sample(.001,0,1,false,180);
+    const auto step=(scaled?160.:80.)/surface->window()->screen()->geometry().height();
+    for(int i=0;i<3;++i) {
+        drag.sample(step,0,1,false,180);
+        assert(drag.flush(true).isEmpty() && drag.active());
+    }
+    assert(section->verticalScrollBar()->value()<initial && clip->pos().y()<310);
+    const auto upper=clip->pos();
+    drag.sample(-step,0,-1,false,180);
+    assert(drag.flush(true).isEmpty() && clip->pos().y()>upper.y());
+    assert(drag.finish().isEmpty());
+    assert(clip->presses==heldPresses+1 && clip->releases==heldReleases+1);
+    section->setSceneRect(0,0,4000,400);
+    section->verticalScrollBar()->setValue(0);
+    TimelineViewportFixture::settle();
     clip->setPos(20,5);
     const auto edge=TrackpadClipDragTarget::selectedStart(surface,pointer,TimelineClipSelection::selected(view),-1);
     assert(edge.destination.isNull() && !drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1).isEmpty());

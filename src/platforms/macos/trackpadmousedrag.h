@@ -2,6 +2,7 @@
 #pragma once
 #include "trackpadresolvecontext.h"
 #include "trackpadclipdragtarget.h"
+#include "trackpadverticalfollow.h"
 #include "../../core/trackpaddragmotion.h"
 #include <CoreGraphics/CoreGraphics.h>
 #include <QApplication>
@@ -60,6 +61,7 @@ public:
         origin=last=position=start.global;
         firstTrack=horizontal?0:double(start.destination.y()-start.global.y());
         trackHeight=start.rowHeight;
+        follow.begin(start);
         motion.begin(key?Mode::Switchable:Mode::Vertical,key,conversion,!horizontal);
         down=true;
         if(!send(QEvent::MouseButtonPress,position) || !down || !surface) {
@@ -77,7 +79,7 @@ public:
         }
         if(horizontal)return {};
         last=start.destination;
-        if(!send(QEvent::MouseMove,last) || !down || !surface) {
+        if((!send(QEvent::MouseMove,last) && !follow.ownsGrab()) || !down || !surface) {
             finish(false);
             return "The timeline did not accept the drag movement.";
         }
@@ -117,7 +119,9 @@ public:
             return last-origin;
         }
         position.setX(std::clamp(position.x()+offset.x(),double(bounds.left()+1),double(bounds.right()-1)));
-        position.setY(std::clamp(position.y()+offset.y(),double(bounds.top()+1),double(bounds.bottom()-1)));
+        position.ry()+=offset.y();
+        if(!mapped || !vertical())
+            position.setY(std::clamp(position.y(),double(bounds.top()+1),double(bounds.bottom()-1)));
         return offset;
     }
     QString flush(bool foreground) {
@@ -134,6 +138,7 @@ public:
         if(mapped)send(QEvent::MouseButtonRelease,last);
         else {position=last;post(kCGEventLeftMouseUp);}
         surface=nullptr;
+        follow={};
         mapped=false;
         motion.finish();
         return rejected?QString("Timeline rejected the drag movement."):QString{};
@@ -141,6 +146,7 @@ public:
     ~TrackpadMouseDrag(){finish(false);}
 private:
     TrackpadDragMotion motion;
+    TrackpadVerticalFollow follow;
     bool mapped=false,firstSample=true,rejected=false;
     QPointF origin;
     double firstTrack=0;
@@ -153,8 +159,9 @@ private:
             const auto travel=position.y()-origin.y();
             if(firstTrack && travel*firstTrack>=0 && qAbs(travel)<qAbs(firstTrack))return;
             firstTrack=0;
-            if(position!=last) {
-                rejected=!send(QEvent::MouseMove,position);
+            const bool scrolled=vertical() && position.y()!=last.y() && follow.apply(position);
+            if(position!=last || scrolled) {
+                rejected=!send(QEvent::MouseMove,position) && !follow.ownsGrab();
                 if(!rejected)last=position;
             }
             return;
