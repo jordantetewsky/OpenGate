@@ -1,3 +1,28 @@
+## December 28 marker candidate 33dc51e0
+
+Built and signed on integration/dec28-marker-candidate. The standalone
+arm64 and x86_64 bundle is retained in build/macos/candidates/33dc51e0.
+Both signatures and the bootstrap passed. Widget SHA-256
+`1f2d5310a8a767c322a2abc537a76d4d1e65a566eed8337407bc0ffe93dbf72d`.
+Installed version 755c7312, rollback a4b954b9. No installation, push, main
+merge or publication. The keyboard and gesture changes in the preceding
+candidates are included.
+
+An ambiguous match now hides affected ruler paint and boxes while preserving
+the original assignments and layouts. The fixture checked that Undo restores
+visibility and that a write to the uncertain frame is rejected. A duplicate
+whose native identity cannot be resolved can still appear with stock color
+until the move can be matched. Marker paint, live data, box, preview and
+ripple fixtures passed. No additional playback polling. Native history,
+ordinary-launch shortcuts, command submenu, live GPU painting, physical
+input and the assembled native entry flow remain open as recorded below.
+Only the Mac fixtures exercised these shared changes.
+
+The 11:18:54 recording shows a drag within a timeline tab strip reordering
+the tabs. Keep the native reorder path and use a drag outside that strip
+for placement. Preserve explicit close decisions on restart. Timeline layout
+development follows on a separate branch from this marker candidate.
+
 ## December 28 marker identity candidate f8d39f75
 
 Built locally on integration/dec28-marker-identity-candidate. Both binaries

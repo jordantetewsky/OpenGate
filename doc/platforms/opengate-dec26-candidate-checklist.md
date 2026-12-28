@@ -170,7 +170,7 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   both layouts. Verify smooth playback, playhead painting, page return and
   the full native-entry flow with a disposable project.
 
-## 11. December 28 candidate f8d39f75
+## 11. December 28 candidate 33dc51e0
 
 - [ ] **11a** On a disposable copy of the project, ripple-delete 108 frames
   before Visual. Check the marker at 00:01:56:06 and Undo back to 00:02:00:18
@@ -202,6 +202,8 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
   box placements. Ripple-delete across an earlier stationary marker. Check
   the resulting positions and metadata, then Undo and Redo. Repeat with
   reordered, duplicated and copied markers. Verify the same result on reload.
+  If a move remains ambiguous, check that no other marker inherits the box
+  or paint. Undo and check that the original fields and placement return.
 
 
 ## Evidence log
