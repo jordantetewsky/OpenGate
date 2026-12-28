@@ -21,12 +21,12 @@ public:
         MarkerText text;
         QString color{};
     };
-    NativeEditMarkerText() {
+    NativeEditMarkerText():NativeEditMarkerText(MacNativeActiveTimeline::sequence()) {}
+    explicit NativeEditMarkerText(QPointer<QObject> sequence) {
         const auto types=MacNativeColorDocumentTypes::resolve();
         const auto table=types?blobTable(types->layout):0;
         copiedFields=types && types->layout==MacNativeColorDocumentTypes::Layout::Baseline;
         if(!table)return;
-        const auto sequence=MacNativeActiveTimeline::sequence();
         if(!sequence)return;
         for(const auto name:{"FrameRate","TimelineFrameRate","frameRate"}) {
             rate=MarkerTimecode::nominal(sequence->property(name).toDouble());

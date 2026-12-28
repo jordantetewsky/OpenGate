@@ -13,7 +13,10 @@ public:
     std::function<void(MarkerAnchor)> edit;
     std::function<void(MarkerAnchor)> beginEdit;
     std::function<void(MarkerAnchor,const MarkerText &,const MarkerText &)> commit;
-    NativeMarkerBoxes() {
+    void bind(const QPointer<QObject> &owner) {sequence=owner;}
+    bool hasSequence() const {return !sequence.isNull();}
+    explicit NativeMarkerBoxes(QString fieldsPath=settingsProfilePath("MarkerBoxFields.json"))
+        :session(std::move(fieldsPath)) {
         session.beginEdit=[this](MarkerAnchor anchor){if(beginEdit)beginEdit(anchor);};
         session.edit=[this](MarkerAnchor anchor){if(edit)edit(anchor);};
         session.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
@@ -49,7 +52,7 @@ public:
             times.remove(from);
             lengths.remove(from);
         }
-        const auto rate=observed.isEmpty()?0:NativeEditMarkerText{}.nominalRate();
+        const auto rate=observed.isEmpty()?0:NativeEditMarkerText(sequence).nominalRate();
         for(auto it=change.moves.cbegin();it!=change.moves.cend();++it) {
             const auto from=it.key(),to=it.value();
             const auto time=observed.value(from);
@@ -69,7 +72,7 @@ public:
             if(marker.selected)selected.insert(marker.anchor.frame);
         session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset);
         if(!active())return;
-        const NativeEditMarkerText source;
+        const NativeEditMarkerText source(sequence);
         if(!moving && source.available()) {
             for(auto frame:session.savedFrames()) {
                 if(session.suppressedFrame(frame) || !source.atFrame(frame))continue;
@@ -111,7 +114,7 @@ public:
             auto anchor=resolve(data,layer.current(),session.timeline());
             if(!anchor) {
                 MarkerPresentation all;
-                const auto source=NativeEditMarkerText{}.rulerMarkers();
+                const auto source=NativeEditMarkerText(sequence).rulerMarkers();
                 for(const auto &record:source) {
                     MarkerProjection marker{{session.timeline(),{},record.frame},{},record.color};
                     marker.text=record.text;
@@ -189,6 +192,7 @@ private:
     Pending pending;
     QElapsedTimer age;
     MarkerBoxSession session;
+    QPointer<QObject> sequence;
     QHash<qint64,QPersistentModelIndex> rows;
     QHash<qint64,QString> observed;
     QHash<qint64,QString> durations;
@@ -246,20 +250,21 @@ private:
         }
         if(found.isValid())rows.insert(marker.anchor.frame,found);
     }
-    static std::optional<MarkerProjection> read(MarkerPaintLayer &layer,qint64 frame,const NativeEditMarkerText &source) {
+    std::optional<MarkerProjection> read(MarkerPaintLayer &layer,qint64 frame,const NativeEditMarkerText &source) {
         for(const auto &marker:layer.current().markers)
             if(marker.anchor.clip.isEmpty() && marker.anchor.frame==frame)return marker;
         const auto record=source.atFrame(frame);
         if(!record)return {};
-        MarkerProjection marker{{MacNativeMarkerIdentity::timeline(),{},frame},{},record->color};
+        MarkerProjection marker{{session.timeline(),{},frame},{},record->color};
         marker.text=record->text;
         marker.frameCount=record->duration;
         return marker;
     }
     MarkerBox *open(MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row,
                     const QString &time={},MarkerBox *existing=nullptr) {
-        if(session.timeline()!=anchor.timeline || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return nullptr;
-        const NativeEditMarkerText source;
+        if(session.timeline()!=anchor.timeline || !sequence ||
+           QUuid(sequence->property("UniqueSequenceId").toString())!=QUuid(anchor.timeline))return nullptr;
+        const NativeEditMarkerText source(sequence);
         const auto marker=read(layer,anchor.frame,source);
         if(!marker)return nullptr;
         if(session.empty()) {
@@ -272,7 +277,7 @@ private:
             session.setAxis(geometry);
         }
         if(row.isValid())rows.insert(anchor.frame,row);
-        bindIndex(*marker,source);
+        if(anchor.timeline==MacNativeMarkerIdentity::timeline())bindIndex(*marker,source);
         if(!time.isEmpty())observed[anchor.frame]=time;
         const auto frame=anchor.frame;
         auto *box=session.open(anchor,content(*marker,source.nominalRate()),layer.accent(*marker),

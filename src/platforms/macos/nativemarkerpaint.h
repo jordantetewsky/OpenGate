@@ -5,14 +5,12 @@
 #include "nativefairlightmarkerprojection.h"
 #include "nativemarkerdialog.h"
 #include "nativemarkerproject.h"
-#include "nativemarkerboxes.h"
+#include "nativemarkerpanes.h"
 #include "nativemarkerboxedit.h"
 #include "nativemarkerhistory.h"
 #include "nativerulermarkerselection.h"
 #include "nativerulermarkerdrag.h"
-#include "nativeruleredithistory.h"
 #include "../../core/markercolorselection.h"
-#include "../../core/markerhover.h"
 #include "../../core/markerlinemenu.h"
 #include "../../core/markermove.h"
 #include "../../core/rulermarkerpersistence.h"
@@ -25,54 +23,49 @@
 #include <QTimer>
 
 namespace Unbound {
-// One marker paint owner follows Resolve's active sequence. The page adapters
+// One edit coordinator follows Resolve's active sequence. The page adapters
 // supply coordinates and identity. The picker and marker menu share the store.
 class NativeMarkerPaint : public QObject {
 public:
     std::function<bool()> heldEdit(bool moveClips,std::uintptr_t transaction,std::uintptr_t compound) {
-        if(!activeView || !layer || layer->current().fairlight)return {};
+        if(!activeView || !layer || !pane || layer->current().fairlight)return {};
         if(moveClips) {
             if(auto drag=rulerDrag.heldMove(activeView))return drag;
         }
-        return trimHistory.capture(boxes.placement().timeline(),transaction,compound);
+        return pane->trim.capture(pane->timeline,transaction,compound);
     }
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
-        persistence.apply=[this](const QString &timeline,const RulerMarkerChanges &change,
-                                 const MarkerBoxLayoutStore::Layouts &restored) {
-            boxes.rebind(change,restored);
-            rulerSelection.rebind(timeline,change);
+        panes.viewsChanged=[this] {
+            projectedTimeline.clear();
+            schedule(true);
+        };
+        panes.connected=[this](NativeMarkerPanes::Pane &owner) {
+            owner.persistence.apply=[this,&owner](const QString &timeline,const RulerMarkerChanges &change,
+                                     const MarkerBoxLayoutStore::Layouts &restored) {
+                owner.boxes.rebind(change,restored);
+                rulerSelection.rebind(timeline,change);
+            };
+            connectBoxes(owner.boxes);
         };
         rulerDrag.applied=[this](const QString &timeline,const RulerMarkerChanges &change){
-            persistence.acknowledgeMove(timeline,change);
+            if(auto *owner=panes.find(timeline)) {
+                owner->boxes.rebind(change,{});
+                owner->persistence.acknowledgeMove(timeline,change);
+            }
             schedule(true);
         };
         move.relocated=[this](const MarkerAnchor &from,const MarkerAnchor &to){
             if(!from.clip.isEmpty())return;
             RulerMarkerChanges change;
             change.moves.insert(from.frame,to.frame);
-            boxes.rebind(change,{});
+            if(auto *owner=panes.find(from.timeline))owner->boxes.rebind(change,{});
             rulerSelection.rebind(from.timeline,change);
         };
-        boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
-        boxes.beginEdit=[this](MarkerAnchor anchor){
-            QTimer::singleShot(0,this,[this,anchor]{
-                auto *box=boxes.placement().boxAt(anchor.frame);
-                if(box && boxes.contains(anchor) && box->draft() && !box->editingFinished)openBoxEditor(anchor);
-            });
+        previewOrder.changed=[this]{
+            panes.setPreviewOrder(previewOrder.notesFirst());
+            schedule(true);
         };
-        boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
-            auto *box=boxes.placement().boxAt(anchor.frame);
-            if(box && box->editingFinished)return;
-            const auto token=++draftToken;
-            pendingEdit=InlineEdit{anchor,before,next};
-            openBoxEditor(anchor);
-            // Resolve can show the editor after the double click returns.
-            if(pendingEdit)QTimer::singleShot(500,this,[this,token]{
-                if(token==draftToken)pendingEdit.reset();
-            });
-        };
-        previewOrder.changed=[this]{schedule(true);};
         if(auto *activity=NativeCommandActivity::shared()) {
             editToken=activity->subscribe(this,[this](const QString &sources) {
                 if(!layer || !activeView)return;
@@ -139,7 +132,7 @@ public:
             activity->unsubscribe(editToken);
         }
         if(qApp)qApp->removeEventFilter(this);
-        delete layer.data();
+        delete fairlightLayer.data();
     }
     void preview(const MarkerColorSelection &selection,const ColorPreset *paint) {
         if(!paint) {
@@ -223,6 +216,7 @@ protected:
            type!=QEvent::MouseButtonDblClick && type!=QEvent::MouseButtonRelease)return false;
         auto *widget=qobject_cast<QWidget *>(object);
         if(!widget || widget==layer)return false;
+        if((type==QEvent::Paint || type==QEvent::Resize) && panes.observe(widget,event,activeView))return false;
         // The application filter runs before the surface's box capture.
         if(layer && widget==layer->parentWidget() &&
            (type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick) &&
@@ -238,7 +232,7 @@ protected:
         if(type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             if(auto *view=editView(widget)) {
                 const auto surface=NativeEditMarkerProjection(view).surface();
-                if(layer && layer->parentWidget()==surface && widget==surface) {
+                if(pane && layer && layer->parentWidget()==surface && widget==surface) {
                     move.cancel();
                     rulerDrag.cancel();
                     auto *press=static_cast<QMouseEvent *>(event);
@@ -247,7 +241,7 @@ protected:
                     if(marker && rulerSelection.contains(marker->anchor) &&
                        rulerDrag.press(view,widget,*press,true))return true;
                     const bool consumed=rulerSelection.press(*press,marker,layer->current());
-                    layer->selectRuler(boxes.placement().timeline(),rulerSelection.selected());
+                    layer->selectRuler(pane->timeline,rulerSelection.selected());
                     if(consumed){editPress.reset();return true;}
                     if(!marker && rulerDrag.press(view,widget,*press))return true;
                     if(marker)move.begin(layer->current(),*marker,press->pos().x());
@@ -280,7 +274,7 @@ protected:
             reconcile=true;
             NativeMarkerBoxEdit::disconnectMirror(*widget);
             layer->preview({},nullptr);
-            if(boxes.active())schedule(true);
+            if(pane && pane->boxes.active())schedule(true);
         }
         if(type==QEvent::Show && widget->objectName()=="UiTagNote") {
             prepareDialog(*widget);
@@ -300,7 +294,7 @@ protected:
             const auto at=type==QEvent::ContextMenu ? static_cast<QContextMenuEvent *>(event)->globalPos()
                                                    : static_cast<QMouseEvent *>(event)->globalPos();
             context.reset();
-            if(layer && !layer->current().fairlight)boxes.indexClick(widget,at,*layer);
+            if(pane && layer && !layer->current().fairlight)pane->boxes.indexClick(widget,at,*layer);
             if(auto *view=editView(widget)) {
                 activeView=view;
                 refresh(true);
@@ -315,7 +309,8 @@ protected:
         }
         if(widget->objectName()=="FL Timeline" && type==QEvent::Paint)
             NativeFairlightMarkerProjection::begin(widget);
-        if((type==QEvent::Show || type==QEvent::Hide) && widget->objectName()=="m_TiTimelineView")
+        if((type==QEvent::Show || type==QEvent::Hide) &&
+           (widget->objectName()=="m_TiTimelineView" || widget->objectName()=="openGateTimelineContentLayer"))
             projectedTimeline.clear();
         if(type==QEvent::Paint && layer && activeView && widget->parentWidget() &&
            widget->parentWidget()->objectName()=="m_TiTimelineView" && widget->parentWidget()!=activeView)
@@ -343,25 +338,47 @@ private:
     }
     QString previewTimeline;
     MarkerMove move{records};
-    NativeMarkerBoxes boxes;
+    void connectBoxes(NativeMarkerBoxes &boxes) {
+        boxes.edit=[this](MarkerAnchor anchor){openBoxEditor(anchor);};
+        boxes.beginEdit=[this](MarkerAnchor anchor){
+            QTimer::singleShot(0,this,[this,anchor]{
+                auto *owner=panes.find(anchor.timeline);
+                if(!owner)return;
+                auto *box=owner->boxes.placement().boxAt(anchor.frame);
+                if(box && owner->boxes.contains(anchor) && box->draft() && !box->editingFinished)openBoxEditor(anchor);
+            });
+        };
+        boxes.commit=[this](MarkerAnchor anchor,const MarkerText &before,const MarkerText &next){
+            auto *owner=panes.find(anchor.timeline);
+            if(!owner || owner!=pane)return;
+            auto *box=owner->boxes.placement().boxAt(anchor.frame);
+            if(box && box->editingFinished)return;
+            const auto token=++draftToken;
+            pendingEdit=InlineEdit{anchor,before,next};
+            openBoxEditor(anchor);
+            // Resolve can show the editor after the double click returns.
+            if(pendingEdit)QTimer::singleShot(500,this,[this,token]{
+                if(token==draftToken)pendingEdit.reset();
+            });
+        };
+    }
     struct InlineEdit {MarkerAnchor anchor;MarkerText before,next;};
     std::optional<InlineEdit> pendingEdit;
     quint64 draftToken=0;
     NativeMarkerSwatches swatches;
     quint64 historyToken=0,editToken=0;
-    RulerMarkerPersistence persistence{records,boxes.placement()};
-    NativeRulerEditHistory trimHistory{persistence};
     RulerMarkerPersistence::Action action=RulerMarkerPersistence::Action::Edit;
     QSet<qint64> projectedFrames;
     std::optional<QPoint> editPress;
     bool reconcile=false;
     MarkerPaintAudit audit{this};
-    QPointer<MarkerPaintLayer> layer;
-    QPointer<MarkerHover> hover;
+    NativeMarkerPanes panes{records,audit};
+    NativeMarkerPanes::Pane *pane=nullptr;
+    QPointer<MarkerPaintLayer> layer,fairlightLayer;
     QPointer<QGraphicsView> activeView,projectedView;
     QString projectedTimeline;
     NativeRulerMarkerSelection rulerSelection{activeView,[this]{schedule(true);}};
-    NativeRulerMarkerDrag rulerDrag{rulerSelection,records,boxes};
+    NativeRulerMarkerDrag rulerDrag{rulerSelection,records};
     QElapsedTimer contextAge;
     QElapsedTimer clickAge;
     std::optional<MarkerProjection> clicked;
@@ -379,7 +396,7 @@ private:
         return views.size()==1?views.first():nullptr;
     }
     void openBoxEditor(const MarkerAnchor &anchor) {
-        if(!layer || !activeView || !boxes.contains(anchor) || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
+        if(!pane || !layer || !activeView || !pane->boxes.contains(anchor) || MacNativeMarkerIdentity::timeline()!=anchor.timeline)return;
         auto *surface=NativeEditMarkerProjection(activeView).surface();
         if(surface!=layer->parentWidget() || !surface->isVisible())return;
         for(const auto &marker:layer->current().markers) {
@@ -429,8 +446,9 @@ private:
             logEvent("marker-color.dialog-target-unavailable",{});
             return;
         }
-        if(boxes.contains(target->anchor))boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
-        if(auto *box=boxes.placement().boxAt(target->anchor.frame);box && boxes.contains(target->anchor)) {
+        if(!pane)return;
+        if(pane->boxes.contains(target->anchor))pane->boxes.timing(target->anchor,NativeMarkerBoxEdit::timing(dialog));
+        if(auto *box=pane->boxes.placement().boxAt(target->anchor.frame);box && pane->boxes.contains(target->anchor)) {
             if(box->draft()) {
                 const auto anchor=target->anchor;
                 QTimer::singleShot(0,this,[window=QPointer<QWidget>(&dialog),target=QPointer<MarkerBox>(box),anchor]{
@@ -480,17 +498,17 @@ private:
         if(menu.property("unboundOwnMenu").toBool() || currentWorkspacePage(resolveMainWindow())!="edit")return;
         if(auto *display=ColorDisplaySettings::shared())MarkerSelectionMenu::install(menu,*display);
         if(nativeTimelineOptionsMenu(&menu)) {
-            boxes.manager(menu);
+            if(pane)pane->boxes.manager(menu);
             if(auto *display=ColorDisplaySettings::shared()) {
                 previewOrder.select(MacNativeMarkerProject::current());
                 MarkerLineMenu::global(menu,*display,previewOrder);
             }
-        } else if(layer && boxes.indexMenu(menu,*layer)) {
+        } else if(pane && layer && pane->boxes.indexMenu(menu,*layer)) {
             return;
         } else if(context && contextAge.isValid() && contextAge.elapsed()<500 && layer &&
                   context->anchor.timeline==MacNativeMarkerIdentity::timeline()) {
             const auto marker=*context;
-            boxes.rulerMenu(menu,*layer,marker);
+            if(pane)pane->boxes.rulerMenu(menu,*layer,marker);
             if(auto *source=palette?palette():nullptr) {
                 colors.prepare(menu,*source,records,marker,[owner=QPointer<NativeMarkerPaint>(this),marker]{
                     if(!owner || !owner->activeView || MacNativeMarkerIdentity::timeline()!=marker.anchor.timeline)return false;
@@ -537,7 +555,7 @@ private:
             const auto region=std::exchange(paintDamage,QRegion{});
             if(!dirty && layer && activeView && activeView->isVisible() && !move.active() && !rulerDrag.active() &&
                NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region)) {
-                if(boxes.active())boxes.occlusion(layer->current());
+                if(pane && pane->boxes.active())pane->boxes.occlusion(layer->current());
                 return;
             }
             refresh(std::exchange(dirty,false));
@@ -548,37 +566,43 @@ private:
         auto *main=timeline.isEmpty()?nullptr:resolveMainWindow();
         const auto page=currentWorkspacePage(main);
         QWidget *surface=nullptr;
+        if(previewTimeline!=timeline || (force && previewOrder.project().isNull())) {
+            previewTimeline=timeline;
+            previewOrder.select(MacNativeMarkerProject::current());
+            force=true;
+        }
         MarkerPresentation projection;
         MarkerFrameAxis axis;
         int dragOffset=0;
         if(main) {
             if(page=="edit") {
-                if(projectedTimeline!=timeline || activeView!=projectedView ||
-                   (activeView && (!activeView->isVisible() || !activeView->scene()))) {
-                    activeView=NativeEditTiming::viewForSequence(QUuid(timeline));
+                const bool switched=projectedTimeline!=timeline || activeView!=projectedView ||
+                    (activeView && (!activeView->isVisible() || !activeView->scene())) ||
+                    (pane && (!activeView || !pane->layer || pane->scene!=activeView->scene()));
+                if(switched) {
+                    pane=panes.synchronize(timeline,previewOrder.notesFirst());
+                    activeView=pane?pane->view.data():nullptr;
                     projectedView=activeView;
                     projectedTimeline=timeline;
+                    projectedFrames.clear();
+                    reconcile=true;
                 }
-                if(activeView) {
+                if(pane && activeView) {
                     NativeEditMarkerProjection edit(activeView);
                     surface=edit.surface();
-                    swatches.select(timeline);
-                    if(boxes.placement().timeline()!=timeline) {
-                        boxes.suspend(timeline);
-                        reconcile=true;
-                    }
+                    layer=pane->layer;
                     QSet<qint64> frames;
-                    projection=edit.collect(timeline,boxes.active()?&axis:nullptr,&swatches,&frames);
+                    projection=edit.collect(timeline,pane->boxes.active()?&axis:nullptr,&pane->swatches,&frames);
                     if(frames!=projectedFrames) {
                         projectedFrames=std::move(frames);
                         reconcile=true;
                     }
-                    if(!editPress && !rulerDrag.active() && !trimHistory.active() && reconcile) {
-                        persistence.reconcile(timeline,NativeEditMarkerText{}.snapshot(),action);
+                    if(!editPress && !rulerDrag.active() && !pane->trim.active() && reconcile) {
+                        pane->persistence.reconcile(timeline,NativeEditMarkerText{}.snapshot(),action);
                         reconcile=false;
                         action=RulerMarkerPersistence::Action::Edit;
                     }
-                    move.project(projection,persistence.tracking(timeline));
+                    move.project(projection,pane->persistence.tracking(timeline));
                     rulerSelection.project(projection,timeline);
                     dragOffset=rulerDrag.project(projection,timeline);
                 }
@@ -592,37 +616,28 @@ private:
                 }
             }
         }
-        if(page!="edit" || !surface) {
-            rulerSelection.clear();
-            editPress.reset();
-            projectedFrames.clear();
+        if(page=="edit" && surface && pane) {
+            delete fairlightLayer.data();
+            pane->present(std::move(projection),axis,force,move.active() || rulerDrag.active(),dragOffset);
+            return;
         }
-        if(page!="edit" || !surface || (layer && layer->parentWidget()!=surface))boxes.suspend(timeline);
-        if(layer && layer->parentWidget()!=surface)delete layer.data();
+        rulerSelection.clear();
+        editPress.reset();
+        projectedFrames.clear();
+        if(page!="edit") {
+            projectedTimeline.clear();
+            panes.suspend();
+        }
+        activeView=nullptr;
+        projectedView=nullptr;
+        pane=nullptr;
+        if(fairlightLayer && fairlightLayer->parentWidget()!=surface)delete fairlightLayer.data();
+        layer=nullptr;
         if(!surface)return;
-        if(!layer) {
-            layer=new MarkerPaintLayer(surface,records,&audit);
-            if(page=="edit") {
-                hover=new MarkerHover(*layer,boxes.placement());
-                hover->content=[](const MarkerProjection &marker){
-                    return NativeMarkerBoxes::fields(marker,NativeEditMarkerText{}.nominalRate());
-                };
-                hover->timestamp=[this](const MarkerAnchor &anchor,const QString &time){boxes.timestamp(anchor,time);};
-                hover->alreadyOpen=[this](const MarkerAnchor &anchor){return boxes.contains(anchor);};
-                hover->grabbed=[this](const MarkerProjection &marker,MarkerBox *box){
-                    if(layer)boxes.promote(*layer,marker,box);
-                };
-            }
-        }
-        if(previewTimeline!=timeline || (force && previewOrder.project().isNull())) {
-            previewTimeline=timeline;
-            previewOrder.select(MacNativeMarkerProject::current());
-            force=true;
-        }
+        if(!fairlightLayer)fairlightLayer=new MarkerPaintLayer(surface,records,&audit);
+        layer=fairlightLayer;
         layer->setPreviewOrder(previewOrder.notesFirst());
         layer->present(std::move(projection),force);
-        if(page=="edit")boxes.present(*layer,timeline,axis,move.active() || rulerDrag.active(),dragOffset);
-        if(hover)hover->refresh();
     }
 };
 }

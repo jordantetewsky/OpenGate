@@ -3,7 +3,6 @@
 #include "nativeactivetimeline.h"
 #include "nativeclipcolorrecord.h"
 #include <QGraphicsView>
-#include <QApplication>
 #include <QUuid>
 #include <cmath>
 
@@ -23,7 +22,7 @@ public:
         }
     };
     struct Span {Position start,duration;};
-    static QUuid sequenceId(QGraphicsView *view) {
+    static QPointer<QObject> sequence(QGraphicsView *view) {
         const auto types=MacNativeColorDocumentTypes::resolve();
         if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline)return {};
         const auto handle=sceneHandle(view);
@@ -31,21 +30,11 @@ public:
         using namespace MacNativeActiveTimeline;
         const auto sequence=weakTarget(handle,types->expiredMask);
         if(!sequence || pointerAt(sequence)!=types->slide+types->sequenceVtable)return {};
-        return QUuid(reinterpret_cast<QObject *>(sequence)->property("UniqueSequenceId").toString());
+        return reinterpret_cast<QObject *>(sequence);
     }
-    static QGraphicsView *viewForSequence(const QUuid &id) {
-        QGraphicsView *only=nullptr;
-        int count=0;
-        for(auto *widget:QApplication::allWidgets()) {
-            if(widget->objectName()!="m_TiTimelineView" || !widget->isVisible())continue;
-            auto *view=qobject_cast<QGraphicsView *>(widget);
-            if(!view || !view->scene())continue;
-            const auto sequence=sequenceId(view);
-            if(!sequence.isNull() && sequence==id)return view;
-            ++count;
-            only=sequence.isNull()?view:nullptr;
-        }
-        return count==1?only:nullptr;
+    static QUuid sequenceId(QGraphicsView *view) {
+        const auto owner=sequence(view);
+        return owner?QUuid(owner->property("UniqueSequenceId").toString()):QUuid{};
     }
     static std::optional<qint64> playhead(QGraphicsView *view) {
         const auto types=MacNativeColorDocumentTypes::resolve();

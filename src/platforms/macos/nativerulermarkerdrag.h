@@ -3,7 +3,6 @@
 #include "nativerulermarkermove.h"
 #include "nativeedittiming.h"
 #include "nativerulermarkerselection.h"
-#include "nativemarkerboxes.h"
 #include "trackpadclipdragtarget.h"
 #include "../../core/timelineclipdisplacement.h"
 #include "../../core/rulerdraginput.h"
@@ -15,8 +14,8 @@ namespace Unbound {
 // committed positions. Intermediate moves only update the visual offset.
 class NativeRulerMarkerDrag : public QObject {
 public:
-    NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store,NativeMarkerBoxes &boxes)
-        :selection(selection),store(store),boxes(boxes) {}
+    NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store)
+        :selection(selection),store(store) {}
     std::function<void(const QString &,const RulerMarkerChanges &)> applied;
     void cancel() {drag.reset();input=RulerDragInput{};}
     bool active() const {return drag.has_value();}
@@ -105,7 +104,6 @@ private:
     };
     NativeRulerMarkerSelection &selection;
     MarkerPaintStore &store;
-    NativeMarkerBoxes &boxes;
     std::optional<Drag> drag;
     RulerDragInput input;
     template<class Clips> std::optional<Drag> capture(QGraphicsView *view,const Clips &clips) {
@@ -166,7 +164,6 @@ private:
                     change.moves.insert(frame,frame+delta);
                     next.insert(frame+delta);
                 }
-                owner->boxes.rebind(change,{});
                 owner->selection.rebind(timeline,change);
                 if(owner->applied)owner->applied(timeline,change);
                 frames=std::move(next);

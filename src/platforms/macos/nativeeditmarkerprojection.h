@@ -2,6 +2,7 @@
 #pragma once
 #include "nativemarkeridentity.h"
 #include "nativeeditmarkertext.h"
+#include "nativeedittiming.h"
 #include "nativemarkerswatches.h"
 #include "../../core/markerpaintlayer.h"
 #include "../../core/markerboxsession.h"
@@ -60,9 +61,17 @@ public:
                                NativeMarkerSwatches *swatches=nullptr,QSet<qint64> *rulerFrames=nullptr) const {
         MarkerPresentation result;
         if(!root->scene() || timeline.isEmpty())return result;
+        const auto sequence=NativeEditTiming::sequence(root);
+        if(sequence && QUuid(sequence->property("UniqueSequenceId").toString())!=QUuid(timeline))return result;
         const auto items=root->scene()->items();
         result.playhead=playhead(items);
         std::optional<NativeEditMarkerText> text;
+        const auto readText=[&] {
+            if(text)return;
+            if(sequence)text.emplace(sequence);
+            else if(timeline==MacNativeMarkerIdentity::timeline())text.emplace();
+            else text.emplace(QPointer<QObject>{});
+        };
         if(viewport)result.tracks=viewport->visibleTracks();
         else {
             const auto layout=TimelineTrackHeaderLayout::discover(root,items);
@@ -97,7 +106,7 @@ public:
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):
                                          root->viewportTransform().mapRect(scene);
                 if(axis && clipId.isEmpty() && visible.isEmpty()) {
-                    if(!text)text.emplace();
+                    readText();
                     const auto fields=text->read(*object);
                     const auto inset=qMin(full.height()*.5,full.width()*.25);
                     const auto x=fields.duration>1?full.left()+inset:full.center().x();
@@ -108,7 +117,7 @@ public:
                     native->color,full,visible,viewport?viewport->contentScale():1.);
                 marker.text=MarkerText::fromTooltip(item->toolTip());
                 if(clipId.isEmpty() && (marker.text==MarkerText{} || marker.native.isEmpty() || !marker.duration.isEmpty())) {
-                    if(!text)text.emplace();
+                    readText();
                     const auto fields=text->read(*object);
                     if(marker.text.name.isEmpty() && marker.text.notes.isEmpty()) {
                         marker.text.name=fields.text.name;
