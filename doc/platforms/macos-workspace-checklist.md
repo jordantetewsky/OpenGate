@@ -2,6 +2,10 @@
 
 # Mac workspace checklist
 
+December 29 installed aac9b105. The 57 hidden checks and paired Edit restart
+passed. Resolve reported the helper and controls ready. The live Media Pool
+double-click still needs verification in both Edit layouts.
+
 December 28 candidate 864a0e6a passed the 57 hidden checks, paired first-open
 and native entry. The standalone viewport pointer comparison was intermittent.
 The task audit records the stack transfer, active-timeline selection and

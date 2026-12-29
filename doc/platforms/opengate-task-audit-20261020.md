@@ -1,3 +1,21 @@
+## December 29 installation of aac9b105
+
+Installed macOS 0.0.3 tester preview aac9b10-pkg460bd64 with Resolve
+closed. Package checksums, installer payload checks and strict signatures
+for the app, loader and widget passed. The installed bundle matched the
+candidate byte for byte. All 32 Unbound JSON settings hashes matched
+before and after installation. Transaction 75509564-6B70-4A58-B233-7EB22F5BB060
+retained all 68 entries. The backup widget hash matched 864a0e6a.
+
+Resolve process 73734 reported aac9b105 at helper startup, workspace menu
+attachment, controls ready, command bridge and footer visibility completion.
+Panel discovery reported unmatched PlayerOptionsMenu entries alongside
+panel menu readiness. The numbered fixture mapping below applies to the
+installed bundle. Live startup reached the workspace and footer controls.
+The actual Media Pool switch, pointer gestures, viewer routing, GPU paint,
+Native return and restart with unsaved edits remain live checks. No production
+files changed during installation.
+
 ## December 29 Media Pool timeline switch candidate aac9b105
 
 Built on integration/dec28-source-transfer with standard startup and input
