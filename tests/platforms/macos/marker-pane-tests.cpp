@@ -14,14 +14,14 @@ static void checkPanLog(const QString &path) {
     assert(log.open(QIODevice::ReadOnly));
     while(!log.atEnd()) {
         const auto record=QJsonDocument::fromJson(log.readLine()).object();
-        if(record["event"]!="marker.paint.pan" || !record["pan_count"].toInt())continue;
+        if(record["event"]!="marker.paint.pan" || !record["pan_count"].toInt() ||
+           !record["box_moves"].toInt())continue;
         assert(record["start_offset"]!=record["end_offset"]);
         assert(record["full"].toInt()>0 && record["cursor_only"].toInt()==0);
         assert(record["boxes"].toArray().size()==1);
         const auto box=record["boxes"].toArray().first().toObject();
         assert(box["holes"].toObject()["count"].toInt()==1);
         assert(record["projected_cursor"].toObject()["count"].toInt()==1);
-        assert(record["box_moves"].toInt()>0);
         assert(record["box_paint"].toObject()["count"].toInt()>0);
         assert(record["projected_cursor"]==record["live_cursor"]);
         return;
@@ -151,5 +151,29 @@ int main(int argc,char **argv) {
     assert(!a->boxes.contains({"one",{},100}) && b->boxes.contains({"two",{},100}));
     assert(box2->isVisible() && box2->parentWidget()==second.viewport());
     b->boxes.placement().remove(100);
+    // The lower pane switches to Select Timeline. The upper scene is
+    // still visible, with its own saved paint and no active command target.
+    first.setObjectName("m_TiTimelineView");
+    second.setObjectName("m_TiTimelineView");
+    const auto id=QUuid::createUuid();
+    const auto timeline=id.toString(QUuid::WithoutBraces);
+    first.setProperty("sequenceId",id);
+    const auto identify=[](QGraphicsView *view){return view->property("sequenceId").toUuid();};
+    auto *upper=panes.synchronize("edit",timeline,false,identify);
+    assert(upper && upper->view==&first);
+    const MarkerAnchor anchor{timeline,{},100};
+    ColorPreset gradient;
+    gradient.id="sunset";
+    gradient.name="Sunset";
+    gradient.category="custom";
+    gradient.stops={{"start",Qt::red,0,1},{"end",Qt::blue,1,1}};
+    assert(records.assign(anchor,&gradient,"Blue"));
+    QPointer<MarkerPaintLayer> retained=upper->layer;
+    assert(!panes.synchronize("edit",{},false,identify));
+    assert(retained && retained->parentWidget()==first.viewport());
+    assert(records.find(anchor,"Blue")->paint==gradient);
+    assert(panes.synchronize("edit",timeline,false,identify)==upper);
+    assert(upper->layer==retained);
+    assert(!panes.synchronize("cut",{},false,identify) && !retained);
     std::puts("PASS: same-frame pins, separate owners, focus changes, independent pan and close");
 }

@@ -42,7 +42,7 @@ public:
         MacNativeMarkerHistory::attach(this,records);
         rulerDrag.changed=[this]{schedule(false);};
         panes.viewsChanged=[this] {
-            projectedTimeline.clear();
+            projectedTimeline.reset();
             schedule(true);
         };
         panes.connected=[this](NativeMarkerPanes::Pane &owner) {
@@ -343,7 +343,7 @@ protected:
             NativeFairlightMarkerProjection::begin(widget);
         if((type==QEvent::Show || type==QEvent::Hide) &&
            (widget->objectName()=="m_TiTimelineView" || widget->objectName()=="openGateTimelineContentLayer"))
-            projectedTimeline.clear();
+            projectedTimeline.reset();
         if(type==QEvent::Paint && layer && activeView && widget->parentWidget() &&
            widget->parentWidget()->objectName()=="m_TiTimelineView" && widget->parentWidget()!=activeView)
             return false;
@@ -409,7 +409,7 @@ private:
     NativeMarkerPanes::Pane *pane=nullptr;
     QPointer<MarkerPaintLayer> layer,fairlightLayer;
     QPointer<QGraphicsView> activeView,projectedView;
-    QString projectedTimeline;
+    std::optional<QString> projectedTimeline;
     NativeRulerMarkerSelection rulerSelection{panes,[this]{schedule(true);}};
     NativeRulerMarkerDrag rulerDrag{panes,records};
     NativeRulerMarkerTransfer transfer{records};
@@ -619,7 +619,7 @@ private:
     }
     void refresh(bool force) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
-        auto *main=timeline.isEmpty()?nullptr:resolveMainWindow();
+        auto *main=resolveMainWindow();
         const auto page=currentWorkspacePage(main);
         QWidget *surface=nullptr;
         if(previewTimeline!=timeline || (force && previewOrder.project().isNull())) {
@@ -636,7 +636,7 @@ private:
                     (activeView && (!activeView->isVisible() || !activeView->scene())) ||
                     (pane && (!activeView || !pane->layer || pane->scene!=activeView->scene()));
                 if(switched) {
-                    pane=panes.synchronize(timeline,previewOrder.notesFirst());
+                    pane=panes.synchronize(page,timeline,previewOrder.notesFirst());
                     activeView=pane?pane->view.data():nullptr;
                     projectedView=activeView;
                     projectedTimeline=timeline;
@@ -674,7 +674,7 @@ private:
                     move.project(projection,pane->persistence.tracking(timeline));
                     dragOffset=rulerDrag.project(projection,timeline,axis);
                 }
-            } else if(page=="fairlight") {
+            } else if(page=="fairlight" && !timeline.isEmpty()) {
                 surface=main->findChild<QWidget *>("FL Timeline");
                 if(surface && surface->isVisible()) {
                     swatches.select(timeline);
@@ -692,8 +692,8 @@ private:
         editPress.reset();
         projectedFrames.clear();
         if(page!="edit") {
-            projectedTimeline.clear();
-            panes.suspend();
+            projectedTimeline.reset();
+            panes.synchronize(page,{},false);
         }
         activeView=nullptr;
         projectedView=nullptr;

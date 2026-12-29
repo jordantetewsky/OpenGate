@@ -34,7 +34,12 @@ public:
         moved=false;
     }
     void projected(const NativeEditMarkerProjection::Mapping &mapping,bool shortcut) {
-        if(!layer || boxes.empty())return;
+        if(!layer || (boxes.empty() && layer->current().markers.isEmpty()))return;
+        // A box can appear on a stationary marker after the first projection.
+        for(auto frame:boxes.frames()) {
+            auto *box=boxes.boxAt(frame);
+            if(box && box->parentWidget()==surface && !box->isWindow())box->installEventFilter(this);
+        }
         const auto &cursor=layer->current().playhead;
         const bool pan=lastMapping && !(mapping==*lastMapping);
         if(!pan && lastMapping && cursor==lastCursor && !moved)return;
@@ -49,17 +54,14 @@ public:
         if(pan)++pans;
         if(shortcut)++shortcuts;
         else ++full;
-        for(auto frame:boxes.frames()) {
-            auto *box=boxes.boxAt(frame);
-            if(box && box->parentWidget()==surface && !box->isWindow())box->installEventFilter(this);
-        }
         if(elapsed.elapsed()>=1000)flush();
         else idle.start();
     }
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(event->type()==QEvent::Move && object!=surface && object!=layer)moved=true;
-        if(event->type()!=QEvent::Paint || !surface || boxes.empty())return false;
+        if(event->type()!=QEvent::Paint || !surface || !layer ||
+           (boxes.empty() && layer->current().markers.isEmpty()))return false;
         const auto &region=static_cast<QPaintEvent *>(event)->region();
         if(object==surface)canvasPaint+=region;
         else if(object==layer)tintPaint+=region;
