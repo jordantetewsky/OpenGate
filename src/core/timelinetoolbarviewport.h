@@ -2,6 +2,7 @@
 #pragma once
 #include "nativepanelposition.h"
 #include "paneloverflow.h"
+#include "timelinetoolbarpaint.h"
 namespace Unbound {
 // Borrow only the tools row. Resolve retains its Timeline viewport and its own
 // scrolling/painting; there is never a second scroll area around the tracks.
@@ -10,6 +11,7 @@ public:
     ~TimelineToolbarViewport(){restore();}
     void abandonForQuit() {
         QObject::disconnect(fitConnection); fitConnection={};
+        delete paint.data();
         position.abandonForQuit(); overflow.forget();
     }
     void attach(QWidget *timeline) {
@@ -25,14 +27,20 @@ public:
         auto fit=[alive,viewport,height]{if(alive&&viewport){auto bar=viewport->horizontalScrollBar();alive->setFixedHeight(height+(bar->maximum()>bar->minimum()?bar->sizeHint().height():0));}};
         fitConnection=QObject::connect(area->horizontalScrollBar(),&QScrollBar::rangeChanged,slot,fit);fit();
         toolbar->show();slot->show();
+        paint=new TimelineToolbarPaint(toolbar);
         logEvent("timeline.toolbar.overflow.attached",{{"body_wrapped",false}});
     }
     bool restore() {
         if(!position.active())return true;
         if(!overflow.owns(position.content()))return false;
+        delete paint.data();
         auto slot=position.surface();overflow.releaseInto(position.contentParking());
         delete slot->layout();return position.restore();
     }
-private:NativePanelPosition position;PanelOverflow overflow;QMetaObject::Connection fitConnection;
+private:
+    NativePanelPosition position;
+    PanelOverflow overflow;
+    QMetaObject::Connection fitConnection;
+    QPointer<TimelineToolbarPaint> paint;
 };
 }
