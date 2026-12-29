@@ -613,10 +613,7 @@ private:
             pending=false;
             const auto region=std::exchange(paintDamage,QRegion{});
             if(!dirty && layer && activeView && activeView->isVisible() && !move.active() && !rulerDrag.active() &&
-               NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region)) {
-                if(pane && pane->boxes.active())pane->boxes.occlusion(layer->current());
-                return;
-            }
+               pane && pane->updatePlayhead(region))return;
             refresh(std::exchange(dirty,false));
         });
     }
