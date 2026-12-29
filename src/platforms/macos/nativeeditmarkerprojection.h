@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "nativemarkeridentity.h"
+#include "nativeeditmarkertext.h"
+#include "nativeeditcliptiming.h"
+#include "nativemarkerswatches.h"
+#include "../../core/markerpaintlayer.h"
+#include "../../core/markerboxsession.h"
+#include "../../core/timelinecontentviewport.h"
+#include "../../core/timelinemovingdamage.h"
+
+namespace Unbound {
+// Read only live native marker items. Both Edit layouts use the same root
+// scene; the OpenGate viewport additionally maps header width and scale.
+class NativeEditMarkerProjection {
+public:
+    explicit NativeEditMarkerProjection(QGraphicsView *root)
+        :root(root),viewport(dynamic_cast<TimelineContentViewport *>(root->parentWidget())) {}
+    QWidget *surface() const {return viewport?viewport->presentation():root->viewport();}
+    QRectF clipBounds(const TimelineClipSelection::Clip &clip) const {
+        if(!clip.object || !clip.surface)return {};
+        const auto scene=TimelineClipSelection::rootBounds(root,clip.surface,clip.object->sceneBoundingRect());
+        return viewport?viewport->unclippedTrackBounds(scene):root->viewportTransform().mapRect(scene);
+    }
+    QRegion playhead(const QList<QGraphicsItem *> &items) const {
+        // Scene items are in front-to-back order. A guide below the ruler
+        // can be as narrow and tall as the cursor, but it must not punch a
+        // second hole in the marker tint or in a pinned note.
+        QRect candidate;
+        const int ruler=viewport?viewport->visibleTracks().top():qRound(32.);
+        const auto *needle=TimelinePlayhead::needle(items);
+        for(auto *item:items) {
+            if(needle && item!=needle)continue;
+            if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
+            const auto cursor=project(item->sceneBoundingRect()).boundingRect().intersected(surface()->rect());
+            if(cursor.isEmpty())continue;
+            if(candidate.isEmpty())candidate=cursor;
+            if(cursor.top()<=ruler) {
+                candidate=cursor;
+                break;
+            }
+        }
+        if(candidate.isEmpty())return {};
+        const int width=qMin(candidate.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
+        return QRect(qRound(QRectF(candidate).center().x())-width/2,candidate.top(),width,candidate.height());
+    }
+    bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage) const {
+        if(!root->scene() || damage.isEmpty() || layer.parentWidget()!=surface())return false;
+        const auto current=playhead(root->scene()->items());
+        const auto old=layer.current().playhead;
+        if(current==old)return false;
+        // Only use the fast path when the repaint is confined to the cursor
+        // strips. Any other scene change still resolves marker text and clips.
+        QRegion strips;
+        const int margin=qCeil(16*(viewport?viewport->contentScale():1.));
+        for(const auto &rect:old+current)
+            strips+=QRect(rect.left()-margin,0,rect.width()+2*margin,surface()->height());
+        if(!damage.subtracted(strips).isEmpty())return false;
+        layer.movePlayhead(current);
+        return true;
+    }
+    MarkerPresentation collect(const QString &timeline,MarkerFrameAxis *axis=nullptr,
+                               NativeMarkerSwatches *swatches=nullptr,QSet<qint64> *rulerFrames=nullptr) const {
+        MarkerPresentation result;
+        if(!root->scene() || timeline.isEmpty())return result;
+        const auto sequence=NativeEditTiming::sequence(root);
+        if(sequence && QUuid(sequence->property("UniqueSequenceId").toString())!=QUuid(timeline))return result;
+        const auto items=root->scene()->items();
+        result.playhead=playhead(items);
+        std::optional<NativeEditMarkerText> text;
+        const auto readText=[&] {
+            if(text)return;
+            if(sequence)text.emplace(sequence);
+            else if(timeline==MacNativeMarkerIdentity::timeline())text.emplace();
+            else text.emplace(QPointer<QObject>{});
+        };
+        if(viewport)result.tracks=viewport->visibleTracks();
+        else {
+            const auto layout=TimelineTrackHeaderLayout::discover(root,items);
+            result.tracks=root->viewport()->rect();
+            result.tracks.setLeft(qRound(layout.nativeWidth));
+            if(!layout.sectionTops.isEmpty())result.tracks.setTop(qRound(layout.firstTrackTop));
+            if(!layout.horizontalBar.isEmpty())result.tracks.setBottom(qRound(layout.horizontalBar.top())-1);
+        }
+        // Prefer ruler geometry. If it disappears during a pan, sample the
+        // widest visible clip once to avoid native model reads per clip.
+        QGraphicsObject *referenceClip=nullptr;
+        QRectF referenceBounds;
+        const auto visit=[&](QGraphicsView *view,const QList<QGraphicsItem *> &items) {
+            for(auto *item:items) {
+                auto *object=item->toGraphicsObject();
+                if(!object || !object->isVisible())continue;
+                const bool clip=object->inherits("UiTiClipContainer");
+                const bool scrollbar=object->inherits("UiTiScrollBarItem");
+                if(!clip && !scrollbar && !object->inherits("UiTiMarkerItem"))continue;
+                const auto scene=TimelineClipSelection::rootBounds(root,view,object->sceneBoundingRect());
+                if(scene.isEmpty())continue;
+                const auto bounds=project(scene);
+                if(scrollbar) {
+                    result.scrollbars+=bounds.intersected(result.tracks);
+                    continue;
+                }
+                if(clip && axis && !axis->step && !bounds.isEmpty() && scene.width()>referenceBounds.width()) {
+                    referenceClip=object;
+                    referenceBounds=scene;
+                }
+                if(clip){result.clips+=bounds;continue;}
+                const auto native=MacNativeMarkerIdentity::editMarker(object);
+                if(!native)continue;
+                QString clipId;
+                if(auto *container=TimelineClipSelection::container(object)) {
+                    clipId=MacNativeMarkerIdentity::clipId(container);
+                    if(clipId.isEmpty())continue;
+                } else if(view!=root)continue;
+                else if(rulerFrames)rulerFrames->insert(native->frame);
+                auto visible=bounds.boundingRect().intersected(surface()->rect());
+                if(clipId.isEmpty() && !result.tracks.isEmpty())
+                    visible=visible.intersected(QRect(result.tracks.left(),0,result.tracks.width(),surface()->height()));
+                if(visible.isEmpty() && (!axis || !clipId.isEmpty()))continue;
+                // Keep the full range for both boundaries and the gradient.
+                const auto full=viewport?viewport->unclippedTrackBounds(scene):
+                                         root->viewportTransform().mapRect(scene);
+                if(axis && clipId.isEmpty() && visible.isEmpty()) {
+                    readText();
+                    const auto fields=text->read(*object);
+                    const auto inset=qMin(full.height()*.5,full.width()*.25);
+                    const auto x=fields.duration>1?full.left()+inset:full.center().x();
+                    axis->observe(native->frame,x,fields.duration,full.width()-2*inset);
+                }
+                if(visible.isEmpty())continue;
+                auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
+                    native->color,full,visible,viewport?viewport->contentScale():1.);
+                marker.text=MarkerText::fromTooltip(item->toolTip());
+                if(clipId.isEmpty() && (marker.text==MarkerText{} || marker.native.isEmpty() || !marker.duration.isEmpty())) {
+                    readText();
+                    const auto fields=text->read(*object);
+                    if(marker.text.name.isEmpty() && marker.text.notes.isEmpty()) {
+                        marker.text.name=fields.text.name;
+                        marker.text.notes=fields.text.notes;
+                    }
+                    // A graphics item can temporarily carry the stock pixmap
+                    // from its old position. The sequence tag owns the color.
+                    if(!fields.color.isEmpty())marker.native=fields.color;
+                    marker.frameCount=fields.duration;
+                    if(auto clock=MarkerTimecode::parse(marker.text.time,text->nominalRate()))
+                        marker.endTime=clock->end(marker.text.time,fields.duration);
+                }
+                alignDuration(marker,full,visible);
+                if(clipId.isEmpty() && swatches && marker.native.isEmpty())
+                    marker.swatch=swatches->color(*object,view->viewport(),marker.anchor.frame);
+                if(axis && clipId.isEmpty()) {
+                    const qreal x=marker.duration.isEmpty()?full.center().x():marker.duration.left();
+                    axis->observe(marker.anchor.frame,x,marker.frameCount,marker.duration.width());
+                }
+                result.markers.append(std::move(marker));
+            }
+        };
+        visit(root,items);
+        if(axis && axis->valid && !axis->step && !result.playhead.isEmpty()) {
+            const auto frame=NativeEditTiming::displayedFrame(root);
+            if(frame && *frame!=axis->origin)
+                axis->observe(*frame,result.playhead.boundingRect().center().x());
+        }
+        for(auto *nested:TimelineClipSelection::views(root))
+            if(nested!=root && nested->scene())visit(nested,nested->items(nested->viewport()->rect()));
+        if(referenceClip && !axis->step) {
+            const auto target=MacClipColor::Target::capture(referenceClip);
+            const auto span=target?NativeEditClipTiming::read(*target):std::nullopt;
+            if(span && !span->start.fraction && !span->duration.fraction &&
+               span->duration.frame>0 && span->duration.frame<INT_MAX) {
+                const auto full=viewport?viewport->unclippedTrackBounds(referenceBounds):
+                                         root->viewportTransform().mapRect(referenceBounds);
+                if(full.width()>1)axis->observe(span->start.frame,full.left(),span->duration.frame+1,full.width());
+            }
+        }
+        return result;
+    }
+    // The item's outer bounds include both handle margins. The time span
+    // runs between the handle centers, even when one end is offscreen.
+    static void alignDuration(MarkerProjection &marker,const QRectF &full,const QRectF &visible) {
+        if(marker.duration.isEmpty())return;
+        const qreal inset=qMin(full.height()*.5,full.width()*.25);
+        marker.duration=full.adjusted(inset,0,-inset,0);
+        marker.visibleDuration=marker.duration.intersected(visible);
+        if(!marker.head.isEmpty())marker.head.moveCenter({marker.duration.left(),marker.head.center().y()});
+    }
+    std::optional<MarkerProjection> target(const QString &timeline) const {
+        if(!root->scene())return {};
+        const auto selected=TimelineClipSelection::selected(root);
+        if(selected.size()>1)return {};
+        const auto clipId=selected.isEmpty()?QString{}:MacNativeMarkerIdentity::clipId(selected.first().object);
+        if(!selected.isEmpty() && clipId.isEmpty())return {};
+        const auto presentation=collect(timeline);
+        std::optional<MarkerProjection> found;
+        for(const auto &cursor:presentation.playhead) {
+            for(const auto &marker:presentation.markers) {
+                if(marker.anchor.clip!=clipId || marker.head.isEmpty())continue;
+                const qreal x=marker.duration.isEmpty()?marker.head.center().x():marker.duration.left();
+                if(qAbs(cursor.center().x()-x)>qMax(2.,marker.head.width()*.5))continue;
+                if(found && found->anchor.frame!=marker.anchor.frame)return {};
+                found=marker;
+            }
+        }
+        return found;
+    }
+private:
+    QGraphicsView *root;
+    TimelineContentViewport *viewport;
+    QRegion project(const QRectF &bounds) const {
+        return viewport ? viewport->projectGlyph(bounds)
+                        : QRegion(root->viewportTransform().mapRect(bounds).toAlignedRect());
+    }
+};
+}

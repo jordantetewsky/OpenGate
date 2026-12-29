@@ -3,7 +3,12 @@
 #include "../../../src/core/panelcommandcatalog.h"
 #include "../../core/colors/assignmentdocumentfixture.h"
 #include "../../core/colors/firstassignmentchecks.h"
+#include "../../core/colors/clipcolorselectorchecks.h"
+#include "../../core/colors/clipcolorparitychecks.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
+#include "../../core/colors/timelineinteractionchecks.h"
+#include "../../../src/platforms/macos/trackpadcommandrouter.h"
+#include "../../../src/platforms/macos/nativeclipidentitysnapshot.h"
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -17,6 +22,19 @@ int main(int argc, char **argv) {
     const auto check = [&](bool good, const char *message) {
         if (!good) { ++failures; std::fprintf(stderr, "FAIL: %s\n", message); }
     };
+    OpenGateTest::timelineInteractionChecks(check);
+    const Unbound::NativeClipIdentity::Reader read = [](std::uintptr_t address, void *out, size_t size) {
+        if (!address) return false;
+        std::memcpy(out, reinterpret_cast<const void *>(address), size);
+        return true;
+    };
+    const std::uintptr_t elements[] = {0x1234, 0x5678};
+    const std::uintptr_t entries[] = {0, std::uintptr_t(&elements[0]), std::uintptr_t(&elements[1])};
+    using Unbound::NativeClipIdentity::mediaPoolSelectionHandle;
+    check(mediaPoolSelectionHandle(read, std::uintptr_t(&entries[1])) == elements[0] &&
+          mediaPoolSelectionHandle(read, std::uintptr_t(&entries[2])) == elements[1] &&
+          !mediaPoolSelectionHandle(read, std::uintptr_t(&entries[0])),
+          "Media Pool list entries resolve each weak handle through its Qt element");
     Unbound::ColorPalette palette(files.path()+"/Colors.json");
     auto a = *palette.find("red");
     a.name = "Sunset"; a.texture = "grain";
@@ -49,6 +67,25 @@ int main(int argc, char **argv) {
         auto display = Unbound::TimelineClipColorBindings::find(&view);
         check(document.read(clip).present && display && display->presetId(clip) == a.id && document.history.count() == 1,
               "normal palette command creates one host event and materializes saved assignment");
+        focus();
+        check(commands.invoke("clip-color.selector","fixture") && Unbound::ClipColorSelector::active(),
+              "registered selector command opens from the native Timeline context");
+        if(auto *selector=Unbound::ClipColorSelector::active())selector->cancel();
+        check(document.history.index()==1,"opening and canceling the registered command preserves history");
+        commands.nativeMatch=[](const QKeySequence &key) {
+            return Unbound::PanelCommands::NativeMatch{key==QKeySequence("P") ? "clip-color.selector" : "",{}};
+        };
+        QKeyEvent press(QEvent::KeyPress,Qt::Key_P,Qt::NoModifier);
+        QApplication::sendEvent(&view,&press);
+        auto *selector=Unbound::ClipColorSelector::active();
+        check(selector,"native preset press opens the picker synchronously");
+        if (selector) selector->advance(1);
+        QKeyEvent release(QEvent::KeyRelease,Qt::Key_P,Qt::NoModifier);
+        QApplication::sendEvent(&view,&release);
+        check(!Unbound::ClipColorSelector::active() && document.history.index()==2,
+              "native preset release applies the browsed color once");
+        if (document.history.index()==2) document.history.undo();
+        commands.nativeMatch={};
         int trim = 0;
         class Trim : public QUndoCommand {
           public: explicit Trim(int &value) : value(value) {} void undo() override { value = 0; } void redo() override { value = 8; }
@@ -150,7 +187,9 @@ int main(int argc, char **argv) {
         Unbound::sessionClipColorAssignmentBackend() = &reopened;
         QWidget native; native.setObjectName("UiMainWindow"); native.setAttribute(Qt::WA_DontShowOnScreen);
         native.resize(600, 400);
-        QWidget timeline(&native); timeline.setObjectName("frameConformTimelines");
+        QWidget edit(&native); edit.setObjectName("WStackPage_Conform");
+        edit.resize(native.size()); edit.show();
+        QWidget timeline(&edit); timeline.setObjectName("frameConformTimelines");
         timeline.resize(native.size()); timeline.show();
         Unbound::NativeTimelineClipPaintDiscovery discovery(&native);
         QGraphicsView view(&timeline); view.setObjectName("m_TiTimelineView"); view.resize(native.size());
@@ -166,6 +205,40 @@ int main(int argc, char **argv) {
             const auto point = (QPointF(view.mapFromScene(QPointF(210, 30))) * visible.devicePixelRatio()).toPoint();
             check(visible.valid(point) && visible.pixelColor(point).red() > visible.pixelColor(point).blue(),
                   "Original UI paints the saved gradient on its own viewport");
+            // A native consumer can change its displayed cursor without
+            // invalidating a QGraphicsItem or emitting scene damage.
+            auto cursor = scene.addRect(200, 0, 4, 95, Qt::NoPen, Qt::white);
+            cursor->setZValue(100);
+            OpenGateTest::TimelineViewportFixture::settle();
+            const auto sample = [&] {
+                const auto image = overlay->grab().toImage();
+                return image.pixelColor((QPointF(view.mapFromScene(QPointF(202, 30))) *
+                                         image.devicePixelRatio()).toPoint());
+            };
+            check(sample()==QColor(Qt::white), "native cursor is drawn above the assigned clip");
+            scene.blockSignals(true);
+            cursor->setX(8);
+            view.viewport()->update();
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()!=QColor(Qt::white), "native viewport repaint retires the previous cursor without scene damage");
+            cursor->setX(0);
+            view.viewport()->update();
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()==QColor(Qt::white), "native viewport repaint puts the playhead back above the colored clip");
+            scene.blockSignals(false);
+            Unbound::TrackpadCommandRouter router;
+            router.begin(3, true);
+            check(router.resolve("right", 1).kind==Unbound::TrackpadGestureSession::Route::Jog,
+                  "Native Edit admits the same default jog binding");
+            scene.blockSignals(true);
+            cursor->setBrush(Qt::black);
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()==QColor(Qt::white), "the native cursor can go stale without scene damage");
+            router.motionDelivered();
+            OpenGateTest::TimelineViewportFixture::settle();
+            check(sample()==QColor(Qt::black), "native jog delivery updates the painted cursor without a resize");
+            router.end();
+            scene.blockSignals(false);
         }
         auto adapter = Unbound::TimelineClipColorPreview::ensure(&view, &palette);
         check(reopened.read(clip).bytes == savedAssignment && Unbound::TimelineClipColorBindings::find(&view)->presetId(clip) == b.id,
@@ -198,6 +271,8 @@ int main(int argc, char **argv) {
         second->~ColorPalette();
     }
     OpenGateTest::firstAssignmentChecks(check, files.path(), b);
+    OpenGateTest::clipColorSelectorChecks(check, files.path());
+    OpenGateTest::clipColorParityChecks(check, files.path(), palette, a);
     if (!failures) std::puts("PASS: palette commands, mixed record assignment, host history, recreated timelines, reopen, and edit/delete");
     return failures ? 1 : 0;
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/trackpadphysics.h"
+#include "../../../src/core/clipcolorgesture.h"
 #include "../../../src/core/timelineclipfollow.h"
 #include "../../../src/core/trackpadwheellifecycle.h"
 #include <cassert>
@@ -8,6 +9,70 @@
 
 using Physics=Unbound::TrackpadPhysics;
 int main() {
+    for(const int sign:{-1,1}) {
+        Physics::Settings settings;
+        settings.four=Physics::Mode::Linear;
+        settings.fourLockAxis=true;
+        Physics drag(settings);
+        Physics::Sample sample{1,.5,.5,4,7};
+        drag.sample(sample);
+        sample.time+=.02;
+        sample.x+=.02;
+        assert(drag.sample(sample)>0 && drag.axis()==Physics::Axis::Horizontal);
+        drag.stop();
+        drag.sample(sample,true);
+        int turns=0;
+        for(int i=1;i<=90;++i) {
+            const double phase=sign*i*.06;
+            sample.time+=.01;
+            sample.x=.52+.09*std::sin(phase);
+            sample.y=.5+.09*(std::cos(phase)-1.);
+            const int delta=drag.sample(sample,true);
+            if(drag.axis()==Physics::Axis::Circular)turns+=delta;
+        }
+        assert(turns*sign>0);
+        drag.stop();
+        drag.sample(sample);
+        sample.time+=.02;
+        sample.x-=.02;
+        assert(drag.sample(sample)<0 && drag.axis()==Physics::Axis::Horizontal);
+    }
+    using Picker = Unbound::ClipColorGesture;
+    for(int contacts:{2,3,4}) {
+        const auto flick=[contacts](bool enabled) {
+            Picker picker;
+            picker.begin({},enabled);
+            for(int i=0;i<9;++i)picker.sample({1.+i*.01,.3+i*.02,.5,contacts,1});
+            return picker.sample({1.09,0,0,0}).steps;
+        };
+        assert(flick(false)==0 && flick(true)>0);
+    }
+    auto circle = [](int contacts) {
+        Picker picker;
+        picker.begin({});
+        int steps = 0;
+        for (int i=0;i<=160;++i) {
+            const double phase = i*6.283185307179586/160.;
+            const auto result = picker.sample({1.+i*.01,.5+.15*std::cos(phase),.5+.15*std::sin(phase),contacts,1});
+            assert(result.action == Picker::Action::Browse);
+            steps += result.steps;
+        }
+        assert(picker.sample({3.,0,0,0}).steps == 0);
+        return steps;
+    };
+    const int two = circle(2);
+    assert(two != 0 && two == circle(3));
+    for (const int contacts : {2,3}) {
+        for (const int direction : {-1,1}) {
+            Picker picker;
+            picker.begin({});
+            auto action = Picker::Action::Browse;
+            for (int i=0;i<40 && action==Picker::Action::Browse;++i)
+                action = picker.sample({1.+i*.01,.5,.5+direction*i*.006,contacts,1}).action;
+            assert(action == (contacts==2 ? Picker::Action::Browse :
+                              direction>0 ? Picker::Action::Cancel : Picker::Action::Apply));
+        }
+    }
     using Unbound::timelineClipFollowOffset;
     assert(timelineClipFollowOffset(100,200,500,1)==0);
     assert(timelineClipFollowOffset(440,490,500,1)>0);
@@ -268,6 +333,31 @@ int main() {
         engine.configure(settings);int total=0;
         for(int i=0;i<=50;++i){const int delta=engine.sample({22+i*.02,.5+.0001*std::sin(i*.2),.4+sign*i*.001,3,8});
             if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);total+=delta;}
+        assert(total*sign>0);
+    }
+    // A vertical stroke with lateral finger-placement noise must still admit
+    // for both finger counts and directions, including precision-speed input.
+    settings.four=Physics::Mode::Combined;settings.fourVertical=true;settings.fourLockAxis=true;
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double speed:{.0008,.0014,.003,.006})
+        for(double amplitude:{.0001,.0005,.001})for(double drift:{0.,.06,.12})for(double phase:{0.,1.,2.}) {
+            engine.configure(settings);int total=0;
+            for(int i=0;i<60;++i) {
+                const double y=sign*i*speed;
+                const auto delta=engine.sample({30+i*.008,.5+y*drift+amplitude*(std::sin(i*.5+phase)-std::sin(phase)),.5+y,fingers,1});
+                if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);
+                total+=delta;
+            }
+            assert(total*sign>0);
+        }
+    // Stronger oscillation is especially common when slowly re-positioning a
+    // fourth finger. Preserve eventual vertical admission instead of stalling.
+    for(int fingers:{3,4})for(int sign:{-1,1})for(double phase:{0.,1.,2.}) {
+        engine.configure(settings);int total=0;
+        for(int i=0;i<60;++i) {
+            const auto delta=engine.sample({31+i*.008,.5+.002*(std::sin(i*.5+phase)-std::sin(phase)),.5+sign*i*.0008,fingers,2});
+            if(delta)assert(engine.axis()==Physics::Axis::Vertical && delta*sign>0);
+            total+=delta;
+        }
         assert(total*sign>0);
     }
     // Slow left/right reversals stay linear through small lateral noise.

@@ -3,6 +3,7 @@
 #include "../../../src/core/inputcustomizationpanel.h"
 #include "../../../src/core/trackpadgesturesession.h"
 #include "../../../src/core/trackpadcontactevidence.h"
+#include "../../../src/core/trackpaddragmotion.h"
 #include "../../../src/platforms/macos/trackpadmoveviewport.h"
 #include <QGraphicsScene>
 #include <QApplication>
@@ -121,8 +122,171 @@ int main(int argc,char **argv) {
     three->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
     four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
     assert(settings->value().motion.three!=Unbound::TrackpadPhysics::Mode::Circular);
+    auto *dragKey=trackpad->findChild<QPushButton *>("trackpadVerticalDragKey");
+    assert(dragKey && dragKey->text()=="Shift");
+    dragKey->click();
+    QKeyEvent capture(QEvent::KeyPress,Qt::Key_V,Qt::NoModifier);
+    QApplication::sendEvent(dragKey,&capture);
+    assert(settings->value().verticalDragKey==Qt::Key_Shift);
+    auto *fingers=trackpad->findChild<QComboBox *>("trackpadAssignmentFingers");
+    auto *table=trackpad->findChild<QTreeWidget *>("trackpadActiveGestureAssignments");
+    auto *assign=trackpad->findChild<QPushButton *>("trackpadAssignClipDrag");
+    assert(fingers && table && assign);
+    fingers->setCurrentIndex(1);
+    table->setCurrentItem(table->topLevelItem(1));
+    assert(assign->isEnabled());
+    assign->click();
+    assert(assign->text()=="Remove Drag Clips");
     save->click();assert(!save->isEnabled());
     Unbound::TrackpadPreferences restored(path);
+    assert(restored.value().verticalDragKey==Qt::Key_V);
+    Unbound::TrackpadGestureSession dragSession;
+    QJsonObject saved;
+    using B=Unbound::TrackpadGestureBindings;
+    B::assign(saved,4,"edit:timeline:default","clockwise",{{"type","move-clips"}});
+    B::assign(saved,4,"edit:timeline:default","counterclockwise",{{"type","move-clips"}});
+    B::assignPair(saved,4,"edit:timeline:shift","left",{{"type","vertical-drag-down"}});
+    B::assignPair(saved,4,"edit:timeline:shift","right",{{"type","vertical-drag-up"}});
+    dragSession.begin(saved,4,"edit:timeline:selected","selected",Unbound::TrackpadGestureSession::Route::None,true);
+    assert(dragSession.resolve("left",1).kind==Unbound::TrackpadGestureSession::Route::MoveClips);
+    assert(dragSession.source("left")=="edit:timeline:default");
+    assert(dragSession.dragConversion(saved,Qt::Key_Shift,"right")==1);
+    dragSession.begin(saved,4,"edit:timeline:shift+selected","selected",Unbound::TrackpadGestureSession::Route::None,true);
+    assert(dragSession.source("right")=="edit:timeline:shift" && dragSession.releaseToHorizontal(saved,Qt::Key_Shift,"right"));
+    Unbound::TrackpadDragSummary summary(trackpad);
+    summary.refresh(saved,4,"selected",true,Qt::Key_Shift,"Shift");
+    assert(summary.text().contains("No Shift") && summary.text().contains("Hold Shift") &&
+           summary.text().contains("Left") && summary.text().contains("Right") &&
+           summary.text().contains("Down") && summary.text().contains("Up"));
+    const Unbound::TrackpadClipDragAssignment assignment(4,"default",Qt::Key_Shift);
+    B::assign(saved,4,"edit:timeline:default","down",{{"type","audio-level"}});
+    B::assignPair(saved,4,"edit:timeline:shift","left",{{"type","none"}});
+    B::assignPair(saved,4,"edit:timeline:shift","right",{{"type","none"}});
+    assert(!assignment.replaces(saved) && !assignment.assigned(saved));
+    {
+        const auto path=directory.filePath("recorded-profile.json");
+        auto profile=std::make_shared<Unbound::TrackpadPreferences>(path);
+        auto value=profile->value();
+        value.motion.four=Unbound::TrackpadPhysics::Mode::Combined;
+        value.bindings=saved;
+        B::assign(value.bindings,4,"default","clockwise",{{"type","move-clips"}});
+        B::assign(value.bindings,4,"default","left",{{"type","none"}});
+        assert(profile->save(value).isEmpty());
+        Unbound::TrackpadPhysicsWidget editor(profile);
+        editor.setAttribute(Qt::WA_DontShowOnScreen);
+        editor.resize(1500,950);
+        editor.show();
+        editor.findChild<QComboBox *>("trackpadAssignmentFingers")->setCurrentIndex(1);
+        auto *rows=editor.findChild<QTreeWidget *>("trackpadActiveGestureAssignments");
+        assert(rows->currentItem()==rows->topLevelItem(1));
+        auto *button=editor.findChild<QPushButton *>("trackpadAssignClipDrag");
+        assert(button->text()=="Assign Drag Clips + Shift");
+        button->click();
+        assert(profile->value().bindings==value.bindings);
+        editor.findChild<QPushButton *>("trackpadSave")->click();
+        const auto result=Unbound::TrackpadPreferences(path).value().bindings;
+        assert(assignment.assigned(result));
+        assert(result["four"].toObject()["default"]==value.bindings["four"].toObject()["default"]);
+        assert(B::explicitBinding(result,4,"edit:timeline:default","down")["type"]=="audio-level");
+        editor.findChild<QPushButton *>("trackpadModifier_shift")->click();
+        assert(editor.findChild<QPushButton *>("trackpadAssignment_left")->text().contains("Vertical Drag Down"));
+        assert(editor.findChild<QPushButton *>("trackpadAssignment_right")->text().contains("Vertical Drag Up"));
+    }
+    assignment.apply(saved,false);
+    assert(assignment.assigned(saved) && B::valid(saved));
+    assert(B::explicitBinding(saved,4,"edit:timeline:default","down")["type"]=="audio-level");
+    assert(B::explicitBinding(saved,4,"default","left").isEmpty());
+    dragSession.begin(saved,4,"edit:timeline:shift+audio","audio",Unbound::TrackpadGestureSession::Route::None,true);
+    assert(dragSession.resolve("left",1).label=="Vertical Drag Down");
+    assert(dragSession.resolve("clockwise",1).label=="Vertical Drag Up");
+    assert(dragSession.releaseToHorizontal(saved,Qt::Key_Shift,"left"));
+    dragSession.begin(restored.value().bindings,4,"edit:timeline:video","video",Unbound::TrackpadGestureSession::Route::None,true);
+    for(const auto &direction:Unbound::TrackpadGestureBindings::clipDragDirections())
+        assert(dragSession.resolve(direction,1).kind==Unbound::TrackpadGestureSession::Route::ClipDrag);
+    assert(dragSession.resolve("up",1).kind==Unbound::TrackpadGestureSession::Route::None);
+    assign->click();
+    save->click();
+    assert(settings->value().bindings.isEmpty());
+    four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Combined));
+    table->setCurrentItem(table->topLevelItem(0));
+    auto *vertical=trackpad->findChild<QPushButton *>("trackpadAssignment_up");
+    assert(vertical);
+    vertical->click();
+    assert(assign->isEnabled() && assign->text()=="Assign Vertical Drag");
+    assign->click();
+    assert(table->currentItem()==table->topLevelItem(1));
+    save->click();
+    Unbound::TrackpadPreferences verticalProfile(path);
+    dragSession.begin(verticalProfile.value().bindings,4,"edit:timeline:video","video");
+    assert(dragSession.resolve("up",1).kind==Unbound::TrackpadGestureSession::Route::VerticalDrag);
+    assert(dragSession.resolve("down",1).kind==Unbound::TrackpadGestureSession::Route::None);
+    assign->click();
+    save->click();
+    assert(settings->value().bindings.isEmpty());
+    auto *shift=trackpad->findChild<QPushButton *>("trackpadModifier_shift");
+    auto *browser=dynamic_cast<Unbound::NativeCommandBrowser *>(trackpad->findChild<QWidget *>("openGateDeviceCommandBrowser"));
+    auto *commands=trackpad->findChild<QTreeView *>("openGateDeviceCommands");
+    assert(shift && browser && commands);
+    shift->click();
+    const auto choose=[&](QString gesture,QString id) {
+        auto *button=trackpad->findChild<QPushButton *>("trackpadAssignment_"+gesture);
+        assert(button && !button->isHidden());
+        if(!button->isChecked())button->click();
+        browser->searchFor("Vertical Drag");
+        assert(browser->choosingCommand() && browser->revealCommand(id));
+        assert(commands->currentIndex().data().toString()==Unbound::TrackpadGestureBindings::verticalDragLabel(id));
+        commands->clicked(commands->currentIndex());
+        assert(table->currentItem()==table->topLevelItem(1));
+        assert(table->currentItem()->text(1)==Unbound::TrackpadGestureBindings::verticalDragLabel(id));
+    };
+    choose("left","vertical-drag-down");
+    choose("right","vertical-drag-up");
+    save->click();
+    const auto combinedProfile=Unbound::TrackpadPreferences(path).value();
+    assert(Unbound::TrackpadGestureBindings::valid(combinedProfile.bindings));
+    dragSession.begin(combinedProfile.bindings,4,"edit:timeline:shift+video","video",Unbound::TrackpadGestureSession::Route::None,true);
+    for(const auto &direction:Unbound::TrackpadGestureBindings::clipDragDirections()) {
+        const auto route=dragSession.resolve(direction,1);
+        assert(route.kind==Unbound::TrackpadGestureSession::Route::VerticalDrag);
+        const int sign=Unbound::TrackpadGestureBindings::horizontalDirection(direction)=="left"?-1:1;
+        Unbound::TrackpadDragMotion motion;
+        motion.begin(Unbound::TrackpadDragMotion::Mode::Vertical,0,route.horizontalToVertical);
+        assert(motion.isVertical() && !motion.usesVerticalInput());
+        const bool circular=direction.endsWith("clockwise");
+        assert(motion.displacement({sign*.1,0},circular,sign*10,100,{1000,800})==QPointF(0,-sign*40));
+        assert(motion.displacement({-sign*.1,0},circular,-sign*10,100,{1000,800})==QPointF(0,sign*40));
+    }
+    four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Automatic));
+    choose("counterclockwise","vertical-drag-up");
+    save->click();
+    dragSession.begin(Unbound::TrackpadPreferences(path).value().bindings,4,"edit:timeline:shift+audio","audio");
+    assert(dragSession.resolve("counterclockwise",1).horizontalToVertical==-1);
+    assert(dragSession.resolve("left",1).horizontalToVertical==1);
+    assert(dragSession.resolve("up",1).kind==Unbound::TrackpadGestureSession::Route::None);
+    dragSession.begin(settings->value().bindings,4,"edit:timeline:video","video");
+    assert(dragSession.resolve("left",1).kind==Unbound::TrackpadGestureSession::Route::Jog);
+    shift->click();
+    four->setCurrentIndex(int(Unbound::TrackpadPhysics::Mode::Circular));
+    save->click();
+    Unbound::TrackpadDragMotion drag;
+    QKeyEvent down(QEvent::KeyPress,Qt::Key_V,Qt::NoModifier);
+    QKeyEvent up(QEvent::KeyRelease,Qt::Key_V,Qt::NoModifier);
+    const QSize screen(1000,800);
+    drag.begin(Unbound::TrackpadDragMotion::Mode::Vertical,0);
+    assert(drag.displacement({.2,.1},false,0,100,screen)==QPointF(0,-40));
+    assert(drag.displacement({.2,-.1},false,0,100,screen)==QPointF(0,40));
+    drag.finish();
+    assert(!drag.handleKey(down));
+    drag.begin(Unbound::TrackpadDragMotion::Mode::Switchable,restored.value().verticalDragKey);
+    assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(100,0));
+    assert(drag.handleKey(down));
+    assert(drag.displacement({.1,.1},false,0,100,screen)==QPointF(0,-40));
+    assert(drag.displacement({.1,.1},true,-5,100,screen)==QPointF(0,20));
+    assert(drag.handleKey(up));
+    assert(drag.displacement({.1,.1},true,5,100,screen)==QPointF(50,0));
+    assert(drag.handleKey(down));
+    drag.finish();
+    assert(drag.handleKey(up) && !drag.handleKey(down));
     assert(restored.value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
     assert(restored.value().hapticFrames && restored.value().enabled && !restored.value().flickEnabled && !restored.value().pinchZoom && restored.value().motion.three==Unbound::TrackpadPhysics::Mode::Circular &&
            restored.value().motion.four==Unbound::TrackpadPhysics::Mode::Circular);
@@ -192,6 +356,47 @@ int main(int argc,char **argv) {
     assert(session.resolve("counterclockwise",9.1).kind==Session::Route::AudioLevel);
     session.begin(value.bindings,3,"audio");assert(session.resolve("clockwise",10).kind==Session::Route::Jog);
     session.begin(value.bindings,3,"shift");assert(session.resolve("clockwise",11).kind==Session::Route::Jog);
+    // Resolve's native previous/next-clip commands (Up/Down Arrow) are
+    // distinct from the similarly named Extend Edit Selection operations.
+    QJsonObject navigation;
+    Bindings::assignPair(navigation,3,"shift","left",{{"type","command"},{"id","controlClipPrev"},{"label","Previous Clip"}});
+    Bindings::assignPair(navigation,3,"shift","right",{{"type","command"},{"id","controlClipNext"},{"label","Next Clip"}});
+    session.begin(navigation,3,"shift",{},Session::Route::None,true);
+    const auto previous=session.resolve("counterclockwise",12.);
+    const auto next=session.resolve("clockwise",12.2);
+    assert(previous.id=="controlClipPrev" && previous.label=="Previous Clip (Edit Point)");
+    assert(next.id=="controlClipNext" && next.label=="Next Clip (Edit Point)");
+    assert(Bindings::commandDisplayLabel({{"id","trimExtendEditSelectionToNextEdit"},{"label","Next Edit"}})=="Extend Edit Selection to Next Edit");
+    for (const auto &pair : {qMakePair(QString("controlClipPrev"),QString("controlClipNext")),
+                             qMakePair(QString("controlMarkersPrev"),QString("controlMarkersNext"))}) {
+        QJsonObject mapped;
+        Bindings::assignPair(mapped,3,"shift","left",{{"type","command"},{"id",pair.first},{"label","Previous"},{"repeat",false}});
+        Bindings::assignPair(mapped,3,"shift","right",{{"type","command"},{"id",pair.second},{"label","Next"},{"repeat",false}});
+        session.begin(mapped,3,"shift",{},Session::Route::None,true);
+        assert(session.resolve("clockwise",13.).id==pair.second);
+        assert(session.resolve("clockwise",13.05).kind==Session::Route::None);
+        assert(session.resolve("clockwise",13.12).id==pair.second);
+        assert(session.resolve("counterclockwise",13.13).id==pair.first);
+        assert(session.resolve("left",13.25).id==pair.first);
+        session.end();
+        assert(session.resolve("left",14.).kind==Session::Route::None);
+    }
+    {
+        Unbound::TrackpadMotionPreview loop(nullptr);
+        loop.setAttribute(Qt::WA_DontShowOnScreen);
+        loop.resize(230,132);
+        loop.setPreviewSpeed(2.);
+        loop.selectGesture("left","Previous Marker");
+        loop.show();
+        QEventLoop wait;
+        QTimer::singleShot(800,&wait,&QEventLoop::quit);
+        wait.exec();
+        const auto frame=loop.grab().toImage();
+        QTimer::singleShot(130,&wait,&QEventLoop::quit);
+        wait.exec();
+        assert(loop.grab().toImage()!=frame);
+        loop.hide();
+    }
     const auto original=settings->activeId();
     const auto originalBindings=settings->value().bindings;
     assert(settings->create("Editing",false).isEmpty());
@@ -207,6 +412,7 @@ int main(int argc,char **argv) {
     const auto exportPath=directory.filePath("Export.json");assert(settings->exportProfile(exportPath).isEmpty());
     Unbound::TrackpadPreferences imported(directory.filePath("ImportedSettings.json"));
     assert(imported.importProfile(exportPath).isEmpty());assert(imported.value().bindings==settings->value().bindings && imported.value().clipMoveFollow==Unbound::ClipMoveFollow::PageJump);
+    assert(!imported.value().enabled && imported.value().pinchZoom);
     QJsonObject paired;
     Bindings::assign(paired,3,"default","left",{{"type","none"}});
     Bindings::assign(paired,3,"default","counterclockwise",{{"type","move-clips"}});

@@ -55,6 +55,23 @@ int main(int argc,char **argv) {
     assert(pinch.handle(layer,layer,spread,true));assert(layer->events==2);
     auto nativeZoom=event(Qt::ZoomNativeGesture,.12,native->viewport());
     assert(pinch.handle(native->viewport(),native,nativeZoom,false));assert(native->events==1 && native->lastDelta>0);
+    QWidget editButton(&window);editButton.setObjectName("buttonConformPanel");
+    assert(pinch.handle(native->viewport(),&editButton,nativeZoom,false) && native->events==2);
+    assert(!pinch.handle(native->viewport(),other,nativeZoom,false) && native->events==2);
+    assert(Unbound::TrackpadResolveContext::panelFor(layer)=="timeline");
+    QWidget cell;
+    QWidget control(&cell);
+    for(const auto &name : {"frameConformTimelines","frameAudioPanelMediaPoolContainer",
+                            "widgetEditSourcePlayer","widgetEditTimelinePlayer","widgetEditInspector",
+                            "frameEditAudioMeter"}) {
+        cell.setObjectName(name);
+        const auto nativePanel=Unbound::TrackpadResolveContext::panelFor(&control);
+        assert(nativePanel!="any");
+        cell.setObjectName("unboundGroupCell");
+        cell.setProperty("groupPanel",name);
+        assert(Unbound::TrackpadResolveContext::panelFor(&control)==nativePanel);
+        cell.setProperty("groupPanel",{});
+    }
     auto rotate=event(Qt::RotateNativeGesture,.12,layer);
     assert(!pinch.handle(layer,layer,rotate,false));assert(layer->events==2);
     auto end=event(Qt::EndNativeGesture,0,layer);assert(!pinch.handle(layer,layer,end,false));

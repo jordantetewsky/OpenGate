@@ -35,16 +35,22 @@ class TimelineLanePresentation : public QObject {
         }
         scene = expected;
         underlays = std::move(next);
-        if (damage.isEmpty()) return true;
+        notify(damage);
+        return true;
+    }
+
+  private:
+    void notify(const QList<QRectF> &damage) {
+        if (damage.isEmpty()) return;
         ++paintRevision;
         for (int i = listeners.size() - 1; i >= 0; --i)
             if (!listeners.at(i).owner) listeners.removeAt(i);
         const auto current = listeners;
         for (const auto &listener : current)
             if (listener.owner) listener.changed(damage);
-        return true;
     }
 
+  public:
     LaneBackgroundReplay::Underlays current() const {
         return scene && view && view->scene() == scene ? underlays : LaneBackgroundReplay::Underlays{};
     }
@@ -71,18 +77,26 @@ class TimelineLanePresentation : public QObject {
         }
     }
 
-    void setProjection(QGraphicsScene *expected, std::function<void()> next) {
+    void setProjection(QGraphicsScene *expected, std::function<void()> next, bool reuseGeometry=false) {
         projectionScene = expected;
         project = std::move(next);
+        cachedGeometry = reuseGeometry;
+        geometryDirty = true;
     }
     bool hasProjection() const {
         return project && view && projectionScene && view->scene() == projectionScene;
     }
     bool refreshProjection() {
         if (!hasProjection()) return false;
+        geometryDirty = false;
         project();
         return true;
     }
+    bool preparePaint() {
+        if(cachedGeometry && !geometryDirty)return hasProjection();
+        return refreshProjection();
+    }
+    void invalidateGeometry() { geometryDirty = true; }
 
     void subscribe(QObject *owner, Changed changed) {
         if (owner && changed) listeners.append({owner, std::move(changed)});
@@ -111,8 +125,25 @@ class TimelineLanePresentation : public QObject {
     };
     explicit TimelineLanePresentation(QGraphicsView *view) : QObject(view), view(view) {
         setObjectName("openGateLanePresentation");
+        view->installEventFilter(this);
+        view->viewport()->installEventFilter(this);
+        if (auto display = ColorDisplaySettings::shared())
+            display->subscribe(this, [this](bool) {
+                QList<QRectF> damage;
+                for (const auto &row : current()) {
+                    const auto style = row.lane.appearance();
+                    if (style.texture != "flat" && style.strength > 0)
+                        appendBounds(damage, row);
+                }
+                notify(damage);
+            });
     }
 
+    bool eventFilter(QObject *,QEvent *event) override {
+        if(event->type()==QEvent::Resize || event->type()==QEvent::Show || event->type()==QEvent::LayoutRequest ||
+           event->type()==QEvent::DynamicPropertyChange)invalidateGeometry();
+        return false;
+    }
     QPointer<QGraphicsView> view;
     QPointer<QGraphicsScene> scene;
     LaneBackgroundReplay::Underlays underlays;
@@ -120,5 +151,6 @@ class TimelineLanePresentation : public QObject {
     quint64 paintRevision = 0;
     QPointer<QGraphicsScene> projectionScene;
     std::function<void()> project;
+    bool cachedGeometry = false, geometryDirty = true;
 };
 } // namespace Unbound

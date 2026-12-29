@@ -128,10 +128,25 @@ template <class Check> void clipStylePaintChecks(Check check) {
             style.name = "VFX trial";
             style.color = QColor("#ff3c0a");
             style.stops = {{"left", style.color, 0, 1}, {"right", QColor("#0a50f0"), 1, 1}};
-            check(preview.applySelected(style) == 1,
-                  "opaque multi-stop preset attaches to the selected native clip");
+            // A covered native viewport can suppress repaint delivery. The
+            // assignment itself must invalidate the projected raster.
+            const auto rootMode=fixture.view->viewportUpdateMode(),trackMode=tracks->viewportUpdateMode();
+            fixture.view->setViewportUpdateMode(QGraphicsView::NoViewportUpdate);
+            tracks->setViewportUpdateMode(QGraphicsView::NoViewportUpdate);
+            QImage coveredGradient;
+            {
+                const QSignalBlocker rootDamage(fixture.view->scene()),trackDamage(tracks->scene());
+                check(preview.applySelected(style) == 1,
+                      "opaque multi-stop preset attaches to the selected native clip");
+                TimelineViewportFixture::settle();
+                coveredGradient=content->presentation()->grab().toImage();
+            }
+            fixture.view->setViewportUpdateMode(rootMode);tracks->setViewportUpdateMode(trackMode);
+            const auto coveredLeft=pixel(coveredGradient,{60,8}),coveredRight=pixel(coveredGradient,{200,20});
+            check(coveredLeft.red()>coveredRight.red()+70 && coveredRight.blue()>coveredLeft.blue()+70,
+                  "clip assignment repaints the retained raster even with native viewport updates and scene signals suppressed");
             frame();
-            const auto gradient = frame();
+            const auto gradient=frame();
             const auto left = pixel(gradient, {60, 8}), right = pixel(gradient, {200, 20});
             if (!(left.red() > right.red() + 70 && right.blue() > left.blue() + 70))
                 std::fprintf(stderr, "style skin=%d scale=%.2f left=%s right=%s\n", skin, factor,

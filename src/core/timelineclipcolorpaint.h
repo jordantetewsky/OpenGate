@@ -19,13 +19,13 @@ class TimelineClipColorPaint {
                          LaneBackgroundReplay &lanes, TimelineLanePresentation *presentation,
                          const QRectF &area) {
         if (!presentation) return render(view, target, native, nullptr, area);
-        const bool hasProjection = presentation->refreshProjection();
+        const bool hasProjection = presentation->preparePaint();
         const auto initial = presentation->current();
         lanes.setUnderlays(initial);
         const auto before = presentation->revision();
         const bool painted = render(view, target, native, &lanes, area);
         if (!hasProjection) return painted;
-        presentation->refreshProjection();
+        presentation->preparePaint();
         if (before == presentation->revision()) return painted;
         const auto updated = presentation->current();
         if (TimelineLanePresentation::samePaintIn(area, initial, updated)) return painted;

@@ -7,6 +7,8 @@
 #include "speededitorassignmentpreview.h"
 #include "speededitorassignmentrows.h"
 #include "speededitorbehaviorcontrols.h"
+#include "speededitordialcommands.h"
+#include "trackpadgesturebindings.h"
 #include <QPushButton>
 
 namespace Unbound {
@@ -41,7 +43,9 @@ public:
         reset=new QPushButton("Reset Key to Native",selectedBox);details->addWidget(reset);
         notice=new QLabel(selectedBox);notice->setWordWrap(true);details->addWidget(notice);
         lower->addWidget(selectedBox,2);
-        browser=new NativeCommandBrowser(lowerContent,std::move(loader));lower->addWidget(browser,3);
+        auto directions=TrackpadGestureBindings::verticalDragCommands();
+        directions+=SpeedEditorDialCommands::additions();
+        browser=new NativeCommandBrowser(lowerContent,std::move(loader),directions);lower->addWidget(browser,3);
         splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         splitter->handle(1)->setToolTip("Drag to resize the Speed Editor diagram. This divider position is remembered.");
         footer=new ProfileEditFooter(this);outer->addWidget(footer);save=footer->save;
@@ -155,6 +159,15 @@ private:
     void assignCommand() {
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
+        if(command==SpeedEditorDialCommands::zoomBoth && gesture!="hold") {
+            profileControls->report("Select Hold for Timeline Zoom. Turn right to zoom in and left to zoom out.");
+            return;
+        }
+        if(command!=SpeedEditorDialCommands::zoomBoth && SpeedEditorDialCommands::contains(command) &&
+           gesture!="left" && gesture!="right" && gesture!="hold_left" && gesture!="hold_right") {
+            profileControls->report("Choose a dial direction or Hold + dial direction for this command.");
+            return;
+        }
         if(const auto native=SpeedEditorNativeCommands::find(command);native && !SpeedEditorNativeCommands::accepts(command,gesture)) {
             QStringList supported;for(const auto &value:native->supportedGestures)supported.append(SpeedEditorProfile::gestureLabel(value));
             profileControls->report(native->name+" can be assigned to "+supported.join(" or ")+". Select that gesture to assign it.");return;

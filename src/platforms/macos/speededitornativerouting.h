@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorinputlease.h"
+#include "speededitorphysicalkeys.h"
 #include "keyboardheldjogcapture.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <execinfo.h>
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -15,33 +17,26 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Descriptor {const char *key;int logicalKey,selector;};
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;};
-    struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool pressOnly=false;};
+    struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
-    static const std::array<Descriptor,6> &descriptors() {
-        // Both switch tables select a direct common enqueue, without a mode or
-        // held-operation helper. Additional families require the same evidence.
-        static const std::array<Descriptor,6> result{{
-            {"smart_insrt",1,308},{"appnd",2,309},{"ripl_owr",3,310},
-            {"close_up",4,311},{"place_on_top",5,312},{"src_owr",6,313}}};
-        return result;
-    }
     Admission acquire();
     static bool acceptsQueueEntry(std::uintptr_t slide,std::uintptr_t entry);
     void publish(std::vector<Mapping> mappings) {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         ++s.epoch;s.mappings.clear();s.ready.clear();
         if(s.claimed && !s.accepting)return;
-        for(const auto &mapping:mappings) {
-            const auto &inventory=descriptors();
+        for(auto mapping:mappings) {
+            const auto &inventory=speedEditorPhysicalKeys;
             const auto found=std::find_if(inventory.begin(),inventory.end(),[&](const auto &d){
                 return d.logicalKey==mapping.logicalKey && d.selector==mapping.selector;
             });
             if(!mapping.token || found==inventory.end() || s.mappings.count(mapping.logicalKey)) {
                 reject(s,"invalid-physical-mapping");return;
             }
+            mapping.operation=found->operation;
+            mapping.pressOnly=found->pressOnly;
             s.mappings.emplace(mapping.logicalKey,mapping);
         }
         s.reason=s.mappings.empty()?"native-pass-through":"saved-mappings-published";
@@ -62,11 +57,10 @@ public:
         }
         auto it=s.ready.begin();
         while(it!=s.ready.end()) {
-            const auto &sequence=*it;
-            if(sequence->request.epoch!=s.epoch)it=s.ready.erase(it);
-            else if(sequence->sourceComplete.load(std::memory_order_acquire)) {
-                result.push_back(sequence->request);it=s.ready.erase(it);
-            } else ++it;
+            if(it->request.epoch!=s.epoch)it=s.ready.erase(it);
+            else if(it->sequence->queued && it->sequence->sourceComplete.load(std::memory_order_acquire)) {
+                result.push_back(it->request);it=s.ready.erase(it);
+            } else break;
         }
         return result;
     }
@@ -101,10 +95,14 @@ private:
     friend class SpeedEditorNativeRoutingTests;
     struct Sequence {
         Request request;std::uintptr_t receiver=0;std::atomic<bool> sourceComplete{false};bool queued=false;
+        int operation=0;
+        bool pressOnly=false;
     };
+    struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
     struct Tag {
         int selector=0,value=0;std::shared_ptr<Sequence> sequence;
         bool hasNativeContribution=false;int nativeContribution=0;
+        double time=0;
     };
     using Node=std::pair<std::uintptr_t,std::uintptr_t>;
     struct TaggedNode {Node node{};Tag tag;bool used=false;};
@@ -112,6 +110,7 @@ private:
     struct State {
         std::recursive_mutex mutex;
         std::uintptr_t slide=0,originalEnqueue=0,originalDequeue=0;
+        std::uintptr_t (*managerAddress)()=nullptr;
         bool accepting=false,claimed=false;
         std::uint64_t epoch=0;
         const char *reason="not-acquired";
@@ -119,13 +118,29 @@ private:
         std::map<int,Mapping> mappings;
         std::map<Node,std::shared_ptr<Sequence>> down;
         std::array<TaggedNode,capacity> tags;
-        std::vector<std::shared_ptr<Sequence>> ready;
+        std::vector<Ready> ready;
         State() {ready.reserve(capacity);}
     };
     static State &state() {static auto *value=new State;return *value;}
     NativePointerLease enqueueLease,dequeueLease,destructorLease,deletingLease;
     template<class T> static bool read(std::uintptr_t address,T &value) {
         return MacNativeImageVerification::copyMemory(address,&value,sizeof(value));
+    }
+    static double now() {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+    static void queue(State &s,const std::shared_ptr<Sequence> &sequence,int value,double time,int steps=0) {
+        if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
+        auto request=sequence->request;
+        request.value=value;
+        request.time=time;
+        request.steps=steps;
+        if(value==1) {
+            const auto first=std::find_if(s.ready.begin(),s.ready.end(),[&](const auto &event){
+                return event.sequence==sequence;
+            });
+            s.ready.insert(first,{sequence,request});
+        } else s.ready.push_back({sequence,request});
     }
     static void reject(State &s,const char *reason) {
         s.accepting=false;s.reason=reason;s.failure=reason;s.mappings.clear();
@@ -185,7 +200,7 @@ private:
     static void retireReceiver(State &s,std::uintptr_t receiver) {
         bool owned=false;
         for(auto &slot:s.tags)if(slot.used && slot.node.first==receiver) {owned=true;slot=TaggedNode{};}
-        for(const auto &sequence:s.ready)if(sequence->receiver==receiver)owned=true;
+        for(const auto &sequence:s.ready)if(sequence.sequence->receiver==receiver)owned=true;
         for(const auto &entry:s.down)if(entry.second->receiver==receiver)owned=true;
         if(owned)reject(s,"native-receiver-retired");
     }
@@ -256,6 +271,7 @@ inline SpeedEditorNativeRouting::Admission SpeedEditorNativeRouting::acquire() {
     if(!dladdr(reinterpret_cast<void *>(&OpenGateSpeedEditorRoutingEnqueue),&info) || !info.dli_fname ||
        !dlopen(info.dli_fname,RTLD_NOW|RTLD_NODELETE))return {false,"callback-code-cannot-be-pinned"};
     s.slide=image.slide;s.originalEnqueue=s.slide+0x1014869f4ULL;s.originalDequeue=s.slide+0x101486f3cULL;
+    s.managerAddress=reinterpret_cast<std::uintptr_t (*)()>(s.slide+0x1009b04f4ULL);
     const auto d1=destructorLease.acquire(s.slide+0x11d3281d0ULL,s.slide+0x101486368ULL,
         reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingDestroy));
     if(!d1.ok()) {release();return {false,"destructor-slot-unavailable"};}
@@ -294,44 +310,85 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const auto receiver=frame.arguments[0];const auto selector=int(frame.arguments[1]);
         const auto value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
         const bool clearsQueue=selector==0x70010000 && (std::uint32_t(value)&0x70010200U)==0x70010200U;
-        const bool trackedSelector=selector>=308 && selector<=313;
+        const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
+        const bool beginOperation=frame.link==s.slide+0x1009b3e28ULL;
+        const bool endOperation=frame.link==s.slide+0x1009b0ee0ULL && selector==306;
+        const bool trackedSelector=beginOperation || endOperation || origin==MacSpeedEditorEvents::Origin::Press ||
+                                   origin==MacSpeedEditorEvents::Origin::Release;
+        if(origin==MacSpeedEditorEvents::Origin::HeldDial && selector==307 && coalesce==0 && !s.down.empty()) {
+            const auto device=frame.preserved[2];
+            for(const auto &held:s.down) {
+                const auto &active=held.second;
+                if(held.first.first!=device || !active->operation || active->receiver!=receiver)continue;
+                if(s.accepting && active->request.epoch==s.epoch && value) {
+                    const auto mapping=s.mappings.find(active->request.logicalKey);
+                    if(mapping!=s.mappings.end() && (value<0?mapping->second.left:mapping->second.right))
+                        queue(s,active,2,now(),value);
+                }
+                return;
+            }
+        }
         if(s.accepting && selector==557 && coalesce==1 && MacSpeedEditorEvents::origin(frame.link,s.slide)==MacSpeedEditorEvents::Origin::Dial) {
             const auto device=frame.preserved[2];int mode=0;
-            if(speedEditorDevice(s,device) && read(device+0x90,mode) && mode==1 && KeyboardHeldJogCapture::offer(value))return;
+            if(speedEditorDevice(s,device) && read(device+0x90,mode) && mode==1) {
+                if(KeyboardHeldJogCapture::offer(value))return;
+                for(const auto &held:s.down) {
+                    if(held.first.first!=device || held.second->request.epoch!=s.epoch)continue;
+                    const auto mapping=s.mappings.find(held.second->request.logicalKey);
+                    if(mapping==s.mappings.end() || !value ||
+                       !(value<0?mapping->second.left:mapping->second.right))continue;
+                    queue(s,held.second,2,now(),value);
+                    return;
+                }
+            }
         }
-        if(!trackedSelector && !clearsQueue) {
+        if(!trackedSelector && !clearsQueue && !(coalesce && tagCount(s))) {
             forwarded=true;
             reinterpret_cast<void (*)(void *,int,int,int)>(s.originalEnqueue)(reinterpret_cast<void *>(receiver),selector,value,coalesce);
             return;
         }
-        const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
-        const bool press=origin==MacSpeedEditorEvents::Origin::Press && value==1;
-        const bool release=origin==MacSpeedEditorEvents::Origin::Release && value==0;
+        const bool press=beginOperation || (origin==MacSpeedEditorEvents::Origin::Press && value==1);
+        const bool release=endOperation || (origin==MacSpeedEditorEvents::Origin::Release && value==0);
         const auto device=frame.preserved[press?0:1];const auto key=int(frame.preserved[2]);
         physical={device,std::uintptr_t(key)};
         std::shared_ptr<Sequence> sequence;
         const bool valid=receiverValid(s,receiver);
-        if(valid && coalesce==0 && (press || release) && int(frame.preserved[3])==selector) {
+        const bool operation=beginOperation || endOperation;
+        if(valid && coalesce==0 && (press || release) && (operation || int(frame.preserved[3])==selector)) {
             if(release) {
                 const auto down=s.down.find(physical);
-                if(down!=s.down.end()) {sequence=down->second;s.down.erase(down);}
+                if(down!=s.down.end() && down->second->operation==(operation?value:0)) {
+                    sequence=down->second;
+                    s.down.erase(down);
+                }
             } else if(s.down.count(physical)) {
                 sequence=s.down.find(physical)->second;
             } else if(s.accepting) {
                 const auto mapping=s.mappings.find(key);
-                int held=0;std::uint64_t pressed=0;
+                int held=0,owner=0;std::uint64_t pressed=0;
                 if(mapping!=s.mappings.end() && mapping->second.selector==selector && speedEditorDevice(s,device) &&
-                   read(device+0xa0,held) && !held && read(device+0x88,pressed) && !pressed) {
+                   mapping->second.operation==(operation?value:0) && read(device+0xa0,held) &&
+                   held==mapping->second.operation && (!operation || (read(device+0xa4,owner) && owner==key)) &&
+                   read(device+0x88,pressed) &&
+                   (!pressed || std::count_if(s.down.begin(),s.down.end(),[device](const auto &entry){
+                       return entry.first.first==device;
+                   })==int(pressed))) {
                     if(tagCount(s)+2*s.down.size()+2>=capacity) {
                         reject(s,"native-provenance-capacity-exceeded");
                     } else {
-                    const auto manager=reinterpret_cast<std::uintptr_t (*)()>(s.slide+0x1009b04f4ULL)();
+                    const auto manager=s.managerAddress();
                     CFRunLoopRef nativeLoop=nullptr;
                     if(read(manager+0xa8,nativeLoop) && nativeLoop && nativeLoop==CFRunLoopGetCurrent()) {
                         sequence=std::make_shared<Sequence>();
+                        sequence->operation=mapping->second.operation;
+                        sequence->pressOnly=mapping->second.pressOnly;
                         sequence->request={mapping->second.token,key,device,s.epoch};sequence->receiver=receiver;
                         if(sourceCompletion(nativeLoop,sequence)) {
-                            s.down.emplace(physical,sequence);newDown=true;s.failure="";s.reason="native-routing-active";
+                            if(!sequence->pressOnly) {
+                                s.down.emplace(physical,sequence);
+                                newDown=true;
+                            }
+                            s.failure="";s.reason="native-routing-active";
                         } else {sequence.reset();s.failure=s.reason="physical-source-completion-unavailable";}
                     } else s.failure=s.reason="physical-source-runloop-unverified";
                     }
@@ -367,7 +424,7 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                     tagged=storeTag(s,{receiver,node},{actualSelector,actualValue,merged.sequence,true,int(nativeValue)});
                     reject(s,"native-mixed-provenance-coalescing");
                 } else if(sequence && actualSelector==selector && actualValue==value) {
-                    tagged=storeTag(s,{receiver,node},{selector,value,sequence});
+                    tagged=storeTag(s,{receiver,node},{selector,value,sequence,false,0,now()});
                     if(!tagged)reject(s,"native-provenance-capacity-exceeded");
                 } else if(sequence)reject(s,"native-queue-provenance-mismatch");
             } else if(sequence)reject(s,"native-queue-node-unreadable");
@@ -404,11 +461,12 @@ inline void SpeedEditorNativeRouting::dequeue(void *object,int *selector,int *va
                 reject(s,"native-queue-provenance-mismatch");return;
             }
             if(tag.hasNativeContribution) {*value=tag.nativeContribution;return;}
-            if(*value==1 && !tag.sequence->queued) {
+            const bool down=tag.sequence->operation?*selector!=306:*value==1;
+            if(!down || !tag.sequence->queued) {
                 tag.sequence->queued=true;
                 if(caller==s.slide+0x1010cbfbcULL && tag.sequence->request.epoch==s.epoch && s.accepting) {
-                    if(s.ready.size()<capacity)s.ready.push_back(tag.sequence);
-                    else reject(s,"native-command-capacity-exceeded");
+                    queue(s,tag.sequence,down?1:0,tag.time);
+                    if(down && tag.sequence->pressOnly)queue(s,tag.sequence,0,tag.time);
                 } else if(caller!=s.slide+0x1010cbfbcULL)reject(s,"native-consumer-unverified");
             }
             // Consume exactly the owned original node, then obtain a genuine

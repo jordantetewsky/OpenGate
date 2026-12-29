@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/keyboardgestureinput.h"
+#include "../../core/colors/markerholdchecks.h"
 #include <QApplication>
 #include <QTemporaryDir>
 #include <QEventLoop>
@@ -22,6 +23,7 @@ protected:
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir directory;assert(directory.isValid());
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",directory.filePath("ColorDisplay.json").toUtf8());
     QWidget main;main.setObjectName("UiMainWindow");main.resize(600,500);
     QWidget edit(&main);edit.setObjectName("WStackPage_Conform");edit.setGeometry(main.rect());
     QWidget pool(&edit);pool.setObjectName("frameEditPageMediaPool");pool.setGeometry(0,0,300,250);
@@ -37,8 +39,13 @@ int main(int argc,char **argv) {
     layer.bindings[chord.id()]=QJsonObject{{"window",100},{"hold",300},{"assignments",QJsonObject{{"EditTimeline",QJsonObject{{"command","markResetInOut"},{"label","Clear In and Out"},{"behavior","press"}}}}}};
     assert(chords.save("Editing",layer).isEmpty());
     Unbound::KeyboardHeldEditAdapter adapter([]{return QString();},nullptr);
+    Unbound::GestureSpeedShortcut speedKeys(directory.filePath("speed.json"));
+    assert(speedKeys.save("Editing",QKeySequence(Qt::Key_B)));
+    using Action=Unbound::GestureSpeed::Action;
+    auto speedAction=Action::None;
     Unbound::KeyboardGestureInput input([]{return QString("Editing");},doubles,holds,adapter,nullptr,
-        [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;},&chords);
+        [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;},&chords,speedKeys);
+    input.gestureSpeedAction=[&]{return speedAction;};
     main.show();QApplication::setActiveWindow(&main);clips.setFocus();app.processEvents();input.refresh();
     assert(QApplication::focusWidget()==&clips);
     auto tap=[&](QWidget *target,int key,const QString &text){
@@ -79,5 +86,40 @@ int main(int argc,char **argv) {
     QGraphicsView view(&scene,&pool);view.setGeometry(pool.rect());view.show();view.setFocus();text->setFocus();app.processEvents();
     assert(Unbound::textEditor(QApplication::focusWidget()));
     tap(&view,Qt::Key_R,"r");tap(&view,Qt::Key_R,"r");assert(text->toPlainText()=="rr");
+    speedAction=Action::Jog;
+    tap(&view,Qt::Key_B,"b");
+    assert(text->toPlainText()=="rrb");
+    assert(Unbound::GestureSpeed::session().mode(Action::Jog)==Unbound::GestureSpeed::Mode::Normal);
+    timelineCanvas.setFocus();
+    app.processEvents();
+    timelineCanvas.typed.clear();
+    assert(tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed.isEmpty());
+    auto &modes=Unbound::GestureSpeed::session();
+    assert(modes.mode(Action::Jog)==Unbound::GestureSpeed::Mode::Fast);
+    speedAction=Action::Drag;
+    assert(tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed.isEmpty());
+    assert(modes.mode(Action::Drag)==Unbound::GestureSpeed::Mode::Fast);
+    ClipCanvas viewer(&edit);
+    viewer.setObjectName("widgetEditSourcePlayer");
+    viewer.setGeometry(0,250,300,250);
+    viewer.show();
+    viewer.setFocusPolicy(Qt::StrongFocus);
+    viewer.setFocus();
+    app.processEvents();
+    speedAction=Action::Jog;
+    assert(tap(&viewer,Qt::Key_B,"b") && viewer.typed.isEmpty());
+    assert(modes.mode(Action::Jog)==Unbound::GestureSpeed::Mode::Fine);
+    viewer.clearFocus();
+    app.processEvents();
+    assert(!QApplication::focusWidget());
+    assert(tap(&viewer,Qt::Key_B,"b") && viewer.typed.isEmpty());
+    assert(modes.mode(Action::Jog)==Unbound::GestureSpeed::Mode::Normal);
+    assert(modes.mode(Action::Drag)==Unbound::GestureSpeed::Mode::Fast);
+    timelineCanvas.setFocus();
+    app.processEvents();
+    speedAction=Action::None;
+    assert(!tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed=="b");
+    timelineCanvas.typed.clear();
+    markerHoldChecks(input,main,edit,timelineCanvas,directory.path());
     std::puts("PASS: Timeline Double Tap is scoped before capture; custom clip canvas and graphics rename retain typing");
 }

@@ -15,7 +15,13 @@ namespace Unbound {
 // profiles. Older per-profile preferences migrate from the active profile.
 class TrackpadPreferences {
 public:
-    struct Value {bool enabled=false;bool flickEnabled=true;bool pinchZoom=true;bool hapticFrames=false;ClipMoveFollow clipMoveFollow=ClipMoveFollow::PageJump;TrackpadPhysics::Settings motion;QJsonObject bindings;};
+    struct Value {
+        bool enabled=false, flickEnabled=true, pinchZoom=true, hapticFrames=false;
+        ClipMoveFollow clipMoveFollow=ClipMoveFollow::PageJump;
+        TrackpadPhysics::Settings motion;
+        QJsonObject bindings;
+        int verticalDragKey=Qt::Key_Shift;
+    };
     explicit TrackpadPreferences(QString path=settingsProfilePath("TrackpadPhysics.json")):path(std::move(path)) {
         profiles.append(profile("default","Default",{}));active="default";
         QFile file(this->path);if(!file.exists())return;
@@ -139,7 +145,8 @@ private:
         const QJsonObject settings{{"gestureModesVersion",1},{"three",int(value.motion.three==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.three)},{"four",int(value.motion.four==TrackpadPhysics::Mode::Combined?TrackpadPhysics::Mode::Automatic:value.motion.four)},
             {"combinedThree",value.motion.three==TrackpadPhysics::Mode::Combined},{"combinedFour",value.motion.four==TrackpadPhysics::Mode::Combined},
             {"linear",value.motion.linearSensitivity},{"circular",value.motion.circularSensitivity},{"flick",value.motion.flickHalfLife},
-            {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings}};
+            {"invert",value.motion.invert},{"precision",value.motion.precisionGain},{"bindings",value.bindings},
+            {"verticalDragKey",value.verticalDragKey}};
         return {{"id",id},{"name",name},{"settings",settings}};
     }
     static QJsonObject encodeGlobal(const Value &v) {
@@ -158,6 +165,9 @@ private:
         value.motion.invert=data["invert"].toBool();value.motion.precisionGain=std::clamp(data["precision"].toDouble(0.35),0.1,1.0);
         if(data.contains("bindings") && (!data["bindings"].isObject() || !TrackpadGestureBindings::valid(data["bindings"].toObject())))return false;
         value.bindings=data["bindings"].toObject();
+        value.verticalDragKey=data["verticalDragKey"].toInt(Qt::Key_Shift);
+        if(value.verticalDragKey<=0 || value.verticalDragKey>=Qt::Key_unknown ||
+           value.verticalDragKey==Qt::Key_Escape)return false;
         if(data["combinedThree"].toBool())value.motion.three=TrackpadPhysics::Mode::Combined;
         if(data["combinedFour"].toBool())value.motion.four=TrackpadPhysics::Mode::Combined;
         if(!data.contains("gestureModesVersion")) {

@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "markerboxsession.h"
+#include "markerboxinput.h"
+#include <QApplication>
+#include <QCursor>
+#include <QHelpEvent>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QTimer>
+#include <QToolTip>
+#include <QtMath>
+
+namespace Unbound {
+// The hover owns the box until the first interaction. The session then
+// takes the same widget, including its header, scroll position and size.
+class MarkerHover : public QObject {
+public:
+    std::function<void(const MarkerProjection &,MarkerBox *)> grabbed;
+    std::function<MarkerBoxContent(const MarkerProjection &)> content;
+    std::function<void(const MarkerAnchor &,const QString &)> timestamp;
+    std::function<bool(const MarkerAnchor &)> alreadyOpen;
+    explicit MarkerHover(MarkerPaintLayer &layer,MarkerBoxSession &session):QObject(&layer),layer(layer),session(session) {
+        timer.setSingleShot(true);
+        timer.setInterval(180);
+        connect(&timer,&QTimer::timeout,this,[this]{showPreview();});
+        leave.setSingleShot(true);
+        leave.setInterval(450);
+        connect(&leave,&QTimer::timeout,this,[this]{
+            if(!target)return;
+            const auto at=surface()->mapFromGlobal(QCursor::pos());
+            if(box && box->geometry().contains(at))return;
+            if(!target->head.contains(at) && !target->visibleDuration.contains(at))dismiss();
+        });
+        MarkerBoxInput::attach(surface());
+        qApp->installEventFilter(this);
+    }
+    ~MarkerHover() override {
+        if(qApp)qApp->removeEventFilter(this);
+        delete box.data();
+    }
+    void refresh() {
+        if(!target)return;
+        const auto matches=[this](const MarkerProjection &marker) {
+            return marker.anchor.timeline==target->anchor.timeline && marker.anchor.key()==target->anchor.key();
+        };
+        auto current=layer.markerAt(surface()->mapToGlobal(point));
+        if(box && (!current || !matches(*current))) {
+            // A repaint can shift a small point head out from under the
+            // original hover coordinate while the pointer crosses to the box.
+            current.reset();
+            for(const auto &marker:layer.current().markers) {
+                if(matches(marker) && (!marker.head.isEmpty() || !marker.visibleDuration.isEmpty())) {
+                    current=marker;
+                    break;
+                }
+            }
+        }
+        if(!current || !matches(*current))dismiss();
+        else if(!sameMarker(*current)) {
+            // Preserve tooltip-only text across redraws, but take live timing,
+            // geometry and swatches from the new marker projection.
+            const auto previous=target->text;
+            *target=*current;
+            if(target->text.time.isEmpty())target->text.time=previous.time;
+            if(target->text.name.isEmpty() && target->text.notes.isEmpty()) {
+                target->text.name=previous.name;
+                target->text.notes=previous.notes;
+            }
+            if(box) {
+                display();
+                box->setPaint(layer.boxPaint(*target));
+            }
+        }
+    }
+protected:
+    bool eventFilter(QObject *object,QEvent *event) override {
+        const auto type=event->type();
+        auto *widget=qobject_cast<QWidget *>(object);
+        const bool press=type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick;
+        // Qt delivers the window event before it resolves the receiving widget.
+        // Only the widget event can distinguish an outside click from a grab.
+        if(press && !widget)return false;
+        if(box && widget==surface() && press &&
+           MarkerBoxInput::hit(widget,static_cast<QMouseEvent *>(event)->pos())) {
+            leave.stop();
+            return false;
+        }
+        if(box && widget && (widget==box || box->isAncestorOf(widget))) {
+            if(type==QEvent::Leave && widget==box)deferLeave();
+            if(type==QEvent::Enter || type==QEvent::MouseMove)leave.stop();
+            return false;
+        }
+        if(type==QEvent::ApplicationDeactivate || press || type==QEvent::KeyPress || type==QEvent::DragEnter) {
+            if(target)dismiss();
+            return false;
+        }
+        // A reused native tooltip can repaint without ever being shown again.
+        if(type==QEvent::Paint && widget && widget->windowType()==Qt::ToolTip &&
+           alreadyOpen && !session.empty() && surface()->isVisible()) {
+            const auto marker=layer.markerAt(QCursor::pos());
+            if(marker && alreadyOpen(marker->anchor)) {
+                const auto *label=qobject_cast<QLabel *>(widget);
+                const auto text=MarkerText::fromTooltip(label?label->text():QToolTip::text());
+                if(!text.time.isEmpty() && (marker->text.time.isEmpty() || marker->text.time==text.time)) {
+                    hideNative(widget);
+                    return true;
+                }
+            }
+        }
+        if(type!=QEvent::MouseMove && type!=QEvent::ToolTip && type!=QEvent::Leave &&
+           type!=QEvent::Hide && type!=QEvent::Resize && type!=QEvent::Wheel && type!=QEvent::Show)return false;
+        if(!widget)return false;
+        // Resolve also calls showText directly from a graphics hover signal,
+        // before Qt sends a ToolTip event. A reused label can just resize.
+        if((type==QEvent::Show || type==QEvent::Resize) && widget->windowType()==Qt::ToolTip) {
+            const auto under=layer.markerAt(QCursor::pos());
+            if(session.dragging() || (under && alreadyOpen && alreadyOpen(under->anchor))) {
+                hideNative(widget);
+                return true;
+            }
+            if(!target && surface()->isVisible())track(surface()->mapFromGlobal(QCursor::pos()));
+            if(target && replaceNative(*widget))return true;
+        }
+        if(widget!=surface())return false;
+        if(type==QEvent::Leave) {
+            deferLeave();
+            return false;
+        }
+        if(type==QEvent::Resize && box && previewSize==surface()->size())return false;
+        if(type==QEvent::Hide || type==QEvent::Resize || type==QEvent::Wheel) {
+            dismiss();
+            return false;
+        }
+        if(type==QEvent::MouseMove) {
+            auto *mouse=static_cast<QMouseEvent *>(event);
+            if(box && box->geometry().contains(mouse->pos())) {
+                leave.stop();
+                return true;
+            }
+            if(mouse->buttons()!=Qt::NoButton)dismiss();
+            else track(mouse->pos());
+        }
+        if(type==QEvent::ToolTip) {
+            const auto at=static_cast<QHelpEvent *>(event)->pos();
+            const auto marker=layer.markerAt(surface()->mapToGlobal(at));
+            if(marker && alreadyOpen && alreadyOpen(marker->anchor))return true;
+            track(at);
+            if(!target)return false;
+            if(target->text==MarkerText{})return false;
+            showPreview();
+            event->accept();
+            return true;
+        }
+        return false;
+    }
+private:
+    MarkerPaintLayer &layer;
+    MarkerBoxSession &session;
+    QPointer<MarkerBox> box;
+    QTimer timer;
+    QTimer leave;
+    std::optional<MarkerProjection> target;
+    QPoint point;
+    QSize previewSize;
+    QWidget *surface() const {return layer.parentWidget();}
+    void display() {
+        const auto data=content?content(*target):MarkerBoxContent{target->text,{{"End TC",target->endTime}}};
+        box->showContent(data,layer.accent(*target));
+    }
+    bool sameMarker(MarkerProjection marker) const {
+        if(marker.text.time.isEmpty())marker.text.time=target->text.time;
+        if(marker.text.name.isEmpty() && marker.text.notes.isEmpty())marker.text=target->text;
+        return marker==*target;
+    }
+    void dismiss() {
+        target.reset();
+        timer.stop();
+        leave.stop();
+        if(box) {
+            box->hide();
+            box->deleteLater();
+            box=nullptr;
+        }
+    }
+    void deferLeave() {
+        if(!target)return;
+        if(!box)dismiss();
+        else if(!leave.isActive())leave.start();
+    }
+    void track(QPoint at) {
+        const auto marker=layer.markerAt(surface()->mapToGlobal(at));
+        if(!marker || (alreadyOpen && alreadyOpen(marker->anchor))) {
+            deferLeave();
+            return;
+        }
+        leave.stop();
+        if(target && marker->anchor.timeline==target->anchor.timeline &&
+           marker->anchor.key()==target->anchor.key())return;
+        dismiss();
+        point=at;
+        target=marker;
+        if(!(target->text==MarkerText{}))timer.start();
+    }
+    void hideNative(QWidget *widget) {
+        QPointer<QWidget> popup=widget;
+        QTimer::singleShot(0,this,[popup]{if(popup)popup->hide();});
+    }
+    bool replaceNative(QWidget &widget) {
+        const auto *label=qobject_cast<QLabel *>(&widget);
+        const auto text=MarkerText::fromTooltip(label?label->text():QToolTip::text());
+        if(text==MarkerText{})return false;
+        if(!target->text.name.isEmpty() && target->text.name!=text.name)return false;
+        if(!target->text.time.isEmpty() && target->text.time!=text.time)return false;
+        target->text=text;
+        if(timestamp)timestamp(target->anchor,text.time);
+        QPointer<QWidget> native=&widget;
+        const auto anchor=target->anchor;
+        const auto at=point;
+        QTimer::singleShot(0,this,[this,native,anchor,text,at]{
+            if(native)native->hide();
+            QToolTip::hideText();
+            if(!target && surface()->isVisible())track(at);
+            if(!target || target->anchor.timeline!=anchor.timeline || target->anchor.key()!=anchor.key())return;
+            layer.helpText(anchor,text);
+            target->text=text;
+            if(box)display();
+            else showPreview();
+        });
+        return true;
+    }
+    void showPreview() {
+        if(!target || !surface()->isVisible() || box)return;
+        timer.stop();
+        auto area=surface()->rect();
+        const auto tracks=layer.current().tracks;
+        if(!tracks.isEmpty()) {
+            area.setLeft(tracks.left());
+            area.setBottom(tracks.bottom());
+        }
+        const auto bounds=target->duration.isEmpty()?target->head:target->visibleDuration;
+        const int top=qCeil(bounds.bottom());
+        const int width=qMin(320,area.width());
+        const int available=area.bottom()-top+1;
+        if(width<230 || available<112)return;
+        previewSize=surface()->size();
+        box=session.createBox(surface());
+        box->dismissed=[this]{dismiss();};
+        if(grabbed && target->anchor.clip.isEmpty())box->engaged=[this]{
+            const auto marker=*target;
+            auto *current=box.data();
+            target.reset();
+            leave.stop();
+            box=nullptr;
+            grabbed(marker,current);
+        };
+        else box->readOnlyPreview();
+        if(timestamp && !target->text.time.isEmpty())timestamp(target->anchor,target->text.time);
+        display();
+        box->setPaint(layer.boxPaint(*target));
+        box->fitToText(width,available);
+        int left=target->duration.isEmpty()?qRound(bounds.left()):point.x();
+        if(left+width>area.right()+1)left-=width;
+        left=qBound(area.left(),left,area.right()+1-width);
+        box->move(left,top);
+        box->show();
+        box->raise();
+    }
+};
+}

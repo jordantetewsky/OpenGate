@@ -15,6 +15,9 @@ struct ClipColorFallback {
         return c <= .04045 ? c / 12.92 : std::pow((c + .055) / 1.055, 2.4);
     }
     static QString nearest(const ColorPreset &paint) {
+        return nearest(paint,clipColorStockReferences());
+    }
+    static QString nearest(const ColorPreset &paint, const QVector<QPair<QString,QString>> &references) {
         double average[3]{};
         // Fixed integration is command-time only. Interpolate in the same RGB
         // space as the paint gradient, then compare averaged linear-light RGB.
@@ -44,7 +47,7 @@ struct ClipColorFallback {
         const auto representative = QColor::fromRgbF(gamma(average[0]), gamma(average[1]), gamma(average[2]));
         QString best;
         double distance = std::numeric_limits<double>::max();
-        for (const auto &candidate : clipColorStockReferences()) {
+        for (const auto &candidate : references) {
             const auto next = colorDifference2000(representative, QColor(candidate.second));
             if (next < distance) { best = candidate.first; distance = next; }
         }

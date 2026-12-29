@@ -20,7 +20,9 @@ class TimelineLaneHeaderSpace {
         if (!layout.pinned || scale <= 0. || layout.nativeHeaderRows.isEmpty()) return {};
         double last = 0.;
         for (const auto &row : layout.nativeHeaderRows) last = qMax(last, row.viewportBounds.bottom());
-        return QRectF(0., last * scale, layout.width * scale,
+        // The empty area below the last track extends across the timeline.
+        // Keep the footer and every native row out of the deselection target.
+        return QRectF(0., last * scale, qMax(layout.width, layout.targetSize.width()) * scale,
             qMax(0., layout.footer.top() - last) * scale).toAlignedRect();
     }
 

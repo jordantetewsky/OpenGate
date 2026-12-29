@@ -18,11 +18,12 @@
 #include "timelinepainttiming.h"
 #include "timelinedragpaintprobe.h"
 #include "timelinelayouttiming.h"
+#include "panelresizeparticipant.h"
 
 namespace Unbound {
 // Present one live native Timeline view. The original scene/model/input handlers
 // remain in place; only backing resolution and the header's presentation change.
-class TimelineContentViewport : public QWidget {
+class TimelineContentViewport : public QWidget, public PanelResizeParticipant {
 public:
     TimelineContentViewport(QGraphicsView *nativeView, QWidget *owner)
         : QWidget(owner), view(nativeView), layer(new Layer(this)), controls(layer) {
@@ -34,6 +35,12 @@ public:
         // An opaque native child remains above the original GPU viewport.
         layer->setAttribute(Qt::WA_NativeWindow);
         layer->setAttribute(Qt::WA_OpaquePaintEvent);
+        // Qt can preserve the shared top-left pixels during a live resize.
+        // The moving footer and newly exposed area are damaged explicitly.
+        layer->setAttribute(Qt::WA_StaticContents);
+        resizeRefresh.setSingleShot(true);
+        resizeRefresh.setTimerType(Qt::PreciseTimer);
+        connect(&resizeRefresh,&QTimer::timeout,this,[this]{arrange();});
         nativeView->setParent(this);
         nativeView->show();
         input = new TimelineInputRouter(layer, view->viewport(), [this](QPointF point) {
@@ -41,9 +48,26 @@ public:
         }, [this] { return factor; });
         dragPaintProbe = new TimelineDragPaintProbe(*layer);
         controls.divider->moved = [this](double delta) {
-            requestedWidth = geometry.nominalWidth/geometry.ratio + delta / headerScale();
+            const auto before=geometry.nominalWidth;
+            requestedWidth=before/geometry.ratio+delta/headerScale();
+            configureGeometry();
+            requestedWidth=geometry.nominalWidth/geometry.ratio;
+            if(geometry.nominalWidth==before)return;
+            headerChanged=true;
+            if(!renderer.revision() || geometry.needsNewFrame()) {
+                arrange();
+                return;
+            }
+            // The header moves over the existing raster. Preserve the native
+            // clip and scroll geometry until the final divider position.
+            arrangeControls();
+            input->geometryChanged();
+            layer->update();
+        };
+        controls.divider->finished = [this] {
+            if(!headerChanged)return;
+            headerChanged=false;
             arrange();
-            requestedWidth = geometry.nominalWidth/geometry.ratio;
             notify();
         };
         connect(controls.bar, &QScrollBar::valueChanged, this, [this](int value) {
@@ -66,17 +90,22 @@ public:
             clipPaint.renderProjected(view, p, native, laneBackground, lanes, area);
         };
         updates=new TimelineSceneUpdates(view,this);
+        updates->trackGeometryChanged=[this]{if(lanes)lanes->invalidateGeometry();};
         if (lanes)
             lanes->subscribe(this, [this](const QList<QRectF> &damage) {
                 if (updates->damaged) updates->damaged(damage);
             });
-        QPointer<TimelineClipColorPreview> colors=TimelineClipColorPreview::ensure(view);
+        TimelineClipColorPreview::ensure(view);
         updates->suspended=[this]{if(!rendering)renderer.releasePixels();};
         updates->capturing=[this]{return rendering;};
         updates->headerMovesWithTime=[this]{return !pinned;};
         updates->commandObserved=[this](const QString &source){evidence.requested(source,renderer.revision());};
-        updates->layoutChanged=[this,colors]{if(!arranging && !rendering)arrange();if(colors)colors->requestReload();};
+        updates->layoutChanged=[this]{
+            if(lanes)lanes->invalidateGeometry();
+            if(!arranging && !rendering)arrange();
+        };
         updates->damaged=[this](const QList<QRectF> &rects) {
+            if(rects.isEmpty() && lanes)lanes->invalidateGeometry();
             if(rects.isEmpty()){renderer.invalidateAll();updates->schedulePaint(QRegion(layer->rect()));return;}
             QRegion visible;
             for(const auto &rect:rects) {
@@ -86,6 +115,9 @@ public:
             }
             if(!visible.isEmpty())updates->schedulePaint(visible);
         };
+        if(auto bindings=TimelineClipColorBindings::find(view))bindings->subscribe(updates,[this](const QList<QRectF> &damage){
+            if(updates->damaged)updates->damaged(damage);
+        });
         updates->repaint=[this]{if(!arranging)updates->schedulePaint(QRegion(layer->rect()));};
         updates->paintReady=[this](const QRegion &region){layer->update(region);};
         input->beforePointer = [this](const QMouseEvent &event, QPointF point) {
@@ -108,6 +140,10 @@ public:
         controls.retire();changed={};layer->retire();
     }
     std::function<void()> changed;
+    void dividerResize(bool active) override {
+        resizing=active;
+        if(!active && resizeRefresh.isActive())arrange();
+    }
     void configure(double value, double width, double offset, bool pin,double header=0.) {
         factor = value;
         requestedWidth = width;
@@ -121,13 +157,15 @@ public:
     double headerOffset() const { return geometry.offset; }
     bool headerPinned() const { return pinned; }
     double headerScalePreference() const {return requestedHeaderScale;}
+    double contentScale() const {return factor;}
     double headerScale() const {return requestedHeaderScale>0.?qMin(requestedHeaderScale,factor):factor;}
     QGraphicsView *nativeView() const { return view; }
-    QWidget *presentation() const { return layer; }
-    double contentScale() const {return factor;}
     QPointF nativePoint(QPointF point) const {
         return geometry.toNative(point / factor, presentationSlices);
     }
+    QWidget *presentation() const { return layer; }
+    // Native focus stays on the sequence view even when its sibling
+    // presentation covers the native viewport.
     static QWidget *displayFor(QGraphicsView *view) {
         if(!view)return nullptr;
         if(auto *host=dynamic_cast<TimelineContentViewport *>(view->parentWidget()))
@@ -135,10 +173,25 @@ public:
         return view->viewport();
     }
     QRect visibleTracks() const {
-        const int left=qRound(geometry.width*factor);
-        const int bottom=qRound(geometry.footer.top()*factor);
-        const int top=geometry.sectionTops.isEmpty()?0:qRound(geometry.firstTrackTop*factor);
-        return layer->rect().intersected(QRect(left,top,layer->width()-left,bottom-top));
+        const int left = qRound(geometry.width * factor);
+        const int bottom = qRound(geometry.footer.top() * factor);
+        const int top = geometry.sectionTops.isEmpty() ? 0 : qRound(geometry.firstTrackTop * factor);
+        return layer->rect().intersected(QRect(left, top, layer->width()-left, bottom-top));
+    }
+    QRegion projectBounds(const QRectF &sceneBounds) const {
+        return geometry.presentationDamage(view->viewportTransform().mapRect(sceneBounds),
+                                           factor,presentationSlices);
+    }
+    QRegion projectGlyph(const QRectF &sceneBounds) const {
+        return geometry.project(view->viewportTransform().mapRect(sceneBounds),
+                                factor,presentationSlices,false);
+    }
+    // Gradient coordinates extend past the viewport even when the visible
+    // raster is cropped at the track header or the right edge.
+    QRectF unclippedTrackBounds(const QRectF &sceneBounds) const {
+        auto bounds=view->viewportTransform().mapRect(sceneBounds);
+        bounds.translate(geometry.width-geometry.nativeWidth,0);
+        return {bounds.topLeft()*factor,bounds.size()*factor};
     }
     QRect laneTrackBounds(QGraphicsObject *header) const {
         return TimelineLaneHeaderSpace::trackBounds(geometry, header, factor);
@@ -156,7 +209,32 @@ public:
         return input->dispatchPointerShortcut(receiver,event);
     }
 protected:
-    void resizeEvent(QResizeEvent *event) override { QWidget::resizeEvent(event); arrange(); }
+    void resizeEvent(QResizeEvent *event) override {
+        QWidget::resizeEvent(event);
+        if(!resizing || !renderer.revision() || presentationSlices.isEmpty()) {
+            arrange();
+            return;
+        }
+        // A periodic native resize repaints every visible clip mid-gesture.
+        // Keep the live scene at its current size until the pointer pauses.
+        const auto oldFooter=geometry.footer;
+        const auto oldWidth=geometry.width;
+        configureGeometry();
+        layer->setGeometry(rect());
+        if(oldWidth!=geometry.width || geometry.needsNewFrame()) {
+            arrange();
+            return;
+        }
+        const auto footerPixels=[this](const QRectF &footer) {
+            return QRectF(footer.topLeft()*factor,footer.size()*factor).toAlignedRect();
+        };
+        QRegion exposed=QRegion(rect()).subtracted(QRect(QPoint(),event->oldSize()));
+        exposed+=footerPixels(oldFooter);
+        exposed+=footerPixels(geometry.footer);
+        layer->update(exposed);
+        arrangeControls();
+        resizeRefresh.start(50);
+    }
 private:
     class Layer : public QWidget {
     public:
@@ -173,12 +251,17 @@ private:
         if (arranging || !view || !view->scene() || width() <= 0 || height() <= 0)
             return;
         QScopedValueRollback<bool> guard(arranging, true);
+        resizeRefresh.stop();
         TimelineLayoutTiming::Sample timing(layoutTiming);
         layer->setGeometry(rect());
-        geometry = TimelineTrackHeaderLayout::discover(view);
+        // Use the same item list for header discovery and resize anchors.
+        // Re-sample after a native resize, which can replace scene items.
+        auto items = view->scene()->items();
+        geometry = TimelineTrackHeaderLayout::discover(view,items);
         if (geometry.nativeWidth <= 0.) {
             view->setGeometry(0, 0, qMax(1, qRound(width() / factor)), qMax(1, qRound(height() / factor)));
-            geometry = TimelineTrackHeaderLayout::discover(view);
+            items = view->scene()->items();
+            geometry = TimelineTrackHeaderLayout::discover(view,items);
         }
         if(geometry.nativeWidth>0.) {
             const double headerMinimum=(pinned?controls.minimumWidth:controls.footerControlsWidth)/factor;
@@ -195,7 +278,7 @@ private:
         QList<QPair<QPointer<QGraphicsView>, QGraphicsView::ViewportAnchor>> anchors;
         if (resizeNative) {
             anchors.append({view, view->resizeAnchor()});
-            for (auto item : view->scene()->items()) {
+            for (auto item : items) {
                 auto proxy = qgraphicsitem_cast<QGraphicsProxyWidget *>(item);
                 auto nested = proxy ? qobject_cast<QGraphicsView *>(proxy->widget()) : nullptr;
                 if (nested) anchors.append({nested, nested->resizeAnchor()});
@@ -207,17 +290,23 @@ private:
         timing.nativeResized();
         if (resizeNative) {
             for (const auto &entry : anchors) if (entry.first) entry.first->setResizeAnchor(entry.second);
-            geometry = TimelineTrackHeaderLayout::discover(view);
+            items = view->scene()->items();
+            geometry = TimelineTrackHeaderLayout::discover(view,items);
             configureGeometry();
         }
-        const int barTop = qMax(0,height()-controls.footerHeight);
-        controls.arrange(qRound(geometry.width * factor), height(), barTop, headerScale(), geometry.offset,
-                         geometry.maximumOffset(), pinned);
+        updates->geometryObserved(items);
+        arrangeControls();
         timing.mapped();
-        updates->geometryObserved();
         input->geometryChanged();
-        layer->raise();
+        // The presentation layer is already above the native viewport in the
+        // steady state. Reassert the order only if a sibling changed it.
+        const auto siblings=findChildren<QWidget *>(QString(),Qt::FindDirectChildrenOnly);
+        if(!siblings.isEmpty() && siblings.last()!=layer)layer->raise();
         layer->update();
+    }
+    void arrangeControls() {
+        controls.arrange(qRound(geometry.width * factor), height(), qMax(0,height()-controls.footerHeight),
+                         headerScale(), geometry.offset, geometry.maximumOffset(), pinned);
     }
     void configureGeometry() {
         geometry.configure(QSizeF(width()/factor,height()/factor),requestedWidth,requestedOffset,pinned,
@@ -248,7 +337,7 @@ private:
             if(!region.intersects(destination.toAlignedRect().adjusted(-1,-1,1,1)))continue;
             if(slice.background){painter.fillRect(destination,renderer.backgroundColor(slice.source,palette().window().color()));continue;}
             painter.setRenderHint(QPainter::SmoothPixmapTransform,slice.target.width()<slice.source.width());
-            renderer.draw(painter,slice.source,destination);
+            renderer.draw(painter,slice.source,destination,region);
         }
         for(auto editor:view->viewport()->findChildren<QLineEdit *>()) {
             if(!editor->isVisible())continue;
@@ -287,7 +376,10 @@ private:
     TimelineTrackHeaderLayout geometry;
     QVector<TimelineTrackHeaderLayout::Slice> presentationSlices;
     TimelineTrackHeightDamage trackHeightDamage;
+    QTimer resizeRefresh;
+    bool resizing=false;
     double factor = 1., requestedWidth = 0., requestedOffset = 0.,requestedHeaderScale=0.;
     bool pinned = true, arranging = false, rendering = false;
+    bool headerChanged=false;
 };
 }

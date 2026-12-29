@@ -12,9 +12,9 @@ else:
     subprocess.run([sys.executable,str(root/'infrastructure/macos/build-workflow-commands.py')]+extra,check=True)
 output=root/('build/'+platform+'/workflow-commands')
 manifest=json.loads((output/'manifest.json').read_text())
-count=39 if colors else 37
+count=40 if colors else 37
 assert len({entry['command'] for entry in manifest})==len(manifest)==count
-assert ({'color-manager.open','color-display.toggle-textures'} <= {e['command'] for e in manifest}) == colors
+assert ({'color-manager.open','color-display.toggle-textures','clip-color.selector'} <= {e['command'] for e in manifest}) == colors
 assert {'clip-color.timeline.red','clip-color.timeline.clear','clip-color.media-pool.red','clip-color.media-pool.clear'} <= {e['command'] for e in manifest}
 with tempfile.TemporaryDirectory() as directory:
     old=os.environ.get('UNBOUND_LAUNCH_DIRECTORY'); os.environ['UNBOUND_LAUNCH_DIRECTORY']=directory

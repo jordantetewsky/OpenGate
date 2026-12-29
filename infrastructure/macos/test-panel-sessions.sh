@@ -3,10 +3,15 @@ set -eu
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 qt="$root/build/macos/qtbase-source"
 generated="$root/build/macos/qt-generated"
+mkdir -p "$generated/QtCore/private"
+cp "$qt/src/corelib/global/qconfig_p.h" "$qt/src/corelib/qtcore-config_p.h" "$generated/QtCore/private/"
 app="${1:-/Applications/DaVinci Resolve/DaVinci Resolve.app}"
 out="$root/build/macos/${UNBOUND_TEST_NAME:-panel-session-tests}"
 source_file="${UNBOUND_TEST_SOURCE:-$root/tests/platforms/macos/panel-session-tests.cpp}"
 compile_flags=(-std=c++17 -g -Wall -Wextra -Werror)
+if [[ "${OPENGATE_TEST_PAIRED_EDIT:-0}" == 1 ]]; then
+    compile_flags+=(-DOPENGATE_INPUT_CUSTOMIZATION_PREVIEW)
+fi
 if [[ "${UNBOUND_TEST_ASAN:-0}" == 1 ]]; then
     compile_flags+=(-fsanitize=address -fno-omit-frame-pointer)
     out="$out-asan"
@@ -25,6 +30,7 @@ if [[ -n "${UNBOUND_TEST_MOC_HEADER:-}" ]]; then
 fi
 xcrun clang++ "${compile_flags[@]}" -DUNBOUND_NATIVE_TESTS \
     -I "$generated" -I "$qt/include" -I "$qt/include/QtCore" -I "$qt/include/QtGui" -I "$qt/include/QtWidgets" \
+    -I "$qt/include/QtCore/5.15.2" -I "$qt/include/QtGui/5.15.2/QtGui" \
     -I "$root/src/platforms/macos" "$source_file" "${extra_sources[@]}" \
     -L "$app/Contents/Frameworks" -lQt5Widgets.5 -lQt5Gui.5 -lQt5Core.5 \
     -framework AppKit -framework CoreGraphics -Wl,-rpath,"$app/Contents/Frameworks" -o "$out"

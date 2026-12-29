@@ -42,6 +42,12 @@ public:
                 if(key.count()==1 && preset.owners.value(encoded)==QStringList{label})result[encoded]=command.second;
             }
         }
+        const QString selector = "OpenGate - Clip Color Selector";
+        for (const auto &key : preset.commands.value(selector)) {
+            const auto encoded = key.toString(QKeySequence::PortableText);
+            if (key.count() == 1 && preset.owners.value(encoded) == QStringList{selector})
+                result[encoded] = "clip-color-selector";
+        }
         return result;
     }
 };

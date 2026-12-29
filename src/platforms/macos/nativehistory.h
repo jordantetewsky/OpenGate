@@ -73,6 +73,19 @@ class HistoryAction {
     void *control = nullptr;
 };
 
+inline QObject *verifiedStack(const Binding &binding) {
+    if (!qApp || QThread::currentThread() != qApp->thread()) return nullptr;
+    auto candidate = reinterpret_cast<void *(*)()>(binding.slide + binding.getStack)();
+    std::uintptr_t vtable = 0;
+    if (std::uintptr_t(candidate) != binding.slide + binding.stack ||
+        !MacTimelineClipIdentity::copyMemory(std::uintptr_t(candidate), &vtable, 8) ||
+        vtable != binding.slide + binding.stackTable) return nullptr;
+    auto *stack = reinterpret_cast<QObject *>(candidate);
+    if (!stack || std::uintptr_t(stack->metaObject()) != binding.slide + binding.stackMetaObject ||
+        QByteArray(stack->metaObject()->className()) != "UiUndoStack") return nullptr;
+    return stack;
+}
+
 // Request-local native compound scope. Each metadata action and fallback change
 // belongs to the same host event. Destruction aborts unless commit succeeded.
 class HistoryCompound {
@@ -81,15 +94,10 @@ class HistoryCompound {
     explicit HistoryCompound(Binding binding) : binding(binding) {}
     ~HistoryCompound() { finish(); }
     bool begin(const QString &internal, const QString &label) {
-        if (begun || !qApp || QThread::currentThread() != qApp->thread()) return false;
-        auto candidate = reinterpret_cast<void *(*)()>(binding.slide + binding.getStack)();
-        std::uintptr_t vtable = 0;
-        if (std::uintptr_t(candidate) != binding.slide + binding.stack ||
-            !MacTimelineClipIdentity::copyMemory(std::uintptr_t(candidate), &vtable, 8) ||
-            vtable != binding.slide + binding.stackTable) return false;
-        stack = reinterpret_cast<QObject *>(candidate);
-        if (!stack || std::uintptr_t(stack->metaObject()) != binding.slide + binding.stackMetaObject ||
-            QByteArray(stack->metaObject()->className()) != "UiUndoStack") return false;
+        if (begun) return false;
+        stack = verifiedStack(binding);
+        if (!stack) return false;
+        auto *candidate = stack.data();
         using Constructor = void (*)(void *, void *, const QString *, const QString *, bool);
         reinterpret_cast<Constructor>(binding.slide + binding.begin)(storage, stack.data(), &internal, &label, false);
         begun = true;

@@ -172,18 +172,32 @@ void presetCommandChecks(Check check, QWidget *main, Unbound::PanelCommands &com
         if (scope == 2)
             trackMenu.setObjectName("changeTrackColor");
         trackMenu.setAttribute(Qt::WA_DontShowOnScreen);
-        for (const auto &label : {"Orange", "Apricot", "Chocolate"})
-            trackMenu.addAction(label);
+        int trackWrites=0;
+        QString selectedTrack;
+        for (const auto &stock : Unbound::clipColorStockReferences()) {
+            auto action=trackMenu.addAction(stock.first);
+            QObject::connect(action,&QAction::triggered,&parent,[&,name=stock.first] {
+                ++trackWrites;
+                selectedTrack=name;
+            });
+        }
         timeline.view->setFocus();
         QContextMenuEvent context(QContextMenuEvent::Mouse, QPoint(5, 5));
         QApplication::sendEvent(timeline.view, &context);
         trackMenu.popup(QPoint(300, 300));
         TimelineViewportFixture::settle();
         bool clipCommands = false;
-        for (auto action : trackMenu.actions())
+        QAction *trackMatch=nullptr;
+        for (auto action : trackMenu.actions()) {
             clipCommands |= action->objectName().startsWith("openGatePresetColor_");
-        trackMenu.actions().front()->trigger();
+            if(action->objectName()=="openGateTrackMatch_"+preset.id) trackMatch=action;
+        }
+        check(trackMatch && trackMatch->isEnabled(),"track menu exposes the custom paint with a native match");
+        if(trackMatch)trackMatch->trigger();
+        trackMenu.hide();
         TimelineViewportFixture::settle();
+        check(trackWrites==1 && selectedTrack==Unbound::ClipColorFallback::nearest(*palette.find(preset.id)),
+              "track palette invokes exactly one matching native track action");
         check(!clipCommands && bindings->presetId(clip) == preset.id,
               "track palette is not a clip palette and cannot clear explicit clip overrides");
         trackMenu.hide();

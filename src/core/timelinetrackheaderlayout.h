@@ -28,10 +28,14 @@ struct TimelineTrackHeaderLayout {
         auto object=item?item->toGraphicsObject():nullptr;return object && object->inherits(type);
     }
     static TimelineTrackHeaderLayout discover(QGraphicsView *view) {
+        if (!view || !view->scene()) return {};
+        return discover(view, view->scene()->items());
+    }
+    static TimelineTrackHeaderLayout discover(QGraphicsView *view,const QList<QGraphicsItem *> &items) {
         TimelineTrackHeaderLayout result;if(!view || !view->scene())return result;
         result.sourceSize=view->viewport()->size();result.firstTrackTop=view->viewport()->height();
         double trackMinimum=0.,separators=0.;
-        for(auto item:view->scene()->items()) {
+        for(auto item:items) {
             if(!item->isVisible())continue;
             if(isType(item,"UiTiSequenceSceneSplitterHandle"))separators+=item->boundingRect().height();
             if(isType(item,"UiTiScrollBarItem")) {
@@ -78,6 +82,14 @@ struct TimelineTrackHeaderLayout {
         offset=qBound(0.,requestedOffset,maximumOffset());
     }
     double maximumOffset() const {return qMax(0.,nativeWidth-nominalWidth/ratio);}
+    bool needsNewFrame() const {
+        // Bound the unpainted strip during a long expansion. The retained
+        // image covers the existing area exactly, including during a shrink.
+        const double body=sourceSize.width()-nativeWidth;
+        const double bottom=horizontalBar.isEmpty()?sourceSize.height():horizontalBar.top();
+        constexpr double maximumExpansion=1.0+1.0/8.0;
+        return targetSize.width()-width>body*maximumExpansion || footer.top()>bottom*maximumExpansion;
+    }
     QPointF toNative(QPointF point) const {
         return toNative(point, slices());
     }
@@ -94,13 +106,20 @@ struct TimelineTrackHeaderLayout {
         return presentationDamage(native, scale, slices());
     }
     QRegion presentationDamage(const QRectF &native,double scale,const QVector<Slice> &parts) const {
+        return project(native,scale,parts,true);
+    }
+    QRegion project(const QRectF &native,double scale,const QVector<Slice> &parts,bool damage) const {
         QRegion result;
         for(const auto &slice:parts) {
             const auto hit=native.intersected(slice.source);if(hit.isEmpty() || slice.source.isEmpty())continue;
-            if(slice.background){result+=QRectF(slice.target.topLeft()*scale,slice.target.size()*scale).toAlignedRect();continue;}
+            if(slice.background){
+                if(damage)result+=QRectF(slice.target.topLeft()*scale,slice.target.size()*scale).toAlignedRect();
+                continue;
+            }
             const double x=slice.target.width()/slice.source.width(),y=slice.target.height()/slice.source.height();
             const auto at=slice.target.topLeft()+QPointF((hit.left()-slice.source.left())*x,(hit.top()-slice.source.top())*y);
-            result+=QRectF(at*scale,QSizeF(hit.width()*x*scale,hit.height()*y*scale)).toAlignedRect().adjusted(-2,-2,2,2);
+            const auto pixels=QRectF(at*scale,QSizeF(hit.width()*x*scale,hit.height()*y*scale)).toAlignedRect();
+            result+=damage?pixels.adjusted(-2,-2,2,2):pixels;
         }
         return result;
     }
@@ -127,8 +146,8 @@ struct TimelineTrackHeaderLayout {
                 row(native);
             }
         }
-        result.append({QRectF(nativeWidth,0,qMax(0.,targetSize.width()-width),bottom),
-                       QRectF(width,0,qMax(0.,targetSize.width()-width),bottom)});
+        const double bodyWidth=qMax(0.,qMin(targetSize.width()-width,sourceSize.width()-nativeWidth));
+        result.append({QRectF(nativeWidth,0,bodyWidth,bottom),QRectF(width,0,bodyWidth,bottom)});
         if(!horizontalBar.isEmpty()) {
             const auto left=qMax(width,footerControlsWidth);
             result.append({horizontalBar,QRectF(left,footer.top(),qMax(0.,targetSize.width()-left),footer.height())});

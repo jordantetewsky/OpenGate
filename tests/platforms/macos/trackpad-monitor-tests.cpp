@@ -1,12 +1,42 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/trackpadgesturemonitorpanel.h"
 #include <QApplication>
+#include <QTemporaryDir>
+#include "../../../src/core/gesturespeedshortcut.h"
 #include <QShowEvent>
 #include <QHideEvent>
 #include <cassert>
 #include <cstdio>
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
+    using namespace Unbound;
+    using Mode=GestureSpeed::Mode;
+    using Action=GestureSpeed::Action;
+    auto &speed=GestureSpeed::session();
+    GestureSpeed::Motion motion;
+    assert(speed.mode(Action::Jog)==Mode::Normal && speed.mode(Action::Drag)==Mode::Normal);
+    for(int n=-120;n<=120;++n)assert(motion.scale(Action::Jog,n)==n && motion.scale(Action::Drag,n)==n);
+    QTemporaryDir tmp;
+    const auto path=tmp.filePath("keys.json");
+    GestureSpeedShortcut keys(path);
+    assert(keys.save("Editing",QKeySequence(Qt::Key_B)));
+    assert(GestureSpeedShortcut(path).key("Editing")==QKeySequence(Qt::Key_B));
+    assert(keys.key("Other").isEmpty());
+    QKeyEvent press(QEvent::KeyPress,Qt::Key_B,Qt::NoModifier);
+    QKeyEvent repeat(QEvent::KeyPress,Qt::Key_B,Qt::NoModifier,"b",true);
+    QKeyEvent release(QEvent::KeyRelease,Qt::Key_B,Qt::NoModifier);
+    QKeyEvent overrideEvent(QEvent::ShortcutOverride,Qt::Key_B,Qt::NoModifier);
+    assert(!keys.handle(press,Action::None,"Editing") && !keys.handle(press,Action::Jog,"Other"));
+    assert(keys.handle(overrideEvent,Action::Jog,"Editing") && speed.mode(Action::Jog)==Mode::Normal);
+    assert(keys.handle(press,Action::Jog,"Editing") && keys.handle(repeat,Action::Jog,"Editing"));
+    assert(keys.handle(release,Action::None,"Editing") && !keys.handle(press,Action::None,"Editing"));
+    assert(speed.mode(Action::Jog)==Mode::Fast && speed.mode(Action::Drag)==Mode::Normal && motion.scale(Action::Jog,3)==6);
+    assert(keys.handle(press,Action::Jog,"Editing") && keys.handle(release,Action::Jog,"Editing"));
+    assert(speed.mode(Action::Jog)==Mode::Fine);
+    assert(motion.scale(Action::Jog,3)==0 && motion.scale(Action::Jog,1)==1);
+    assert(motion.scale(Action::Jog,3)==0 && motion.scale(Action::Jog,-4)==-1);
+    motion.reset();
+    assert(motion.active()==Action::None && speed.mode(Action::Jog)==Mode::Fine);
     QWidget root;root.setObjectName("UiMainWindow");
     Unbound::TrackpadGestureMonitorPanel panel;
     assert(!panel.created() && !Unbound::TrackpadMonitorFeed::observed());
@@ -15,6 +45,16 @@ int main(int argc,char **argv) {
     assert(Unbound::TrackpadMonitorFeed::observed());
     Unbound::TrackpadMonitorFeed::publish({0.5,0.5,3,1,"edit","Native jog"});
     monitor->resize(360,300);
+    auto *fine=monitor->findChild<QAbstractButton *>("openGateSpeedJogFine");
+    auto *fast=monitor->findChild<QAbstractButton *>("openGateSpeedDragFast");
+    assert(fine && fine->isChecked() && fast && !fast->isChecked());
+    fast->click();
+    assert(fast->isChecked() && fine->isChecked() && speed.mode(Action::Drag)==Mode::Fast);
+    assert(motion.scale(Action::Drag,1)==1 && motion.scale(Action::Drag,1)==2);
+    assert(keys.handle(press,Action::Drag,"Editing") && keys.handle(release,Action::None,"Editing"));
+    assert(speed.mode(Action::Drag)==Mode::Fine && !fast->isChecked());
+    assert(keys.handle(press,Action::Drag,"Editing") && keys.handle(release,Action::None,"Editing"));
+    assert(speed.mode(Action::Drag)==Mode::Normal && speed.mode(Action::Jog)==Mode::Fine);
     Unbound::TrackpadMonitorFeed::Frame pinch{.5,.5,2,0,"edit","Timeline Zoom In",{},0,"pinch out",.1};
     Unbound::TrackpadMonitorFeed::publish(pinch);const auto first=monitor->grab().toImage();
     for(int i=0;i<5;++i)Unbound::TrackpadMonitorFeed::publish(pinch);
@@ -37,7 +77,7 @@ int main(int argc,char **argv) {
         const auto pixel=[&](int x,int y){return rendered.pixelColor(qRound(x*ratio),qRound(y*ratio));};
         const QColor canvas(19,23,27);
         assert(pixel(15,40)==canvas);
-        assert(pixel(size.width()-15,size.height()-94)==canvas);
+        assert(pixel(size.width()-15,size.height()-165)==canvas);
     }
     // Temporary hiding during layout transfer must preserve the sticky tool.
     Unbound::TrackpadMonitorFeed::publish({});
