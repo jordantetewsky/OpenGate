@@ -3,7 +3,7 @@
 #include "nativerulermarkermove.h"
 #include "nativerulerdragpaint.h"
 #include "nativeedittiming.h"
-#include "nativerulermarkerselection.h"
+#include "nativemarkerpanes.h"
 #include "trackpadclipdragtarget.h"
 #include "../../core/timelineclipdisplacement.h"
 #include "../../core/rulerdraginput.h"
@@ -15,8 +15,8 @@ namespace Unbound {
 // committed positions. Intermediate moves only update the visual offset.
 class NativeRulerMarkerDrag : public QObject {
 public:
-    NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store)
-        :selection(selection),store(store) {}
+    NativeRulerMarkerDrag(NativeMarkerPanes &panes,MarkerPaintStore &store)
+        :panes(panes),store(store) {}
     std::function<void(const QString &,const RulerMarkerChanges &)> applied;
     void cancel() {paint.restore();drag.reset();input=RulerDragInput{};duplicate=false;}
     bool active() const {return drag.has_value();}
@@ -28,7 +28,7 @@ public:
     bool forwarding() const {return input.forwarding();}
     bool press(QGraphicsView *view,QWidget *receiver,QMouseEvent &event,bool fromMarker=false) {
         cancel();
-        if(!view || selection.selected().isEmpty() ||
+        if(!view || !NativeEditTiming::active(view) ||
            (event.modifiers()!=Qt::NoModifier && event.modifiers()!=Qt::AltModifier))return false;
         NativeEditMarkerProjection edit(view);
         if(receiver!=edit.surface())return false;
@@ -54,7 +54,7 @@ public:
         return true;
     }
     std::function<bool()> heldMove(QGraphicsView *view) {
-        if(!view || selection.selected().isEmpty() || !NativeRulerMarkerMove::binding())return {};
+        if(!view || !NativeRulerMarkerMove::binding())return {};
         auto start=capture(view,TimelineClipSelection::selected(view));
         if(!start)return {};
         return [owner=QPointer<NativeRulerMarkerDrag>(this),start=std::move(*start)]{
@@ -110,7 +110,7 @@ private:
         TimelineClipDisplacement clips;
         QSet<qint64> ruler;
     };
-    NativeRulerMarkerSelection &selection;
+    NativeMarkerPanes &panes;
     MarkerPaintStore &store;
     std::optional<Drag> drag;
     RulerDragInput input;
@@ -118,7 +118,10 @@ private:
     bool duplicate=false;
     template<class Clips> std::optional<Drag> capture(QGraphicsView *view,const Clips &clips) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
-        if(!NativeEditTiming::playhead(view))return {};
+        auto *pane=panes.find(timeline);
+        if(!pane || pane->view!=view || pane->scene!=view->scene() || !NativeEditTiming::playhead(view))return {};
+        const auto &selection=pane->selection;
+        if(selection.selected().isEmpty())return {};
         QVector<MacClipColor::Target> targets;
         for(const auto &clip:clips) {
             auto target=MacClipColor::Target::capture(clip.object);
@@ -144,7 +147,8 @@ private:
         return result;
     }
     static std::optional<qint64> displacement(const Drag &start) {
-        if(!start.view || start.timeline!=MacNativeMarkerIdentity::timeline())return {};
+        if(!start.view || !NativeEditTiming::active(start.view) ||
+           start.timeline!=MacNativeMarkerIdentity::timeline())return {};
         return start.clips.measure(positions(start.targets));
     }
     bool complete(void *stack,const Drag &start,const MacNativeHistory::Binding &binding,
@@ -174,7 +178,6 @@ private:
                     change.moves.insert(frame,frame+delta);
                     next.insert(frame+delta);
                 }
-                owner->selection.rebind(timeline,change);
                 if(owner->applied)owner->applied(timeline,change);
                 frames=std::move(next);
                 delta=-delta;

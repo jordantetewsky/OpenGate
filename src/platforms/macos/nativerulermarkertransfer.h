@@ -3,7 +3,6 @@
 #include "nativemarkerpanes.h"
 #include "nativemarkerboxedit.h"
 #include "nativerulermarkermove.h"
-#include "nativerulermarkerselection.h"
 #include "nativeeditmenutrigger.h"
 #include "../../core/rulermarkerclipboard.h"
 #include <QScopedValueRollback>
@@ -17,16 +16,16 @@ class NativeRulerMarkerTransfer : public QObject {
     using Snapshot=RulerMarkerChanges::Snapshot;
     using Marker=RulerMarkerChanges::Marker;
 public:
-    NativeRulerMarkerTransfer(MarkerPaintStore &records,NativeRulerMarkerSelection &selection)
-        :records(records),selection(selection) {
+    explicit NativeRulerMarkerTransfer(MarkerPaintStore &records)
+        :records(records) {
         connect(QApplication::clipboard(),&QClipboard::dataChanged,this,[this]{if(!running)clipboard.clear();});
     }
     void copied(Pane *pane) {
         clipboard.clear();
-        if(!valid(pane) || selection.selected().isEmpty())return;
+        if(!valid(pane) || pane->selection.selected().isEmpty())return;
         const auto origin=firstClip(pane->view);
         const auto source=NativeEditMarkerText{}.snapshot();
-        if(origin && source)clipboard.copy(pane->timeline,*origin,selection.selected(),*source,
+        if(origin && source)clipboard.copy(pane->timeline,*origin,pane->selection.selected(),*source,
                                           records,pane->boxes.placement());
     }
     bool active() const {return running;}
@@ -37,14 +36,14 @@ public:
         const auto id=action->objectName();
         const bool paste=id=="editPaste";
         const bool erase=!paste;
-        if((paste?clipboard.empty():selection.selected().isEmpty()) || !valid(pane))return false;
+        if(!valid(pane) || (paste?clipboard.empty():pane->selection.selected().isEmpty()))return false;
         auto *focus=QApplication::focusWidget();
         if(focus && (qobject_cast<QLineEdit *>(focus) || qobject_cast<QTextEdit *>(focus) ||
                      qobject_cast<QPlainTextEdit *>(focus)))return false;
         const auto binding=NativeRulerMarkerMove::binding();
         const auto before=NativeEditMarkerText{}.snapshot();
         if(!binding || !before || !pane->persistence.reconcile(pane->timeline,before))return false;
-        const auto frames=selection.selected();
+        const auto frames=pane->selection.selected();
         if(erase && TimelineClipSelection::selected(pane->view).isEmpty())return false;
         const auto items=erase?NativeMarkerBoxEdit::rulerItems(*pane->view,pane->timeline):NativeMarkerBoxEdit::RulerItems{};
         if(erase)for(auto frame:frames)if(!before->contains(frame) || !items.value(frame))return false;
@@ -76,7 +75,6 @@ public:
     }
 private:
     MarkerPaintStore &records;
-    NativeRulerMarkerSelection &selection;
     RulerMarkerClipboard clipboard;
     QPointer<QWidget> dialog;
     bool running=false;

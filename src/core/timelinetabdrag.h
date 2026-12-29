@@ -9,11 +9,15 @@
 
 namespace Unbound {
 // Let the original tab bar handle clicks, close, menus and in-strip reorder.
-// Only a drop outside the strip may move a pane or split a shared strip.
+// Only a drop outside the strip may transfer a tab or move a pane.
 class TimelineTabDrag : public QObject {
 public:
     using Split=std::function<void(QTabBar *,int,QWidget *,DropPlacement)>;
     Split split;
+    Split merge;
+    std::function<void(QTabBar *,int,QPoint)> detachTab;
+    std::function<QWidget *(QPoint)> viewerAt;
+    std::function<void(QTabBar *,int)> loadSource;
     std::function<bool(QTabBar *,int)> canSplit;
     explicit TimelineTabDrag(TimelineStackLayout &layout):layout(layout) {}
     void watch(QTabBar *tabBar) {
@@ -45,14 +49,14 @@ protected:
             for(auto *child=tabBar->childAt(mouse->pos());child && child!=tabBar;child=child->parentWidget())
                 if(qobject_cast<QAbstractButton *>(child))return false;
             auto *owner=layout.owner();
-            if(!owner || (!shared && owner->count()<2))return false;
+            if(!owner)return false;
             auto *pane=static_cast<QWidget *>(tabBar);
-            while(pane && pane->parentWidget()!=owner)pane=pane->parentWidget();
+            while(pane && layout.indexOf(pane)<0)pane=pane->parentWidget();
             if(!pane)return false;
             bar=tabBar;
             source=pane;
-            tab=shared?index:-1;
-            data=shared?tabBar->tabData(index):QVariant{};
+            tab=index;
+            data=tabBar->tabData(index);
             origin=mouse->globalPos();
             return false;
         }
@@ -70,8 +74,12 @@ protected:
                 const auto margin=QApplication::startDragDistance();
                 if((mouse->globalPos()-origin).manhattanLength()<margin ||
                    bar->rect().adjusted(-margin,-margin,margin,margin).contains(mouse->pos()))return false;
-                if(tab>=0 && (tab>=bar->count() || bar->tabData(tab)!=data ||
-                   (canSplit && !canSplit(bar,tab)))) {
+                if(tab>=bar->count() || bar->tabData(tab)!=data) {
+                    rejected=true;
+                    return true;
+                }
+                transferable=bar->count()==1 || !canSplit || canSplit(bar,tab);
+                if(!transferable && !loadSource) {
                     rejected=true;
                     return true;
                 }
@@ -85,29 +93,30 @@ protected:
             if(mouse->button()!=Qt::LeftButton)return false;
             if(!dragging){cancel();return false;}
             const auto hit=targetAt(mouse->globalPos());
-            if(hit.target && hit.target==destination && hit.drop.placement==placement) {
+            const auto at=mouse->globalPos();
+            if(hit.target==destination && hit.drop.placement==placement && (hit.target || outside(at))) {
                 const auto moving=source,anchor=destination;
                 const auto edge=placement;
                 const auto pressed=bar;
                 const auto index=tab;
                 const auto token=data;
-                QTimer::singleShot(0,this,[this,moving,anchor,edge,pressed,index,token]{
-                    if(!moving || !anchor || !pressed || !layout.owner() ||
-                       layout.owner()->indexOf(moving)<0 || layout.owner()->indexOf(anchor)<0)return;
-                    if(index<0) {
-                        if(pressed->count()==1)layout.place(moving,anchor,edge);
-                    } else if(split && pressed->count()>1) {
-                        if(index<pressed->count() && pressed->tabData(index)==token) {
-                            split(pressed,index,anchor,edge);
-                            return;
-                        }
-                        if(!token.isValid())return;
-                        int match=-1;
-                        for(int i=0;i<pressed->count();++i)if(pressed->tabData(i)==token) {
-                            if(match>=0)return;
-                            match=i;
-                        }
-                        if(match>=0)split(pressed,match,anchor,edge);
+                const bool shared=bar->count()>1;
+                const bool canTransfer=transferable;
+                QTimer::singleShot(0,this,[this,moving,anchor,edge,pressed,index,token,at,shared,canTransfer]{
+                    if(!moving || !pressed || layout.indexOf(moving)<0 ||
+                       (pressed->count()>1)!=shared || !moving->isAncestorOf(pressed))return;
+                    const int match=resolve(pressed,index,token);
+                    if(match<0)return;
+                    if(anchor && edge==DropPlacement::None) {
+                        if(viewerAt && loadSource && viewerAt(at)==anchor)loadSource(pressed,match);
+                    } else if(edge==DropPlacement::None) {
+                        if(!canTransfer || !outside(at) || (viewerAt && viewerAt(at)))return;
+                        if(!shared)layout.detach(moving,at);
+                        else if(detachTab)detachTab(pressed,match,at);
+                    } else if(anchor && layout.indexOf(anchor)>=0) {
+                        if(edge==DropPlacement::Tab && merge)merge(pressed,match,anchor,edge);
+                        else if(!shared)layout.place(moving,anchor,edge);
+                        else if(split)split(pressed,match,anchor,edge);
                     }
                 });
             }
@@ -127,18 +136,45 @@ private:
     QPoint origin;
     bool dragging=false;
     bool rejected=false;
+    bool transferable=false;
     DropPlacement placement=DropPlacement::None;
+    static int resolve(QTabBar *bar,int index,const QVariant &token) {
+        if(index>=0 && index<bar->count() && bar->tabData(index)==token)return index;
+        if(!token.isValid())return -1;
+        int match=-1;
+        for(int i=0;i<bar->count();++i)if(bar->tabData(i)==token) {
+            if(match>=0)return -1;
+            match=i;
+        }
+        return match;
+    }
+    bool outside(QPoint global) const {
+        auto *owner=layout.owner();
+        if(!owner || !owner->isVisible())return false;
+        if(QRect(owner->mapToGlobal({}),owner->size()).contains(global))return false;
+        for(int i=0;i<owner->count();++i) {
+            auto *pane=layout.paneAt(i);
+            if(pane && pane->isVisible() && QRect(pane->mapToGlobal({}),pane->size()).contains(global))return false;
+        }
+        return true;
+    }
     Hit targetAt(QPoint global) const {
         auto *owner=layout.owner();
-        if(!owner || !source || owner->indexOf(source)<0)return {};
+        if(!owner || !source || layout.indexOf(source)<0)return {};
         for(int i=0;i<owner->count();++i) {
-            auto *view=owner->widget(i);
-            if((view==source && tab<0) || !view->isVisible())continue;
+            auto *view=layout.paneAt(i);
+            if(!view || (view==source && bar->count()==1) || !view->isVisible())continue;
             const QRect frame(view->mapToGlobal({}),view->size());
             if(!frame.contains(global))continue;
             const auto drop=selectPanelDrop(frame,global,view==destination?placement:DropPlacement::None);
-            if(drop.placement==DropPlacement::Tab || drop.placement==DropPlacement::None)return {};
+            if(drop.placement==DropPlacement::None)return {};
+            if(drop.placement==DropPlacement::Tab && (!merge || source==view))return {};
+            if(!transferable)return {};
             return {view,drop};
+        }
+        if(viewerAt && loadSource)if(auto *viewer=viewerAt(global)) {
+            const QRect rect(viewer->mapToGlobal({}),viewer->size());
+            return {viewer,{DropPlacement::None,rect,rect}};
         }
         return {};
     }
@@ -167,6 +203,7 @@ private:
     }
     void cancel() {
         rejected=false;
+        transferable=false;
         if(overlay)overlay->hide();
         bar.clear();
         tab=-1;

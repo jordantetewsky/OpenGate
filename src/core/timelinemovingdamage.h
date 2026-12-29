@@ -2,6 +2,7 @@
 #pragma once
 #include <QGraphicsView>
 #include <QHash>
+#include "timelineplayhead.h"
 
 namespace Unbound {
 // The sequence can deliver a new cursor or guide position without the corresponding
@@ -12,6 +13,7 @@ public:
                                   bool allowShort = false) {
         if (!item.isVisible() || item.isWidget() ||
             item.flags().testFlag(QGraphicsItem::ItemHasNoContents)) return false;
+        if (TimelinePlayhead::isNeedle(item)) return TimelinePlayhead::visible(view,item);
         const auto pixels=view.viewportTransform().mapRect(item.sceneBoundingRect());
         return pixels.width()>0 && pixels.width()<=32 &&
                pixels.height()>=(allowShort ? 80. : std::max(80.,view.viewport()->height()*.5));

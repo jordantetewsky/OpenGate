@@ -25,6 +25,33 @@ int main(int argc,char **argv) {
     auto *a=panes.activate(&first,"one",false);
     auto *b=panes.activate(&second,"two",false);
     assert(a && b && a!=b && a->layer!=b->layer);
+    {
+        auto *display=ColorDisplaySettings::shared();
+        assert(display && display->setRulerMarkersInAllTracks(true).isEmpty());
+        auto *active=a;
+        NativeRulerMarkerSelection commands(panes,[]{},[&]{return active;},
+            [&](const NativeMarkerPanes::Pane &owner)->std::optional<NativeRulerMarkerSelection::Cursor>{
+                return NativeRulerMarkerSelection::Cursor{&owner==a?100:150,{50,100,150}};
+            });
+        auto *activity=NativeCommandActivity::shared();
+        const auto run=[&](const QString &id) {
+            activity->completed(id);
+            app.processEvents();
+        };
+        run("timelineSelectClipsForwardSelectAllAfter");
+        assert((a->selection.selected()==QSet<qint64>{100,150}) && b->selection.selected().isEmpty());
+        active=b;
+        run("timelineSelectClipsBackwardSelectAllBefore");
+        assert((a->selection.selected()==QSet<qint64>{100,150}));
+        assert((b->selection.selected()==QSet<qint64>{50,100}));
+        active=nullptr;
+        run("editDeselectAll");
+        assert(!a->selection.selected().isEmpty() && !b->selection.selected().isEmpty());
+        active=b;
+        run("editDeselectAll");
+        assert(b->selection.selected().isEmpty() && a->selection.contains({"one",{},100}));
+        commands.clear();
+    }
     const auto show=[](NativeMarkerPanes::Pane &pane,int x) {
         MarkerPresentation projection;
         projection.tracks={40,32,740,420};

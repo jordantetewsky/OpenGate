@@ -28,9 +28,11 @@ public:
         // second hole in the marker tint or in a pinned note.
         QRect candidate;
         const int ruler=viewport?viewport->visibleTracks().top():qRound(32.);
+        const auto *needle=TimelinePlayhead::needle(items);
         for(auto *item:items) {
+            if(needle && item!=needle)continue;
             if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
-            const auto cursor=project(item->sceneBoundingRect()).boundingRect();
+            const auto cursor=project(item->sceneBoundingRect()).boundingRect().intersected(surface()->rect());
             if(cursor.isEmpty())continue;
             if(candidate.isEmpty())candidate=cursor;
             if(cursor.top()<=ruler) {
@@ -40,13 +42,13 @@ public:
         }
         if(candidate.isEmpty())return {};
         const int width=qMin(candidate.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
-        return QRect(candidate.center().x()-width/2,candidate.top(),width,candidate.height());
+        return QRect(qRound(QRectF(candidate).center().x())-width/2,candidate.top(),width,candidate.height());
     }
     bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage) const {
         if(!root->scene() || damage.isEmpty() || layer.parentWidget()!=surface())return false;
         const auto current=playhead(root->scene()->items());
         const auto old=layer.current().playhead;
-        if(current==old || current.isEmpty() || old.isEmpty())return false;
+        if(current==old)return false;
         // Only use the fast path when the repaint is confined to the cursor
         // strips. Any other scene change still resolves marker text and clips.
         QRegion strips;
@@ -155,7 +157,7 @@ public:
         };
         visit(root,items);
         if(axis && axis->valid && !axis->step && !result.playhead.isEmpty()) {
-            const auto frame=NativeEditTiming::playhead(root);
+            const auto frame=NativeEditTiming::displayedFrame(root);
             if(frame && *frame!=axis->origin)
                 axis->observe(*frame,result.playhead.boundingRect().center().x());
         }

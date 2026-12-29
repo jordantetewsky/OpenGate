@@ -4,7 +4,7 @@
 #include <QUuid>
 
 namespace Unbound::MacNativeMarkerProject {
-// Resolve 21.1.1. Follow Sm2MpItem::MpFolder to the containing project's
+// Resolve 21.1.1 and 21.2.2. Follow Sm2MpItem::MpFolder to the containing project's
 // root bin. A folder's inherited UniqueMediaPoolItemId survives renaming.
 inline QUuid rootId(std::uintptr_t item, std::uintptr_t folderTable) {
     using namespace MacNativeActiveTimeline;
@@ -25,7 +25,11 @@ inline QUuid rootId(std::uintptr_t item, std::uintptr_t folderTable) {
 inline QUuid current() {
     using namespace MacNativeActiveTimeline;
     const auto types=MacNativeColorDocumentTypes::resolve();
-    if (!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline) return {};
+    if (!types) return {};
+    using Layout=MacNativeColorDocumentTypes::Layout;
+    const auto folder=types->layout==Layout::Baseline?0x11d2d21b0ULL:
+                      types->layout==Layout::Studio2122?0x11d3ec3e8ULL:0;
+    if(!folder)return {};
     const auto active=sequence();
     if (!active) return {};
     const auto address=std::uintptr_t(active.data());
@@ -34,6 +38,6 @@ inline QUuid current() {
         weakTarget(pointerAt(timeline+0x118))!=address) return {};
     const auto item=weakTarget(pointerAt(timeline+0x110));
     if (!item || pointerAt(item)!=types->slide+types->timelineItemVtable) return {};
-    return rootId(item,types->slide+0x11d2d21b0ULL);
+    return rootId(item,types->slide+folder);
 }
 }

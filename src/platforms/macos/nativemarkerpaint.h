@@ -30,7 +30,8 @@ namespace Unbound {
 class NativeMarkerPaint : public QObject {
 public:
     std::function<bool()> heldEdit(bool moveClips,std::uintptr_t transaction,std::uintptr_t compound) {
-        if(!activeView || !layer || !pane || layer->current().fairlight)return {};
+        if(!activeView || !layer || !pane || layer->current().fairlight ||
+           !NativeEditTiming::active(activeView) || pane->timeline!=MacNativeMarkerIdentity::timeline())return {};
         if(moveClips) {
             if(auto drag=rulerDrag.heldMove(activeView))return drag;
         }
@@ -43,16 +44,17 @@ public:
             schedule(true);
         };
         panes.connected=[this](NativeMarkerPanes::Pane &owner) {
-            owner.persistence.apply=[this,&owner](const QString &timeline,const RulerMarkerChanges &change,
+            owner.persistence.apply=[&owner](const QString &timeline,const RulerMarkerChanges &change,
                                      const MarkerBoxLayoutStore::Layouts &restored) {
                 owner.boxes.rebind(change,restored);
-                rulerSelection.rebind(timeline,change);
+                owner.selection.rebind(timeline,change);
             };
             connectBoxes(owner.boxes);
         };
         rulerDrag.applied=[this](const QString &timeline,const RulerMarkerChanges &change){
             if(auto *owner=panes.find(timeline)) {
                 owner->boxes.rebind(change,{});
+                owner->selection.rebind(timeline,change);
                 owner->persistence.acknowledgeMove(timeline,change);
             }
             schedule(true);
@@ -61,8 +63,10 @@ public:
             if(!from.clip.isEmpty())return;
             RulerMarkerChanges change;
             change.moves.insert(from.frame,to.frame);
-            if(auto *owner=panes.find(from.timeline))owner->boxes.rebind(change,{});
-            rulerSelection.rebind(from.timeline,change);
+            if(auto *owner=panes.find(from.timeline)) {
+                owner->boxes.rebind(change,{});
+                owner->selection.rebind(from.timeline,change);
+            }
         };
         previewOrder.changed=[this]{
             panes.setPreviewOrder(previewOrder.notesFirst());
@@ -148,6 +152,7 @@ public:
         if(timeline.isEmpty())return;
         std::optional<MarkerAnchor> anchor;
         if(auto *view=editView(selection.surface)) {
+            if(!NativeEditTiming::active(view))return;
             activeView=view;
             const auto marker=NativeEditMarkerProjection(view).target(timeline);
             if(marker)anchor=marker->anchor;
@@ -162,6 +167,7 @@ public:
     bool commit(const MarkerColorSelection &selection,const ClipColorArc::Swatch &swatch) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
         auto *view=editView(selection.surface);
+        if(view && !NativeEditTiming::active(view))return false;
         const auto existing=view ? NativeEditMarkerProjection(view).target(timeline) : std::nullopt;
         const auto action=MarkerColorCommands::id(swatch.markerColor);
         if(existing) {
@@ -251,16 +257,17 @@ protected:
         if(type==QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             if(auto *view=editView(widget)) {
                 const auto surface=NativeEditMarkerProjection(view).surface();
-                if(pane && layer && layer->parentWidget()==surface && widget==surface) {
+                if(pane && layer && layer->parentWidget()==surface && widget==surface &&
+                   pane->view==view && pane->scene==view->scene() && NativeEditTiming::active(view)) {
                     move.cancel();
                     rulerDrag.cancel();
                     auto *press=static_cast<QMouseEvent *>(event);
                     editPress=press->pos();
                     const auto marker=layer->markerAt(surface->mapToGlobal(press->pos()));
-                    if(marker && rulerSelection.contains(marker->anchor) &&
+                    if(marker && pane->selection.contains(marker->anchor) &&
                        rulerDrag.press(view,widget,*press,true))return true;
                     const bool consumed=rulerSelection.press(*press,marker,layer->current());
-                    layer->selectRuler(pane->timeline,rulerSelection.selected());
+                    layer->selectRuler(pane->timeline,pane->selection.selected());
                     if(consumed){editPress.reset();return true;}
                     if(!marker && rulerDrag.press(view,widget,*press))return true;
                     if(marker)move.begin(layer->current(),*marker,press->pos().x());
@@ -303,6 +310,7 @@ protected:
         }
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             if(auto *view=editView(widget)) {
+                if(!NativeEditTiming::active(view))return false;
                 activeView=view;
                 refresh(true);
                 if(layer && layer->parentWidget()==NativeEditMarkerProjection(view).surface())
@@ -317,6 +325,7 @@ protected:
             context.reset();
             if(pane && layer && !layer->current().fairlight)pane->boxes.indexClick(widget,at,*layer);
             if(auto *view=editView(widget)) {
+                if(!NativeEditTiming::active(view))return false;
                 activeView=view;
                 refresh(true);
                 if(layer && layer->parentWidget()==NativeEditMarkerProjection(view).surface())
@@ -399,9 +408,9 @@ private:
     QPointer<MarkerPaintLayer> layer,fairlightLayer;
     QPointer<QGraphicsView> activeView,projectedView;
     QString projectedTimeline;
-    NativeRulerMarkerSelection rulerSelection{activeView,[this]{schedule(true);}};
-    NativeRulerMarkerDrag rulerDrag{rulerSelection,records};
-    NativeRulerMarkerTransfer transfer{records,rulerSelection};
+    NativeRulerMarkerSelection rulerSelection{panes,[this]{schedule(true);}};
+    NativeRulerMarkerDrag rulerDrag{panes,records};
+    NativeRulerMarkerTransfer transfer{records};
     QElapsedTimer contextAge;
     QElapsedTimer clickAge;
     std::optional<MarkerProjection> clicked;
@@ -663,7 +672,6 @@ private:
                     }
                     if(reconcile)projection.previewRuler(previewMoves);
                     move.project(projection,pane->persistence.tracking(timeline));
-                    rulerSelection.project(projection,timeline);
                     dragOffset=rulerDrag.project(projection,timeline);
                 }
             } else if(page=="fairlight") {
@@ -681,7 +689,6 @@ private:
             pane->present(std::move(projection),axis,force,move.active() || rulerDrag.active(),dragOffset);
             return;
         }
-        rulerSelection.clear();
         editPress.reset();
         projectedFrames.clear();
         if(page!="edit") {

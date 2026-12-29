@@ -111,7 +111,9 @@ private:
                 // The splitter owns pane visibility. Restore only the header.
                 for(int i=0;i<band.path.size();++i) {
                     auto *node=band.path[i].widget.data();
-                    if(node && node->parentWidget() && node->parentWidget()->objectName()=="timelineViewsSplitter") {
+                    if(node && node->parentWidget() &&
+                       (node->parentWidget()->objectName()=="timelineViewsSplitter" ||
+                        node->parentWidget()->objectName()=="openGateFloatingTimeline")) {
                         band.path=band.path.mid(0,i);
                         break;
                     }

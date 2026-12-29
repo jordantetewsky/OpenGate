@@ -3,6 +3,7 @@
 #include "nativemarkerboxes.h"
 #include "nativeruleredithistory.h"
 #include "../../core/markerhover.h"
+#include "../../core/rulermarkerselection.h"
 #include <memory>
 #include <utility>
 
@@ -16,6 +17,7 @@ public:
         RulerMarkerPersistence persistence;
         NativeRulerEditHistory trim;
         NativeMarkerSwatches swatches;
+        RulerMarkerSelection selection;
         QPointer<QGraphicsView> view;
         QPointer<QGraphicsScene> scene;
         QPointer<MarkerPaintLayer> layer;
@@ -59,6 +61,7 @@ public:
         }
         void present(MarkerPresentation frame,const MarkerFrameAxis &axis,bool force,bool moving=false,int offset=0) {
             if(!layer)return;
+            selection.project(frame);
             boxes.previewText(frame);
             layer->present(std::move(frame),force);
             boxes.present(*layer,timeline,axis,moving,offset);
@@ -75,6 +78,12 @@ public:
     std::function<void(Pane &)> connected;
     std::function<void()> viewsChanged;
     Pane *find(const QString &id) const {return panes.value(id).get();}
+    void clearSelections() {
+        for(const auto &pane:panes) {
+            pane->selection.clear();
+            if(pane->layer)pane->layer->selectRuler(pane->timeline,{});
+        }
+    }
     void suspend() {
         for(const auto &pane:panes)if(pane->view || pane->layer)pane->detach();
     }
@@ -91,6 +100,7 @@ public:
     }
     Pane *synchronize(const QString &active,bool notesFirst) {
         QHash<QString,QGraphicsView *> visible;
+        QSet<QString> ambiguous;
         QGraphicsView *unidentified=nullptr;
         int count=0;
         for(auto *widget:QApplication::allWidgets()) {
@@ -102,12 +112,14 @@ public:
             if(uid.isNull())unidentified=view;
             else {
                 const auto id=uid.toString(QUuid::WithoutBraces);
-                if(!visible.contains(id))visible.insert(id,view);
+                if(visible.contains(id))ambiguous.insert(id);
+                else visible.insert(id,view);
             }
         }
         // Older builds can identify the current document but not its view.
         // Only a single unambiguous visible view is eligible for that fallback.
-        if(count==1 && unidentified)visible.insert(active,unidentified);
+        if(count==1 && unidentified && !active.isEmpty())visible.insert(active,unidentified);
+        for(const auto &id:ambiguous)visible.remove(id);
         for(auto it=panes.begin();it!=panes.end();) {
             if(!visible.contains(it.key())) {
                 // A tab can temporarily leave the visible strip. Keep its live
@@ -124,7 +136,7 @@ public:
             auto *pane=activate(it.value(),it.key(),notesFirst);
             if(pane && it.key()!=active)update(*pane);
         }
-        return find(active);
+        return visible.contains(active)?find(active):nullptr;
     }
     void setPreviewOrder(bool notesFirst) {
         for(const auto &pane:panes)if(pane->layer) {

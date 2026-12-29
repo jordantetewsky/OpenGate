@@ -3,10 +3,12 @@
 #include "atomicjsonfile.h"
 #include "droppolicy.h"
 #include "settingsprofile.h"
+#include "timelinepanefloats.h"
 #include <QJsonArray>
 #include <QSet>
 #include <QHash>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QSplitter>
 #include <QTimer>
 #include <QUuid>
@@ -22,11 +24,16 @@ public:
         :identify(std::move(identify)),directory(std::move(directory)) {
         saveTimer.setSingleShot(true);
         connect(&saveTimer,&QTimer::timeout,this,[this]{flush();});
+        floats.changed=[this]{if(!transferring)remember();};
     }
-    ~TimelineStackLayout() override {flush();}
+    ~TimelineStackLayout() override {
+        flush();
+        floats.changed={};
+    }
     void attach(QSplitter *next,QUuid project) {
         if(next==splitter && project==active)return;
         flush();
+        suspendFloats();
         if(splitter)disconnect(splitter,nullptr,this,nullptr);
         splitter=next;
         active=project;
@@ -39,10 +46,30 @@ public:
             if(data["version"].toInt()==1)saved=data;
         }
         connect(splitter,&QSplitter::splitterMoved,this,[this]{remember();});
-        waiting=saved["views"].toArray().size()>1 && !restore();
+        const auto views=saved["views"].toArray();
+        waiting=(views.size()>1 || (!views.isEmpty() && views.first().toObject().contains("window"))) && !restore();
     }
     QSplitter *owner() const {return splitter;}
     QUuid project() const {return active;}
+    QWidget *paneAt(int index) const {return splitter?floats.pane(splitter->widget(index)):nullptr;}
+    int indexOf(QWidget *pane) const {return splitter?splitter->indexOf(floats.slot(pane)):-1;}
+    bool floating(QWidget *pane) const {return floats.slot(pane)!=pane;}
+    bool detach(QWidget *pane,QPoint at) {
+        if(!splitter || !pane || indexOf(pane)<0 || !pane->isVisible())return false;
+        const auto size=pane->size().expandedTo(QSize(420,260));
+        return floats.detach(splitter,pane,QRect(at-QPoint(60,16),size));
+    }
+    bool dock(QWidget *pane) {return floats.dock(pane);}
+    void suspendFloats() {
+        if(!floats.active())return;
+        QScopedValueRollback<bool> guard(transferring,true);
+        floats.restoreAll();
+        if(splitter && !saved.isEmpty())waiting=true;
+    }
+    void abandonForQuit() {
+        flush();
+        floats.abandonForQuit();
+    }
     // Only restore missing members of a known project and a known subset.
     // The adapter still has to prove each sequence is available in Resolve.
     QList<QUuid> missing() const {
@@ -58,7 +85,7 @@ public:
             ids.append(id);
         }
         for(int i=0;i<splitter->count();++i) {
-            auto *view=splitter->widget(i);
+            auto *view=paneAt(i);
             if(!view->isVisible() || !ids.removeOne(identify(view)))return {};
         }
         return ids;
@@ -67,7 +94,7 @@ public:
         if(!splitter || splitter->count()<2 || !fits(next))return false;
         if(splitter->orientation()==next)return true;
         const auto sizes=splitter->sizes();
-        if(sizes.contains(0))return false;
+        if(!usableSizes(sizes))return false;
         splitter->setOrientation(next);
         splitter->setSizes(sizes);
         remember();
@@ -76,14 +103,15 @@ public:
     bool place(QWidget *source,QWidget *target,DropPlacement edge) {
         if(!splitter || !source || source==target || !target ||
            edge==DropPlacement::None || edge==DropPlacement::Tab)return false;
-        const auto from=splitter->indexOf(source),to=splitter->indexOf(target);
+        const auto from=indexOf(source),to=indexOf(target);
         if(from<0 || to<0 || source->isHidden() || target->isHidden())return false;
+        if(!dock(source) || !dock(target))return false;
         const auto orientation=edge==DropPlacement::Left || edge==DropPlacement::Right?
                                Qt::Horizontal:Qt::Vertical;
         const bool before=edge==DropPlacement::Left || edge==DropPlacement::Above;
         const int destination=to-(from<to?1:0)+(before?0:1);
         auto sizes=splitter->sizes();
-        if(sizes.size()!=splitter->count() || sizes.contains(0))return false;
+        if(!usableSizes(sizes))return false;
         if(from==destination && splitter->orientation()==orientation) {
             remember();
             return true;
@@ -110,15 +138,21 @@ public:
         }
     }
     void remember() {
-        if(!splitter || active.isNull())return;
+        if(!splitter || active.isNull() || transferring)return;
         const auto sizes=splitter->sizes();
         QJsonArray items;
         QSet<QUuid> seen;
         for(int i=0;i<splitter->count();++i) {
-            const auto uid=identify(splitter->widget(i));
-            if(uid.isNull() || seen.contains(uid) || sizes.value(i)<=0)return;
+            auto *pane=paneAt(i);
+            if(!pane)return;
+            const auto uid=identify(pane);
+            const auto frame=floats.geometry(pane);
+            const int extent=frame.isValid()?(splitter->orientation()==Qt::Horizontal?frame.width():frame.height()):sizes.value(i);
+            if(uid.isNull() || seen.contains(uid) || extent<=0)return;
             seen.insert(uid);
-            items.append(QJsonObject{{"id",uid.toString(QUuid::WithoutBraces)},{"size",sizes[i]}});
+            QJsonObject item{{"id",uid.toString(QUuid::WithoutBraces)},{"size",extent}};
+            if(frame.isValid())item["window"]=QJsonArray{frame.x(),frame.y(),frame.width(),frame.height()};
+            items.append(item);
         }
         const QJsonObject next{{"version",1},{"horizontal",splitter->orientation()==Qt::Horizontal},{"views",items}};
         waiting=false;
@@ -127,7 +161,8 @@ public:
         saveTimer.start(200);
     }
     bool restore() {
-        if(!splitter || splitter->count()<2 || saved.isEmpty())return false;
+        if(!splitter || saved.isEmpty() || floats.active())return false;
+        QScopedValueRollback<bool> guard(transferring,true);
         QHash<QUuid,QWidget *> current;
         for(int i=0;i<splitter->count();++i) {
             auto *widget=splitter->widget(i);
@@ -137,13 +172,21 @@ public:
         }
         QList<QWidget *> order;
         QList<int> sizes;
+        QHash<QWidget *,QRect> windows;
         for(const auto &value:saved["views"].toArray()) {
             const auto entry=value.toObject();
             const auto id=QUuid(entry["id"].toString());
             if(!current.contains(id))continue;
             const auto extent=entry["size"].toInt();
             if(extent<1 || extent>65536)return false;
-            order.append(current.take(id));
+            auto *pane=current.take(id);
+            order.append(pane);
+            const auto frame=entry["window"].toArray();
+            if(frame.size()==4) {
+                const QRect bounds(frame[0].toInt(),frame[1].toInt(),frame[2].toInt(),frame[3].toInt());
+                if(bounds.isValid() && bounds.width()<=16384 && bounds.height()<=16384)
+                    windows.insert(pane,bounds);
+            }
             sizes.append(extent);
         }
         if(!current.isEmpty() || order.size()!=splitter->count() ||
@@ -153,6 +196,7 @@ public:
         if(splitter->orientation()!=orientation)splitter->setOrientation(orientation);
         for(int i=0;i<order.size();++i)if(splitter->widget(i)!=order[i])splitter->insertWidget(i,order[i]);
         splitter->setSizes(sizes);
+        for(auto *pane:order)if(windows.contains(pane))floats.detach(splitter,pane,windows.value(pane));
         return true;
     }
     void flush() {
@@ -162,11 +206,21 @@ public:
     }
 private:
     bool waiting=false;
+    bool transferring=false;
+    TimelinePaneFloats floats;
+    bool usableSizes(const QList<int> &sizes) const {
+        if(sizes.size()!=splitter->count())return false;
+        for(int i=0;i<sizes.size();++i)
+            if(sizes[i]<=0 && !floating(paneAt(i)))return false;
+        return true;
+    }
     bool fits(Qt::Orientation orientation) const {
         const int extent=orientation==Qt::Horizontal?splitter->width():splitter->height();
-        int required=(splitter->count()-1)*splitter->handleWidth();
+        int required=-splitter->handleWidth();
         for(int i=0;i<splitter->count();++i) {
             const auto *view=splitter->widget(i);
+            if(view->isHidden())continue;
+            required+=splitter->handleWidth();
             const auto minimum=view->minimumSize().expandedTo(view->minimumSizeHint());
             required+=orientation==Qt::Horizontal?minimum.width():minimum.height();
         }

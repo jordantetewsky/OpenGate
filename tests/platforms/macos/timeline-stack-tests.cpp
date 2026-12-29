@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/timelinetabdrag.h"
 #include "../../../src/platforms/macos/nativetimelinetabs.h"
+#include "../../../src/platforms/macos/nativetimelineplayheads.h"
+#include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
+#include "timelineplayheadfixture.h"
 #include "../../../src/core/timelineattachedpresentation.h"
 #include <QApplication>
 #include <QGraphicsView>
@@ -28,6 +31,190 @@ struct Pane : QWidget {
         owner.addWidget(this);
     }
 };
+void checkPlayheads() {
+    using Role=TimelinePlayhead::Role;
+    QSplitter root(Qt::Horizontal);
+    root.setAttribute(Qt::WA_DontShowOnScreen);
+    root.resize(1200,340);
+    Pane a(root,QUuid::createUuid()),b(root,QUuid::createUuid()),c(root,QUuid::createUuid());
+    QHash<QGraphicsView *,UiTiNeedleItem *> needles;
+    for(auto *pane:{&a,&b,&c}) {
+        pane->scene.setSceneRect(0,0,1800,260);
+        pane->view.setAlignment(Qt::AlignLeft|Qt::AlignTop);
+        auto *needle=new UiTiNeedleItem;
+        pane->scene.addItem(needle);
+        needle->setX(80+60*needles.size());
+        needles.insert(&pane->view,needle);
+        pane->scene.addRect(15,0,3,260)->setZValue(5);
+    }
+    auto *program=needles[&a.view],*source=needles[&b.view],*parked=needles[&c.view];
+    program->role=Role::Program;
+    source->role=Role::Source;
+    root.show();
+    QApplication::processEvents();
+    NativeTimelinePlayheads playheads([&](QGraphicsView *view){return needles.value(view)->role;});
+    playheads.attach(&root);
+    playheads.watch(&c.bar);
+    const auto pixels=[](Pane &pane,UiTiNeedleItem *needle) {
+        const auto at=pane.view.mapFromScene(needle->pos()+QPointF(0,80));
+        const auto image=pane.view.viewport()->grab().toImage();
+        return image.pixelColor(at*image.devicePixelRatioF());
+    };
+    assert(pixels(a,program)==Qt::red && pixels(b,source)==Qt::blue && pixels(c,parked)==Qt::gray);
+    const auto cursor=[](Pane &pane) {
+        return NativeEditMarkerProjection(&pane.view).playhead(pane.scene.items());
+    };
+    assert(TimelinePlayhead::needle(c.scene.items())==parked);
+    assert(TimelinePlayhead::visible(c.view,*parked));
+    assert(qAbs(cursor(c).boundingRect().center().x()-c.view.mapFromScene(parked->pos()).x())<=1);
+    const auto last=program->pos();
+    program->role=Role::Parked;
+    parked->role=Role::Program;
+    c.bar.tabBarClicked(0);
+    QApplication::processEvents();
+    assert(program->pos()==last && pixels(a,program)==Qt::gray && pixels(c,parked)==Qt::red);
+    assert(pixels(b,source)==Qt::blue);
+    a.view.horizontalScrollBar()->setValue(800);
+    QApplication::processEvents();
+    assert(cursor(a).isEmpty() && !cursor(b).isEmpty() && !cursor(c).isEmpty());
+    program->paints=0;
+    program->role=Role::Source;
+    source->role=Role::Parked;
+    playheads.refresh();
+    QApplication::processEvents();
+    assert(program->paints==0 && pixels(b,source)==Qt::gray);
+    a.view.horizontalScrollBar()->setValue(0);
+    QApplication::processEvents();
+    assert(pixels(a,program)==Qt::blue && program->pos()==last);
+    root.setSizes({280,440,480});
+    root.setOrientation(Qt::Vertical);
+    root.resize(600,960);
+    QApplication::processEvents();
+    assert(pixels(a,program)==Qt::blue && pixels(b,source)==Qt::gray && pixels(c,parked)==Qt::red);
+    b.hide();
+    playheads.refresh();
+    assert(cursor(b).isEmpty() && !cursor(a).isEmpty() && !cursor(c).isEmpty());
+}
+void drag(Pane &source,QPoint target,bool cancel=false);
+struct TestTabs : NativeTimelineTabAccess {
+    QUuid projectId=QUuid::createUuid();
+    QUuid sequenceId=QUuid::createUuid();
+    mutable QUuid loaded;
+    mutable int selections=0;
+    QUuid project() const override {return projectId;}
+    QUuid identity(QWidget *pane) const override {return static_cast<Pane *>(pane)->uid;}
+    QObject *tabObject(QTabBar *bar,int index) const override {
+        return bar->tabData(index).value<QObject *>();
+    }
+    QUuid sequence(QObject *tab) const override {return tab?tab->property("id").toUuid():QUuid{};}
+    QHash<QUuid,int> choices() const override {return {{sequenceId,4}};}
+    bool addTab(QTabBar *bar) const override {
+        auto *tab=new QObject(bar);
+        const int index=bar->addTab("New");
+        bar->setTabData(index,QVariant::fromValue(tab));
+        bar->setCurrentIndex(index);
+        return true;
+    }
+    bool select(QObject *tab,int index) const override {
+        assert(index==4);
+        tab->setProperty("id",sequenceId);
+        ++selections;
+        return true;
+    }
+    bool loadSource(QObject *tab) const override {
+        loaded=sequence(tab);
+        return !loaded.isNull();
+    }
+};
+void checkNativeTransfer() {
+    QTemporaryDir dir;
+    TestTabs access;
+    QSplitter root(Qt::Horizontal);
+    root.setAttribute(Qt::WA_DontShowOnScreen);
+    root.resize(1000,400);
+    Pane a(root,access.sequenceId),b(root,QUuid::createUuid());
+    for(auto *pane:{&a,&b}) {
+        auto *tab=new QObject(&pane->bar);
+        tab->setProperty("id",pane->uid);
+        pane->bar.setTabData(0,QVariant::fromValue(tab));
+    }
+    root.show();
+    QApplication::processEvents();
+    TimelineStackLayout layout([&](QWidget *pane){return access.identity(pane);},dir.path());
+    layout.attach(&root,access.projectId);
+    NativeTimelineTabs tabs(layout,access);
+    TimelineTabDrag input(layout);
+    input.watch(&a.bar);
+    input.merge=[&](QTabBar *bar,int index,QWidget *target,DropPlacement){tabs.merge(bar,index,target);};
+    QWidget sourceViewer;
+    sourceViewer.setAttribute(Qt::WA_DontShowOnScreen);
+    sourceViewer.setGeometry(root.mapToGlobal({root.width()+20,0}).x(),root.mapToGlobal({0,0}).y(),240,260);
+    sourceViewer.show();
+    input.viewerAt=[&](QPoint point)->QWidget * {
+        return sourceViewer.rect().contains(sourceViewer.mapFromGlobal(point))?&sourceViewer:nullptr;
+    };
+    input.loadSource=[&](QTabBar *bar,int index){assert(tabs.loadSource(bar,index));};
+    drag(a,sourceViewer.mapToGlobal(sourceViewer.rect().center()));
+    assert(access.loaded==a.uid && root.count()==2 && a.bar.count()==1);
+    QPushButton close(&a);
+    close.setObjectName("btnCloseTimelineView");
+    close.show();
+    int closed=0;
+    QObject::connect(&close,&QPushButton::clicked,[&]{++closed;});
+    drag(a,b.mapToGlobal(b.rect().center()));
+    assert(tabs.busy() && b.bar.count()==2 && !closed);
+    assert(tabs.settle() && access.selections==1 && !closed);
+    assert(!tabs.settle() && !closed);
+    b.uid=a.uid;
+    assert(tabs.settle() && closed==1 && !tabs.busy());
+    assert(access.sequence(access.tabObject(&b.bar,1))==a.uid);
+    drag(a,b.mapToGlobal(b.rect().center()));
+    assert(!tabs.busy() && b.bar.count()==2 && closed==1);
+}
+void checkWindowTransfer() {
+    QTemporaryDir dir;
+    QWidget window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(900,500);
+    QSplitter root(Qt::Horizontal,&window);
+    root.setGeometry(window.rect());
+    Pane a(root,QUuid::createUuid()),b(root,QUuid::createUuid());
+    window.show();
+    QApplication::processEvents();
+    const auto project=QUuid::createUuid();
+    const auto identify=[](QWidget *pane){return static_cast<Pane *>(pane)->uid;};
+    TimelineStackLayout layout(identify,dir.path());
+    layout.attach(&root,project);
+    TimelineTabDrag dragger(layout);
+    dragger.watch(&a.bar);
+    dragger.watch(&b.bar);
+    int merges=0;
+    dragger.merge=[&](QTabBar *bar,int index,QWidget *target,DropPlacement edge){
+        assert(bar==&a.bar && index==0 && target==&b && edge==DropPlacement::Tab);
+        ++merges;
+    };
+    drag(a,b.mapToGlobal(b.rect().center()));
+    assert(merges==1 && root.count()==2);
+    const auto outside=root.mapToGlobal({root.width()+140,120});
+    drag(a,outside,true);
+    assert(!layout.floating(&a));
+    drag(a,outside);
+    assert(layout.floating(&a) && root.count()==2 && layout.paneAt(0)==&a);
+    assert(a.window()!=&window && a.view.scene()==&a.scene && a.isVisible());
+    assert(root.widget(0)->isHidden() && b.isVisible() && b.width()==root.width());
+    layout.flush();
+    layout.suspendFloats();
+    assert(a.parentWidget()==&root && !layout.floating(&a));
+    layout.settle(false);
+    assert(layout.floating(&a));
+    a.window()->close();
+    QApplication::processEvents();
+    assert(!layout.floating(&a) && a.parentWidget()==&root && a.view.scene()==&a.scene);
+    drag(a,outside);
+    assert(layout.floating(&a));
+    drag(a,b.mapToGlobal({b.width()-2,b.height()/2}));
+    assert(!layout.floating(&a) && root.widget(1)==&a && root.widget(0)==&b);
+}
 void checkStripVisibility() {
     QWidget page;
     page.setAttribute(Qt::WA_DontShowOnScreen);
@@ -62,7 +249,7 @@ void send(QTabBar &bar,QEvent::Type type,QPoint global) {
                       type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
     QApplication::sendEvent(&bar,&event);
 }
-void drag(Pane &source,QPoint target,bool cancel=false) {
+void drag(Pane &source,QPoint target,bool cancel) {
     auto &bar=source.bar;
     const auto origin=bar.mapToGlobal(bar.tabRect(0).center());
     send(bar,QEvent::MouseButtonPress,origin);
@@ -78,6 +265,9 @@ void drag(Pane &source,QPoint target,bool cancel=false) {
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
     checkStripVisibility();
+    checkPlayheads();
+    checkWindowTransfer();
+    checkNativeTransfer();
     QTemporaryDir dir;
     const auto project=QUuid::createUuid(),otherProject=QUuid::createUuid();
     const auto a=QUuid::createUuid(),b=QUuid::createUuid(),c=QUuid::createUuid();

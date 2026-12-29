@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "nativeeditmarkerprojection.h"
-#include "nativeedittiming.h"
-#include "../../core/rulermarkerselection.h"
+#include "nativemarkerpanes.h"
 #include "../../core/nativecommandactivity.h"
 #include <QMouseEvent>
 
@@ -10,13 +8,34 @@ namespace Unbound {
 class NativeRulerMarkerSelection : public QObject {
 public:
     using Changed=std::function<void()>;
-    NativeRulerMarkerSelection(const QPointer<QGraphicsView> &view,Changed changed)
-        :view(view),changed(std::move(changed)) {
+    using Pane=NativeMarkerPanes::Pane;
+    struct Cursor {
+        qint64 frame;
+        QSet<qint64> ruler;
+    };
+    using ActivePane=std::function<Pane *()>;
+    using ReadCursor=std::function<std::optional<Cursor>(const Pane &)>;
+    NativeRulerMarkerSelection(NativeMarkerPanes &panes,Changed changed,
+                               ActivePane active={},ReadCursor cursor=readCursor)
+        :panes(panes),changed(std::move(changed)),resolve(std::move(active)),cursor(std::move(cursor)) {
         if(auto *activity=NativeCommandActivity::shared())
             token=activity->subscribe(this,[this](const QString &sources){
                 const auto side=RulerMarkerSelection::direction(sources);
-                if(side)select(*side);
-                else if(sources.contains("editDeselectAll") || sources.contains("editSelectAll"))clear();
+                if(!side && !sources.contains("editDeselectAll") && !sources.contains("editSelectAll"))return;
+                auto *pane=activePane();
+                if(!pane)return;
+                if(side) {
+                    const auto *display=ColorDisplaySettings::shared();
+                    if(!display || !display->rulerMarkersInAllTracks())return;
+                    const auto snapshot=this->cursor(*pane);
+                    if(!snapshot || activePane()!=pane)return;
+                    pane->selection.select(pane->timeline,*side,snapshot->frame,snapshot->ruler);
+                    logEvent("marker-selection.changed",{{"forward",*side==RulerMarkerSelection::Direction::Forward},
+                             {"cursor",double(snapshot->frame)},{"ruler",snapshot->ruler.size()},
+                             {"selected",pane->selection.selected().size()}});
+                }
+                else pane->selection.clear();
+                this->changed();
             });
     }
     ~NativeRulerMarkerSelection() override {
@@ -24,20 +43,16 @@ public:
     }
     void clear() {
         band.reset();
-        if(selection.selected().isEmpty()){selection.clear();return;}
-        selection.clear();
-        changed();
-    }
-    void project(MarkerPresentation &current,const QString &timeline) {
-        if(!selection.active(timeline)){selection.clear();return;}
-        for(auto &marker:current.markers)marker.selected=selection.contains(marker.paintSource.value_or(marker.anchor));
+        panes.clearSelections();
     }
     bool press(const QMouseEvent &event,const std::optional<MarkerProjection> &hit,const MarkerPresentation &current) {
         band.reset();
         const auto *display=ColorDisplaySettings::shared();
         if(!display || !display->rulerMarkersInAllTracks())return false;
-        if(!view)return false;
-        if(hit && hit->anchor.timeline!=MacNativeMarkerIdentity::timeline())return false;
+        auto *pane=activePane();
+        if(!pane || (hit && hit->anchor.timeline!=pane->timeline))return false;
+        auto &selection=pane->selection;
+        auto *view=pane->view.data();
         const NativeEditMarkerProjection edit(view);
         const auto at=event.pos();
         const bool inTracks=current.tracks.contains(at);
@@ -46,7 +61,7 @@ public:
         if((inTracks || inRuler) && !hit && !current.clips.contains(at) &&
            (event.modifiers()==Qt::NoModifier || event.modifiers()==Qt::ShiftModifier)) {
             const bool extend=event.modifiers()==Qt::ShiftModifier;
-            band=Band{edit.surface(),at,extend?selection.selected():QSet<qint64>{}};
+            band=Band{edit.surface(),pane->timeline,at,extend?selection.selected():QSet<qint64>{}};
         }
         bool selectedClip=false;
         if(inTracks && event.modifiers()==Qt::NoModifier && !selection.selected().isEmpty())
@@ -66,19 +81,8 @@ public:
         band.reset();
         return true;
     }
-    bool contains(const MarkerAnchor &anchor) const {return selection.contains(anchor);}
-    const QSet<qint64> &selected() const {return selection.selected();}
-    void rebind(const QString &timeline,const RulerMarkerChanges &change) {
-        selection.rebind(timeline,change);
-    }
-    void relocate(const QString &timeline,const QSet<qint64> &frames,qint64 delta) {
-        if(selection.active(timeline)) {
-            selection.relocate(timeline,frames,delta);
-            changed();
-        }
-    }
 private:
-    struct Band {QPointer<QWidget> surface;QPoint point;QSet<qint64> initial;bool started=false;};
+    struct Band {QPointer<QWidget> surface;QString timeline;QPoint point;QSet<qint64> initial;bool started=false;};
     void updateBand(QPoint at,MarkerPaintLayer &layer) {
         if(!band->started && (at-band->point).manhattanLength()<QApplication::startDragDistance())return;
         band->started=true;
@@ -86,31 +90,34 @@ private:
         if(current.markers.isEmpty())return;
         const auto &timeline=current.markers.first().anchor.timeline;
         if(timeline.isEmpty())return;
+        auto *pane=activePane();
+        if(!pane || pane->timeline!=band->timeline || timeline!=pane->timeline || pane->layer!=&layer)return;
+        auto &selection=pane->selection;
         if(selection.preview(timeline,current,QRect(band->point,at).normalized(),band->initial))
             layer.selectRuler(timeline,selection.selected());
     }
     std::optional<Band> band;
-    const QPointer<QGraphicsView> &view;
+    NativeMarkerPanes &panes;
     Changed changed;
+    ActivePane resolve;
+    ReadCursor cursor;
     quint64 token=0;
-    RulerMarkerSelection selection;
-    void select(RulerMarkerSelection::Direction side) {
-        const auto *display=ColorDisplaySettings::shared();
-        if(!display || !display->rulerMarkersInAllTracks() || !view || !view->isVisible() ||
-           !view->scene() || currentWorkspacePage(resolveMainWindow())!="edit")return clear();
-        const auto timeline=MacNativeMarkerIdentity::timeline();
-        if(timeline.isEmpty())return clear();
-        NativeEditMarkerText text;
-        const auto cursor=NativeEditTiming::playhead(view);
+    Pane *activePane() const {
+        if(resolve)return resolve();
+        auto *pane=panes.find(MacNativeMarkerIdentity::timeline());
+        if(!pane || !pane->view || !pane->layer || pane->scene!=pane->view->scene() ||
+           !NativeEditTiming::active(pane->view) || currentWorkspacePage(resolveMainWindow())!="edit")return nullptr;
+        return pane;
+    }
+    static std::optional<Cursor> readCursor(const Pane &pane) {
+        NativeEditMarkerText text(NativeEditTiming::sequence(pane.view));
+        const auto cursor=NativeEditTiming::playhead(pane.view);
         const auto frames=text.rulerFrames();
         if(!cursor || !frames) {
             logEvent("marker-selection.unavailable",{{"cursor",bool(cursor)},{"ruler",bool(frames)}});
-            return clear();
+            return {};
         }
-        selection.select(timeline,side,*cursor,*frames);
-        logEvent("marker-selection.changed",{{"forward",side==RulerMarkerSelection::Direction::Forward},
-                 {"cursor",double(*cursor)},{"ruler",frames->size()},{"selected",selection.selected().size()}});
-        changed();
+        return Cursor{*cursor,*frames};
     }
 };
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativetimelinetabs.h"
+#include "nativetimelineplayheads.h"
 #include "../../core/timelinetabdrag.h"
 #include "../../core/nativeeditmenutarget.h"
 #include <QAbstractButton>
@@ -14,15 +15,34 @@ namespace Unbound {
 class NativeTimelineStacks : public QObject {
 public:
     explicit NativeTimelineStacks(QObject *parent):QObject(parent) {
+        playheads.paneAt=[this](int index){return layout.paneAt(index);};
+        drag.viewerAt=[](QPoint at)->QWidget * {
+            for(auto *widget=QApplication::widgetAt(at);widget;widget=widget->parentWidget()) {
+                const auto name=widget->objectName();
+                if(name=="widgetEditSourceTimelinePlayer" || name=="widgetEditSourcePlayer")return widget;
+            }
+            return nullptr;
+        };
+        drag.loadSource=[this](QTabBar *bar,int index){
+            if(!QApplication::activeModalWidget() && tabs.loadSource(bar,index))playheads.schedule();
+        };
         drag.canSplit=[this](QTabBar *bar,int index){return tabs.canSplit(bar,index);};
         drag.split=[this](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
             tabs.split(bar,index,anchor,edge);
             if(tabs.busy())schedule(false);
         };
+        drag.merge=[this](QTabBar *bar,int index,QWidget *anchor,DropPlacement){
+            tabs.merge(bar,index,anchor);
+            if(tabs.busy())schedule(false);
+        };
+        drag.detachTab=[this](QTabBar *bar,int index,QPoint at){
+            tabs.split(bar,index,nullptr,DropPlacement::None,at);
+            if(tabs.busy())schedule(false);
+        };
         deadline.setSingleShot(true);
         connect(&deadline,&QTimer::timeout,this,[this]{tabs.expire();});
         qApp->installEventFilter(this);
-        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{layout.flush();});
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{layout.abandonForQuit();});
         for(auto *widget:QApplication::allWidgets())if(widget->objectName()=="timelineViewsSplitter")
             attach(qobject_cast<QSplitter *>(widget));
     }
@@ -30,6 +50,17 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if(type==QEvent::MouseButtonRelease && layout.owner() && object->isWidgetType()) {
+            auto *widget=static_cast<QWidget *>(object);
+            if(layout.owner()->isAncestorOf(widget) || widget->window()->objectName()=="openGateFloatingTimeline")
+                playheads.schedule();
+        }
+        if(type==QEvent::Hide && object==layout.owner()) {
+            playheads.attach(nullptr);
+            QTimer::singleShot(0,this,[this]{
+                if(layout.owner() && !layout.owner()->isVisible())layout.suspendFloats();
+            });
+        }
         if(type==QEvent::Show && object->isWidgetType()) {
             if(auto *menu=qobject_cast<QMenu *>(object);menu && nativeTimelineOptionsMenu(menu))
                 prepare(*menu);
@@ -57,6 +88,7 @@ private:
     TimelineStackLayout layout{NativeTimelineTabs::identity};
     TimelineTabDrag drag{layout};
     NativeTimelineTabs tabs{layout};
+    NativeTimelinePlayheads playheads;
     QTimer deadline;
     QPointer<QSplitter> pending;
     bool queued=false,removedPane=false;
@@ -122,9 +154,17 @@ private:
             if(!removed && !requested && !tabs.busy())tabs.restore();
             if(tabs.busy() && !deadline.isActive())deadline.start(500);
             else if(!tabs.busy())deadline.stop();
-            for(auto *bar:pending->findChildren<QTabBar *>())
-                if(bar->inherits("UiTiTimelineTabBar") || bar->objectName()=="UiQEditStackedTimelineActiveSourceTimelineTabBar" ||
-                   bar->objectName()=="UiQEditStackedTimelineActiveTabBar")drag.watch(bar);
+            playheads.attach(pending);
+            for(int i=0;i<pending->count();++i) {
+                auto *pane=layout.paneAt(i);
+                if(!pane)continue;
+                for(auto *bar:pane->findChildren<QTabBar *>())
+                    if(bar->inherits("UiTiTimelineTabBar") || bar->objectName()=="UiQEditStackedTimelineActiveSourceTimelineTabBar" ||
+                       bar->objectName()=="UiQEditStackedTimelineActiveTabBar") {
+                        drag.watch(bar);
+                        playheads.watch(bar);
+                    }
+            }
         });
     }
 };

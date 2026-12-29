@@ -49,6 +49,10 @@ public:
     bool contains(const MarkerAnchor &anchor) const {
         return anchor.clip.isEmpty() && active(anchor.timeline) && frames.contains(anchor.frame);
     }
+    void project(MarkerPresentation &current) const {
+        for(auto &marker:current.markers)
+            marker.selected=contains(marker.paintSource.value_or(marker.anchor));
+    }
     bool toggle(const MarkerAnchor &anchor) {
         if(!anchor.valid() || !anchor.clip.isEmpty())return false;
         if(timeline.isEmpty())timeline=anchor.timeline;
