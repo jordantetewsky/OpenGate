@@ -33,12 +33,9 @@ public:
             if(needle && item!=needle)continue;
             if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
             const auto cursor=project(item->sceneBoundingRect()).boundingRect().intersected(surface()->rect());
-            if(cursor.isEmpty())continue;
-            if(candidate.isEmpty())candidate=cursor;
-            if(cursor.top()<=ruler) {
-                candidate=cursor;
-                break;
-            }
+            if(cursor.isEmpty() || (!needle && cursor.top()>ruler))continue;
+            candidate=cursor;
+            break;
         }
         if(candidate.isEmpty())return {};
         const int width=qMin(candidate.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
