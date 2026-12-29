@@ -1,3 +1,56 @@
+## December 29 native Add Timeline View and tab targets
+
+Resolve Studio 21.1.1 ARM64 slice SHA-256
+801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9.
+The local Qt metadata and disassembly show the following route.
+
+- UiTiLayoutContainerImp connects clicked() from UI +0x50 at 0x1030dc2f4
+  to OnAddSequenceView. Its Qt method 7 branches at 0x102bb9e50 to
+  0x1030e3570, which emits AddSequenceView via 0x102bba0a0. The connection
+  at 0x102d7aee8 reaches UiConformerPanelImp method 71 at 0x102d955f8.
+- The Add Timeline View action at 0x102d95758 constructs
+  UiTlActAddRemoveTimelineView. Its add branch at 0x105855f0c calls
+  0x1058561a4. The capacity check at 0x1058561e0 calls 0x102d92b74
+  again. When it fails and the flag at 0x1058561f4 is set, the action
+  substitutes the current view ID. The action creates a pane at
+  0x105856238 only when that ID is absent.
+- The capacity check reads frameEditPageWidgetsContainer at UI +0x1a8
+  and frameEditToolbarTop at +0x2f8. One mode scales the container
+  by 0.75. The check reserves 173 pixels per view, one per gap and 21
+  more. The same calculation drives the button setter at 0x1030dd728.
+- Resolve sets timelineViewsSplitter at UI +0x358 to vertical at
+  0x102d786d0. It adds a QFrame at 0x102d7aa98 and installs its
+  controller and timeline in that frame. The sizing pass at 0x102d93330
+  divides the splitter height by its count. OpenGate uses the existing
+  TimelineStackLayout and TimelinePaneFloats paths to move that frame.
+- The tab constructor gives Select Timeline and Close Timeline Tab
+  separate QPushButtons at 0x1030daf74 and 0x1030db114. The native
+  controller installs them on the right and left at 0x1030e06cc and
+  0x1030e0718. The tab body remains the drag target.
+
+NativeTimelineCapacity now handles both checks. On release of a verified
+managed control, it temporarily sizes the parked container for the
+visible splitter budget and restores it on the next event turn. This
+covers a direct click, a tab split and the layout menu through the same
+native click path. The new timeline.stack.add event reports the temporary
+height and resulting view count. TimelineTabDrag now uses the visible
+strip instead of the full scrollable width and reserves both tab widgets.
+
+The Qt fixture reproduced a click that added no pane under the earlier
+button-only adjustment and a missed edge drop on a long scrolled tab.
+Five consecutive runs passed with simulated native allocation, a physical
+Qt button event, one chevron click, an edge split, floating and docking
+the new pane with the same scene. Tab scrolling, viewport and timeline
+follow-up also passed. These checks cover the relevant parts of item 10.
+Actual Resolve click delivery, the native allocation and the full live
+entry flow in item 12 remain open. The shared tab code is called by the
+macOS adapter. Windows was not tested.
+
+The clean universal candidate is local at
+build/macos/candidates/eb7a9d26/Unbound.dvcp.bundle. Bootstrap, both
+architecture checks and strict signature validation passed. The installed
+build remains aac9b105. No publication or merge.
+
 ## December 29 marker pan diagnostic candidate
 
 The clean universal macOS candidate is local at
