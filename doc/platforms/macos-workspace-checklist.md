@@ -2,6 +2,12 @@
 
 # Mac workspace checklist
 
+December 28 candidate 864a0e6a passed the 57 hidden checks, paired first-open
+and native entry. The standalone viewport pointer comparison was intermittent.
+The task audit records the stack transfer, active-timeline selection and
+playhead checks. The installed build remains 2a3b9d85. Live stacked timeline
+gestures, source playback, GPU presentation and persistence remain open.
+
 December 28 installed build 56a61960 passed the standard native-entry fixture and
 the paired first-open and restart fixture with Resolve's Show Page defaults
 reset. See the [task audit](opengate-task-audit-20261020.md) for the live

@@ -1,3 +1,71 @@
+## December 28 timeline stack candidate 864a0e6a
+
+Built on integration/dec28-source-transfer with standard startup and input
+customization enabled. The universal bundle is in
+build/macos/candidates/864a0e6a/Unbound.dvcp.bundle. The bootstrap passed.
+Both binaries passed strict signature checks for arm64 and x86_64.
+Widget SHA-256 82b2dfa666ba362af1edf99589208650760f4ce39ba027a2a0a7c58f75dcbdc8.
+Installed build 2a3b9d85 retained. No live launch, install, push, merge
+or publication. The previous compatibility review below describes the
+older candidate.
+
+NativeTimelineTabAccess now owns native reads and actions. The transfer
+coordinator uses the native add-tab and menu selection paths. It verifies
+the destination sequence and original tab before closing the original.
+The tab drag handler distinguishes in-strip reorder, edge split, center
+merge, floating and Source drops. TimelinePaneFloats uses NativePanelPosition
+for the original slot. Window close returns the same view. The project
+stack record retains floating geometry and the shared splitter axis.
+TimelineAttachedPresentation stops header visibility changes at the pane.
+NativeTimelineStacks wires these paths. The single-axis constraint remains.
+
+The 21.1.1 and 21.2.2 ARM64 tab menu vectors are at 0x11df829a0 and
+0x11e0a3fb0. The source action uses the verified media handle from the tab
+sequence and the native Load Timeline to Source Viewer entry at 0x1058cb554
+or 0x10590dce8. The native UiTiNeedleItem painter checks visibility and
+selects active, read-only and Source artwork. The scene's current frame is
+at +0x388 and its sequence at +0x168. NativeEditTiming reads the displayed
+frame separately from the active edit cursor. NativeEditClipTiming owns the
+clip span read, keeping the ARM64 history dependency out of the shared
+trackpad context. NativeTimelinePlayheads invalidates only visible needles
+on role changes. TimelinePlayhead replaces geometry guessing when the native
+needle is present. Resolve owns the playhead artwork and transport.
+
+NativeMarkerPanes now owns ruler selection per sequence. The shared selection
+model projects its own membership. The command, drag and transfer paths
+resolve the active owner instead of sharing a global set of frames. The
+trackpad context rejects ambiguous stacked targets. Native ruler edit and
+history bindings still require the 21.1.1 image. Tests cover overlapping
+frame numbers, Forward, Backward, Deselect, an unavailable target and
+retained selections. The three-pane Qt fixture exercises role changes, pan,
+offscreen drawing, edge moves, center transfer, duplicate rejection, Source
+drop, detach, restore and close. The fixture simulates Resolve's tab and
+viewer callbacks and artwork. No native GPU or live viewer result is implied.
+
+The clean 57-test hidden receipt is in
+build/macos/verification/864a0e6a32-hidden-20261229T035200Z/receipt.json.
+Paired Edit first-open and native entry also passed separately. Contract
+items 1–3 and 5 use the workspace menu, first-open, Save/Update checks,
+Original UI and footer visibility through restart. Items 4 and 6–10 use
+the native-entry flow, title gestures, vacated contents, flat Panels,
+pinned bands, maximize, navigation, toolbar overflow and timeline fixtures.
+Items 11–12 use page restoration and the restart child process. The hidden
+native entry run emitted QPainter warnings. Live gestures, actual GPU
+playback, viewer ownership, ordinary launch hotkeys, command submenu,
+Relay/Deliver and Windows remain unverified.
+
+Focused stack, marker, trackpad and timeline follow-up checks passed.
+The viewport fixture had intermittent cursor-coordinate failures. The
+first parallel run failed, followed by five isolated runs with 5, 1, 0,
+0 and 1 failures respectively. This is a recurring issue with a physical
+pointer comparison. Its cause remains unresolved. No pointer mapping
+code changed. The synthetic 9,600-clip benchmark captured all 20 drag
+frames. At 100 percent scale p95 was 3.131 ms for the moving playhead
+loop, 18.520 ms for drag repaint and 10.081 ms for managed divider motion.
+Release took 30.603 ms. The benchmark includes forced capture and excludes
+media decoding. The diff review found one selection owner per pane, one
+slot lease per detached view and a read-only native timing adapter.
+
 ## December 28 Fairlight and stacked timeline compatibility review
 
 Four rotated logs from 0d64fbc contained 23,442 records, eight successful
