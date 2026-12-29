@@ -2,6 +2,7 @@
 #include "../../../src/core/timelinetabdrag.h"
 #include "../../../src/platforms/macos/nativetimelinetabs.h"
 #include "../../../src/platforms/macos/nativetimelinecapacity.h"
+#include "../../../src/platforms/macos/nativetimelineadd.h"
 #include "../../../src/platforms/macos/nativetimelineswitch.h"
 #include "../../../src/core/nativetabviewport.h"
 #include "../../../src/platforms/macos/nativetimelineplayheads.h"
@@ -162,7 +163,23 @@ void checkMediaPoolSwitch() {
 void checkManagedCapacity() {
     struct ManagedAccess : TestTabs {
         bool verified=false;
+        QUuid sibling=QUuid::createUuid();
         bool ownsAddView(QWidget *,QAbstractButton *) const override {return verified;}
+        QHash<QUuid,int> choices() const override {return {{sequenceId,4},{sibling,7}};}
+        bool select(QObject *tab,int index) const override {
+            auto *bar=static_cast<QTabBar *>(tab->parent());
+            auto *pane=static_cast<Pane *>(bar->parentWidget());
+            pane->uid=choices().key(index);
+            tab->setProperty("id",pane->uid);
+            bar->setTabText(bar->currentIndex(),"Timeline");
+            return !pane->uid.isNull();
+        }
+        bool activate(QTabBar *bar,int index,const QUuid &id) const override {
+            if(sequence(tabObject(bar,index))!=id)return false;
+            bar->setCurrentIndex(index);
+            static_cast<Pane *>(bar->parentWidget())->uid=id;
+            return true;
+        }
     } access;
     QTemporaryDir dir;
     QWidget page;
@@ -195,6 +212,9 @@ void checkManagedCapacity() {
     page.show();
     NativeRootLayout lease;
     NativeTimelineCapacity capacity(access);
+    NativeTimelineAdd adding(access);
+    capacity.starting=[&](QSplitter *owner){adding.begin(owner);};
+    capacity.finished=[&](QSplitter *owner){adding.recover(owner);};
     capacity.update(&root,&page);
     assert(!add.isEnabled());
     assert(lease.mount(&page,host).isEmpty());
@@ -237,21 +257,33 @@ void checkManagedCapacity() {
     };
     std::unique_ptr<Pane> second;
     int clicks=0;
+    bool replace=false;
     QObject::connect(&add,&QPushButton::clicked,[&]{
         ++clicks;
-        // Resolve checks the original Edit container again in the action.
-        const int budget=(container->contentsRect().height()-1)*3/4-toolbar->height()-21;
-        if(budget<=2*173+1)return;
-        second=std::make_unique<Pane>(root,QUuid{});
-        second->show();
+        // Reapply the original allocation and defer the native action.
+        // A bare resize is lost when the parked layout runs again.
+        container->resize(parkedSize);
+        QTimer::singleShot(0,&add,[&]{
+            const int budget=(container->contentsRect().height()-1)*3/4-toolbar->height()-21;
+            if(budget<=2*173+1 || replace) {
+                a.bar.removeTab(1);
+                a.bar.setTabText(0,"Select Timeline");
+                tab->setProperty("id",QUuid{});
+                a.uid={};
+                return;
+            }
+            second=std::make_unique<Pane>(root,QUuid{});
+            second->show();
+        });
     });
     const auto right=[&]{return a.mapToGlobal({a.width()-2,a.height()/2});};
     drag(a,right(),true);
     assert(!clicks && !second);
     drag(a,right());
     QApplication::processEvents();
+    QApplication::processEvents();
     assert(clicks==1 && tabs.settle() && root.orientation()==Qt::Horizontal);
-    assert(container->size()==parkedSize);
+    assert(container->size()==parkedSize && container->minimumHeight()==150);
     assert(root.widget(1)==&a && a.view.scene()==&a.scene && a.bar.count()==1);
     capacity.update(&root,&page);
     assert(!add.isEnabled());
@@ -263,6 +295,7 @@ void checkManagedCapacity() {
     send(add,QEvent::MouseButtonPress,click);
     send(add,QEvent::MouseButtonRelease,click);
     QApplication::processEvents();
+    QApplication::processEvents();
     assert(clicks==2 && root.count()==2 && !tabs.busy());
     assert(container->size()==parkedSize);
     second->uid=QUuid::createUuid();
@@ -273,6 +306,20 @@ void checkManagedCapacity() {
     assert(!layout.floating(second.get()) && root.widget(1)==second.get());
     assert(root.orientation()==Qt::Vertical && second->view.scene()==&second->scene);
     second.reset();
+    capacity.update(&root,&page);
+    auto *sibling=new QObject(&a.bar);
+    sibling->setProperty("id",access.sibling);
+    a.bar.setTabData(a.bar.addTab("Sibling"),QVariant::fromValue(sibling));
+    replace=true;
+    add.click();
+    QApplication::processEvents();
+    QApplication::processEvents();
+    assert(clicks==3 && root.count()==1 && a.bar.count()==2 && a.bar.currentIndex()==0);
+    assert(a.uid==access.sequenceId && access.sequence(access.tabObject(&a.bar,1))==access.sibling);
+    assert(container->size()==parkedSize && container->minimumHeight()==150);
+    adding.begin(&root);
+    access.projectId=QUuid::createUuid();
+    assert(!adding.recover(&root));
     capacity.release();
     assert(!add.isEnabled());
     assert(lease.restore());

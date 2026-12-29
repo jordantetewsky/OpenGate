@@ -4,6 +4,7 @@
 #include "nativemarkerproject.h"
 #include <QAbstractButton>
 #include <QTabBar>
+#include <QSplitter>
 #include <cstring>
 
 namespace Unbound {
@@ -88,6 +89,22 @@ public:
         using MacNativeActiveTimeline::pointerAt;
         const auto ui=pointerAt(quintptr(owner)+0x30);
         return ui && pointerAt(ui+0x50)==quintptr(button);
+    }
+    // Follow the same Edit controller as UiTlActAddRemoveTimelineView.
+    // A widget name alone cannot establish which layout Resolve measures.
+    virtual std::optional<int> nativeViewCount(QSplitter *splitter,QWidget *container,QWidget *toolbar) const {
+        using MacNativeActiveTimeline::pointerAt;
+        const auto image=binding();
+        if(!image || image->types.layout!=MacNativeColorDocumentTypes::Layout::Baseline)return {};
+        const auto root=pointerAt(image->types.slide+0x11df81660ULL);
+        const auto pages=root?pointerAt(root+0x150):0;
+        const auto edit=pages?pointerAt(pages+0x78):0;
+        const auto ui=edit?pointerAt(edit+0x50):0;
+        if(!ui || pointerAt(ui+0x358)!=quintptr(splitter) ||
+           pointerAt(ui+0x1a8)!=quintptr(container) || pointerAt(ui+0x2f8)!=quintptr(toolbar))return {};
+        const auto first=pointerAt(edit+0x98),last=pointerAt(edit+0xa0);
+        if(!first || last<first || (last-first)%4 || last-first>128)return {};
+        return int((last-first)/4);
     }
     virtual bool select(QObject *tab,int index) const {
         return QMetaObject::invokeMethod(tab,"MenuChanged",Qt::DirectConnection,Q_ARG(int,index));

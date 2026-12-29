@@ -2,6 +2,7 @@
 #pragma once
 #include "nativetimelinetabs.h"
 #include "nativetimelinecapacity.h"
+#include "nativetimelineadd.h"
 #include "../../core/pagecontext.h"
 #include "nativetimelineswitch.h"
 #include "nativetimelineplayheads.h"
@@ -20,6 +21,16 @@ namespace Unbound {
 class NativeTimelineStacks : public QObject {
 public:
     explicit NativeTimelineStacks(QObject *parent):QObject(parent) {
+        capacity.starting=[this](QSplitter *owner){adding.begin(owner);};
+        capacity.finished=[this](QSplitter *owner){
+            QPointer<QSplitter> guard=owner;
+            if(adding.recover(owner) && guard && layout.owner()==guard) {
+                tabs.cancel();
+                logEvent("timeline.stack.recovered",{{"views",guard->count()}});
+            }
+            if(guard && guard->count()==1)menus.settle(true);
+            schedule(false);
+        };
         layout.empty=[this](QWidget *pane){return access.empty(pane);};
         playheads.paneAt=[this](int index){return layout.paneAt(index);};
         destination.changed=[this]{playheads.schedule();};
@@ -139,6 +150,7 @@ protected:
     }
 private:
     NativeTimelineTabAccess access;
+    NativeTimelineAdd adding{access};
     NativeTimelineCapacity capacity{access};
     TimelineStackLayout layout{[this](QWidget *pane){return access.identity(pane);}};
     TimelineTabDrag drag{layout};

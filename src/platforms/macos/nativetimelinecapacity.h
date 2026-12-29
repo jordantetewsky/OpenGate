@@ -15,7 +15,10 @@ class NativeTimelineCapacity : public QObject {
 public:
     explicit NativeTimelineCapacity(const NativeTimelineTabAccess &access):access(access) {}
     ~NativeTimelineCapacity() {release();}
+    std::function<void(QSplitter *)> starting;
+    std::function<void(QSplitter *)> finished;
     void release() {
+        ++request;
         restoreHeight();
         for(const auto &connection:connections)disconnect(connection);
         connections.clear();
@@ -68,7 +71,7 @@ public:
             return;
         }
         const bool parked=NativeRootLayout::ownsParkedWidget(container,page);
-        const int nativeBudget=parked ? (container->contentsRect().height()-1)*3/4-toolbar->height() : nativeHeight;
+        const int nativeBudget=parked ? budget() : nativeHeight;
         const bool fitsNative=nativeBudget>required+headerHeight;
         if(fitsNative)adjusted.clear();
         for(int i=0;i<owner->count();++i) {
@@ -99,10 +102,23 @@ private:
     QList<QMetaObject::Connection> connections;
     QPointer<QWidget> resized;
     QSize previous,temporary;
+    QPointer<QAbstractButton> released;
+    bool clicked=false;
+    int minimum=0;
+    quint64 request=0;
     bool wasResized=false;
+    int budget() const {
+        return (container->contentsRect().height()-1)*3/4-toolbar->height();
+    }
+    int nativeCount() const {
+        return access.nativeViewCount(splitter,container,toolbar).value_or(-1);
+    }
     void observe(QAbstractButton *button) {
         if(observed.contains(button))return;
         observed.append(button);
+        connections.append(connect(button,&QAbstractButton::clicked,this,[this,button]{
+            if(released==button)clicked=true;
+        }));
         // Qt emits released immediately before clicked, including click()
         // from the layout menu and tab drag. Resolve owns the clicked slot.
         connections.append(connect(button,&QAbstractButton::released,this,[this,button]{
@@ -111,35 +127,60 @@ private:
                !NativeRootLayout::contains(editPage,splitter) ||
                !NativeRootLayout::ownsParkedWidget(container,editPage))return;
             const int available=splitter->contentsRect().height();
-            if(available<=requiredHeight(*splitter) || resized)return;
+            if(available<=requiredHeight(*splitter) || resized || released)return;
+            const auto ticket=++request;
+            released=button;
+            clicked=false;
+            if(starting)starting(splitter);
+            const int before=splitter->count();
+            const int nativeBefore=nativeCount();
             // UiTlActAddRemoveTimelineView checks the original allocation
             // again. Its smaller layout mode uses 75% of the container.
             const int needed=qCeil((available+toolbar->height()+headerHeight)/.75)+1;
             const int height=container->contentsRect().height();
-            if(height>=needed)return;
-            const auto target=container->height()+needed-height;
-            if(target>container->maximumHeight())return;
-            resized=container;
-            previous=container->size();
-            temporary=QSize(previous.width(),target);
-            wasResized=container->testAttribute(Qt::WA_Resized);
-            container->resize(temporary);
-            // Finish after all clicked slots, including late subscribers.
-            // A canceled press can emit released without clicked.
-            QTimer::singleShot(0,this,[this]{restoreHeight();});
-        }));
-        connections.append(connect(button,&QAbstractButton::clicked,this,[this]{
-            const auto owner=splitter;
-            const int height=resized?resized->height():0;
-            QTimer::singleShot(0,this,[owner,height]{
-                logEvent("timeline.stack.add",{{"views",owner?owner->count():0},{"temporary_height",height}});
+            const int target=container->height()+needed-height;
+            if(height<needed && target<=container->maximumHeight()) {
+                resized=container;
+                previous=container->size();
+                temporary=QSize(previous.width(),target);
+                wasResized=container->testAttribute(Qt::WA_Resized);
+                minimum=container->minimumHeight();
+                // A native layout activation can otherwise replace a bare
+                // resize with the parked allocation during the add action.
+                container->setMinimumHeight(target);
+                if(ticket!=request || !container || !toolbar || !splitter)return;
+                container->resize(temporary);
+                if(ticket!=request || !container || !toolbar || !splitter)return;
+            }
+            const int allocated=container->contentsRect().height();
+            const int availableBudget=budget();
+            // The native slot can queue work after released. Keep the
+            // reservation through that turn, even for programmatic clicks.
+            QTimer::singleShot(0,this,[this,ticket,before,nativeBefore,allocated,availableBudget]{
+                if(ticket!=request)return;
+                if(!clicked) {
+                    restoreHeight();
+                    return;
+                }
+                QTimer::singleShot(0,this,[this,ticket,before,nativeBefore,allocated,availableBudget]{
+                    if(ticket!=request || !container || !toolbar || !splitter)return;
+                    logEvent("timeline.stack.add",{{"views_before",before},{"views",splitter?splitter->count():0},
+                             {"native_before",nativeBefore},{"native_after",nativeCount()},
+                             {"temporary_height",allocated},{"budget",availableBudget}});
+                    restoreHeight();
+                    if(ticket==request && finished && splitter)finished(splitter);
+                });
             });
         }));
     }
     void restoreHeight() {
+        released=nullptr;
         auto widget=std::exchange(resized,{});
-        if(!widget || widget->size()!=temporary)return;
-        widget->resize(previous);
+        if(!widget || widget->minimumHeight()!=temporary.height())return;
+        const bool ours=widget->height()==temporary.height();
+        widget->setMinimumHeight(minimum);
+        if(!ours)return;
+        widget->resize(widget->width(),previous.height());
         widget->setAttribute(Qt::WA_Resized,wasResized);
     }
 };
