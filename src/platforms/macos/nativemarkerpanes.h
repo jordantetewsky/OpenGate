@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativemarkerboxes.h"
+#include "nativemarkerpaintprobe.h"
 #include "nativeruleredithistory.h"
 #include "../../core/markerhover.h"
 #include "../../core/rulermarkerselection.h"
@@ -26,12 +27,14 @@ public:
         bool pending=false,full=false;
         QRegion damage;
         std::optional<NativeEditMarkerProjection::Mapping> mapping;
+        NativeMarkerPaintProbe probe{boxes.placement()};
         Pane(MarkerPaintStore &records,const QString &id,const std::shared_ptr<MarkerBoxFields> &fields)
             :boxes(fields),persistence(records,boxes.placement()),trim(persistence),timeline(id) {
             swatches.select(id);
         }
         ~Pane() {detach();}
         void detach() {
+            probe.detach();
             mapping.reset();
             pending=false;
             full=false;
@@ -51,6 +54,7 @@ public:
             if(!owner && timeline==MacNativeMarkerIdentity::timeline())owner=MacNativeActiveTimeline::sequence();
             boxes.bind(owner);
             layer=new MarkerPaintLayer(surface,records,&audit);
+            probe.attach(view,layer);
             hover=new MarkerHover(*layer,boxes.placement());
             hover->content=[owner](const MarkerProjection &marker){
                 return NativeMarkerBoxes::fields(marker,NativeEditMarkerText(owner).nominalRate());
@@ -68,11 +72,13 @@ public:
             boxes.previewText(frame);
             layer->present(std::move(frame),force);
             boxes.present(*layer,timeline,axis,moving,offset);
+            probe.projected(*mapping,false);
             if(hover)hover->refresh();
         }
         bool updatePlayhead(const QRegion &region) {
             if(!mapping || !NativeEditMarkerProjection(view).updatePlayhead(*layer,region,*mapping))return false;
             if(boxes.active())boxes.occlusion(layer->current());
+            probe.projected(*mapping,true);
             return true;
         }
         void setPreviewOrder(bool first) {

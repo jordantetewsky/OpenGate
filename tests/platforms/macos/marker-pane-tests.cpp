@@ -5,6 +5,30 @@
 #include <cstdio>
 
 using namespace Unbound;
+static void checkPanLog(const QString &path) {
+    QEventLoop settle;
+    QTimer::singleShot(280,&settle,&QEventLoop::quit);
+    settle.exec();
+    flushDiagnostics();
+    QFile log(path);
+    assert(log.open(QIODevice::ReadOnly));
+    while(!log.atEnd()) {
+        const auto record=QJsonDocument::fromJson(log.readLine()).object();
+        if(record["event"]!="marker.paint.pan" || !record["pan_count"].toInt())continue;
+        assert(record["start_offset"]!=record["end_offset"]);
+        assert(record["full"].toInt()>0 && record["cursor_only"].toInt()==0);
+        assert(record["boxes"].toArray().size()==1);
+        const auto box=record["boxes"].toArray().first().toObject();
+        assert(box["holes"].toObject()["count"].toInt()==1);
+        assert(record["projected_cursor"].toObject()["count"].toInt()==1);
+        assert(record["box_moves"].toInt()>0);
+        assert(record["box_paint"].toObject()["count"].toInt()>0);
+        assert(record["projected_cursor"]==record["live_cursor"]);
+        return;
+    }
+    assert(false && "Missing marker pan trace");
+}
+
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
     QTemporaryDir directory;
@@ -55,6 +79,7 @@ int main(int argc,char **argv) {
     const auto show=[](NativeMarkerPanes::Pane &pane,int x) {
         MarkerPresentation projection;
         projection.tracks={40,32,740,420};
+        projection.playhead=NativeEditMarkerProjection(pane.view).playhead(pane.scene->items());
         const MarkerAnchor anchor{pane.timeline,{},100};
         MarkerProjection point{anchor,QRectF(x-6,8,12,15),"Blue"};
         point.text={"00:00:04:04",pane.timeline,{}};
@@ -109,7 +134,11 @@ int main(int argc,char **argv) {
     show(*a,160);
     assert(a->layer->current().markers.first().text.name=="one");
     assert(panes.activate(&first,"one",false)==a);
+    first.setSceneRect(0,0,1600,480);
+    scene1.addRect(370,0,4,460,Qt::NoPen,Qt::red);
+    first.horizontalScrollBar()->setValue(40);
     assert(show(*a,240)==box1 && box1->x()==240 && box2->x()==400);
+    checkPanLog(directory.filePath("events.jsonl"));
     assert(show(*b,-800)==box2 && box2->isHidden() && box1->isVisible());
     assert(show(*b,390)==box2 && box2->isVisible() && box1->x()==240);
     panes.suspend();

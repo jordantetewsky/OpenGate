@@ -613,7 +613,7 @@ private:
             pending=false;
             const auto region=std::exchange(paintDamage,QRegion{});
             if(!dirty && layer && activeView && activeView->isVisible() && !move.active() && !rulerDrag.active() &&
-               pane && pane->updatePlayhead(region))return;
+               pane && pane->view==activeView && pane->updatePlayhead(region))return;
             refresh(std::exchange(dirty,false));
         });
     }
