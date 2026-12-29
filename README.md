@@ -32,13 +32,33 @@ It's great being able to temporarily maximize windows and go back to your worksp
 
 We've also added the ability to tint your track lanes and add custom clip paint colors using our color manager for organizational ease:
 
-<img width="315" alt="clip color right click" src="https://github.com/user-attachments/assets/488a2f7e-818c-460e-befa-aba951dfa6d5" />
+<img width="415" alt="clip color right click" src="https://github.com/user-attachments/assets/488a2f7e-818c-460e-befa-aba951dfa6d5" />
 
-<img width="315" alt="Screenshot 2026-12-16 at 8 58 06 PM" src="https://github.com/user-attachments/assets/c7fa8588-a9a9-49ae-9d7f-283fbf6c7474" />
+<img width="415" alt="Screenshot 2026-12-16 at 8 58 06 PM" src="https://github.com/user-attachments/assets/c7fa8588-a9a9-49ae-9d7f-283fbf6c7474" />
 
-<img width="315" alt="Screenshot 2026-12-16 at 8 58 29 PM" src="https://github.com/user-attachments/assets/e3dbba34-3003-4200-ad85-90e9dba2f928" />
+<img width="415" alt="Screenshot 2026-12-16 at 8 58 29 PM" src="https://github.com/user-attachments/assets/e3dbba34-3003-4200-ad85-90e9dba2f928" />
 
 <img width="600"  alt="Screenshot 2026-12-16 at 8 57 10 PM" src="https://github.com/user-attachments/assets/131dbf79-2de1-4ff1-8e3e-8d38e6a5f365" />
+
+## ROADMAP
+
+Previews of what I'm building for the 0.0.3.6 release!
+
+**Markers gain strokes, duration paints, text perviews and pinnable timeline marker boxes so you can read notes right on the timeline**
+<img width="438" height="446" alt="Screenshot 2026-12-29 at 12 38 12 AM" src="https://github.com/user-attachments/assets/ef79fcec-027d-43d1-989f-c99cde7cee71" />
+
+**Dockable Keyboard & Panel Editor**
+
+<img width="2056" height="1263" alt="Screenshot 2026-12-21 at 3 42 37 AM" src="https://github.com/user-attachments/assets/621358cc-ca45-44a2-9f85-893f014feeda" />
+
+**Double Tap Keymap Surface**
+
+<img width="665" height="1106" alt="Screenshot 2026-12-21 at 6 18 52 AM" src="https://github.com/user-attachments/assets/d26229f3-6d36-4b80-a129-b8a7fc57c805" />
+
+**Chords surface**
+
+<img width="2684" height="2226" alt="chords" src="https://github.com/user-attachments/assets/cbab90f0-c84e-42f6-b2c1-53847743343b" />
+
 
 
 ## Install and first launch
@@ -95,26 +115,6 @@ Mac or **Start → OpenGate → Uninstall OpenGate** on Windows. Presets, shortc
 arrangements remain. Ordinary uninstall/reinstall does not create a fresh profile.
 Keep a verified backup before any separately planned first-user demonstration.
 Removing only the launcher does not remove the resident plugin.
-
-## ROADMAP
-
-Previews of what I'm building for the 0.0.3.6 release!
-
-**Markers gain strokes, duration paints, text perviews and pinnable timeline marker boxes so you can read notes right on the timeline**
-<img width="438" height="446" alt="Screenshot 2026-12-29 at 12 38 12 AM" src="https://github.com/user-attachments/assets/ef79fcec-027d-43d1-989f-c99cde7cee71" />
-
-**Dockable Keyboard & Panel Editor**
-
-<img width="2056" height="1263" alt="Screenshot 2026-12-21 at 3 42 37 AM" src="https://github.com/user-attachments/assets/621358cc-ca45-44a2-9f85-893f014feeda" />
-
-**Double Tap Keymap Surface**
-
-<img width="665" height="1106" alt="Screenshot 2026-12-21 at 6 18 52 AM" src="https://github.com/user-attachments/assets/d26229f3-6d36-4b80-a129-b8a7fc57c805" />
-
-**Chords surface**
-
-<img width="2684" height="2226" alt="chords" src="https://github.com/user-attachments/assets/cbab90f0-c84e-42f6-b2c1-53847743343b" />
-
 
 
 ## Verification and development
