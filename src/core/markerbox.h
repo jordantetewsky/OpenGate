@@ -69,7 +69,7 @@ public:
     std::function<void(QString,bool)> selectField;
     explicit MarkerBox(QWidget *parent,MarkerBoxFields &fields):QFrame(parent),fields(fields) {
         setObjectName("openGateMarkerBox");
-        setMinimumSize(230,112);
+        setMinimumSize(156,112);
         resize(330,156);
         setFrameShape(QFrame::NoFrame);
         // Qt accelerates opaque child moves by copying backing-store pixels.
@@ -79,7 +79,6 @@ public:
         installEventFilter(this);
         setFocusPolicy(Qt::NoFocus);
         auto *layout=new QVBoxLayout(this);
-        normalFont=font();
         layout->setContentsMargins(8,5,8,4);
         layout->setSpacing(3);
         bar=new QHBoxLayout;
@@ -131,12 +130,12 @@ public:
             connect(menu->addAction("Edit Marker"),&QAction::triggered,this,[this]{if(edit)edit();});
             connect(menu->addAction("Dock at Timeline Edge"),&QAction::triggered,this,[this]{place(Placement::Docked);});
             connect(menu->addAction("Float"),&QAction::triggered,this,[this]{place(Placement::Floating);});
-            auto *follow=menu->addAction("Scale with Timeline Zoom");
+            auto *follow=menu->addAction("Compact on Zoom Out");
             follow->setCheckable(true);
             follow->setChecked(scale.follows);
             connect(follow,&QAction::triggered,this,[this](bool on){
                 scale.follows=on;
-                scale.expanded=false;
+                scale.mode=MarkerBoxScale::Mode::Automatic;
                 if(scaleChanged)scaleChanged();
             });
             auto *behind=menu->addAction("Behind Clips");
@@ -169,10 +168,7 @@ public:
         grip->setObjectName("openGateMarkerBoxSize");
         grip->resizeStarted=[this]{
             engage();
-            if(compact || size()!=scale.full) {
-                scale.expanded=true;
-                applyZoom(step);
-            }
+            scale.toggle(true);
         };
         layout->addWidget(grip,0,Qt::AlignRight);
     }
@@ -194,28 +190,14 @@ public:
         if(compact==display.compact && size()==display.size)return;
         applyingZoom=true;
         projectedSize=display.size;
-        if(compact!=display.compact || factor!=display.factor) {
+        if(compact!=display.compact) {
             compact=display.compact;
-            factor=display.factor;
             editor->setVisible(!compact);
-            auto scaled=normalFont;
-            if(normalFont.pixelSize()>0)scaled.setPixelSize(qMax(11,qRound(normalFont.pixelSize()*factor)));
-            else if(normalFont.pointSizeF()>0)scaled.setPointSizeF(qMax(9.,normalFont.pointSizeF()*factor));
-            setFont(scaled);
-            layout()->setContentsMargins(qRound(8*factor),compact?0:qRound(5*factor),
-                                         qRound(8*factor),compact?0:qRound(4*factor));
-            layout()->setSpacing(qRound(3*factor));
-            bar->setSpacing(qRound(factor));
-            title->setFixedHeight(qRound(24*factor));
-            for(auto *control:findChildren<MarkerBoxControl *>()) {
-                control->setVisible(!compact);
-                control->setFixedSize(QSize(22,22)*factor);
-            }
+            layout()->setContentsMargins(8,compact?0:5,8,compact?0:4);
+            for(auto *control:findChildren<MarkerBoxControl *>())control->setVisible(!compact);
             auto *grip=findChild<QWidget *>("openGateMarkerBoxSize");
             grip->setVisible(!compact);
-            grip->setFixedSize(QSize(14,14)*factor);
-            editor->setScale(factor);
-            setMinimumSize(compact?QSize(MarkerBoxScale::minimumWidth,26):QSize(230,112)*factor);
+            setMinimumSize(compact?display.size:QSize(156,112));
         }
         resize(display.size);
         refreshFields();
@@ -269,7 +251,7 @@ public:
             if(preview.isEmpty() && fields.includes("Duration"))preview=content.columns.value("Duration");
             auto label=preview.simplified();
             if(label.isEmpty())label=tr("Marker");
-            header=width()<48?QString():title->fontMetrics().elidedText(label,Qt::ElideRight,width()-22);
+            header=title->fontMetrics().elidedText(label,Qt::ElideRight,width()-22);
         }
         if(title->text()!=header)title->setText(header);
         title->setToolTip(compact?QString("<qt>%1</qt>").arg(preview.toHtmlEscaped().replace('\n',"<br>")):header);
@@ -373,9 +355,8 @@ protected:
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
             if(moved && dropped)dropped(global);
             else if(!moved && commit && editor->start(object,mouse->pos(),content.text))return true;
-            else if(!moved && (compact || (scale.expanded && object==title))) {
-                scale.manualStep=0;
-                scale.expanded=!scale.expanded;
+            else if(!moved && (compact || object==title)) {
+                scale.toggle(compact);
                 if(scaleChanged)scaleChanged();
             }
         }
@@ -399,9 +380,7 @@ private:
     bool dragging=false;
     bool mirroring=false;
     MarkerBoxScale scale;
-    QFont normalFont;
     QHBoxLayout *bar=nullptr;
-    qreal factor=1;
     qreal step=0;
     int markerWidth=0;
     bool compact=false;

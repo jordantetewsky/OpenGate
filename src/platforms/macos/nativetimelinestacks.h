@@ -27,6 +27,7 @@ public:
             if(!QApplication::activeModalWidget() && tabs.loadSource(bar,index))playheads.schedule();
         };
         drag.canSplit=[this](QTabBar *bar,int index){return tabs.canSplit(bar,index);};
+        drag.canStartStack=[this](QTabBar *bar,int index){return tabs.canStartStack(bar,index);};
         drag.split=[this](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
             tabs.split(bar,index,anchor,edge);
             if(tabs.busy())schedule(false);
@@ -41,6 +42,8 @@ public:
         };
         deadline.setSingleShot(true);
         connect(&deadline,&QTimer::timeout,this,[this]{tabs.expire();});
+        retry.setSingleShot(true);
+        connect(&retry,&QTimer::timeout,this,[this]{if(tabs.busy())schedule(false);});
         qApp->installEventFilter(this);
         connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{layout.abandonForQuit();});
         for(auto *widget:QApplication::allWidgets())if(widget->objectName()=="timelineViewsSplitter")
@@ -50,6 +53,15 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if(type==QEvent::MouseButtonDblClick && layout.owner() && object->isWidgetType()) {
+            for(auto *widget=static_cast<QWidget *>(object);widget;widget=widget->parentWidget()) {
+                if(widget->objectName()!="frameEditPageMediaPool" && !widget->inherits("UiMp::UiMediaPoolClipView"))continue;
+                schedule(false);
+                // The scene can settle after the first event turn.
+                QTimer::singleShot(100,this,[this]{if(!tabs.busy())schedule(false);});
+                break;
+            }
+        }
         if(type==QEvent::MouseButtonRelease && layout.owner() && object->isWidgetType()) {
             auto *widget=static_cast<QWidget *>(object);
             if(layout.owner()->isAncestorOf(widget) || widget->window()->objectName()=="openGateFloatingTimeline")
@@ -90,6 +102,7 @@ private:
     NativeTimelineTabs tabs{layout};
     NativeTimelinePlayheads playheads;
     QTimer deadline;
+    QTimer retry;
     QPointer<QSplitter> pending;
     bool queued=false,removedPane=false;
     std::optional<Qt::Orientation> requested;
@@ -150,14 +163,21 @@ private:
                 requested.reset();
             }
             if(removed || !sameOwner)requested.reset();
-            if(tabs.settle())schedule(false);
+            const bool advanced=tabs.settle();
+            if(advanced)schedule(false);
             if(!removed && !requested && !tabs.busy())tabs.restore();
-            if(tabs.busy() && !deadline.isActive())deadline.start(500);
-            else if(!tabs.busy())deadline.stop();
+            if(tabs.busy()) {
+                if(!deadline.isActive())deadline.start(1500);
+                if(!advanced && !retry.isActive())retry.start(35);
+            } else {
+                deadline.stop();
+                retry.stop();
+            }
             playheads.attach(pending);
             for(int i=0;i<pending->count();++i) {
                 auto *pane=layout.paneAt(i);
                 if(!pane)continue;
+                if(pane->isVisible())tabs.refreshTitle(pane);
                 for(auto *bar:pane->findChildren<QTabBar *>())
                     if(bar->inherits("UiTiTimelineTabBar") || bar->objectName()=="UiQEditStackedTimelineActiveSourceTimelineTabBar" ||
                        bar->objectName()=="UiQEditStackedTimelineActiveTabBar") {

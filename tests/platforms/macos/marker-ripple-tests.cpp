@@ -117,8 +117,15 @@ int main(int argc,char **argv) {
     assert(boxes.layout(2790)->frame==2810);
     assert(persistence.reconcile(timeline,Snapshot{}));
     assert(!store.find(shifted) && !boxes.layout(2790) && selection.selected().isEmpty());
-    assert(persistence.reconcile(timeline,after,Action::Undo));
+    auto stock=after;
+    stock[2790].color="Pink";
+    stock[2790].token=57;
+    assert(persistence.reconcile(timeline,stock,Action::Undo));
+    assert(store.find(shifted,"Pink")->paint==rainbow);
     assert(store.find(shifted)->line.opacity==24 && boxes.layout(2790)->size==size);
+    assert(persistence.reconcile(timeline,Snapshot{},Action::Redo));
+    assert(persistence.reconcile(timeline,stock,Action::Undo));
+    assert(store.find(shifted,"Pink")->paint==rainbow);
     assert(persistence.reconcile(timeline,Snapshot{},Action::Redo));
     assert(persistence.reconcile(timeline,after));
     assert(!boxes.layout(2790) && !store.find(shifted));

@@ -208,6 +208,9 @@ December 27 · 8:39:48 AM · 00:24–02:10 and 02:55–03:57
 
 ## 12. December 28 candidate 24bdbba7
 
+See the [timeline stack acceptance checklist](opengate-timeline-stack-acceptance.md)
+for the single-pane switch regression and the expanded transfer checks.
+
 - [ ] **12a** In both Edit layouts, use Display Stacked Timelines and the
   native add-view control to open two panes with one tab each. Test a normal
   tab click, the dropdown, plus, close, a drag inside the strip and Escape.

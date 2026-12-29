@@ -17,7 +17,30 @@ public:
     bool canSplit(QTabBar *bar,int index) const {
         return bar && bar->count()>1 && addButton(access.sequence(access.tabObject(bar,index)),bar);
     }
+    bool canStartStack(QTabBar *bar,int index) const {
+        auto *owner=layout.owner();
+        if(!owner || owner->count()!=1 || !bar || bar->count()!=1 || index!=0 || !bar->isVisible())return false;
+        auto *pane=layout.paneAt(0);
+        if(!pane || !pane->isAncestorOf(bar))return false;
+        const auto id=access.sequence(access.tabObject(bar,index));
+        return !id.isNull() && access.identity(pane)==id && addButton(id,bar);
+    }
     static QUuid identity(QWidget *pane) {return native().identity(pane);}
+    // A Media Pool switch may replace the current sequence in place.
+    // Only repair the label of a tab already bound to the displayed scene.
+    bool refreshTitle(QWidget *pane) const {
+        if(!pane || pending || layout.indexOf(pane)<0 || layout.project().isNull() ||
+           access.project()!=layout.project())return false;
+        auto *bar=strip(pane);
+        if(!bar || !bar->isVisible() || bar->currentIndex()<0)return false;
+        const auto id=access.identity(pane);
+        const int index=bar->currentIndex();
+        if(id.isNull() || access.sequence(access.tabObject(bar,index))!=id)return false;
+        const auto name=access.title(pane);
+        if(name.isEmpty())return false;
+        if(bar->tabText(index)!=name)bar->setTabText(index,name);
+        return true;
+    }
     bool loadSource(QTabBar *bar,int index) {
         if(!bar || !bar->isVisible() || pending || layout.project().isNull() ||
            layout.project()!=access.project())return false;
@@ -27,7 +50,14 @@ public:
     void split(QTabBar *bar,int index,QWidget *anchor,DropPlacement edge,QPoint floating={}) {
         const auto tab=access.tabObject(bar,index);
         const auto id=access.sequence(tab);
-        if(id.isNull() || !bar || bar->count()<2 || (!anchor && edge!=DropPlacement::None))return;
+        if(id.isNull() || !bar || (!anchor && edge!=DropPlacement::None))return;
+        if(bar->count()==1) {
+            if(edge==DropPlacement::None || edge==DropPlacement::Tab || anchor!=layout.paneAt(0) ||
+               !canStartStack(bar,index))return;
+            // A lone tab keeps its original scene. Resolve supplies the other view.
+            start(id,bar,tab,anchor,edge,{},true);
+            return;
+        }
         start(id,bar,tab,anchor,edge,floating);
     }
     void merge(QTabBar *bar,int index,QWidget *anchor) {
@@ -77,6 +107,19 @@ public:
             }
         }
         if(!job.created || !job.created->isVisible())return false;
+        if(job.firstSplit) {
+            if(!job.anchor || !job.bar || job.bar->count()!=1 || owner->count()!=2 ||
+               access.tabObject(job.bar,0)!=job.tab || access.sequence(job.tab)!=job.id ||
+               access.identity(job.anchor)!=job.id) {
+                pending.reset();
+                return false;
+            }
+            const auto other=access.identity(job.created);
+            if(other==job.id)return false;
+            if(!layout.place(job.anchor,job.created,job.edge))return false;
+            pending.reset();
+            return true;
+        }
         if(!job.target)job.target=strip(job.created);
         if(!job.target)return false;
         if(!job.destination) {
@@ -97,6 +140,10 @@ public:
             return true;
         }
         if(current!=job.id || access.sequence(job.destination)!=job.id)return false;
+        if(job.bar && job.tab && access.sequence(job.tab)!=job.id) {
+            pending.reset();
+            return false;
+        }
         auto done=std::move(*pending);
         pending.reset();
         if(!done.tab && !done.bar && !done.anchor && done.edge==DropPlacement::None && done.floating.isNull()) {
@@ -133,7 +180,7 @@ public:
                 job.target->tabCloseRequested(job.target->currentIndex());
             return;
         }
-        if(!access.identity(job.created).isNull())return;
+        if(job.firstSplit || !access.identity(job.created).isNull())return;
         auto *close=job.created->findChild<QAbstractButton *>("btnCloseTimelineView");
         if(close && close->isVisible() && close->isEnabled())close->click();
     }
@@ -151,6 +198,7 @@ private:
         QPointer<QTabBar> target{};
         QPointer<QObject> destination{};
         QPoint floating{};
+        bool firstSplit=false;
     };
     TimelineStackLayout &layout;
     const NativeTimelineTabAccess &access;
@@ -180,20 +228,26 @@ private:
         auto *owner=layout.owner();
         if(id.isNull() || pending || !owner || !owner->isVisible() || layout.project().isNull() ||
            access.project()!=layout.project() || !access.choices().contains(id))return nullptr;
-        auto *add=owner->findChild<QAbstractButton *>("btnAddNewTimelineView");
-        if(!add || !add->isEnabled() || !add->isVisible())return nullptr;
+        QAbstractButton *add=nullptr;
         for(int i=0;i<owner->count();++i) {
             auto *view=layout.paneAt(i);
             if(!view || (access.identity(view)==id && (!bar || !view->isAncestorOf(bar))))return nullptr;
+            if(bar && !view->isAncestorOf(bar))continue;
+            auto *button=view->findChild<QAbstractButton *>("btnAddNewTimelineView");
+            if(button && button->isVisible() && button->isEnabled())add=button;
         }
-        return add;
+        if(add)return add;
+        for(auto *button:owner->findChildren<QAbstractButton *>("btnAddNewTimelineView"))
+            if(button->isVisible() && button->isEnabled())return button;
+        return nullptr;
     }
-    void start(QUuid id,QTabBar *bar,QObject *tab,QWidget *anchor,DropPlacement edge,QPoint floating={}) {
+    void start(QUuid id,QTabBar *bar,QObject *tab,QWidget *anchor,DropPlacement edge,QPoint floating={},bool firstSplit=false) {
         auto *add=addButton(id,bar);
         if(!add)return;
         auto *owner=layout.owner();
         Job job{owner,layout.project(),id,bar,tab,anchor,nullptr,edge,{}};
         job.floating=floating;
+        job.firstSplit=firstSplit;
         for(int i=0;i<owner->count();++i)job.previous.insert(layout.paneAt(i));
         pending=std::move(job);
         add->click();

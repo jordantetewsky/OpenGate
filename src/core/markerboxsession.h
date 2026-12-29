@@ -370,12 +370,26 @@ private:
                 return;
             }
             QRect at(QPoint(qRound(*x),entry.y),box->size());
-            if(!entry.placed && occupied.intersects(at)) {
+            if(box->isCompact() && area.width()>=at.width())
+                at.moveLeft(qBound(area.left(),at.left(),area.right()+1-at.width()));
+            if((!entry.placed || box->isCompact()) && occupied.intersects(at)) {
                 const auto band=occupied.intersected(QRect(at.left(),area.top(),at.width(),area.height()));
-                const auto below=band.boundingRect().bottom()+1;
-                const auto above=band.boundingRect().top()-at.height();
-                if(below+at.height()<=area.bottom()+1)at.moveTop(below);
-                else if(above>=area.top())at.moveTop(above);
+                if(box->isCompact()) {
+                    const int initial=at.top();
+                    while(at.bottom()<=area.bottom() && band.intersects(at))
+                        at.moveTop(band.intersected(at).boundingRect().bottom()+1);
+                    if(at.bottom()>area.bottom()) {
+                        at.moveTop(initial);
+                        while(at.top()>=area.top() && band.intersects(at))
+                            at.moveBottom(band.intersected(at).boundingRect().top()-1);
+                        if(at.top()<area.top())at.moveTop(initial);
+                    }
+                } else {
+                    const auto below=band.boundingRect().bottom()+1;
+                    const auto above=band.boundingRect().top()-at.height();
+                    if(below+at.height()<=area.bottom()+1)at.moveTop(below);
+                    else if(above>=area.top())at.moveTop(above);
+                }
             }
             box->moveTo(at.topLeft());
         } else if(entry.mode==Placement::Unpinned) {

@@ -16,6 +16,19 @@ public:
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
     }
+    virtual QString title(QWidget *pane) const {
+        using namespace MacNativeActiveTimeline;
+        const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
+        const auto image=binding();
+        if(!image || views.size()!=1)return {};
+        const auto sequence=NativeEditTiming::sequence(views.first());
+        if(!sequence)return {};
+        const auto model=quintptr(sequence.data());
+        const auto timeline=weakTarget(pointerAt(model+0x1e0));
+        if(!timeline || pointerAt(timeline)!=image->types.slide+image->types.timelineVtable ||
+           weakTarget(pointerAt(timeline+0x118))!=model)return {};
+        return reinterpret_cast<QObject *>(timeline)->property("Name").toString();
+    }
     virtual bool addTab(QTabBar *bar) const {
         auto *target=controller(bar);
         return target && QMetaObject::invokeMethod(target,"OnAddNewTimelineTab",Qt::DirectConnection);

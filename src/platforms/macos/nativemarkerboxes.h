@@ -279,7 +279,7 @@ private:
         return marker;
     }
     static int displayWidth(const MarkerProjection &marker) {
-        return qMax(MarkerBoxScale::minimumWidth,qRound(marker.duration.width()));
+        return qMax(1,qRound(marker.duration.width()));
     }
     MarkerBox *open(MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row,
                     const QString &time={},MarkerBox *existing=nullptr) {

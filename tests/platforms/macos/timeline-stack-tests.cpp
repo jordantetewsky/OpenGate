@@ -103,6 +103,7 @@ struct TestTabs : NativeTimelineTabAccess {
     mutable int selections=0;
     QUuid project() const override {return projectId;}
     QUuid identity(QWidget *pane) const override {return static_cast<Pane *>(pane)->uid;}
+    QString title(QWidget *pane) const override {return pane->property("title").toString();}
     QObject *tabObject(QTabBar *bar,int index) const override {
         return bar->tabData(index).value<QObject *>();
     }
@@ -126,6 +127,49 @@ struct TestTabs : NativeTimelineTabAccess {
         return !loaded.isNull();
     }
 };
+void checkFirstSplit() {
+    QTemporaryDir dir;
+    TestTabs access;
+    QSplitter root(Qt::Vertical);
+    root.setAttribute(Qt::WA_DontShowOnScreen);
+    root.resize(1000,500);
+    Pane a(root,access.sequenceId);
+    auto *tab=new QObject(&a.bar);
+    tab->setProperty("id",a.uid);
+    a.bar.setTabData(0,QVariant::fromValue(tab));
+    a.setProperty("title","Timeline 4");
+    QPushButton add(&a);
+    add.setObjectName("btnAddNewTimelineView");
+    root.show();
+    QApplication::processEvents();
+    TimelineStackLayout layout([&](QWidget *pane){return access.identity(pane);},dir.path());
+    layout.attach(&root,access.projectId);
+    NativeTimelineTabs tabs(layout,access);
+    assert(tabs.refreshTitle(&a) && a.bar.tabText(0)=="Timeline 4");
+    tab->setProperty("id",QUuid::createUuid());
+    a.setProperty("title","Wrong owner");
+    assert(!tabs.refreshTitle(&a) && a.bar.tabText(0)=="Timeline 4");
+    tab->setProperty("id",a.uid);
+    std::unique_ptr<Pane> second;
+    QObject::connect(&add,&QPushButton::clicked,[&]{
+        assert(!second);
+        second=std::make_unique<Pane>(root,QUuid{});
+        second->show();
+    });
+    TimelineTabDrag dragger(layout);
+    dragger.watch(&a.bar);
+    dragger.canStartStack=[&](QTabBar *bar,int index){return tabs.canStartStack(bar,index);};
+    dragger.split=[&](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
+        tabs.split(bar,index,anchor,edge);
+    };
+    const auto right=a.mapToGlobal({a.width()-2,a.height()/2});
+    drag(a,right,true);
+    assert(!second);
+    drag(a,right);
+    assert(second && tabs.busy());
+    assert(tabs.settle() && root.orientation()==Qt::Horizontal && root.widget(1)==&a);
+    assert(!tabs.busy() && a.bar.count()==1 && a.view.scene()==&a.scene);
+}
 void checkNativeTransfer() {
     QTemporaryDir dir;
     TestTabs access;
@@ -268,6 +312,7 @@ int main(int argc,char **argv) {
     checkPlayheads();
     checkWindowTransfer();
     checkNativeTransfer();
+    checkFirstSplit();
     QTemporaryDir dir;
     const auto project=QUuid::createUuid(),otherProject=QUuid::createUuid();
     const auto a=QUuid::createUuid(),b=QUuid::createUuid(),c=QUuid::createUuid();

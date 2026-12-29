@@ -19,6 +19,7 @@ public:
     std::function<QWidget *(QPoint)> viewerAt;
     std::function<void(QTabBar *,int)> loadSource;
     std::function<bool(QTabBar *,int)> canSplit;
+    std::function<bool(QTabBar *,int)> canStartStack;
     explicit TimelineTabDrag(TimelineStackLayout &layout):layout(layout) {}
     void watch(QTabBar *tabBar) {
         if(!tabBar || watched.contains(tabBar))return;
@@ -78,6 +79,8 @@ protected:
                     rejected=true;
                     return true;
                 }
+                starting=bar->count()==1 && layout.owner() && layout.owner()->count()==1 &&
+                         canStartStack && canStartStack(bar,tab);
                 transferable=bar->count()==1 || !canSplit || canSplit(bar,tab);
                 if(!transferable && !loadSource) {
                     rejected=true;
@@ -115,7 +118,7 @@ protected:
                         else if(detachTab)detachTab(pressed,match,at);
                     } else if(anchor && layout.indexOf(anchor)>=0) {
                         if(edge==DropPlacement::Tab && merge)merge(pressed,match,anchor,edge);
-                        else if(!shared)layout.place(moving,anchor,edge);
+                        else if(!shared && moving!=anchor)layout.place(moving,anchor,edge);
                         else if(split)split(pressed,match,anchor,edge);
                     }
                 });
@@ -137,6 +140,7 @@ private:
     bool dragging=false;
     bool rejected=false;
     bool transferable=false;
+    bool starting=false;
     DropPlacement placement=DropPlacement::None;
     static int resolve(QTabBar *bar,int index,const QVariant &token) {
         if(index>=0 && index<bar->count() && bar->tabData(index)==token)return index;
@@ -163,7 +167,7 @@ private:
         if(!owner || !source || layout.indexOf(source)<0)return {};
         for(int i=0;i<owner->count();++i) {
             auto *view=layout.paneAt(i);
-            if(!view || (view==source && bar->count()==1) || !view->isVisible())continue;
+            if(!view || (view==source && bar->count()==1 && !starting) || !view->isVisible())continue;
             const QRect frame(view->mapToGlobal({}),view->size());
             if(!frame.contains(global))continue;
             const auto drop=selectPanelDrop(frame,global,view==destination?placement:DropPlacement::None);
@@ -204,6 +208,7 @@ private:
     void cancel() {
         rejected=false;
         transferable=false;
+        starting=false;
         if(overlay)overlay->hide();
         bar.clear();
         tab=-1;

@@ -80,12 +80,6 @@ public:
             });
         });
     }
-    void setScale(qreal factor) {
-        auto *grid=static_cast<QGridLayout *>(layout());
-        grid->setHorizontalSpacing(qRound(5*factor));
-        grid->setVerticalSpacing(qRound(3*factor));
-        for(auto *input:{time,duration,name})input->setFixedHeight(qRound(22*factor));
-    }
     std::function<void(const MarkerText &,const MarkerText &)> commit;
     std::function<void(const MarkerText &)> changed;
     std::function<void(bool)> finished;

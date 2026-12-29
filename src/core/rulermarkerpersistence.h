@@ -110,8 +110,22 @@ private:
     QHash<QString,Snapshot> snapshots;
     QList<Removed> history;
     Removed inverse(const QString &timeline,const Snapshot &before,const Snapshot &after) const {
-        for(auto it=history.crbegin();it!=history.crend();++it)
-            if(it->timeline==timeline && it->after==before && it->before==after)return *it;
+        for(auto it=history.crbegin();it!=history.crend();++it) {
+            if(it->timeline!=timeline || it->after!=before)continue;
+            if(it->before==after)return *it;
+            // Resolve can recreate a deleted custom marker using a stock
+            // swatch. Match the exact inverse except for that fallback.
+            auto expected=it->before;
+            auto restored=*it;
+            for(auto paint=restored.paint.begin();paint!=restored.paint.end();++paint) {
+                const auto frame=paint.key();
+                if(paint->usesNativeHead() || before.contains(frame) || !expected.contains(frame) ||
+                   !after.contains(frame) || after[frame].color.isEmpty())continue;
+                expected[frame].color=after[frame].color;
+                paint->native=after[frame].color;
+            }
+            if(expected==after)return restored;
+        }
         return {};
     }
 };
