@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/timelinetabdrag.h"
 #include "../../../src/platforms/macos/nativetimelinetabs.h"
+#include "../../../src/platforms/macos/nativetimelinecapacity.h"
 #include "../../../src/platforms/macos/nativetimelineswitch.h"
 #include "../../../src/core/nativetabviewport.h"
 #include "../../../src/platforms/macos/nativetimelineplayheads.h"
@@ -217,6 +218,96 @@ void checkMediaPoolSwitch() {
     QApplication::processEvents();
     assert(access.switches==5 && a.bar.currentIndex()==0);
 }
+void checkManagedCapacity() {
+    struct ManagedAccess : TestTabs {
+        bool verified=false;
+        bool ownsAddView(QWidget *,QAbstractButton *) const override {return verified;}
+    } access;
+    QTemporaryDir dir;
+    QWidget page;
+    page.setAttribute(Qt::WA_DontShowOnScreen);
+    page.setObjectName("WStackPage_Conform");
+    page.resize(1000,600);
+    auto *nativeLayout=new QVBoxLayout(&page);
+    auto *container=new QWidget(&page);
+    container->setObjectName("frameEditPageWidgetsContainer");
+    container->setFixedHeight(150);
+    nativeLayout->addWidget(container);
+    auto *host=new QWidget(&page);
+    host->setObjectName("frameConformTimelines");
+    auto *row=new QVBoxLayout(host);
+    auto *toolbar=new QWidget(host);
+    toolbar->setObjectName("frameEditToolbarTop");
+    toolbar->setFixedHeight(42);
+    row->addWidget(toolbar);
+    QSplitter root(Qt::Vertical,host);
+    root.setObjectName("timelineViewsSplitter");
+    row->addWidget(&root);
+    Pane a(root,access.sequenceId);
+    auto *tab=new QObject(&a.bar);
+    tab->setProperty("id",a.uid);
+    a.bar.setTabData(0,QVariant::fromValue(tab));
+    QPushButton add(&a);
+    add.setObjectName("btnAddNewTimelineView");
+    add.setEnabled(false);
+    page.show();
+    NativeRootLayout lease;
+    NativeTimelineCapacity capacity(access);
+    capacity.update(&root,&page);
+    assert(!add.isEnabled());
+    assert(lease.mount(&page,host).isEmpty());
+    lease.preserveNativeVisibility();
+    QApplication::processEvents();
+    capacity.update(&root,&page);
+    assert(!add.isEnabled());
+    access.verified=true;
+    root.setFixedHeight(210);
+    capacity.update(&root,&page);
+    assert(!add.isEnabled());
+    root.setFixedHeight(480);
+    capacity.update(&root,&page);
+    assert(add.isEnabled());
+    root.setEnabled(false);
+    capacity.update(&root,&page);
+    root.setEnabled(true);
+    assert(!add.isEnabled());
+    capacity.update(&root,&page);
+    assert(add.isEnabled());
+    TimelineStackLayout layout([&](QWidget *pane){return access.identity(pane);},dir.path());
+    layout.attach(&root,access.projectId);
+    NativeTimelineTabs tabs(layout,access);
+    TimelineTabDrag dragger(layout);
+    dragger.watch(&a.bar);
+    dragger.canStartStack=[&](QTabBar *bar,int index){return tabs.canStartStack(bar,index);};
+    dragger.split=[&](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
+        tabs.split(bar,index,anchor,edge);
+    };
+    std::unique_ptr<Pane> second;
+    int clicks=0;
+    QObject::connect(&add,&QPushButton::clicked,[&]{
+        ++clicks;
+        second=std::make_unique<Pane>(root,QUuid{});
+        second->show();
+    });
+    const auto right=a.mapToGlobal({a.width()-2,a.height()/2});
+    drag(a,right,true);
+    assert(!clicks && !second);
+    drag(a,right);
+    assert(clicks==1 && tabs.settle() && root.orientation()==Qt::Horizontal);
+    assert(root.widget(1)==&a && a.view.scene()==&a.scene && a.bar.count()==1);
+    capacity.update(&root,&page);
+    assert(!add.isEnabled());
+    second.reset();
+    root.setFixedHeight(480);
+    capacity.update(&root,&page);
+    assert(add.isEnabled());
+    add.click();
+    assert(clicks==2 && root.count()==2 && !tabs.busy());
+    second.reset();
+    capacity.release();
+    assert(!add.isEnabled());
+    assert(lease.restore());
+}
 void checkFirstSplit() {
     QTemporaryDir dir;
     TestTabs access;
@@ -404,6 +495,7 @@ int main(int argc,char **argv) {
     checkWindowTransfer();
     checkNativeTransfer();
     checkFirstSplit();
+    checkManagedCapacity();
     checkMediaPoolSwitch();
     QTemporaryDir dir;
     const auto project=QUuid::createUuid(),otherProject=QUuid::createUuid();

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativetimelinetabs.h"
+#include "nativetimelinecapacity.h"
+#include "../../core/pagecontext.h"
 #include "nativetimelineswitch.h"
 #include "nativetimelineplayheads.h"
 #include "../../core/timelinetabdrag.h"
@@ -50,7 +52,7 @@ public:
         retry.setSingleShot(true);
         connect(&retry,&QTimer::timeout,this,[this]{if(tabs.busy())schedule(false);});
         qApp->installEventFilter(this);
-        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{layout.abandonForQuit();});
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{capacity.release();layout.abandonForQuit();});
         for(auto *widget:QApplication::allWidgets())if(widget->objectName()=="timelineViewsSplitter")
             attach(qobject_cast<QSplitter *>(widget));
     }
@@ -58,6 +60,16 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if((type==QEvent::Resize && object==layout.owner()) ||
+           (type==QEvent::EnabledChange && object->objectName()=="btnAddNewTimelineView")) {
+            if(!capacityQueued) {
+                capacityQueued=true;
+                QTimer::singleShot(0,this,[this]{
+                    capacityQueued=false;
+                    refreshCapacity();
+                });
+            }
+        }
         if(!tabs.busy() && (type==QEvent::MouseButtonDblClick || type==QEvent::MouseButtonPress) && object->isWidgetType())
             switching.observe(static_cast<QWidget *>(object),event);
         if(type==QEvent::MouseButtonRelease && layout.owner() && object->isWidgetType()) {
@@ -66,6 +78,7 @@ protected:
                 playheads.schedule();
         }
         if(type==QEvent::Hide && object==layout.owner()) {
+            capacity.release();
             playheads.attach(nullptr);
             QTimer::singleShot(0,this,[this]{
                 if(layout.owner() && !layout.owner()->isVisible())layout.suspendFloats();
@@ -96,6 +109,7 @@ protected:
     }
 private:
     NativeTimelineTabAccess access;
+    NativeTimelineCapacity capacity{access};
     TimelineStackLayout layout{[this](QWidget *pane){return access.identity(pane);}};
     TimelineTabDrag drag{layout};
     NativeTimelineTabs tabs{layout,access};
@@ -105,10 +119,17 @@ private:
     QTimer retry;
     QPointer<QSplitter> pending;
     bool queued=false,removedPane=false;
+    bool capacityQueued=false;
     std::optional<Qt::Orientation> requested;
+    void refreshCapacity() {
+        auto *main=resolveMainWindow();
+        auto *page=main?main->findChild<QWidget *>("WStackPage_Conform"):nullptr;
+        capacity.update(layout.owner(),page);
+    }
     void prepare(QMenu &menu) {
         auto *owner=layout.owner();
         if(!owner || !owner->isVisible())return;
+        refreshCapacity();
         auto *add=owner->findChild<QAbstractButton *>("btnAddNewTimelineView");
         auto *choice=menu.findChild<QMenu *>("openGateTimelineArrangement",Qt::FindDirectChildrenOnly);
         if(!choice) {
@@ -156,7 +177,9 @@ private:
             if(project.isNull())return;
             const bool sameOwner=pending==layout.owner() && layout.project()==project;
             if(removed || !sameOwner)tabs.cancel();
+            if(!sameOwner)capacity.release();
             layout.attach(pending,project);
+            refreshCapacity();
             layout.settle(removed && sameOwner);
             if(requested && pending->count()>1) {
                 layout.orient(*requested);

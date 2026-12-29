@@ -2,6 +2,7 @@
 #pragma once
 #include "nativeedittiming.h"
 #include "nativemarkerproject.h"
+#include <QAbstractButton>
 #include <QTabBar>
 #include <cstring>
 
@@ -42,6 +43,20 @@ public:
     virtual bool addTab(QTabBar *bar) const {
         auto *target=controller(bar);
         return target && QMetaObject::invokeMethod(target,"OnAddNewTimelineTab",Qt::DirectConnection);
+    }
+    // 21.1.1 ARM64. The layout controller's UI object owns the add-view
+    // button. Verify that exact object before adjusting its availability.
+    virtual bool ownsAddView(QWidget *pane,QAbstractButton *button) const {
+        const auto image=binding();
+        if(!image || image->types.layout!=MacNativeColorDocumentTypes::Layout::Baseline ||
+           !pane || !button || !pane->isAncestorOf(button))return false;
+        auto *bar=strip(pane);
+        if(!bar || !bar->isVisible() || !bar->isEnabled())return false;
+        auto *owner=controller(bar);
+        if(!owner)return false;
+        using MacNativeActiveTimeline::pointerAt;
+        const auto ui=pointerAt(quintptr(owner)+0x30);
+        return ui && pointerAt(ui+0x50)==quintptr(button);
     }
     virtual bool select(QObject *tab,int index) const {
         return QMetaObject::invokeMethod(tab,"MenuChanged",Qt::DirectConnection,Q_ARG(int,index));
