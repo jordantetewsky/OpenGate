@@ -106,6 +106,15 @@ int main(int argc,char **argv){
  main.show();settle();
  QWidget projectStrip(&main);projectStrip.setObjectName("UiProjectsMainBarImp");
  projectStrip.setGeometry(0,page->mapTo(&main,QPoint()).y(),100,32);projectStrip.show();
+ if(restart && qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT")) {
+    auto *project=new QPushButton("Active project",&projectStrip);
+    project->setObjectName("btnProjectsMainBarProjectList");
+    project->show();
+    auto *cut=new QWidget(pageStack);
+    cut->setObjectName("WStackPage_FirstCut");
+    pageStack->addWidget(cut);
+    pageStack->setCurrentWidget(cut);
+ }
  {
 #ifdef OPENGATE_TEST_PRODUCTION_BOOTSTRAP
  ManagedBootstrapFixture bootstrap(app.arguments().last());
@@ -125,7 +134,8 @@ int main(int argc,char **argv){
  if(restart && qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT")) {
   auto key=footer->findChild<QAbstractButton *>("openGatePage_edit");
   auto toggle=showPage->findChild<QAction *>("openGateShowEditPage");
-  check(key && key->isHidden() && toggle && !toggle->isChecked() && binding->active() &&
+  check(pageStack->currentWidget()==page && key && key->isChecked() && key->isHidden() &&
+        toggle && !toggle->isChecked() && binding->active() &&
         edit->isHidden() && !showEdit->isChecked(),
         "fresh process applies the restored native Edit choice and saved OpenGate choice independently");
   return failures?1:0;
@@ -428,6 +438,14 @@ int main(int argc,char **argv){
   toggle->trigger();settle();
   if(showEdit->isChecked()){showEdit->trigger();settle();}
   check(edit->isHidden() && key->isHidden() && binding->active(),"both hidden before restart");
+  auto *project=new QPushButton("Active project",&projectStrip);
+  project->setObjectName("btnProjectsMainBarProjectList");
+  project->show();
+  settle();
+  QFile destinationFile(files.filePath("LastWorkspacePage.json"));
+  check(destinationFile.open(QIODevice::ReadOnly) &&
+        QJsonDocument::fromJson(destinationFile.readAll()).object()["page"]=="edit",
+        "save the working Edit destination before a native Cut startup");
   QProcess child;
   child.setProgram(app.applicationFilePath());
   child.setArguments({"--restart-check"});

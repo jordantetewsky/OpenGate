@@ -45,13 +45,14 @@ public:
     std::function<QList<QWidget *>()> surfaceHosts;
     void shutdown() {
         if(stopped)return;
+        lastPage.shutdown();
         editEntry.detach();
         stopped=true;timer.stop();qApp->removeEventFilter(this);nativeLease.release();
         for(auto view:views)if(view)delete view;views.clear();
         if(nativeFooter){QScopedValueRollback<bool> guard(applyingPlacement,true);nativeFooter->setVisible(nativeVisibility?nativeVisibility->isChecked():shown);}
     }
     void abandonForQuit() {
-        lastPage.checkpoint();
+        lastPage.shutdown();
         editEntry.abandonForQuit();
         stopped=true; timer.stop(); qApp->removeEventFilter(this); nativeLease.abandonForQuit();
         changed={}; geometryChanged={}; placementChanged={};
@@ -89,7 +90,7 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
-        if(type==QEvent::MouseButtonPress || type==QEvent::KeyPress)lastPage.userInput();
+        lastPage.navigationEvent(object,event);
         editEntry.menuChanged(object,type);
         if(type==QEvent::Show || type==QEvent::Hide || type==QEvent::Resize || type==QEvent::LayoutRequest) {
             auto widget=qobject_cast<QWidget *>(object);
@@ -105,7 +106,7 @@ protected:
     }
 private:
     void schedule(){if(!stopped && !timer.isActive())timer.start();}
-    LastWorkspacePage lastPage{this};
+    LastWorkspacePage lastPage{this,editEntry};
     void publish(){if(state.contains("hidden") && state["hidden"].toBool()==!shown)return;state["hidden"]=!shown;if(changed)changed();}
     void defer(std::function<void()> operation) {
         auto wait=new QTimer(this);wait->setSingleShot(true);auto attempts=std::make_shared<int>(0);

@@ -3,8 +3,11 @@
 #include "pagecontext.h"
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
+#include "pairededitentry.h"
+#include "diagnostics.h"
 #include <QAbstractButton>
-#include <QDialog>
+#include <QtCore/qscopeguard.h>
+#include <utility>
 #include <QTimer>
 
 namespace Unbound {
@@ -12,7 +15,7 @@ namespace Unbound {
 // A native project can briefly expose a default page while it loads.
 class LastWorkspacePage : public QObject {
 public:
-    explicit LastWorkspacePage(QObject *parent):QObject(parent) {
+    LastWorkspacePage(QObject *parent,PairedEditEntry &entry):QObject(parent),editEntry(entry) {
         const auto workspace=qEnvironmentVariable("UNBOUND_WORKSPACE_FILE");
         path=workspace.isEmpty()?settingsProfilePath("LastWorkspacePage.json"):
             QFileInfo(workspace).dir().filePath("LastWorkspacePage.json");
@@ -21,52 +24,124 @@ public:
             saved=QJsonDocument::fromJson(file.readAll()).object()["page"].toString();
         if(workspacePageLabel(saved).isEmpty())saved.clear();
         settle.setSingleShot(true);
-        settle.setInterval(250);
+        settle.setInterval(0);
         connect(&settle,&QTimer::timeout,this,[this]{restore();});
     }
     void observe(QWidget *root,QWidget *footer) {
-        if(!root || !footer)return;
+        if(!root || !footer || stopped)return;
         main=root;
         buttons=footer;
         const auto page=currentWorkspacePage(root);
         if(page.isEmpty())return;
         if(!ready) {
-            auto *project=root->findChild<QAbstractButton *>("btnProjectsMainBarProjectList");
-            if(!project || !project->isVisible() || project->text().trimmed().isEmpty())return;
+            if(!projectReady())return;
             ready=true;
+            // Older installations have a working Edit layout but no page file.
+            if(saved.isEmpty() && page!="edit" && editEntry.managed && editEntry.managed()) {
+                saved="edit";
+                migrating=true;
+            }
+            logEvent("workspace.page.startup",{{"initial",page},{"saved",saved}});
         }
-        if(page==observed)return;
+        if(page==observed) {
+            if(!restored && !settle.isActive())queueRestore();
+            return;
+        }
         observed=page;
-        if(!saved.isEmpty() && !restored)settle.start();
-        else checkpoint();
+        if(!saved.isEmpty() && !restored)queueRestore();
+        else {
+            restored=true;
+            checkpoint();
+        }
     }
-    void userInput() {
-        if(!ready || restored)return;
+    void navigationEvent(QObject *object,QEvent *event) {
+        if(stopped || restored || !main)return;
+        const auto type=event->type();
+        if(type==QEvent::Show && object->objectName().startsWith("WStackPage_")) {
+            observe(main,buttons);
+            return;
+        }
+        if(type==QEvent::Paint && !ready && object->objectName()=="btnProjectsMainBarProjectList") {
+            if(projectReady() && !settle.isActive())settle.start();
+            return;
+        }
+        if(type==QEvent::Hide && ready && object->isWidgetType() && static_cast<QWidget *>(object)->isWindow()) {
+            if(!settle.isActive())settle.start();
+            return;
+        }
+        if(!ready || (type!=QEvent::MouseButtonPress && type!=QEvent::KeyPress))return;
+        auto *widget=qobject_cast<QWidget *>(object);
+        if(!widget || widget->window()!=main->window())return;
+        if(type==QEvent::MouseButtonPress && !buttons->isAncestorOf(widget))return;
         settle.stop();
+        resumePaint();
         restored=true;
-        checkpoint();
+        // The native click can change pages after the event filter returns.
+        QTimer::singleShot(0,this,[this]{observe(main,buttons);checkpoint();});
     }
-    void checkpoint() {
-        if(!ready || observed.isEmpty() || observed==saved || settle.isActive())return;
-        if(QDir().mkpath(QFileInfo(path).absolutePath()) && AtomicJsonFile::write(path,{{"page",observed}}))
-            saved=observed;
+    void shutdown() {
+        checkpoint();
+        stopped=true;
+        settle.stop();
+        resumePaint();
     }
 private:
+    PairedEditEntry &editEntry;
+    bool projectReady() const {
+        for(auto *project:main->findChildren<QAbstractButton *>("btnProjectsMainBarProjectList"))
+            if(project->isVisible() && !project->text().trimmed().isEmpty())return true;
+        return false;
+    }
+    void checkpoint() {
+        if(!ready || !restored || observed.isEmpty() || (observed==saved && !migrating))return;
+        if(QDir().mkpath(QFileInfo(path).absolutePath()) && AtomicJsonFile::write(path,{{"page",observed}})) {
+            saved=observed;
+            migrating=false;
+        }
+    }
     QPointer<QWidget> main,buttons;
+    QPointer<QWidget> deferredPage;
     QString path,saved,observed;
-    bool ready=false,restored=false;
+    bool ready=false,restored=false,stopped=false,migrating=false;
     QTimer settle;
+    void resumePaint() {
+        if(auto *page=std::exchange(deferredPage,nullptr).data())page->setUpdatesEnabled(true);
+    }
+    void queueRestore() {
+        if(saved!=observed && observed=="cut" && !deferredPage &&
+           !QApplication::activeModalWidget() && !QApplication::activePopupWidget()) {
+            auto *page=main->findChild<QWidget *>("WStackPage_FirstCut");
+            if(page && page->isVisible() && page->updatesEnabled()) {
+                deferredPage=page;
+                page->setUpdatesEnabled(false);
+            }
+        }
+        settle.start();
+    }
     void restore() {
-        if(!main || !buttons || QApplication::activeModalWidget() || QApplication::activePopupWidget())return;
-        if(currentWorkspacePage(main)!=observed)return;
-        restored=true;
-        if(saved==observed)return;
+        const auto finish=qScopeGuard([this]{resumePaint();});
+        if(stopped || !main || !buttons || QApplication::activeModalWidget() || QApplication::activePopupWidget())return;
+        if(!ready || currentWorkspacePage(main)!=observed) {
+            observe(main,buttons);
+            return;
+        }
+        if(saved==observed) {
+            restored=true;
+            checkpoint();
+            return;
+        }
         static const QHash<QString,QString> names{
             {"media","buttonBrowsePanel"},{"cut","buttonFirstCutPanel"},{"edit","buttonConformPanel"},
             {"fusion","buttonFusionPanel"},{"color","buttonColorPanel"},{"fairlight","buttonAudioPanel"},
             {"photo","buttonPhotoPanel"},{"deliver","buttonDeliverPanel"}};
         auto *button=buttons->findChild<QAbstractButton *>(names.value(saved));
-        if(button && button->isEnabled())button->click();
+        if(!button || !button->isEnabled())return;
+        const bool managed=saved=="edit" && editEntry.managed && editEntry.managed();
+        if(managed && !editEntry.available())return;
+        restored=true;
+        logEvent("workspace.page.restore",{{"from",observed},{"target",saved},{"managed",managed}});
+        if(managed)editEntry.enter();
+        else button->click();
     }
 };
 }
