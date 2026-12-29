@@ -3,6 +3,7 @@
 #include "nativemarkeridentity.h"
 #include "../../core/timelineclipselection.h"
 #include "../../core/markerpaintlayer.h"
+#include "../../core/markerframeaxis.h"
 #include <utility>
 
 namespace Unbound {
@@ -11,6 +12,10 @@ namespace Unbound {
 class NativeRulerDragPaint {
 public:
     ~NativeRulerDragPaint() {restore();}
+    static int pixelOffset(const MarkerFrameAxis &axis,qint64 steps) {
+        if(!axis.valid || axis.step<=0 || !std::isfinite(axis.step))return 0;
+        return qRound(qBound<qreal>(-INT_MAX,steps*axis.step,INT_MAX));
+    }
     void suppress(QGraphicsScene *scene,const QSet<qint64> &frames) {
         if(!scene || !hidden.isEmpty())return;
         for(auto *item:scene->items()) {

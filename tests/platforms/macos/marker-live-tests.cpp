@@ -202,7 +202,14 @@ static void mixedDragPaint(MarkerPaintStore &store) {
     paint.hide(native);
     assert(native->isVisible() && scene.items().contains(native));
     auto moving=original;
-    NativeRulerDragPaint::project(moving,{100},180,false);
+    MarkerFrameAxis axis;
+    axis.observe(100,30,101,100);
+    assert(NativeRulerDragPaint::pixelOffset(axis,180)==180);
+    assert(NativeRulerDragPaint::pixelOffset(axis,-12)==-12);
+    NativeRulerDragPaint::project(moving,{100},NativeRulerDragPaint::pixelOffset(axis,180),false);
+    axis.observe(100,30,101,50);
+    assert(NativeRulerDragPaint::pixelOffset(axis,180)==90);
+    assert(NativeRulerDragPaint::pixelOffset({},180)==0);
     assert(moving.markers.size()==2 && moving.markers.last()==original.markers.last());
     const auto moved=draw(moving);
     assert(moved.pixelColor(75,8)==Qt::black && moved.pixelColor(75,90)==Qt::black);
