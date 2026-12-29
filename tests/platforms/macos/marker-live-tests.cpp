@@ -297,14 +297,25 @@ int main(int argc,char **argv) {
         assert(!initial.playhead.contains(view.mapFromScene(81,150)));
         assert(!NativeEditTiming::playhead(&view));
         layer.present(initial);
+        const auto mapping=projection.mapping();
         cursor->moveBy(30,0);
         const auto next=projection.playhead(scene.items());
-        assert(!projection.updatePlayhead(layer,view.viewport()->rect()));
-        assert(projection.updatePlayhead(layer,initial.playhead+next));
+        assert(!projection.updatePlayhead(layer,view.viewport()->rect(),mapping));
+        assert(projection.updatePlayhead(layer,initial.playhead+next,mapping));
         assert(layer.current().playhead==next);
+        // A narrow repaint can arrive before the rest of a pan. The cursor
+        // strips alone cannot establish that the timeline is stationary.
+        view.setSceneRect(0,0,1600,420);
+        view.horizontalScrollBar()->setValue(40);
+        const auto panned=projection.playhead(scene.items());
+        assert(!panned.isEmpty() && panned!=next);
+        assert(!projection.updatePlayhead(layer,next+panned,mapping));
+        assert(layer.current().playhead==next);
+        layer.present(projection.collect("timeline"));
+        assert(layer.current().playhead==panned);
         cursor->hide();
         assert(projection.playhead(scene.items()).isEmpty());
-        assert(projection.updatePlayhead(layer,next));
+        assert(projection.updatePlayhead(layer,panned,projection.mapping()));
         assert(layer.current().playhead.isEmpty());
     }
     const MarkerAnchor anchor{"timeline",{},922};
