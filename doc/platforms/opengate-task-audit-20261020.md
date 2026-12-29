@@ -1,3 +1,43 @@
+## December 28 local candidate be21d9ca
+
+Built on integration/dec28-source-transfer with standard startup and input
+customization enabled. The universal bundle is in
+build/macos/candidates/be21d9ca/Unbound.dvcp.bundle. Bootstrap and strict
+signature checks passed for the loader and widget on arm64 and x86_64.
+Widget SHA-256 035bea88cb0503ddada0313e582bb1349a4d079185f71193e0e7320fbdc44faa.
+The running installation is 864a0e6a.
+
+The recording's input log showed tab presses, movement and releases.
+TimelineTabDrag now admits a lone tab at its own pane edge. NativeTimelineTabs
+uses the existing Add View button, retains the original scene and places it
+on the chosen side. Resolve supplies the second pane. The coordinator retries
+pending transfers for up to 1.5 seconds. The Media Pool double-click path
+checks the current tab against the scene and uses the verified native title
+only on a match. A mismatched tab binding still needs live investigation.
+The fixture simulates the add button, title and sequence. It checks Escape,
+the first right-edge drop, unchanged scene, title correction and rejection of
+a wrong owner. See opengate-timeline-stack-acceptance.md for live checks.
+
+MarkerBoxScale now uses a 120 by 26 preview or the authored size. The old
+proportional font and control resizing path was removed. MarkerBoxSession
+staggers compact previews. Explicit expansion and resizing hold through zoom
+for the session. RulerMarkerPersistence matches an inverse deletion with a
+changed native swatch only on restored custom paints. The tests passed for
+marker boxes, repeated gradient Undo and Redo, live marker fixtures, marker
+paint, timeline stack, tab scrolling and timeline follow-up. Shared code was
+tested on macOS. Windows remains unchecked.
+
+The clean 57-test hidden receipt is in
+build/macos/verification/be21d9caa2-hidden-20261229T044358Z/receipt.json.
+Paired Edit first-open and restart passed separately. Native entry items
+1–3 and 5 use first-open, workspace Save/Update, Original UI and footer
+visibility across restart. Items 4 and 6–10 use the native entry flow,
+title drag, vacancy reclaim, bands, flat Panels, navigation, maximize,
+timeline overflow and docking fixtures. Items 11–12 use page restoration
+and the restart child process. Native entry logged QPainter warnings.
+Live pointer input, viewer routing, GPU playback, workspace return,
+remapped keys, marker history and Relay/Deliver remain open.
+
 ## December 28 local installation of 864a0e6a
 
 The macOS 0.0.3 tester preview 864a0e6-pkgcb40ba5 passed package verification
