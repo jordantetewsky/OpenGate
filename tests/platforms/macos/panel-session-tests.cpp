@@ -33,6 +33,15 @@ static void settle()
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
+static void prepareManagedPanelFixture()
+{
+    // These partial pages exercise floating panels and bulk undock. Their
+    // controls are available only in a movable workspace.
+    QFile file(qEnvironmentVariable("UNBOUND_WORKSPACE_FILE"));
+    if(file.exists())return;
+    if(file.open(QIODevice::WriteOnly))
+        file.write("{\"version\":1,\"page\":\"edit\",\"layout_mode\":\"managed\"}");
+}
 static void settleFor(int milliseconds)
 {
     QElapsedTimer timer; timer.start();
@@ -482,7 +491,7 @@ int main(int argc, char **argv)
             {"floating", true}, {"hidden", false}, {"x", 80}, {"y", 90}, {"width", 480}, {"height", 320}}}}}};
         check(presetStore.create("Source layout", sourceArrangement, presetId).isEmpty(), "prepare restore fixture");
         {
-        prepareNativeFixture();PanelControls controls;
+        prepareManagedPanelFixture();PanelControls controls;
         controls.show(); settle();
         controls.resize(300, 240); settle();
         auto optionsScroll = controls.findChild<QScrollArea *>(QStringLiteral("panelOptionsScroll"));
@@ -537,6 +546,7 @@ int main(int argc, char **argv)
         sourceMenu->show(); settle();
         auto dockCommand = sourceMenu->findChild<QAction *>("unboundDockPanel");
         check(dockCommand && dockCommand->text() == "Undock Panel", "native menu reflects docked panel state");
+        if(!dockCommand)return 1;
         check(sourceMenu->actions().contains(nativeOption), "native viewer menu items preserved");
         sourceMenu->hide(); dockCommand->trigger(); settle(); settle();
         check(sourceDock->isEnabled() && !sourceUndock->isEnabled(), "native menu uses the same undock operation and controls state");
@@ -556,12 +566,12 @@ int main(int argc, char **argv)
         check(sourceDock->isEnabled() && expandSource->text() == "Restore Size", "expand temporarily detaches docked panel");
         Unbound::WorkspaceSettings duringExpanded;
         check(!duringExpanded.data["panels"].toObject()["widgetEditSourcePlayer"].toObject()["floating"].toBool(), "temporary expansion does not persist as undocked");
-        expandSource->click(); settle();
+        expandSource->click(); settleFor(160);
         check(source->parentWidget() == stack && !sourceDock->isEnabled(), "restore expansion returns docked panel to original slot");
         sourceUndock->click(); settle();
         const QRect beforeExpand = source->window()->geometry();
         expandSource->click(); settleFor(160);
-        expandSource->click(); settle();
+        expandSource->click(); settleFor(160);
         check(source->window()->geometry() == beforeExpand && sourceDock->isEnabled(), "floating expansion restores exact original geometry");
         sourceDock->click(); settle();
         expandSource->click(); settleFor(160);
@@ -578,9 +588,14 @@ int main(int argc, char **argv)
         check(expandSource->isEnabled(), "group members allow reversible individual expansion");
         auto groupedHost = source->window(); const auto groupedGeometry = groupedHost->geometry();
         expandSource->click(); settleFor(160);
-        check(source->window() != groupedHost && expandSource->text() == "Restore Size", "grouped source borrows a temporary native host");
+        auto *overlay=groupedHost->findChild<QWidget *>("openGateExpandedPanel");
+        check(overlay && overlay->isVisible() && overlay->isAncestorOf(source) &&
+              source->window()==groupedHost && expandSource->text()=="Restore Size",
+              "grouped source expands inside the retained host");
         expandSource->click(); settleFor(200);
-        check(source->window() == groupedHost && groupedHost->geometry() == groupedGeometry, "grouped source expansion returns to its original group geometry");
+        check(source->window()==groupedHost && groupedHost->geometry()==groupedGeometry &&
+              overlay && !overlay->isVisible() && !overlay->isAncestorOf(source),
+              "grouped source expansion returns to its original group geometry");
         const auto priorPointer = QCursor::pos();
         QCursor::setPos(source->mapToGlobal(QPoint(source->width() / 2, source->height() / 2)));
         QKeyEvent maximizeOverride(QEvent::ShortcutOverride, Qt::Key_QuoteLeft, Qt::NoModifier);
@@ -588,7 +603,9 @@ int main(int argc, char **argv)
         check(maximizeOverride.isAccepted(), "hovered panel reserves backtick before competing native shortcuts");
         QKeyEvent maximizeKey(QEvent::KeyPress, Qt::Key_QuoteLeft, Qt::NoModifier);
         QApplication::sendEvent(source, &maximizeKey); settleFor(160);
-        check(expandSource->text() == "Restore Size" && source->window()->property("unboundExpanded").toBool(), "backtick expands hovered grouped panel with temporary foreground priority");
+        check(expandSource->text()=="Restore Size" && overlay && overlay->isVisible() &&
+              overlay->isAncestorOf(source) && overlay->property("unboundExpanded").toBool(),
+              "backtick expands hovered grouped panel with temporary foreground priority");
         QCursor::setPos(controls.mapToGlobal(QPoint(10, 10)));
         QApplication::sendEvent(&controls, &maximizeKey); settleFor(180);
         check(source->window() == groupedHost && expandSource->text() == "Expand", "second backtick restores same panel even after pointer leaves");
@@ -630,7 +647,11 @@ int main(int argc, char **argv)
         }
         check(attachmentPreview && attachmentPreview->isVisible() && dockTarget && dockTarget->isVisible() && dockTarget->width() >= 120,
             "panel attachment labels the selected region and previews the proposed split");
-        const QPoint hover = targetProgram->frameGeometry().center() + QPoint(-65, -45);
+        const QPoint neutral=targetProgram->frameGeometry().center()+QPoint(-65,-45);
+        QMouseEvent neutralMove(QEvent::MouseMove,QPointF(),QPointF(neutral),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(draggedSource,&neutralMove);
+        check(!attachmentPreview || !attachmentPreview->isVisible(),"neutral content clears the previous edge preview");
+        const QPoint hover = targetProgram->frameGeometry().center();
         QMouseEvent hoverMove(QEvent::MouseMove, QPointF(), QPointF(hover), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(draggedSource, &hoverMove); settleFor(230);
         auto compass = draggedSource->findChild<QWidget *>("unboundDockCompass");
@@ -858,7 +879,7 @@ int main(int argc, char **argv)
             return count;
         };
         {
-            prepareNativeFixture();PanelControls controls; controls.show(); settle();
+            prepareManagedPanelFixture();PanelControls controls; controls.show(); settle();
             controls.findChild<QPushButton *>("bulk_5")->click();
             check(exportRequests == 1, "Quick Export opens the native action without directly rendering");
             exportAction->setEnabled(false);
