@@ -1,3 +1,27 @@
+## December 29 marker pan diagnostic candidate
+
+The clean universal macOS candidate is local at
+build/macos/candidates/7fa55689/Unbound.dvcp.bundle. Bootstrap, strict
+signature checks and both architecture checks passed. No install or
+publication. The previous installed build remains in place.
+
+The Edit marker fixture reproduced a 40-pixel horizontal scroll with
+damage confined to the old and new cursor strips. The cursor shortcut
+accepted that pan before 6aa8dcbe. Both pane paths now use the last full
+projection's view mapping to reject that shortcut. The fixture passed
+after the change and still exercises ordinary cursor motion.
+
+The per-pane probe logs marker.paint.pan to events.jsonl during motion
+with open annotations. It records surface coordinates, projected and
+current cursor, mask geometry and accumulated paint regions. Geometry
+is sampled at the end of each burst. Region lists are limited to twelve
+rectangles with the total count retained. No note content or screenshots
+are captured. The pane test read the log and verified a cursor crossing,
+the box cutout and a delivered box paint. Marker live, pane, preview and
+timeline stack fixtures passed. Item 10 has fixture evidence for these
+paths. The original gray strip, live rendering and item 12 acceptance
+remain open. The earlier entry evidence below covers the listed builds.
+
 ## December 29 annotation stacking candidate
 
 The clean 064311f7 universal macOS build is in
