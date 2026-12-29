@@ -1,3 +1,29 @@
+## December 28 corrected local installation 2a3b9d85
+
+The first package used OPENGATE_DEVELOPMENT_ENTRY=1. Resolve PID 53851
+loaded the widget probe but the development guard prevented ControlService
+from starting. The first install transaction
+5ECB5ACF-66B6-4437-BEA8-50D60DE62403 preserved the working 56a61960 copy.
+
+Rebuilt the same production source at 2a3b9d85 with ordinary startup enabled.
+The corrected universal bundle is in build/macos/candidates/2a3b9d85-normal.
+The package under build/macos/candidates/0.0.3-prototype-2a3b9d8-pkga078376
+has SHA-256 `517cf44d570cc4b1938dd4c3f44f566049bce28f00821311c8e9c6fa75b65a39`.
+The installed widget SHA-256 is
+`54df5c71a9b9c0f18e1975d04b9dd34e113eb4464e03299d2b772b4d6d079a4c`.
+The bootstrap checks and strict app, loader and widget signatures passed.
+Transaction 32F05B61-6C87-46E8-84F1-FDA1FB74A438 verified all 86 installed
+files, all 86 checkpoint files and 31 unchanged settings files before launch.
+The immediate checkpoint contains the development build. The earlier
+transaction retains 56a61960.
+
+Resolve Studio 21.1.1 PID 54803 reported helper.start and controls.ready
+for 2a3b9d85 on ordinary launch. The OpenGate UI menu, native keyboard
+menu, command discovery and workflow bridge reported attachment. The 57
+hidden checks below apply to the matching production source. Actual shortcut
+execution, submenu use, wheel placement and the full live workflow remain
+open. No merge, push or publication occurred.
+
 ## December 28 marker placement and workspace candidate 2a3b9d85
 
 The installed 56a61960 session logged a Cream fallback for Pastel Gradient
