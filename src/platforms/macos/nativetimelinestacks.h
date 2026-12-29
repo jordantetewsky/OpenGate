@@ -120,11 +120,13 @@ private:
     QPointer<QSplitter> pending;
     bool queued=false,removedPane=false;
     bool capacityQueued=false;
+    QPointer<QWidget> editPage;
     std::optional<Qt::Orientation> requested;
     void refreshCapacity() {
         auto *main=resolveMainWindow();
-        auto *page=main?main->findChild<QWidget *>("WStackPage_Conform"):nullptr;
-        capacity.update(layout.owner(),page);
+        if(!editPage || !main || !main->isAncestorOf(editPage))
+            editPage=main?main->findChild<QWidget *>("WStackPage_Conform"):nullptr;
+        capacity.update(layout.owner(),editPage);
     }
     void prepare(QMenu &menu) {
         auto *owner=layout.owner();

@@ -267,6 +267,12 @@ void checkManagedCapacity() {
     root.setFixedHeight(480);
     capacity.update(&root,&page);
     assert(add.isEnabled());
+    root.setFixedHeight(210);
+    capacity.update(&root,&page);
+    assert(!add.isEnabled());
+    root.setFixedHeight(480);
+    capacity.update(&root,&page);
+    assert(add.isEnabled());
     root.setEnabled(false);
     capacity.update(&root,&page);
     root.setEnabled(true);
