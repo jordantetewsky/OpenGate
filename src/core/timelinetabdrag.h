@@ -124,7 +124,7 @@ protected:
                         if(viewerAt && loadSource && viewerAt(at)==anchor)loadSource(pressed,match);
                     } else if(edge==DropPlacement::None) {
                         if(!canTransfer || !outside(at) || (viewerAt && viewerAt(at)))return;
-                        if(!shared)layout.detach(moving,at);
+                        if(!shared && layout.canDetach(moving))layout.detach(moving,at);
                         else if(detachTab)detachTab(pressed,match,at);
                     } else if(anchor && layout.indexOf(anchor)>=0) {
                         if(edge==DropPlacement::Tab && merge)merge(pressed,match,anchor,slot);

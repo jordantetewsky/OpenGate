@@ -8,7 +8,7 @@
 #include "../../core/timelinetabdrag.h"
 #include "../../core/nativeeditmenutarget.h"
 #include <QAbstractButton>
-#include <QActionGroup>
+#include "../../core/timelinelayoutmenu.h"
 #include <QGraphicsView>
 #include <utility>
 
@@ -44,9 +44,10 @@ public:
             if(tabs.busy())schedule(false);
         };
         drag.detachTab=[this](QTabBar *bar,int index,QPoint at){
-            tabs.split(bar,index,nullptr,DropPlacement::None,at);
+            tabs.floatTab(bar,index,at);
             if(tabs.busy())schedule(false);
         };
+        menus.changed=[this]{schedule(false);};
         deadline.setSingleShot(true);
         connect(&deadline,&QTimer::timeout,this,[this]{tabs.expire();});
         retry.setSingleShot(true);
@@ -85,8 +86,15 @@ protected:
             });
         }
         if(type==QEvent::Show && object->isWidgetType()) {
-            if(auto *menu=qobject_cast<QMenu *>(object);menu && nativeTimelineOptionsMenu(menu))
-                prepare(*menu);
+            if(auto *menu=qobject_cast<QMenu *>(object)) {
+                if(nativeTimelineOptionsMenu(menu)) {
+                    refreshCapacity();
+                    menus.prepare(*menu);
+                } else if(menu->objectName()=="openGateShowPanel" ||
+                          menu->findChild<QAction *>("openGatePanelToggle_frameConformTimelines",Qt::FindDirectChildrenOnly)) {
+                    menus.preparePanels(*menu);
+                }
+            }
         }
         if(type!=QEvent::Show && type!=QEvent::ChildRemoved && type!=QEvent::ChildAdded)return false;
         if(type!=QEvent::Show && object==layout.owner() && static_cast<QChildEvent *>(event)->child()->isWidgetType()) {
@@ -121,46 +129,12 @@ private:
     bool queued=false,removedPane=false;
     bool capacityQueued=false;
     QPointer<QWidget> editPage;
-    std::optional<Qt::Orientation> requested;
+    TimelineLayoutMenu menus{layout};
     void refreshCapacity() {
         auto *main=resolveMainWindow();
         if(!editPage || !main || !main->isAncestorOf(editPage))
             editPage=main?main->findChild<QWidget *>("WStackPage_Conform"):nullptr;
         capacity.update(layout.owner(),editPage);
-    }
-    void prepare(QMenu &menu) {
-        auto *owner=layout.owner();
-        if(!owner || !owner->isVisible())return;
-        refreshCapacity();
-        auto *add=owner->findChild<QAbstractButton *>("btnAddNewTimelineView");
-        auto *choice=menu.findChild<QMenu *>("openGateTimelineArrangement",Qt::FindDirectChildrenOnly);
-        if(!choice) {
-            choice=menu.addMenu("Timeline Layout");
-            choice->setObjectName("openGateTimelineArrangement");
-            choice->setProperty("unboundOwnMenu",true);
-            auto *group=new QActionGroup(choice);
-            for(const auto orientation:{Qt::Vertical,Qt::Horizontal}) {
-                auto *action=choice->addAction(orientation==Qt::Vertical?"Stacked":"Side by Side");
-                action->setCheckable(true);
-                group->addAction(action);
-                connect(action,&QAction::triggered,this,[this,orientation]{
-                    auto *splitter=layout.owner();
-                    if(!splitter || !splitter->isVisible())return;
-                    if(splitter->count()>1) {
-                        layout.orient(orientation);
-                        return;
-                    }
-                    auto *button=splitter->findChild<QAbstractButton *>("btnAddNewTimelineView");
-                    if(!button || !button->isVisible() || !button->isEnabled())return;
-                    requested=orientation;
-                    button->click();
-                    schedule(false);
-                });
-            }
-        }
-        choice->menuAction()->setEnabled(owner->count()>1 || (add && add->isVisible() && add->isEnabled()));
-        choice->actions()[0]->setChecked(owner->count()>1 && owner->orientation()==Qt::Vertical);
-        choice->actions()[1]->setChecked(owner->count()>1 && owner->orientation()==Qt::Horizontal);
     }
     void attach(QSplitter *splitter) {
         if(!splitter)return;
@@ -183,14 +157,10 @@ private:
             layout.attach(pending,project);
             refreshCapacity();
             layout.settle(removed && sameOwner);
-            if(requested && pending->count()>1) {
-                layout.orient(*requested);
-                requested.reset();
-            }
-            if(removed || !sameOwner)requested.reset();
+            menus.settle(removed || !sameOwner);
             const bool advanced=tabs.settle();
             if(advanced)schedule(false);
-            if(!removed && !requested && !tabs.busy())tabs.restore();
+            if(!removed && !menus.waiting() && !tabs.busy())tabs.restore();
             if(tabs.busy()) {
                 switching.cancel();
                 if(!deadline.isActive())deadline.start(1500);

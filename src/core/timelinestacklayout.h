@@ -54,12 +54,27 @@ public:
     QWidget *paneAt(int index) const {return splitter?floats.pane(splitter->widget(index)):nullptr;}
     int indexOf(QWidget *pane) const {return splitter?splitter->indexOf(floats.slot(pane)):-1;}
     bool floating(QWidget *pane) const {return floats.slot(pane)!=pane;}
-    bool detach(QWidget *pane,QPoint at) {
+    bool hasFloats() const {return floats.active();}
+    bool canDetach(QWidget *pane) const {
         if(!splitter || !pane || indexOf(pane)<0 || !pane->isVisible())return false;
+        if(floating(pane))return true;
+        for(int i=0;i<splitter->count();++i) {
+            auto *other=splitter->widget(i);
+            if(other!=pane && other->isVisible() && !floating(paneAt(i)))return true;
+        }
+        return false;
+    }
+    bool detach(QWidget *pane,QPoint at) {
+        if(!canDetach(pane))return false;
         const auto size=pane->size().expandedTo(QSize(420,260));
         return floats.detach(splitter,pane,QRect(at-QPoint(60,16),size));
     }
     bool dock(QWidget *pane) {return floats.dock(pane);}
+    void dockAll() {
+        if(!floats.active())return;
+        suspendFloats();
+        remember();
+    }
     void suspendFloats() {
         if(!floats.active())return;
         QScopedValueRollback<bool> guard(transferring,true);
@@ -132,6 +147,16 @@ public:
     void settle(bool removed) {
         if(removed) {
             waiting=false;
+            // Closing the last docked pane must leave a usable main view.
+            if(floats.active()) {
+                QWidget *fallback=nullptr;
+                for(int i=0;i<splitter->count();++i) {
+                    auto *pane=paneAt(i);
+                    if(floating(pane))fallback=pane;
+                    else if(pane->isVisible()){fallback=nullptr;break;}
+                }
+                if(fallback)dock(fallback);
+            }
             remember();
         } else if(waiting) {
             waiting=!restore();
@@ -196,7 +221,8 @@ public:
         if(splitter->orientation()!=orientation)splitter->setOrientation(orientation);
         for(int i=0;i<order.size();++i)if(splitter->widget(i)!=order[i])splitter->insertWidget(i,order[i]);
         splitter->setSizes(sizes);
-        for(auto *pane:order)if(windows.contains(pane))floats.detach(splitter,pane,windows.value(pane));
+        for(auto *pane:order)if(windows.contains(pane) && canDetach(pane))
+            floats.detach(splitter,pane,windows.value(pane));
         return true;
     }
     void flush() {

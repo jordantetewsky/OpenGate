@@ -8,6 +8,7 @@
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "timelineplayheadfixture.h"
 #include "../../../src/core/timelineattachedpresentation.h"
+#include "../../../src/core/timelinelayoutmenu.h"
 #include <QApplication>
 #include <QGraphicsView>
 #include <QPushButton>
@@ -340,8 +341,10 @@ void checkManagedCapacity() {
 void checkFirstSplit() {
     QTemporaryDir dir;
     TestTabs access;
-    QSplitter root(Qt::Vertical);
-    root.setAttribute(Qt::WA_DontShowOnScreen);
+    QWidget window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1000,500);
+    QSplitter root(Qt::Vertical,&window);
     root.resize(1000,500);
     Pane a(root,access.sequenceId);
     auto *tab=new QObject(&a.bar);
@@ -350,7 +353,7 @@ void checkFirstSplit() {
     a.setProperty("title","Timeline 4");
     QPushButton add(&a);
     add.setObjectName("btnAddNewTimelineView");
-    root.show();
+    window.show();
     QApplication::processEvents();
     TimelineStackLayout layout([&](QWidget *pane){return access.identity(pane);},dir.path());
     layout.attach(&root,access.projectId);
@@ -380,6 +383,42 @@ void checkFirstSplit() {
     assert(second && tabs.busy());
     assert(tabs.settle() && root.orientation()==Qt::Horizontal && root.widget(1)==&a);
     assert(!tabs.busy() && a.bar.count()==1 && a.view.scene()==&a.scene);
+    second.reset();
+    QApplication::processEvents();
+    const auto outside=root.mapToGlobal({root.width()+100,100});
+    dragger.detachTab=[&](QTabBar *bar,int index,QPoint at){tabs.floatTab(bar,index,at);};
+    add.setEnabled(false);
+    drag(a,outside);
+    assert(!tabs.busy() && !layout.floating(&a) && a.isVisible());
+    add.setEnabled(true);
+    drag(a,outside);
+    assert(tabs.busy() && second && !layout.floating(&a));
+    QApplication::processEvents();
+    assert(tabs.settle() && layout.floating(&a) && second->isVisible());
+    assert(a.view.scene()==&a.scene && second->uid.isNull());
+    TimelineLayoutMenu menu(layout);
+    QMenu options;
+    menu.prepare(options);
+    auto *recover=options.findChild<QAction *>("openGateReturnTimelines");
+    assert(recover && recover->isEnabled());
+    recover->trigger();
+    assert(!layout.floating(&a) && a.isVisible() && second->isVisible());
+    second->uid=QUuid::createUuid();
+    drag(a,outside);
+    assert(layout.floating(&a) && !layout.detach(second.get(),outside));
+    QMenu panels;
+    panels.setObjectName("openGateShowPanel");
+    panels.addAction("Timeline")->setObjectName("openGateShowPanel_frameConformTimelines");
+    menu.preparePanels(panels);
+    menu.preparePanels(panels);
+    assert(panels.actions().size()==2 && panels.actions().last()->isEnabled());
+    panels.actions().last()->trigger();
+    assert(!layout.floating(&a) && !layout.floating(second.get()));
+    drag(a,outside);
+    assert(layout.floating(&a));
+    second.reset();
+    layout.settle(true);
+    assert(!layout.floating(&a) && a.isVisible() && root.count()==1);
 }
 void checkScrolledTabTargets() {
     QTemporaryDir dir;

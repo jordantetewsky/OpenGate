@@ -31,6 +31,22 @@ public:
         auto *tab=access.tabObject(bar,index);
         return tab && access.loadSource(tab);
     }
+    void floatTab(QTabBar *bar,int index,QPoint at) {
+        if(!bar || !layout.owner())return;
+        if(bar->count()>1) {
+            split(bar,index,nullptr,DropPlacement::None,at);
+            return;
+        }
+        for(int i=0;i<layout.owner()->count();++i) {
+            auto *pane=layout.paneAt(i);
+            if(!pane || !pane->isAncestorOf(bar))continue;
+            auto *tab=access.tabObject(bar,index);
+            const auto id=access.sequence(tab);
+            if(index==0 && !id.isNull() && access.identity(pane)==id && !layout.canDetach(pane))
+                start(id,bar,tab,pane,DropPlacement::None,at,true);
+            return;
+        }
+    }
     void split(QTabBar *bar,int index,QWidget *anchor,DropPlacement edge,QPoint floating={}) {
         const auto tab=access.tabObject(bar,index);
         const auto id=access.sequence(tab);
@@ -94,7 +110,7 @@ public:
         }
         if(!job.created || !job.created->isVisible())return false;
         if(job.firstSplit) {
-            if(!job.anchor || !job.bar || job.bar->count()!=1 || owner->count()!=2 ||
+            if(!job.anchor || !job.bar || job.bar->count()!=1 || owner->count()!=job.previous.size()+1 ||
                access.tabObject(job.bar,0)!=job.tab || access.sequence(job.tab)!=job.id ||
                access.identity(job.anchor)!=job.id) {
                 pending.reset();
@@ -102,7 +118,9 @@ public:
             }
             const auto other=access.identity(job.created);
             if(other==job.id)return false;
-            if(!layout.place(job.anchor,job.created,job.edge))return false;
+            if(job.edge==DropPlacement::None) {
+                if(!other.isNull() || !layout.detach(job.anchor,job.floating))return false;
+            } else if(!layout.place(job.anchor,job.created,job.edge))return false;
             pending.reset();
             return true;
         }
