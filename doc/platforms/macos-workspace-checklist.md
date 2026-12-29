@@ -5,7 +5,8 @@
 December 28 candidate 864a0e6a passed the 57 hidden checks, paired first-open
 and native entry. The standalone viewport pointer comparison was intermittent.
 The task audit records the stack transfer, active-timeline selection and
-playhead checks. The installed build remains 2a3b9d85. Live stacked timeline
+playhead checks. Installed 864a0e6a and confirmed helper startup and controls
+readiness in Resolve. Live stacked timeline
 gestures, source playback, GPU presentation and persistence remain open.
 
 December 28 installed build 56a61960 passed the standard native-entry fixture and

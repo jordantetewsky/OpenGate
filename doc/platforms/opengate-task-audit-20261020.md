@@ -1,3 +1,25 @@
+## December 28 local installation of 864a0e6a
+
+The macOS 0.0.3 tester preview 864a0e6-pkgcb40ba5 passed package verification
+and checksum validation. Resolve was closed for the upgrade. Installer
+verified the payload. The installed bundle matched the candidate byte for
+byte. Strict signature checks passed on the app, loader and widget for all
+architectures. All 32 Unbound JSON files matched their preinstall hashes.
+Transaction B5F0530C-97BA-4042-89EC-58692A1974B1 retained all 68 inventory
+entries. The backup widget hash matched 2a3b9d85.
+
+Resolve process 68218 logged build 864a0e6a at helper startup, controls
+ready, workspace menu attachment, command bridge and footer visibility
+completion. Panel menu discovery logged unmatched menus including
+PlayerOptionsMenu alongside panel menu readiness.
+
+The numbered native entry evidence below applies to this exact bundle.
+The live launch reached the workspace and footer entry points for items
+1, 5, 6 and 9. The assembled interaction sequence, restart with unsaved
+changes, Native return, actual pointer input, GPU painting, tab transfers,
+viewer routing and Relay/Deliver still need live acceptance. The intermittent
+viewport pointer comparisons remain open. No production files changed.
+
 ## December 28 timeline stack candidate 864a0e6a
 
 Built on integration/dec28-source-transfer with standard startup and input
