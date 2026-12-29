@@ -499,6 +499,42 @@ int main(int argc,char **argv) {
         assert(selection.selected().isEmpty());
     }
     {
+        // The native ruler stores a frame and a fractional offset in each
+        // tree node. A marker outside the viewport still belongs to Z or X.
+        using Reader=NativeEditMarkerText;
+        struct Node {
+            quintptr parent=0,left=0,right=0;
+            Reader::Position key;
+            quintptr marker=0;
+        };
+        static_assert(offsetof(Node,key)==0x18 && offsetof(Node,marker)==0x28);
+        Node earlier{0,0,0,{80,0.25}};
+        Node later{0,0,0,{8000,0.75}};
+        Node middle{0,quintptr(&earlier),quintptr(&later),{100,0}};
+        Reader source{quintptr(&middle)};
+        const auto positions=source.positions();
+        assert(positions && positions->size()==3 && positions->value(8000)==0.75);
+        assert(source.atFrame(80) && source.atFrame(8000) && !source.atFrame(81));
+        RulerMarkerSelection selection;
+        using Direction=RulerMarkerSelection::Direction;
+        selection.select("one",Direction::Forward,100,*source.rulerFrames());
+        assert((selection.selected()==QSet<qint64>{100,8000}));
+        const auto forward=NativeRulerMarkerMove::plan(*positions,selection.selected(),20);
+        assert(forward && forward->sources.rbegin()->fraction==0.75);
+        assert(forward->expected.value(8020)==0.75 && forward->expected.value(80)==0.25);
+        selection.select("one",Direction::Backward,100,*source.rulerFrames());
+        assert((selection.selected()==QSet<qint64>{80}));
+        const auto backward=NativeRulerMarkerMove::plan(*positions,selection.selected(),-10);
+        assert(backward && backward->expected.value(70)==0.25);
+        assert(!NativeRulerMarkerMove::plan(*positions,selection.selected(),20));
+        const char *reason=nullptr;
+        later.key={100,0.75};
+        assert(!source.rulerFrames(&reason) && QString::fromLatin1(reason)=="shared-frame");
+        assert(!source.atFrame(100));
+        later.key={8000,1.5};
+        assert(!source.rulerFrames(&reason) && QString::fromLatin1(reason)=="invalid-position");
+    }
+    {
         const NativeEditTiming::Position playhead{4018,0};
         assert(playhead.whole()==4018);
         assert((!NativeEditTiming::Position{-1,0}.whole()));
