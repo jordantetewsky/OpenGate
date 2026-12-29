@@ -2,7 +2,7 @@
 #pragma once
 #include "nativerulermarkermove.h"
 #include "nativerulerdragpaint.h"
-#include "nativeedittiming.h"
+#include "nativeeditcliptiming.h"
 #include "nativemarkerpanes.h"
 #include "trackpadclipdragtarget.h"
 #include "../../core/timelineclipdisplacement.h"
@@ -140,7 +140,7 @@ private:
     static TimelineClipDisplacement::Positions positions(const QVector<MacClipColor::Target> &targets) {
         TimelineClipDisplacement::Positions result;
         for(const auto &target:targets) {
-            const auto span=NativeEditTiming::clip(target);
+            const auto span=NativeEditClipTiming::read(target);
             if(!span || target.id.isEmpty() || result.contains(target.id))return {};
             result.insert(target.id,{span->start.frame,span->duration.frame,span->start.fraction,span->duration.fraction});
         }

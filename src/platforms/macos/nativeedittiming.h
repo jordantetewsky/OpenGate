@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativeactivetimeline.h"
-#include "nativeclipcolorrecord.h"
 #include "../../core/timelineplayhead.h"
 #include <QGraphicsView>
 #include <QUuid>
@@ -10,8 +9,7 @@
 namespace Unbound {
 // Resolve 21.1.1 and 21.2.2 ARM64. FrameChanged updates the scene's current BtRecFrame
 // at +0x388 (0x1049ab734). The native ruler passes the same scene's sequence
-// handle at +0x168 to its marker move. Sm2TiItem Start and Duration getters
-// use the two positions at +0x188 and +0x198. Read only verified live owners.
+// handle at +0x168 to its marker move. Read only verified live owners.
 class NativeEditTiming {
 public:
     struct Position {
@@ -22,7 +20,6 @@ public:
             return qint64(frame);
         }
     };
-    struct Span {Position start,duration;};
     static QPointer<QObject> sequence(QGraphicsView *view) {
         const auto types=MacNativeColorDocumentTypes::resolve();
         if(!types)return {};
@@ -75,14 +72,6 @@ public:
         if(!program)return {};
         return handle==program?TimelinePlayhead::Role::Program:TimelinePlayhead::Role::Parked;
     }
-    static std::optional<Span> clip(const MacClipColor::Target &target) {
-        const auto types=MacNativeColorDocumentTypes::resolve();
-        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline || !target.current())return {};
-        Span value{};
-        if(!MacNativeImageVerification::copyMemory(quintptr(target.model.data())+0x188,&value,sizeof(value)) ||
-           !value.start.whole() || !value.duration.whole())return {};
-        return value;
-    }
 private:
     static std::optional<qint64> frame(const QGraphicsView &view) {
         const auto scene=quintptr(view.scene());
@@ -99,6 +88,6 @@ private:
         if(!table || pointerAt(scene)!=types.slide+table)return 0;
         return pointerAt(scene+0x168);
     }
-    static_assert(sizeof(Position)==16 && sizeof(Span)==32,"Resolve ARM64 frame layout");
+    static_assert(sizeof(Position)==16,"Resolve ARM64 frame layout");
 };
 }

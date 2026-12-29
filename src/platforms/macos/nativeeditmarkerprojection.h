@@ -2,7 +2,7 @@
 #pragma once
 #include "nativemarkeridentity.h"
 #include "nativeeditmarkertext.h"
-#include "nativeedittiming.h"
+#include "nativeeditcliptiming.h"
 #include "nativemarkerswatches.h"
 #include "../../core/markerpaintlayer.h"
 #include "../../core/markerboxsession.h"
@@ -165,7 +165,7 @@ public:
             if(nested!=root && nested->scene())visit(nested,nested->items(nested->viewport()->rect()));
         if(referenceClip && !axis->step) {
             const auto target=MacClipColor::Target::capture(referenceClip);
-            const auto span=target?NativeEditTiming::clip(*target):std::nullopt;
+            const auto span=target?NativeEditClipTiming::read(*target):std::nullopt;
             if(span && !span->start.fraction && !span->duration.fraction &&
                span->duration.frame>0 && span->duration.frame<INT_MAX) {
                 const auto full=viewport?viewport->unclippedTrackBounds(referenceBounds):

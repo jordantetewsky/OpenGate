@@ -4,6 +4,7 @@
 #include "nativemarkerboxedit.h"
 #include "nativerulermarkermove.h"
 #include "nativeeditmenutrigger.h"
+#include "nativeeditcliptiming.h"
 #include "../../core/rulermarkerclipboard.h"
 #include <QScopedValueRollback>
 #include <QClipboard>
@@ -88,7 +89,7 @@ private:
         std::optional<qint64> first;
         for(const auto &clip:TimelineClipSelection::selected(view)) {
             const auto target=MacClipColor::Target::capture(clip.object);
-            const auto span=target?NativeEditTiming::clip(*target):std::nullopt;
+            const auto span=target?NativeEditClipTiming::read(*target):std::nullopt;
             if(!span)return {};
             if(!first || span->start.frame<*first)first=span->start.frame;
         }
