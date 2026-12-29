@@ -44,7 +44,9 @@ We've also added the ability to tint your track lanes and add custom clip paint 
 
 Previews of what I'm building for the 0.0.3.6 release!
 
-**Markers gain strokes, duration paints, text perviews and pinnable timeline marker boxes that travel like clips, so you can read notes right on the timeline easily by timecode**
+**Markers gain strokes, duration paints, text perviews and pinnable timeline marker annotations that travel like clips, so you can read notes right on the timeline easily by timecode**
+<img width="3396" height="2024" alt="timeline feature" src="https://github.com/user-attachments/assets/4abb4d56-0883-42d0-bbf0-5ee21921b10f" />
+
 <img width="438" height="446" alt="Screenshot 2026-12-29 at 12 38 12 AM" src="https://github.com/user-attachments/assets/ef79fcec-027d-43d1-989f-c99cde7cee71" />
 
 **Dockable Keyboard & Panel Editor**
