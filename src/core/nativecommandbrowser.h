@@ -172,6 +172,9 @@ public:
         for(int c=1;c<categories->columnCount();++c)categoryView->hideColumn(c);
         for(int c=2;c<commands->columnCount();++c)commandView->hideColumn(c);
         categoryView->header()->setSectionResizeMode(0,QHeaderView::Stretch);
+        // QTreeView stretches its last section by default, overriding the
+        // delegate's size hint and hiding the remove button on long bindings.
+        commandView->header()->setStretchLastSection(false);
         commandView->header()->setSectionResizeMode(0,QHeaderView::Stretch);
         commandView->header()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
     }
