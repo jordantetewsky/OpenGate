@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativerulermarkermove.h"
+#include "nativerulerdragpaint.h"
 #include "nativeedittiming.h"
 #include "nativerulermarkerselection.h"
 #include "trackpadclipdragtarget.h"
@@ -17,20 +18,18 @@ public:
     NativeRulerMarkerDrag(NativeRulerMarkerSelection &selection,MarkerPaintStore &store)
         :selection(selection),store(store) {}
     std::function<void(const QString &,const RulerMarkerChanges &)> applied;
-    void cancel() {drag.reset();input=RulerDragInput{};}
+    void cancel() {paint.restore();drag.reset();input=RulerDragInput{};duplicate=false;}
     bool active() const {return drag.has_value();}
     int project(MarkerPresentation &current,const QString &timeline) const {
         if(!drag || !input.preview() || timeline!=drag->timeline)return 0;
-        for(auto &marker:current.markers) {
-            if(marker.anchor.clip.isEmpty() && !marker.paintSource && drag->frames.contains(marker.anchor.frame))
-                marker.translatePreview(input.preview(),current.tracks);
-        }
-        return input.preview();
+        NativeRulerDragPaint::project(current,drag->frames,input.preview(),duplicate);
+        return duplicate?0:input.preview();
     }
     bool forwarding() const {return input.forwarding();}
     bool press(QGraphicsView *view,QWidget *receiver,QMouseEvent &event,bool fromMarker=false) {
         cancel();
-        if(!view || selection.selected().isEmpty() || event.modifiers()!=Qt::NoModifier)return false;
+        if(!view || selection.selected().isEmpty() ||
+           (event.modifiers()!=Qt::NoModifier && event.modifiers()!=Qt::AltModifier))return false;
         NativeEditMarkerProjection edit(view);
         if(receiver!=edit.surface())return false;
         const auto point=event.pos();
@@ -49,6 +48,7 @@ public:
         if(fromMarker && target.surface!=receiver)return false;
         drag=capture(view,clips);
         if(!drag)return false;
+        duplicate=event.modifiers()==Qt::AltModifier;
         logEvent("marker-selection.drag-begin",{{"clips",clips.size()},{"markers",drag->frames.size()},{"ruler",fromMarker}});
         input.begin(receiver,event,fromMarker?std::optional<QPoint>(target.global):std::nullopt);
         return true;
@@ -65,12 +65,20 @@ public:
         };
     }
     bool motion(QWidget *receiver,const QMouseEvent &event) {
-        return drag && input.motion(receiver,event);
+        if(!drag || !input.owns(receiver))return false;
+        const bool consumed=input.motion(receiver,event);
+        if(!drag)return consumed;
+        duplicate=event.modifiers().testFlag(Qt::AltModifier);
+        if(duplicate || !input.preview())paint.restore();
+        else if(drag->view)paint.suppress(drag->view->scene(),drag->frames);
+        return consumed;
     }
     bool release(QWidget *receiver,QMouseEvent &event) {
         if(!drag || !input.owns(receiver))return false;
         const auto start=std::exchange(drag,{});
-        const bool valid=start->view && input.moved(event) && start->timeline==MacNativeMarkerIdentity::timeline();
+        paint.restore();
+        const bool valid=!event.modifiers().testFlag(Qt::AltModifier) && start->view &&
+                         input.moved(event) && start->timeline==MacNativeMarkerIdentity::timeline();
         const auto binding=valid?NativeRulerMarkerMove::binding():std::nullopt;
         if(!binding) {
             input.release(event);
@@ -106,6 +114,8 @@ private:
     MarkerPaintStore &store;
     std::optional<Drag> drag;
     RulerDragInput input;
+    NativeRulerDragPaint paint;
+    bool duplicate=false;
     template<class Clips> std::optional<Drag> capture(QGraphicsView *view,const Clips &clips) {
         const auto timeline=MacNativeMarkerIdentity::timeline();
         if(!NativeEditTiming::playhead(view))return {};

@@ -186,10 +186,11 @@ public:
     qreal referenceZoom() const {return scale.reference;}
     bool followsZoom() const {return scale.follows;}
     bool isCompact() const {return compact;}
-    void applyZoom(qreal next) {
+    void applyZoom(qreal next,int width=-1) {
         step=next;
+        if(width>=0)markerWidth=width;
         if(dragging || editor->draft())return;
-        const auto display=scale.display(step);
+        const auto display=scale.display(step,markerWidth);
         if(compact==display.compact && size()==display.size)return;
         applyingZoom=true;
         projectedSize=display.size;
@@ -214,7 +215,7 @@ public:
             grip->setVisible(!compact);
             grip->setFixedSize(QSize(14,14)*factor);
             editor->setScale(factor);
-            setMinimumSize(compact?QSize(84,26):QSize(230,112)*factor);
+            setMinimumSize(compact?QSize(MarkerBoxScale::minimumWidth,26):QSize(230,112)*factor);
         }
         resize(display.size);
         refreshFields();
@@ -268,7 +269,7 @@ public:
             if(preview.isEmpty() && fields.includes("Duration"))preview=content.columns.value("Duration");
             auto label=preview.simplified();
             if(label.isEmpty())label=tr("Marker");
-            header=title->fontMetrics().elidedText(label,Qt::ElideRight,width()-22);
+            header=width()<48?QString():title->fontMetrics().elidedText(label,Qt::ElideRight,width()-22);
         }
         if(title->text()!=header)title->setText(header);
         title->setToolTip(compact?QString("<qt>%1</qt>").arg(preview.toHtmlEscaped().replace('\n',"<br>")):header);
@@ -373,6 +374,7 @@ protected:
             if(moved && dropped)dropped(global);
             else if(!moved && commit && editor->start(object,mouse->pos(),content.text))return true;
             else if(!moved && (compact || (scale.expanded && object==title))) {
+                scale.manualStep=0;
                 scale.expanded=!scale.expanded;
                 if(scaleChanged)scaleChanged();
             }
@@ -401,6 +403,7 @@ private:
     QHBoxLayout *bar=nullptr;
     qreal factor=1;
     qreal step=0;
+    int markerWidth=0;
     bool compact=false;
     bool notesFirst=false;
     bool applyingZoom=false;

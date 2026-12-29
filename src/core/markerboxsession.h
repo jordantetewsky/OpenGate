@@ -61,6 +61,7 @@ public:
     void clear() {
         if(saveTimer.isActive())save();
         pending.clear();
+        markerWidths.clear();
         suppressed.clear();
         const auto old=std::exchange(entries,{});
         for(const auto &entry:old)if(entry.box)delete entry.box.data();
@@ -68,12 +69,14 @@ public:
         surface=nullptr;
     }
     void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next,
-                 const QSet<qint64> &moving={},int offset=0) {
+                 const QSet<qint64> &moving={},int offset=0,const QHash<qint64,int> &widths={}) {
         if(sequence!=timeline) {
             clear();
             if(!timeline.isEmpty())pending=layouts.load(timeline);
         }
-        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || !(axis==next);
+        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || !(axis==next) ||
+                     markerWidths!=widths;
+        markerWidths=widths;
         sequence=timeline;
         surface=parent;
         area=tracks;
@@ -86,6 +89,7 @@ public:
         if(changed)arrange();
     }
     void setAxis(const MarkerFrameAxis &next){axis=next;}
+    void setMarkerWidth(qint64 frame,int width){markerWidths.insert(frame,width);}
     MarkerBox *createBox(QWidget *parent) {
         return new MarkerBox(parent,*fields);
     }
@@ -143,7 +147,7 @@ public:
             }
         } else if(destination)placeAt(entry,surface->mapFromGlobal(*destination));
         if(!existing)arrange();
-        else entry.box->applyZoom(axis.step);
+        else entry.box->applyZoom(axis.step,markerWidths.value(anchor.frame));
         if(!restored)saveTimer.start(180);
         entry.box->raise();
         return entry.box;
@@ -238,6 +242,7 @@ private:
     std::shared_ptr<MarkerBoxFields> fields;
     MarkerBoxLayoutStore layouts;
     MarkerBoxLayoutStore::Layouts pending;
+    QHash<qint64,int> markerWidths;
     QTimer saveTimer;
     QString sequence;
     QPointer<QWidget> surface;
@@ -332,7 +337,8 @@ private:
         auto *box=entry.box.data();
         if(!box || !surface || box->moving())return;
         box->attach(surface,entry.mode,entry.floating);
-        box->applyZoom(entry.mode==Placement::Pinned && !entry.floating?axis.step:0);
+        const bool pinned=entry.mode==Placement::Pinned && !entry.floating;
+        box->applyZoom(pinned?axis.step:0,pinned?markerWidths.value(ownerFrame):0);
         entry.onScreen=true;
         if(entry.floating) {
             box->clearMask();

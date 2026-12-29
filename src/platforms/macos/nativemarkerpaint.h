@@ -207,6 +207,13 @@ protected:
         }
         if(rulerDrag.forwarding())return false;
         const auto type=event->type();
+        if(rulerDrag.active() && (type==QEvent::WindowDeactivate || type==QEvent::ApplicationDeactivate ||
+           (type==QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key()==Qt::Key_Escape) ||
+           (type==QEvent::Hide && layer && object==layer->parentWidget()))) {
+            rulerDrag.cancel();
+            editPress.reset();
+            schedule(true);
+        }
         if(pendingEdit && (type==QEvent::Polish || type==QEvent::Show) && object->objectName()=="UiTagNote")
             if(auto *dialog=qobject_cast<QWidget *>(object))NativeMarkerBoxEdit::conceal(*dialog);
         if(type==QEvent::MouseMove && layer && object==layer->parentWidget())

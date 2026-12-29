@@ -289,5 +289,17 @@ int main(int argc,char **argv) {
     zoom.step=.5;
     session.present(&surface,"zoom",tracks,zoom);
     assert(box->size()==full+QSize(40,30));
+    const auto authored=box->fullSize();
+    zoom.step=.25;
+    session.present(&surface,"zoom",tracks,zoom,{},0,{{100,92}});
+    assert(box->width()==92 && box->isCompact() && box->fullSize()==authored);
+    session.present(&surface,"zoom",tracks,zoom,{},0,{{100,16}});
+    assert(box->width()==16 && box->isCompact() && title->text().isEmpty());
+    click();
+    assert(box->size()==authored);
+    click();
+    assert(box->width()==16);
+    session.present(&surface,"zoom",tracks,zoom,{},0,{{100,300}});
+    assert(box->width()==300 && box->fullSize()==authored);
     std::puts("PASS: wrapping, independent dimensions, drag pin, pan, zoom, float, dock, reopen and close all.");
 }

@@ -161,6 +161,64 @@ static void markerFields() {
     }
 }
 
+static void mixedDragPaint(MarkerPaintStore &store) {
+    QGraphicsScene scene;
+    scene.setSceneRect(0,0,500,180);
+    auto *native=new QGraphicsWidget;
+    native->setGeometry(30,0,100,16);
+    native->setAutoFillBackground(true);
+    QPalette green;
+    green.setColor(QPalette::Window,Qt::green);
+    native->setPalette(green);
+    native->setOpacity(.8);
+    scene.addItem(native);
+    QWidget surface;
+    surface.resize(500,180);
+    MarkerPaintLayer layer(&surface,store);
+    MarkerPresentation original;
+    original.tracks={0,16,500,164};
+    const MarkerAnchor owner{"mixed",{},100};
+    auto marker=MarkerProjection::fromBounds(owner,"Green",{30,0,100,16},{30,0,100,16},1);
+    marker.selected=true;
+    original.markers.append(marker);
+    original.markers.append({{"mixed",{},400},{410,0,12,16},"Blue"});
+    auto custom=MarkerColorCommands::stockPreset("Custom",Qt::red);
+    assert(store.assign(owner,&custom,"Green"));
+    MarkerLineOverrides line;
+    line.tint=true;
+    assert(store.overrideLine(owner,line));
+    NativeRulerDragPaint paint;
+    const auto draw=[&](MarkerPresentation frame){
+        QImage image(surface.size(),QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::black);
+        QPainter painter(&image);
+        scene.render(&painter);
+        layer.present(std::move(frame));
+        layer.render(&painter,layer.mask().boundingRect().topLeft(),layer.mask(),QWidget::DrawChildren);
+        painter.end();
+        return image;
+    };
+    assert(draw(original).pixelColor(75,8).green()>0);
+    paint.hide(native);
+    assert(native->isVisible() && scene.items().contains(native));
+    auto moving=original;
+    NativeRulerDragPaint::project(moving,{100},180,false);
+    assert(moving.markers.size()==2 && moving.markers.last()==original.markers.last());
+    const auto moved=draw(moving);
+    assert(moved.pixelColor(75,8)==Qt::black && moved.pixelColor(75,90)==Qt::black);
+    assert(moved.pixelColor(255,8).red()>0 && moved.pixelColor(255,90).red()>0);
+    assert(store.find(owner)->paint==custom);
+    paint.restore();
+    assert(native->opacity()==.8);
+    auto copy=original;
+    NativeRulerDragPaint::project(copy,{100},180,true);
+    const auto duplicate=draw(copy);
+    assert(duplicate.pixelColor(75,8).green()>0 && duplicate.pixelColor(255,8).red()>0);
+    paint.hide(native);
+    delete native;
+    paint.restore();
+}
+
 static void mixedDragInput() {
     QWidget surface,native;
     surface.resize(600,300);
@@ -212,6 +270,7 @@ int main(int argc,char **argv) {
     markerFields();
     mixedDragInput();
     MarkerPaintStore store(temp.path());
+    mixedDragPaint(store);
     {
         QGraphicsScene scene;
         QGraphicsView view(&scene);

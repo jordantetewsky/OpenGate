@@ -81,9 +81,14 @@ public:
     void present(MarkerPaintLayer &layer,const QString &timeline,const MarkerFrameAxis &axis,bool moving,int dragOffset=0) {
         if(session.timeline()!=timeline)switchTimeline(timeline);
         QSet<qint64> selected;
-        if(dragOffset && active())for(const auto &marker:layer.current().markers)
-            if(marker.selected)selected.insert(marker.paintSource.value_or(marker.anchor).frame);
-        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset);
+        QHash<qint64,int> widths;
+        if(active())for(const auto &marker:layer.current().markers) {
+            if(!marker.anchor.clip.isEmpty())continue;
+            const auto frame=marker.paintSource.value_or(marker.anchor).frame;
+            if(dragOffset && marker.selected)selected.insert(frame);
+            widths.insert(frame,displayWidth(marker));
+        }
+        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset,widths);
         if(!active())return;
         const NativeEditMarkerText source(sequence);
         if(!moving && source.available()) {
@@ -273,6 +278,9 @@ private:
         marker.frameCount=record->duration;
         return marker;
     }
+    static int displayWidth(const MarkerProjection &marker) {
+        return qMax(MarkerBoxScale::minimumWidth,qRound(marker.duration.width()));
+    }
     MarkerBox *open(MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row,
                     const QString &time={},MarkerBox *existing=nullptr) {
         if(session.timeline()!=anchor.timeline || !sequence ||
@@ -293,6 +301,7 @@ private:
         if(anchor.timeline==MacNativeMarkerIdentity::timeline())bindIndex(*marker,source);
         if(!time.isEmpty())observed[anchor.frame]=time;
         const auto frame=anchor.frame;
+        session.setMarkerWidth(frame,displayWidth(*marker));
         auto *box=session.open(anchor,content(*marker,source.nominalRate()),layer.accent(*marker),
                                existing?std::optional<QPoint>(existing->mapToGlobal({})):std::nullopt,existing);
         occlusion(layer.current());
