@@ -1,3 +1,48 @@
+## December 28 mixed drag, marker sizing and startup candidate 5e6f716b
+
+Built locally on integration/dec28-source-transfer with ordinary startup and
+input customization enabled. The universal bundle is in
+build/macos/candidates/5e6f716b/Unbound.dvcp.bundle. Both architectures passed
+strict signature checks and the helper passed the bootstrap test. Widget SHA-256
+9d02ec2ba13dccdc293dcaffec05c9a464adfdcf55df74bfc235ed1ef31024cd.
+Installed 2a3b9d85 remains active. No installer, push, merge or publication.
+
+The 8:35 recording shows an old green band at 1:50–1:54. PID 55024 logged
+49 clips, 12 ruler markers and a committed 1360-frame move. The ARM64 image
+with SHA-256 801848888e276e40cefcc89011155702ddf67bb6ecfccff4de60ff505685e2a9
+has the marker painter at 0x10477c648 and native UiPixmap paint calls at
+0x10477c7d0 and 0x10477c99c. The UiTiItem path calls QGraphicsItem::setVisible
+with false at 0x10475d1f0. The provider search timed out. The address evidence
+comes from the matching image's vtables, local disassembly and import stubs.
+The live capture does not establish the entire clip drag call chain.
+
+NativeRulerDragPaint replaces the offset-only preview in NativeRulerMarkerDrag.
+It temporarily suppresses selected native ruler artwork and projects the
+moving glyph, label, lines and tint. It restores opacity on exit. The mixed
+paint fixture compared original and moving pixels, Option preview, unchanged
+paint and item destruction. Option release remains native. A duplicated
+marker document entry on Option release has not been verified.
+
+NativeMarkerBoxes supplies span widths to MarkerBoxSession and MarkerBoxScale.
+The 84-pixel floor was removed. Tests covered 92- and 16-pixel views,
+expansion, manual resizing and persisted dimensions. The toolbar viewport
+now checks native zoom child coordinates after layout changes. The test
+displaced a native slider and verified realignment and retained value.
+The actual cause of the stray slider in the screenshot remains unconfirmed.
+
+Contract 1–3 and 5 used paired first-open, workspace save protection, Native
+return, the gold key and both footer choices. LastWorkspacePage uses that
+entry instead of clicking Original Edit for managed startup. The test wrote
+Edit and restarted on Cut with both buttons hidden. Surface navigation
+checked deferred Cut updates and their restoration, including cancellation.
+Items 4 and 6–10 used native entry, paired first-open and toolbar overflow for
+temporary maximize, direct title drags, panel recall, bands, flat Panels and
+native ownership. Items 11–12 used page switching, working layout restoration
+and a fresh process. The native-entry fixture issued inactive painter warnings.
+Marker live, paint, box and ripple checks passed. The full matrix and Windows
+remain untested for this revision. Live first paint, GPU rendering, pointer
+gestures, hotkeys, the command submenu, Relay and Deliver remain open.
+
 ## December 28 corrected local installation 2a3b9d85
 
 The first package used OPENGATE_DEVELOPMENT_ENTRY=1. Resolve PID 53851
