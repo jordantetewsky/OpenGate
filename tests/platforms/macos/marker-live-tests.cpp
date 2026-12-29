@@ -302,6 +302,10 @@ int main(int argc,char **argv) {
         assert(!projection.updatePlayhead(layer,view.viewport()->rect()));
         assert(projection.updatePlayhead(layer,initial.playhead+next));
         assert(layer.current().playhead==next);
+        cursor->hide();
+        assert(projection.playhead(scene.items()).isEmpty());
+        assert(projection.updatePlayhead(layer,next));
+        assert(layer.current().playhead.isEmpty());
     }
     const MarkerAnchor anchor{"timeline",{},922};
     ColorPreset gradient;

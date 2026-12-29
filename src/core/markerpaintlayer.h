@@ -180,7 +180,7 @@ public:
         }
         if(damage.isEmpty()){hide();return;}
         if(mask()!=damage)setMask(damage);
-        if(isHidden()){show();raise();}
+        reveal();
         update(old+damage);
     }
     std::optional<MarkerProjection> markerAt(QPoint global) const {
@@ -282,6 +282,19 @@ protected:
         if(audit)audit->painted(event->region());
     }
 private:
+    void reveal() {
+        if(!isHidden())return;
+        show();
+        // Direct children are ordered back to front. Keep the annotations'
+        // relative order intact when the paint layer regains coverage.
+        const auto boxes=parentWidget()->findChildren<QWidget *>("openGateMarkerBox",Qt::FindDirectChildrenOnly);
+        for(auto *box:boxes) {
+            if(box->isWindow())continue;
+            stackUnder(box);
+            return;
+        }
+        raise();
+    }
     void refreshMask(const QRegion &changed) {
         const auto previous=damage;
         damage=coverage.subtracted(presentation.playhead)+foreground+highlights;
@@ -290,7 +303,7 @@ private:
         if(!removed.isEmpty())parentWidget()->update(removed);
         if(damage.isEmpty()){hide();return;}
         if(mask()!=damage)setMask(damage);
-        if(isHidden()){show();raise();}
+        reveal();
         update(changed.intersected(damage));
     }
     QRegion highlights;
