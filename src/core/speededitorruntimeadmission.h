@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorruntimebindings.h"
+#include "speededitorassignmentreferences.h"
+#include "speededitordialcommands.h"
 
 namespace Unbound {
 // Compiles a saved profile into eligibility for the verified whole-button input
@@ -17,9 +19,11 @@ public:
         QList<Issue> issues;
     };
     static SpeedEditorRuntimeAdmission prepare(const QJsonObject &committedProfile,
-            Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds) {
+            Bindings::CommandCheck eligibility,const QSet<QString> &verifiedEligibleControlIds,
+            const QSet<QString> &nativeTaps={},const QSet<QString> &pressOnly={}) {
         SpeedEditorRuntimeAdmission plan;
-        Bindings bindings(committedProfile,std::move(eligibility));
+        Bindings bindings(committedProfile,eligibility);
+        const auto references=speedEditorAssignmentReferences(committedProfile);
         plan.id=bindings.profileId();plan.problem=bindings.error();
         if(!plan.problem.isEmpty())return plan;
         const auto controls=committedProfile.value("controls").toObject();
@@ -33,27 +37,28 @@ public:
             };
             if(!verifiedEligibleControlIds.contains(key))reject("physical-control-unverified",
                 "Physical remapping has not been verified for this button.");
-            if(bindings.role(key)!=Bindings::Role::Actions)reject("button-role-unsupported",
-                "This runtime supports button actions; modifier and dial mode roles are not active yet.");
-            if(!control.value("contexts").toObject().isEmpty())reject("context-overrides-unsupported",
-                "This button has page or panel assignments. Context-aware physical remapping is not active yet.");
-            if(!control.value("modifiers").toObject().isEmpty())reject("modifier-overrides-unsupported",
-                "This button has modifier assignments. Modified physical remapping is not active yet.");
-            if(bindings.role(key)==Bindings::Role::Actions) {
+            const auto role=bindings.role(key);
+            if(pressOnly.contains(key) && role!=Bindings::Role::Actions)
+                reject("single-press-only","This button provides only a single press.");
+            if(role==Bindings::Role::Actions) {
                 entry.press=bindings.resolve(key,"press");
-                if(entry.press.kind!=Bindings::Kind::Command)reject("custom-single-press-required",
-                    "Assign a custom command to Single press before activating this button.","press");
-                else if(!entry.press.commandContext.isEmpty())reject("native-command-context-unsupported",
-                    "This command requires a native page or panel context that is not supported yet.","press");
-                else if(!entry.press.commandSupported)reject("single-press-command-unavailable",
-                    "The Single press command is not eligible for native dispatch: "+entry.press.reason,"press");
-                for(const auto &gesture:SpeedEditorProfile::gestures("actions")) {
-                    if(gesture=="press")continue;
-                    const auto binding=bindings.resolve(key,gesture);
-                    if(binding.kind!=Bindings::Kind::Disabled && binding.kind!=Bindings::Kind::Unassigned)
-                        reject("other-gesture-must-be-cleared",
-                            SpeedEditorProfile::gestureLabel(gesture)+" must be explicitly cleared or disabled for this runtime.",gesture);
-                }
+                if(entry.press.kind==Bindings::Kind::Native && !nativeTaps.contains(key))
+                    reject("native-press-unavailable","This button still needs a native single press. Assign a single press or explicitly clear it.","press");
+            }
+            if(role!=Bindings::Role::Modifier)for(const auto &ref:references) {
+                if(ref.key!=key || (!ref.modifier.isEmpty() && bindings.role(ref.modifier)!=Bindings::Role::Modifier))continue;
+                if(pressOnly.contains(key) && ref.gesture!="press")
+                    reject("single-press-only","This button provides only a single press.",ref.gesture);
+                if(!ref.modifier.isEmpty() && (!verifiedEligibleControlIds.contains(ref.modifier) || pressOnly.contains(ref.modifier)))
+                    reject("physical-modifier-unverified","The modifier button is unavailable.",ref.gesture);
+                const auto binding=bindings.resolve(key,ref.gesture,ref.context.isEmpty()?QStringList{}:QStringList{ref.context},
+                                                    ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});
+                if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
+                    reject("zoom-needs-hold","Assign Timeline Zoom to Hold.",ref.gesture);
+                else if(!binding.commandContext.isEmpty())
+                    reject("native-command-context-unsupported","This native command requires a separate panel dispatcher.",ref.gesture);
+                else if(!binding.commandSupported)
+                    reject("gesture-command-unavailable",SpeedEditorProfile::gestureLabel(ref.gesture)+" is unavailable: "+binding.reason,ref.gesture);
             }
             if(entry.issues.isEmpty())entry.status=Status::Eligible;
             plan.entries.append(entry);

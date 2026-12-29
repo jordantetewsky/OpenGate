@@ -37,6 +37,13 @@ public:
 
     explicit NativeCommandDispatch(ImageValidator image={}, Candidates candidates={}, NativeOwner owner={})
         : imageVerified(std::move(image)), provide(std::move(candidates)), nativeOwner(std::move(owner)) {}
+    // For explicit Qt action IDs only. This path never reads a private
+    // command record or calls executable addresses.
+    static NativeCommandDispatch menuActions() {
+        NativeCommandDispatch dispatch;
+        dispatch.menuOnly=true;
+        return dispatch;
+    }
 
     static const char *statusName(Status status) {
         switch(status) {
@@ -53,12 +60,54 @@ public:
         return !command.id.isEmpty() && !command.nativeId.isEmpty() && command.context.id.isEmpty();
     }
     Result inspect(const Command &command) const { return resolve(command).result; }
+    QPointer<QAction> availableAction(const Command &command) const {
+        const auto selected=resolve(command);
+        return selected.result.status==Status::Supported ? selected.action : QPointer<QAction>{};
+    }
+    QHash<QString,QPointer<QAction>> availableActions(const QSet<QString> &ids) const {
+        QHash<QString,QPointer<QAction>> actions;
+        if(!qApp || qApp->thread()!=QThread::currentThread() || ids.isEmpty())return actions;
+        const auto candidates=provide ? provide() : menuCandidates(ids);
+        for(const auto &id:ids) {
+            const auto selected=resolve({id,id,{}},&candidates);
+            if(selected.result.status==Status::Supported)actions.insert(id,selected.action);
+        }
+        return actions;
+    }
     Result execute(const Command &command) const {
-        auto selected=resolve(command);
+        return invoke(command, resolve(command));
+    }
+    // A repeated command can reuse the same validated action during one
+    // gesture. Its menu, lifetime and enabled state are checked on every step.
+    class Repeated {
+        friend class NativeCommandDispatch;
+        Candidate target;
+        QString id;
+    };
+    Result repeat(const Command &command, Repeated &binding) const {
+        if (!qApp || qApp->thread()!=QThread::currentThread() || *invoking || !supports(command))
+            return resolve(command).result;
+        if (!menuOnly && (!imageVerified || !imageVerified())) return resolve(command).result;
+        if (binding.id!=command.nativeId || !binding.target.action || !binding.target.menu) {
+            auto selected=resolve(command);
+            if (selected.result.status!=Status::Supported) return selected.result;
+            binding.id=command.nativeId;
+            binding.target={selected.action,selected.menu};
+        }
+        Selection selected;
+        selected.result.status=Status::Supported;
+        selected.action=binding.target.action;
+        selected.menu=binding.target.menu;
+        return invoke(command,selected);
+    }
+private:
+    struct Selection { Result result; QPointer<QAction> action; QPointer<QMenu> menu; };
+    Result invoke(const Command &command, Selection selected) const {
         if(selected.result.status!=Status::Supported)return selected.result;
         const auto action=selected.action;
         const auto menu=selected.menu;
-        if(!action || !menu || !menu->actions().contains(action) || action->objectName()!=command.nativeId) {
+        if(!action || !menu || !menu->actions().contains(action) || action->objectName()!=command.nativeId ||
+           helperOwned(action) || helperOwned(menu) || !menu->isEnabled()) {
             selected.result.status=Status::Unavailable;selected.result.reason="native-action-changed";
             return selected.result;
         }
@@ -77,9 +126,8 @@ public:
         selected.result.actionRetained=bool(action);
         return selected.result; // Invocation is not evidence of an application state change.
     }
-private:
-    struct Selection { Result result; QPointer<QAction> action; QPointer<QMenu> menu; };
     ImageValidator imageVerified;
+    bool menuOnly=false;
     Candidates provide;
     NativeOwner nativeOwner;
     std::shared_ptr<bool> invoking=std::make_shared<bool>(false);
@@ -96,17 +144,17 @@ private:
         }
         return object!=nullptr; // Unexpected ancestry depth is not trusted.
     }
-    static QList<Candidate> menuCandidates(const QString &nativeId) {
+    static QList<Candidate> menuCandidates(const QSet<QString> &ids) {
         QList<Candidate> result;
         for(auto widget:QApplication::allWidgets())if(auto menu=qobject_cast<QMenu *>(widget)) {
             for(auto action:menu->actions()) {
-                if(action->objectName()==nativeId)result.append({action,menu});
+                if(ids.contains(action->objectName()))result.append({action,menu});
                 if(result.size()>10000)return result;
             }
         }
         return result;
     }
-    Selection resolve(const Command &command) const {
+    Selection resolve(const Command &command, const QList<Candidate> *snapshot=nullptr) const {
         Selection selected;auto &result=selected.result;
         if(!supports(command)) {
             result.status=Status::Unsupported;
@@ -117,8 +165,8 @@ private:
             result.reason="native-command-requires-gui-thread";return selected;
         }
         if(*invoking){result.reason="native-command-reentrant";return selected;}
-        if(!imageVerified || !imageVerified()){result.reason="native-command-image-unverified";return selected;}
-        const auto candidates=provide ? provide():menuCandidates(command.nativeId);
+        if(!menuOnly && (!imageVerified || !imageVerified())){result.reason="native-command-image-unverified";return selected;}
+        const auto candidates=snapshot ? *snapshot : provide ? provide() : menuCandidates({command.nativeId});
         if(candidates.size()>10000){result.reason="native-command-candidate-limit";return selected;}
         QSet<QAction *> accepted;
         for(const auto &candidate:candidates) {

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../../core/pagecontext.h"
+#include "../../core/panelancestry.h"
 #include "../../core/timelineclipselection.h"
+#include "../../core/nativetimelineclippaint.h"
+#include "nativeedittiming.h"
 #include <QCursor>
 #include <QPointer>
+#include <algorithm>
 
 namespace Unbound {
 // Resolves the visible page and the native panel under the current focus or
@@ -22,12 +26,18 @@ public:
     QString panel() const {
         return panelFor(contextWidget());
     }
+    QGraphicsView *nativeMotionTarget() const {
+        if (pageId != "edit" || !visiblePage) return nullptr;
+        const auto views=activeViews();
+        return views.size()==1 && NativeTimelineClipPaint::usesOriginalViewport(views.first())?
+               views.first():nullptr;
+    }
     QString selection(QVector<TimelineClipSelection::Clip> *captured=nullptr) const {
         if(captured)captured->clear();
         if(pageId!="edit")return "default";
         auto *widget=contextWidget();
         if(panelFor(widget)!="timeline")return "default";
-        const auto views=timelineViews();
+        const auto views=activeViews();
         bool audio=false,video=false,selected=false;
         for(auto *view:views) {
             if(!view->isVisible())continue;
@@ -45,6 +55,26 @@ public:
             }
         }
         return audio!=video?(audio?QStringLiteral("audio"):QStringLiteral("video")):(selected?QStringLiteral("selected"):QStringLiteral("default"));
+    }
+    QList<QGraphicsView *> zoomViews() const {
+        return activeViews();
+    }
+    QList<QGraphicsView *> activeViews() const {
+        if(pageId!="edit" || !visiblePage)return {};
+        auto candidates=visiblePage->findChildren<QGraphicsView *>("m_TiTimelineView");
+        const auto pointed=timelineViews();
+        for(auto *view:pointed)if(!candidates.contains(view))candidates.append(view);
+        candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[](QGraphicsView *view){
+            return !view->isVisible() || !view->scene();
+        }),candidates.end());
+        if(candidates.size()<2)return candidates;
+        QGraphicsView *active=nullptr;
+        for(auto *view:candidates) {
+            if(!NativeEditTiming::active(view))continue;
+            if(active)return {};
+            active=view;
+        }
+        return active?QList<QGraphicsView *>{active}:QList<QGraphicsView *>{};
     }
     QList<QGraphicsView *> timelineViews() const {
         if(pageId!="edit")return {};
@@ -75,11 +105,17 @@ private:
     }
 public:
     static QString panelFor(QWidget *widget) {
-        for(;widget;widget=widget->parentWidget()) {
-            const auto name=widget->objectName();
-            if(name=="m_TiTimelineView" || name=="frameConformTimelines" || name=="frameEditTimelinesContainer" || name=="frameTimelineTracksContainer")return "timeline";
-            if(name=="frameViewerWidget" || name=="frameViewerDocker")return "viewer";
-            if(name=="frameEditPageMediaPool" || name=="frameAudioPageMediaPool")return "media-pool";
+        for(;widget;widget=panelParent(widget)) {
+            const auto group=widget->property("groupPanel").toString();
+            const auto name=group.isEmpty()?widget->objectName():group;
+            if(name=="m_TiTimelineView" || name=="openGateTimelineContentLayer" ||
+               name=="frameConformTimelines" || name=="frameEditTimelinesContainer" ||
+               name=="frameTimelineTracksContainer")return "timeline";
+            if(name=="frameViewerWidget" || name=="frameViewerDocker" ||
+               name=="widgetEditSourcePlayer" || name=="widgetEditSourceTimelinePlayer" ||
+               name=="widgetEditTimelinePlayer")return "viewer";
+            if(name=="frameEditPageMediaPool" || name=="frameAudioPageMediaPool" ||
+               name=="frameAudioPanelMediaPoolContainer")return "media-pool";
             if(name=="widgetEditInspector" || name=="frameEditInspectorTabsContainer" || name=="frameInspectorContainer")return "inspector";
             if(name=="frameEditAudioMeter" || name=="frameEditAudioMixer" || name=="frameTimelineMixerContainer")return "mixer";
         }

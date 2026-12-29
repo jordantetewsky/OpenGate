@@ -29,9 +29,12 @@ public:
     double frameRate() const{return std::abs(velocity);}
     bool combined() const{return gestureMode==Mode::Combined;}
     Axis axis() const {return selected==Mode::Circular?Axis::Circular:linearAxis;}
-    int sample(const Sample &next) {
+    int sample(const Sample &next, bool verticalDrag=false) {
         if(!std::isfinite(next.time) || !std::isfinite(next.x) || !std::isfinite(next.y)){stop();return 0;}
-        const auto mode=next.fingers==3?settings.three:next.fingers==4?settings.four:Mode::Off;
+        const auto configured=next.fingers==3?settings.three:next.fingers==4?settings.four:Mode::Off;
+        // The hold key starts a new motion segment. Recognize a turn even in
+        // a swipe-only profile, without changing gesture bindings or settings.
+        const auto mode=verticalDrag && configured!=Mode::Off ? Mode::Automatic : configured;
         if(next.fingers==0) {
             if(active) {
                 active=false;
@@ -86,8 +89,8 @@ public:
         if(distance>0.2){stop();observedCount=next.fingers;begin(next,mode);return 0;}
         path+=distance;travelX+=dx;travelY+=dy;
         maxTravelX=std::max(maxTravelX,std::abs(travelX));maxTravelY=std::max(maxTravelY,std::abs(travelY));
-        const bool verticalEnabled=next.fingers==3?settings.threeVertical:settings.fourVertical;
-        const bool lockAxis=next.fingers==3?settings.threeLockAxis:settings.fourLockAxis;
+        const bool verticalEnabled=verticalDrag || (next.fingers==3?settings.threeVertical:settings.fourVertical);
+        const bool lockAxis=!verticalDrag && (next.fingers==3?settings.threeLockAxis:settings.fourLockAxis);
         if(!axisChosen && selected==Mode::Linear && verticalEnabled && path>=0.012) {
             linearAxis=std::abs(travelY)>std::abs(travelX)?Axis::Vertical:Axis::Horizontal;axisChosen=true;
         }
@@ -143,14 +146,18 @@ public:
         if(gestureMode==Mode::Combined && selected==Mode::Automatic) {
             // Admit small deliberate strokes without waiting for the long six-way
             // classifier. A vertical stroke wins only with clear dominance.
-            const bool vertical=verticalEnabled && std::abs(travelY)>2.0*std::abs(travelX) &&
-                path>=0.024 && std::abs(curve)<0.065 && efficiency>=0.97;
+            const bool verticalCorridor=verticalEnabled && std::abs(travelY)>3.0*std::abs(travelX) &&
+                maxTravelX<=std::max(0.003,0.20*maxTravelY) && efficiency>=0.70;
+            const bool coherentArc=available>=2 && std::abs(curve)>=0.065 &&
+                std::abs(curve)>=0.80*absoluteCurve;
+            const bool vertical=verticalCorridor && std::abs(travelY)>=0.017 && !coherentArc;
             // A slow, coherently bending arc can start nearly vertical. Its
             // direction is established spatially before a one-shot vertical
             // command, even if its chord still looks almost straight.
             const bool initialArc=available>=3 && path>=0.018 && std::abs(curve)>=0.16 &&
                 std::abs(curve)>=0.9*absoluteCurve && std::min(maxTravelX,maxTravelY)>=0.0015;
-            if(curved || initialArc){
+            const bool rotaryExcursion=!verticalCorridor || (maxTravelX>=0.003 && maxTravelX>=0.10*maxTravelY);
+            if(!vertical && rotaryExcursion && (curved || initialArc)){
                 selected=Mode::Circular;
                 const double admittedTurn=turn*curve>0?turn:std::copysign(std::min(std::abs(curve),0.06),curve);
                 motion=admittedTurn*settings.circularSensitivity;admittedMotion=true;

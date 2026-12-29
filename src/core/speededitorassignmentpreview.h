@@ -3,6 +3,7 @@
 #include "speededitordiagram.h"
 #include "speededitorprofile.h"
 #include "speededitornativecommands.h"
+#include "speededitordialcommands.h"
 
 namespace Unbound {
 // Formats the current profile into diagram labels and complete hover details.
@@ -39,6 +40,13 @@ struct SpeedEditorAssignmentPreview {
                 }
             }
             if(gestures.isEmpty())summary.clear();
+            const auto hold=gestures["hold"].toObject()["command"].toString();
+            if(behavior=="actions" && SpeedEditorDialCommands::zoom(hold) &&
+               (primary=="Unassigned" || primary=="Disabled")) {
+                primary=lookup(hold);
+                if(primary.isEmpty())primary=hold;
+                if(secondary=="Unassigned" || secondary=="Disabled")secondary="Hold + dial";
+            }
             const auto modifiers=control["modifiers"].toObject();
             for(auto modifier=modifiers.begin();modifier!=modifiers.end();++modifier) {
                 const bool active=controls[modifier.key()].toObject()["behavior"]=="modifier";

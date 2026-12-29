@@ -107,15 +107,7 @@ class ClipSkinPaint {
         }
     }
     int regionIndex(QRectF target) const {
-        int selected = -1;
-        for (int i = 0; i < regions.size(); ++i)
-            if (regions[i].rect.contains(target.center()) &&
-                regions[i].rect.adjusted(-3, -3, 3, 3).contains(target)) {
-                if (selected >= 0)
-                    return -1;
-                selected = i;
-            }
-        return selected;
+        return clipPrimitiveOwner(regions,target);
     }
     struct Skin {
         QImage original;

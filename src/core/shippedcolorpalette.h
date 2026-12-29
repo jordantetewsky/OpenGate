@@ -7,8 +7,8 @@ inline constexpr char shippedColorPalette[] = R"palette(
 {
   "schema": "com.cinewaltz.opengate.palette-design.v2",
   "categories": [
-    {"id": "custom", "name": "Your Presets"},
-    {"id": "1b9eb254-94a9-499b-a4ed-acdde518c491", "name": "Testing stuff"}
+    {"id": "custom", "name": "OpenGate Solid Colors"},
+    {"id": "1b9eb254-94a9-499b-a4ed-acdde518c491", "name": "OpenGate Gradients"}
   ],
   "presets": [
     {

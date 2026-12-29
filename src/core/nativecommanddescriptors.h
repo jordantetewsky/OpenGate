@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../platform/nativecommandidentity.h"
-#include "../platform/nativekeyboardeditor.h"
 #include "nativecommandmodel.h"
 #include <QApplication>
 #include <QDialog>
@@ -11,8 +10,8 @@
 #include <functional>
 
 namespace Unbound {
-// Copies runtime command metadata from a borrowed editor or a temporary hidden
-// native editor. Owns only capture lifetime; never edits shortcuts or invokes.
+// Runtime lookup borrows an existing editor. Creating a dialog while Resolve
+// is activating can abort the host before its keyboard model is initialized.
 class NativeCommandDescriptors {
 public:
     using Command=NativeCommandIdentity::Command;
@@ -28,7 +27,7 @@ public:
     using Models=std::function<NativeCommandIdentity::Snapshot(QAbstractItemModel *)>;
     using Source=std::function<QAbstractItemModel *(QWidget *)>;
     using Editors=std::function<QList<QPointer<QDialog>>() >;
-    explicit NativeCommandDescriptors(Factory factory=[](QString &error){return NativeKeyboardEditor::create(nullptr,error);},
+    explicit NativeCommandDescriptors(Factory factory={},
         Models models=NativeCommandIdentity::snapshot,Editors editors=existingEditors,Source source=nativeCommandModel)
         :create(std::move(factory)),load(std::move(models)),existing(std::move(editors)),source(std::move(source)) {}
 
@@ -43,9 +42,19 @@ public:
             out.status=Status::InvalidRequest;out.reason="native-command-request-invalid";return out;
         }
         if(requested.isEmpty()){out.status=Status::Ready;return out;}
-        if(!create || !load || !existing || !source){out.reason="native-command-loader-unavailable";return out;}
+        if(!load || !existing || !source){out.reason="native-command-loader-unavailable";return out;}
         const auto borrowed=existing();
         if(borrowed.size()>1){out.reason="native-command-editor-ambiguous";return out;}
+        if(borrowed.isEmpty() && !create) {
+            // Plain IDs can be checked against an actual native menu action
+            // at dispatch time. Qualified IDs need their real catalog context.
+            for(const auto &id:requested) {
+                if(id.contains('.'))out.missing.insert(id);
+                else out.commands.insert(id,{id,id,{}});
+            }
+            out.status=Status::Ready;
+            return out;
+        }
         struct Owned {QPointer<QDialog> dialog;~Owned(){if(dialog)delete dialog.data();}} owned;
         QPointer<QDialog> editor;
         if(!borrowed.isEmpty())editor=borrowed.first();

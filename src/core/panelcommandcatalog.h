@@ -5,6 +5,7 @@
 #include "nativekeyboardnavigation.h"
 #include "nativepresetbindings.h"
 #include "nativespeededitorkeyboardbindings.h"
+#include "markercolorcommands.h"
 #include "nativeshortcutcontext.h"
 #include "pagecontext.h"
 #include "timelineshortcutcoordinates.h"
@@ -71,6 +72,10 @@ public:
     }
     std::function<void()> customizationPanelRequested,keyboardPresetChanged,keyboardProfileChanged;
     QJsonObject nativeSpeedEditorKeyboardActions() const {return preset?NativeSpeedEditorKeyboardBindings::actions(preset->snapshot()):QJsonObject{};}
+    QString markerShortcut(const QKeySequence &sequence,const QString &page) const {
+        if(!preset || !preset->snapshot().error.isEmpty())return {};
+        return MarkerColorCommands::shortcut(preset->snapshot().owners.value(sequence.toString(QKeySequence::PortableText)),page,sequence);
+    }
     QJsonObject nativeHeldKeyboardBindings() const {return preset?NativeSpeedEditorKeyboardBindings::bindings(preset->snapshot()):QJsonObject{};}
     QStringList keyboardPresets() const{return preset && preset->committedSnapshot().error.isEmpty()?preset->committedSnapshot().presets:QStringList{};}
     void refreshKeyboardPreset(){if(preset)preset->reload();}
@@ -94,10 +99,13 @@ private:
         return "OpenGate - "+label;
     }
     NativeMatch matchPreset(const QKeySequence &pressed) const {
-        if(!preset || currentWorkspacePage(resolveMainWindow())!="edit" || !preset->snapshot().error.isEmpty())return {};
+        const auto page=currentWorkspacePage(resolveMainWindow());
+        if(!preset || !preset->snapshot().error.isEmpty())return {};
         const auto &snapshot=preset->snapshot();
         QString id,label;
         for(const auto &command:entries()) {
+            const bool wheel = command.id=="clip-color.selector" || command.id==MarkerColorCommands::selectorId();
+            if (page!="edit" && command.id!="page.switch.opengate" && !(page=="fairlight" && wheel)) continue;
             const auto nativeLabel=presetLabel(command);
             if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
             if(!id.isEmpty() && id!=command.id)return {{},"ambiguous-opengate-assignment"};
@@ -111,7 +119,7 @@ private:
             for(const auto &command:entries()) if(presetLabel(command)==other)
                 disjoint=!PanelCommandContext::overlaps(commandScope(id),command.scope);
             if(disjoint)continue;
-            if(!NativeShortcutContext::active(other,"edit",focusedTarget().panel))continue;
+            if(!NativeShortcutContext::active(other,page,focusedTarget().panel))continue;
             return {{},"native-preset-conflict: "+other};
         }
         return {id,{}};

@@ -6,6 +6,7 @@
 #include "trackpadmotionpreview.h"
 #include <QMessageBox>
 #include "trackpadgestureassignmentwidget.h"
+#include "trackpaddragkey.h"
 #include "diagnostics.h"
 #include "../platform/trackpadnativejog.h"
 #include <QCheckBox>
@@ -39,6 +40,20 @@ public:
         layout->addWidget(flickEnabled,0,Qt::AlignLeft);
         auto *overview=new QLabel(tr("Swipe or rotate to move backward and forward. Up and Down can be assigned independently."),this);
         overview->setWordWrap(true);layout->addWidget(overview);
+#ifdef Q_OS_MAC
+        auto *setup=new QToolButton(this);
+        setup->setObjectName("trackpadSetupHelp");
+        setup->setText(tr("Set up this Mac"));
+        setup->setCheckable(true);
+        setup->setAutoRaise(true);
+        layout->addWidget(setup,0,Qt::AlignLeft);
+        auto *guide=new QLabel(tr("To copy your mappings, use the profile menu’s Export Saved Preset on the other Mac and Import Preset here. Enable Trackpad Physics in Resolve on this Mac.\n\n"
+            "Open Gesture Monitor and try the gesture over the timeline. If fingers appear but the action is missing, check the active preset, panel and modifiers. If macOS switches desktops or opens Mission Control, check the matching gesture in System Settings → Trackpad → More Gestures. OpenGate only handles input inside Resolve."),this);
+        guide->setWordWrap(true);
+        guide->hide();
+        layout->addWidget(guide);
+        connect(setup,&QToolButton::toggled,guide,&QWidget::setVisible);
+#endif
         auto *settingsToggle=new QToolButton(this);settingsToggle->setObjectName("trackpadAdvancedToggle");
         settingsToggle->setText(tr("Advanced Trackpad Physics Controls"));settingsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         settingsToggle->setAutoRaise(true);settingsToggle->setArrowType(Qt::NoArrow);settingsToggle->setIconSize(QSize(12,12));settingsToggle->setCheckable(true);settingsToggle->setFixedHeight(24);
@@ -54,7 +69,9 @@ public:
         activeLayout->addWidget(new QLabel(tr("Active Gesture"),active));
         assignments=new TrackpadGestureAssignmentWidget(draft,editor,active);activeLayout->addWidget(assignments,1);
         layout->addWidget(assignments->gestureSelector());assignments->setMotionPreview(preview);
-        lowerLayout->addWidget(active,2);commandBrowser=new NativeCommandBrowser(lower,std::move(loader));lowerLayout->addWidget(commandBrowser,3);layout->addWidget(lower,1);
+        lowerLayout->addWidget(active,2);
+        commandBrowser=new NativeCommandBrowser(lower,std::move(loader),TrackpadGestureBindings::verticalDragCommands());
+        lowerLayout->addWidget(commandBrowser,3);layout->addWidget(lower,1);
         auto *branchStyle=commandBrowser->findChild<QTreeView *>("openGateDeviceCommandCategories");
         const auto disclosure=[=](bool expanded){
             const qreal ratio=settingsToggle->devicePixelRatioF();QPixmap icon(QSize(12,12)*ratio);icon.setDevicePixelRatio(ratio);icon.fill(Qt::transparent);
@@ -75,6 +92,7 @@ public:
         for(auto *mode:{three,four})mode->addItems({tr("Off"),tr("Swipes only"),tr("Rotations only"),tr("Separate swipes and rotations"),tr("Combined swipe & rotation")});
         settingRow(tr("Three fingers"),three,tr("Combined mode shares Left/Counterclockwise and Right/Clockwise. Separate mode keeps six independent assignments."));
         settingRow(tr("Four fingers"),four,tr("Choose independently for four-finger movements."));
+        auto *dragKey=assignments->verticalKey();
         auto spin=[this](double minimum,double maximum,double step,int decimals) {
             auto *box=new QDoubleSpinBox(this);box->setRange(minimum,maximum);box->setSingleStep(step);box->setDecimals(decimals);return box;
         };
@@ -109,6 +127,7 @@ public:
             if(!this->preferences)return;
             const auto value=draft->value;
             const QSignalBlocker a(enabled),b(three),c(four),d(linear),e(circular),f(flick),g(invert),h(precision),j(flickEnabled),k(pinchZoom),l(haptic),m(clipMoveFollow);
+            dragKey->setKey(value.verticalDragKey);
             enabled->setChecked(value.enabled);three->setCurrentIndex(int(value.motion.three));four->setCurrentIndex(int(value.motion.four));
             linear->setValue(value.motion.linearSensitivity);circular->setValue(value.motion.circularSensitivity);
             clipMoveFollow->setCurrentIndex(int(value.clipMoveFollow));
@@ -116,6 +135,12 @@ public:
             precision->setValue(value.motion.precisionGain*100);flickEnabled->setChecked(value.flickEnabled);pinchZoom->setChecked(value.pinchZoom);haptic->setChecked(value.hapticFrames);flick->setEnabled(value.flickEnabled);configurePreview(value);refreshDirty();
         };
         restore();
+        dragKey->changed=[=](int key) {
+            draft->value.verticalDragKey=key;
+            draft->changed();
+            assignments->reloadProfile();
+            refreshDirty();
+        };
         const auto edit=[=] {
             if(!this->preferences)return;
             auto &value=draft->value;

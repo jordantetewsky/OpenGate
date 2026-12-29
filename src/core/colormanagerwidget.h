@@ -8,6 +8,7 @@
 #include "colorpreseteditor.h"
 #include "colorpresetpreview.h"
 #include "colorstockcomparison.h"
+#include "markerlinemenu.h"
 #include <QFileDialog>
 #include <QGridLayout>
 #include <QLabel>
@@ -39,6 +40,17 @@ class ColorManagerWidget : public QWidget {
         tools->addWidget(thumbnail, 1, 0);
         tools->addWidget(textureToggle, 1, 1);
         headerActions = {import, exportButton, thumbnail, textureToggle};
+        if(display) {
+            auto *wheels=new QPushButton("Wheel Placement");
+            auto *menu=new QMenu(wheels);
+            connect(menu,&QMenu::aboutToShow,this,[this,menu]{
+                menu->clear();
+                if(display)MarkerLineMenu::wheels(*menu,*display);
+            });
+            wheels->setMenu(menu);
+            tools->addWidget(wheels,2,0);
+            headerActions.append(wheels);
+        }
         box->addLayout(tools);
         splitter = new QSplitter;
         box->addWidget(splitter, 1);

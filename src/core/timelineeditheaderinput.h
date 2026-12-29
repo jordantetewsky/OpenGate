@@ -32,7 +32,6 @@ public:
         surface=display;
         this->rows=std::move(rows);
         this->tracks=tracks;
-        if(!blank.isEmpty())blank.setRight(display->rect().right());
         this->blank=blank;
     }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "gesturespeed.h"
 #include <QString>
 #include <atomic>
 #include <array>
@@ -19,6 +20,9 @@ public:
         QString gesture={};
         double magnification=0;
         bool coasting=false;
+        bool navigationStep=false;
+        QString bindingSource{},failure{};
+        GestureSpeed::Action speedAction=GestureSpeed::Action::None;
     };
     using Observer=std::function<void(const Frame &)>;
     static bool observed(){return enabled().load(std::memory_order_relaxed);}

@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <functional>
 #include "nativecommandactivity.h"
+#include "timelinemovingdamage.h"
 
 namespace Unbound {
 // Observe native damage and geometry independently. Layout work coalesces at an
@@ -35,10 +36,11 @@ public:
         connect(view->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{requestLayout();});
     }
     ~TimelineSceneUpdates() override { stop(); }
-    std::function<void()> layoutChanged,repaint,suspended;
+    std::function<void()> layoutChanged,repaint,suspended,trackGeometryChanged;
     std::function<bool()> headerMovesWithTime;
     std::function<bool()> capturing;
     bool observeViewportPaint = true;
+    bool observeNativeCursor = false;
     std::function<void(const QString &)> commandObserved;
     std::function<void(const QRegion &)> paintReady;
     void schedulePaint(const QRegion &region) {
@@ -70,17 +72,24 @@ public:
     void refresh() {
         if(stopped || !view || scene==view->scene())return;
         for(const auto &connection:connections)disconnect(connection);
-        connections.clear();clearNested();proxies.clear();scene=view->scene();
+        connections.clear();clearNested();proxies.clear();moving.reset();scene=view->scene();
         if(scene) {
             connections.append(connect(scene,&QGraphicsScene::changed,this,[this](const QList<QRectF> &rects) {
-                if(damaged)damaged(rects);
-                if(scene && scene->items().size()!=knownItems)requestLayout();
+                if (!scene || !view) return;
+                const auto items = scene->items();
+                auto damage = rects;
+                moving.observe(*view, items, damage);
+                if(damaged)damaged(damage);
+                if(items.size()!=knownItems)requestLayout();
             }));
             connections.append(connect(scene,&QGraphicsScene::sceneRectChanged,this,[this]{requestLayout();}));
         }
         if(damaged)damaged({});requestLayout();
     }
     void geometryObserved() {
+        if (!stopped && scene) geometryObserved(scene->items());
+    }
+    void geometryObserved(const QList<QGraphicsItem *> &items) {
         if(stopped || !scene)return;
         // The adapter has synchronously sampled geometry after native resize.
         // Retire requests already covered by that sample, including resize
@@ -93,8 +102,9 @@ public:
             for(const auto &connection:nestedViews[i].connections)disconnect(connection);
             nestedViews.removeAt(i);
         }
-        const auto items=scene->items();
         knownItems=items.size();
+        QList<QRectF> initial;
+        moving.observe(*view, items, initial);
         for(auto item:items)if(auto proxy=qgraphicsitem_cast<QGraphicsProxyWidget *>(item)) {
             if(!proxies.contains(proxy)) {
                 proxies.append(proxy);
@@ -117,18 +127,34 @@ protected:
         refresh();
         if(event->type()==QEvent::Paint && captureActive())return false;
         bool mappedViewportPaint = false;
-        if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
+        if (observeNativeCursor && object == view->viewport() && event->type() == QEvent::Paint && scene) {
+            // Native playback can move the cursor and repaint the viewport
+            // without emitting scene damage. Only the old and new positions
+            // need replay, even if the native paint covered the whole view.
+            QList<QRectF> rects;
+            moving.observe(*view, scene->items(), rects, true);
+            if (!rects.isEmpty() && damaged) damaged(rects);
+        } else if(observeViewportPaint && object==view->viewport() && event->type()==QEvent::Paint) {
             QList<QRectF> rects;
             for(const auto &rect:static_cast<QPaintEvent *>(event)->region())rects.append(view->mapToScene(rect).boundingRect());
+            if (scene && !rects.isEmpty()) moving.observe(*view, scene->items(), rects);
             if(damaged)damaged(rects);
+        } else if (observeViewportPaint && event->type() == QEvent::UpdateRequest && !captureActive()) {
+            // A viewport with a native backing surface can request an update
+            // without receiving a paint under the projected timeline.
+            for (const auto &entry : nestedViews)
+                if (entry.view && object == entry.view->viewport()) {
+                    mappedDamage(entry.view, entry.proxy, {});
+                    break;
+                }
         } else if(observeViewportPaint && event->type()==QEvent::Paint) {
-            // Child paints caused by the parent's paint are already covered by
-            // that parent's damage; they are not new full-widget invalidations.
+            // A nested viewport can receive independently completed media or
+            // thumbnail damage while its parent paints. Merge the actual child
+            // region into the pending presentation even in that case.
             for(const auto &entry:nestedViews)if(entry.view && object==entry.view->viewport()) {
                 mappedViewportPaint = true;
                 if(entry.view->scene()!=entry.scene)requestLayout();
-                if (!view->viewport()->testAttribute(Qt::WA_WState_InPaintEvent))
-                    mappedDamage(entry.view,entry.proxy,static_cast<QPaintEvent *>(event)->region());
+                mappedDamage(entry.view,entry.proxy,static_cast<QPaintEvent *>(event)->region());
                 break;
             }
         }
@@ -161,9 +187,10 @@ private:
     void mappedDamage(QGraphicsView *nested,QGraphicsProxyWidget *proxy,const QRegion &region) {
         if(!damaged || !nested || !proxy || proxy->widget()!=nested)return;
         QList<QRectF> rects;
-        for(const auto &rect:region)rects.append(proxy->mapRectToScene(QRectF(rect).translated(nested->viewport()->pos())));
-        if(rects.isEmpty())rects.append(proxy->sceneBoundingRect());
-        damaged(rects);
+        for(const auto &rect:region.intersected(nested->viewport()->rect()))
+            rects.append(proxy->mapRectToScene(QRectF(rect).translated(nested->viewport()->pos())));
+        if(region.isEmpty())rects.append(proxy->sceneBoundingRect());
+        if(!rects.isEmpty())damaged(rects);
     }
     void watchNested(QGraphicsView *nested,QGraphicsProxyWidget *proxy) {
         int index=0;while(index<nestedViews.size() && nestedViews[index].view!=nested)++index;
@@ -185,6 +212,7 @@ private:
                 mappedDamage(alive,surface,region);
             }));
         auto scrolled=[this,alive,surface,header] {
+            if(trackGeometryChanged)trackGeometryChanged();
             if(header || (headerMovesWithTime && headerMovesWithTime()))requestLayout();
             mappedDamage(alive,surface,{});
         };
@@ -197,6 +225,7 @@ private:
         if(captureActive()){deferredLayout=true;return;}
         if(!layout.isActive())layout.start(0);
     }
+    TimelineMovingDamage moving;
     QPointer<QGraphicsView> view;QPointer<QGraphicsScene> scene;
     quint64 commandSubscription=0;
     QTimer layout,paint;QRegion pendingPaint;int knownItems=-1;bool stopped=false,deferredLayout=false;

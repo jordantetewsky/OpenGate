@@ -509,6 +509,14 @@ static bool canEditHandedOffSwatchWithoutLocalPreset(Unbound::ColorPalette &pale
 }
 
 static bool trackContextRetainsSelectionBatch() {
+    Unbound::TimelineTrackHeaderLayout layout;
+    layout.width = 200;
+    layout.targetSize = QSizeF(800, 500);
+    layout.footer = QRectF(0, 480, 800, 20);
+    layout.nativeHeaderRows.append({nullptr, QRectF(0, 80, 200, 220), nullptr});
+    const auto blank = Unbound::TimelineLaneHeaderSpace::blankHeaderSpace(layout, 1.5);
+    if (!blank.contains(1000, 600) || !blank.contains(100, 600) ||
+        blank.contains(100, 449) || blank.contains(100, 720)) return false;
     QGraphicsScene first, second;
     Unbound::TimelineEditLaneSelection selected;
     selected.sync(&first, {"V2", "V1", "A1", "A2"});
@@ -703,6 +711,8 @@ static bool surfaceTintKeepsFixedOpacity() {
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    QTemporaryDir files;
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",files.filePath("ColorDisplay.json").toUtf8());
     if (!surfaceTintKeepsFixedOpacity()) return 99;
     Unbound::ColorPreset handoffSwatch;
     handoffSwatch.id = "handoff-swatch";
@@ -712,7 +722,6 @@ int main(int argc, char **argv) {
         std::fputs("Lane handoff fixture failed\n", stderr);
         return 97;
     }
-    QTemporaryDir files;
     Unbound::ColorPalette palette(files.path() + "/Colors.json");
     Unbound::ColorPreset flatRed;
     flatRed.id = "red";

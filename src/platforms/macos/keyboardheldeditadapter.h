@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboardheldjogcapture.h"
+#include "../../core/gesturespeed.h"
 #include "speededitornativeoperation.h"
 #include "../../core/keyboardheldeditsession.h"
 #include "../../core/diagnostics.h"
@@ -24,6 +25,13 @@ public:
     }
     ~KeyboardHeldEditAdapter() override {finish(false);}
     bool active() const{return session.pending();}
+    GestureSpeed::Action gestureSpeedAction() const {
+        using Native=MacSpeedEditorNativeOperation::Operation;
+        const auto op=session.currentOperation();
+        if(op==Native::Move)return GestureSpeed::Action::Drag;
+        if(op==Native::Roll || op==Native::TrimIn || op==Native::TrimOut)return GestureSpeed::Action::Jog;
+        return GestureSpeed::Action::None;
+    }
     QString begin(Operation operation) {
         if(active())return "A held edit is already active.";
         finishing=false;lastFailure.clear();
@@ -38,7 +46,8 @@ public:
             operation==Operation::TransitionDuration?Native::Operation::TransitionDuration:operation==Operation::Slide?Native::Operation::Slide:Native::Operation::Invalid;
         const auto result=session.begin(selected);
         if(!result.ok || !result.active){finish();return result.reason.isEmpty()?QString("Native edit could not begin."):result.reason;}
-        KeyboardHeldJogCapture::begin();timer.start();logEvent("keyboard-held-edit.begin",{{"operation",int(operation)}});return {};
+        if(!KeyboardHeldJogCapture::begin()){finish(false);return "Physical jog is already owned by another operation.";}
+        timer.start();logEvent("keyboard-held-edit.begin",{{"operation",int(operation)}});return {};
     }
     bool move(int delta) {
         if(!active())return false;

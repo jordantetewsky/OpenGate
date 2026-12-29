@@ -50,6 +50,7 @@ private:
     void refresh(){
         const bool compact=width()<350;
         overflow->setVisible(compact);
+        if (compact) overflow->setMaximumWidth(qMax(0,width()-12));
         for(int i=0;i<3;++i){
             auto *b=buttons[i];b->setVisible(!compact);dividers[i]->setVisible(!compact || i==0);
             const auto &title=titles[i];

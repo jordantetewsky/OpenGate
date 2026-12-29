@@ -85,6 +85,14 @@ class PanelControls : public QWidget
     };
 public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
+    QString markerShortcut(const QKeySequence &key,const QString &page) const {
+        return commands?commands->markerShortcut(key,page):QString();
+    }
+    Unbound::ClipColorSelector *colorSelector() const {return colorCommands?colorCommands->colorSelector():nullptr;}
+    void registerMarkerSelector(std::function<bool()> available,std::function<void()> open) {
+        if(commands)commands->replace({Unbound::MarkerColorCommands::selectorId(),Unbound::MarkerColorCommands::selectorLabel(),
+                                      std::move(available),std::move(open),"*"});
+    }
     QJsonObject nativeHeldKeyboardBindings() const {return commands?commands->nativeHeldKeyboardBindings():QJsonObject{};}
     QKeySequence nativeEditClipToggleShortcut() const {return commands?commands->nativeEditClipToggleShortcut():QKeySequence{};}
     QStringList nativeShortcutOwners(const QKeySequence &sequence) const {return commands?commands->nativeShortcutOwners(sequence):QStringList{};}
@@ -457,14 +465,14 @@ public:
         editCommands->addTo(commands);
         const bool redPreviewEnabled=qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_RED_PREVIEW")==1;
         if(redPreviewEnabled||colorManagerEnabled)
-            new Unbound::ClipColorPreviewCommands(this,commands,colorManagerEnabled?std::function<void()>([this]{commands->invoke("color-manager.open","opengate-command-menu");}):std::function<void()>{},redPreviewEnabled,
+            colorCommands=new Unbound::ClipColorPreviewCommands(this,commands,colorManagerEnabled?std::function<void()>([this]{commands->invoke("color-manager.open","opengate-command-menu");}):std::function<void()>{},redPreviewEnabled,
                 colorManagerEnabled&&qEnvironmentVariableIntValue("OPENGATE_EXPERIMENTAL_COLOR_PAINT")==1?&colorManagerPanel.palette():nullptr);
         workspaceMenu = new Unbound::WorkspaceArrangements(this);
         if(colorManagerEnabled){
             workspaceMenu->showColorManager=[this]{revealOwnedPanel(Unbound::ColorManagerPanel::id());};
             commands->add({"color-manager.open","Clips & Tracks Color Manager",[this]{return page()&&page()->isVisible();},[this]{revealOwnedPanel(Unbound::ColorManagerPanel::id());},"*"});
             auto display=Unbound::ColorDisplaySettings::shared();
-            commands->add({"color-display.toggle-textures","Toggle Clip Textures",[this]{return page()&&page()->isVisible();},[this,display]{status->setText(display->setTexturesEnabled(!display->texturesEnabled()));},"*"});
+            commands->add({"color-display.toggle-textures","Toggle Paint Textures",[this]{return page()&&page()->isVisible();},[this,display]{status->setText(display->setTexturesEnabled(!display->texturesEnabled()));},"*"});
             colorTextures=new Unbound::ColorTextureToolbar(this,*display,[this]{commands->invoke("color-display.toggle-textures","opengate-command-toolbar");});
         }
         if(inputCustomizationEnabled) {
@@ -1476,6 +1484,7 @@ private:
     Unbound::PanelMenus *nativeMenus = nullptr;
     QList<Panel> panels;
     Unbound::ColorManagerPanel colorManagerPanel;
+    QPointer<Unbound::ClipColorPreviewCommands> colorCommands;
     Unbound::InputCustomizationPanel inputCustomizationPanel;
     Unbound::NativeKeyboardPresetControl *keyboardPresetControl=nullptr;
     QList<QPointer<Unbound::TimelineProfileStrip>> timelineProfiles;

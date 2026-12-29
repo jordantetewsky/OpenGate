@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "clipcolorpresetcommands.h"
+#include "trackcolorpresetmenu.h"
+#include "clipcolorselector.h"
 #include "clipcolornativecommands.h"
 #include "isolatednativeaction.h"
 #include "mediapoolclipcolorpreview.h"
@@ -46,8 +48,18 @@ class ClipColorPreviewCommands : public QObject {
         if (palette)
             presets = new ClipColorPresetCommands(
                 this, commands, *palette, [this](QWidget *origin) { return timeline(origin); });
-        if (palette)
+        if (palette) {
+            selector = new ClipColorSelector(this, *palette);
+            commands->add({"clip-color.selector", "Clip Color Selector",
+                [alive] { return alive && alive->selectorAvailable(); },
+                [alive] { if (alive) alive->openSelector(); },
+                "*", [alive](int key) {
+                    return alive && ClipColorSelector::invokeHeld(key,[alive] {
+                        return alive && alive->commands->invoke("clip-color.selector","resolve-preset-input");
+                    });
+                }});
             new NativeTimelineClipPaintDiscovery(this);
+        }
         nativeAssignments = new ClipColorNativeCommands(this,
             [this](QWidget *origin) { return timeline(origin); });
         nativeColors = new NativeClipColorActions(
@@ -76,7 +88,9 @@ class ClipColorPreviewCommands : public QObject {
         return sharedPalette ?
             TimelineLaneCommands::headerControls(parent, *sharedPalette, context, openLaneManager()) : nullptr;
     }
+    ClipColorSelector *colorSelector() const {return selector;}
     ~ClipColorPreviewCommands() override {
+        delete selector;
         for (const auto &entry : menus)
             for (auto action : {entry.separator, entry.red, entry.manager})
                 if (action)
@@ -102,6 +116,8 @@ class ClipColorPreviewCommands : public QObject {
     ColorPalette *sharedPalette = nullptr;
     QPointer<ClipColorAssignmentBackend> document;
     ClipColorPresetCommands *presets = nullptr;
+    TrackColorPresetMenu trackColors{this};
+    ClipColorSelector *selector = nullptr;
     NativeClipColorActions *nativeColors = nullptr;
     NativeClipColorMenus *nativeMenus = nullptr;
     ClipColorNativeCommands *nativeAssignments = nullptr;
@@ -121,11 +137,31 @@ class ClipColorPreviewCommands : public QObject {
         return result;
     }
     static PanelCommandContext::Target target(QWidget *widget) {
-        return PanelCommandContext::capture(widget,
-                                            {"frameConformTimelines", "frameEditPageMediaPool"});
+        return PanelCommandContext::capture(widget, PanelCommandContext::clipColorPanels());
     }
     QWidget *focus() const {
         return explicitFocus ? explicitFocus.data() : QApplication::focusWidget();
+    }
+    std::optional<ClipColorAssignmentBackend::Selection> selectorDocument(QWidget *origin) const {
+        if (!origin || textEditor(origin)) return {};
+        const auto panel = target(origin).panel;
+        const bool pool = panel == "frameEditPageMediaPool" || panel == "frameAudioPanelMediaPoolContainer";
+        if (!pool && panel != "FL Timeline") return {};
+        auto *backend=document ? document.data() : platformClipColorAssignmentBackend();
+        if (!backend || !backend->isActive()) return {};
+        auto selection=backend->documentSelection(origin);
+        if (!selection || !selection->surface || !selection->valid || !selection->apply ||
+            selection->records.isEmpty() || !selection->valid()) return {};
+        if (pool) selection->sourceDefault = true;
+        else if (!selection->preview) return {};
+        return selection;
+    }
+    bool selectorAvailable() {
+        return ClipColorSelector::canOpen(timeline(focus())) || selectorDocument(focus()).has_value();
+    }
+    void openSelector() {
+        if (auto *adapter=timeline(focus())) selector->open(adapter);
+        else if (auto selection=selectorDocument(focus())) selector->openDocument(std::move(*selection));
     }
     TimelineClipColorPreview *timeline(QWidget *widget) {
         const auto panel = target(widget);
@@ -214,25 +250,35 @@ class ClipColorPreviewCommands : public QObject {
         if (panel.panel == "frameConformTimelines") {
             if (auto adapter = timeline(origin))
                 adapter->clearSelected();
-        } else if (panel.panel == "frameEditPageMediaPool")
+        } else if (panel.panel == "frameEditPageMediaPool" || panel.panel == "frameAudioPanelMediaPoolContainer") {
             pool.clearSelected(panel.surface);
+            auto *backend = document ? document.data() : platformClipColorAssignmentBackend();
+            if (!backend || !backend->isActive()) return;
+            const auto selected = backend->documentSelection(origin);
+            if (selected && selected->apply && selected->valid && selected->valid() &&
+                std::any_of(selected->records.cbegin(), selected->records.cend(),
+                            [](const auto &value) { return value.present; }))
+                selected->apply({}, {}, "Clear Media Pool Paint");
+        }
     }
     void prepare(QMenu *menu, QWidget *origin) {
         const auto panel = target(origin).panel;
         std::optional<ClipColorAssignmentBackend::Selection> nativeSelection;
+        const bool poolMenu = panel == "frameEditPageMediaPool" || panel == "frameAudioPanelMediaPoolContainer";
         if (presets && origin && !textEditor(origin) &&
-            PanelCommandContext::capture(origin, {"WStackPage_Audio"}).surface) {
+            (poolMenu || PanelCommandContext::capture(origin, {"WStackPage_Audio", "FL Timeline"}).surface)) {
             const auto backend = document ? document.data() : platformClipColorAssignmentBackend();
             if (backend && backend->isActive()) nativeSelection = backend->documentSelection(origin);
         }
         const auto pageSelection = nativeSelection ? &*nativeSelection : nullptr;
         if (nativeAssignments)
             nativeAssignments->prepare(menu, origin, panel == "frameConformTimelines" ? timeline(origin) : nullptr,
-                pageSelection, pageSelection && !ClipColorPresetCommands::selectedDocumentPreset(*pageSelection).isEmpty());
+                poolMenu ? nullptr : pageSelection,
+                pageSelection && !ClipColorPresetCommands::selectedDocumentPreset(*pageSelection).isEmpty());
         if (presets)
             presets->prepare(menu, origin, pageSelection);
         const bool managerSupported =
-            openManager && (panel == "frameConformTimelines" || panel == "frameEditPageMediaPool" || pageSelection);
+            openManager && (panel == "frameConformTimelines" || poolMenu || pageSelection);
         const bool presetSupported = presets && (panel == "frameConformTimelines" || pageSelection);
         const bool redSupported =
             previewEnabled && !id(origin, "red").isEmpty() && !presetSupported;
@@ -297,17 +343,18 @@ class ClipColorPreviewCommands : public QObject {
         if (presets) presets->prepare(menu, nullptr);
         const auto trackSurface = PanelCommandContext::capture(
             origin, {"frameConformTimelines", "frameTimelineTrackControl", "frameTimelineTracksView", "FL Timeline"});
-        const bool supported = openManager && trackSurface.surface &&
+        const bool supported = trackSurface.surface &&
             (trackSurface.panel == "frameConformTimelines" ||
              PanelCommandContext::capture(origin, {"WStackPage_Audio"}).surface);
-        if (!supported && !menus.contains(menu))
+        trackColors.prepare(menu, supported ? origin : nullptr, sharedPalette);
+        if ((!supported || !openManager) && !menus.contains(menu))
             return;
         auto &entry = ensureMenu(menu);
         entry.origin = nullptr;
         for (auto action : {entry.separator, entry.red})
             if (action)
                 action->setVisible(false);
-        prepareManagerAction(menu, entry, supported);
+        prepareManagerAction(menu, entry, supported && openManager);
     }
     void prepareManagerAction(QMenu *menu, Menu &entry, bool managerSupported) {
         if (managerSupported) {

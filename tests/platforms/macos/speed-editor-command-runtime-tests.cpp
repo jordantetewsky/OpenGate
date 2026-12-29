@@ -16,6 +16,7 @@ struct Fixture {
     int consumed=0,nativeCalls=0,markerCalls=0,otherCalls=0,acquired=0,released=0,captured=0,executed=0;
     quint64 epoch=1;
     QString acquireError,block,inputFailure;
+    int wheels=0,commits=0,cancels=0;
     bool workspace=true;
     Dispatch dispatch;
     std::unique_ptr<Runtime> runtime;
@@ -30,6 +31,7 @@ struct Fixture {
         port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
         port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
         port.release=[this]{++released;return true;};
+        port.nativeTap=[this](const QString &key){nativeTaps.append(key);return QString{};};
         port.inputFailure=[this]{return inputFailure;};
         port.capture=[this](const QSet<QString> &ids){
             ++captured;Unbound::NativeCommandDescriptors::Snapshot out;
@@ -44,6 +46,15 @@ struct Fixture {
         port.inspect=[this](const auto &command){return dispatch.inspect(command);};
         port.execute=[this](const auto &command){++executed;return dispatch.execute(command);};
         port.blocked=[this]{return block;};port.workspaceReady=[this]{return workspace;};
+        port.openMarker=[this]() -> std::function<void(bool)> {
+            ++wheels;
+            return [this](bool commit){if(commit)++commits;else ++cancels;};
+        };
+        port.motion=[this](const QString &id,int steps,bool finish) {
+            if(finish)motion.clear();
+            else motion.append(id+QString::number(steps));
+            return QString{};
+        };
         runtime=std::make_unique<Runtime>(profiles,std::move(port));runtime->refresh();
     }
     QString configure(const QString &key,const QString &command="savedMarkerAlias") {
@@ -53,11 +64,12 @@ struct Fixture {
         }
         return {};
     }
-    void press(int logicalKey) {
+    QStringList motion,nativeTaps;
+    void press(int logicalKey,int value=1,double time=0,int steps=0) {
         for(const auto &mapping:mappings)if(mapping.logicalKey==logicalKey) {
-            ++consumed;ready.append({mapping.token,logicalKey,1,epoch});return;
+            ++consumed;ready.append({mapping.token,logicalKey,1,epoch,value,time,steps});return;
         }
-        ++nativeCalls;
+        if(value==1)++nativeCalls;
     }
 };
 }
@@ -65,6 +77,25 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
     const auto check=[&](bool pass,const char *message){if(!pass){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     using namespace Unbound;
+    {
+        Fixture f;
+        const QString marker="OpenGate - Add-Edit Marker Color";
+        check(f.profiles->create("Marker hold").isEmpty() &&
+              f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold",{{"command",marker}}).isEmpty() &&
+              f.profiles->assign("roll","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save a held marker wheel and an unrelated key");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time);f.press(7,0,time+.1);f.runtime->drain();
+        check(!f.wheels && !f.commits,"a short press does not place a marker");
+        f.press(7,1,time+.2);f.press(19,1,time+.5);f.press(19,0,time+.6);f.runtime->drain();
+        check(f.wheels==1 && !f.commits,"hold opens once and another key cannot confirm it");
+        f.press(7,0,time+.7);f.press(7,0,time+.8);f.runtime->drain();
+        check(f.commits==1 && !f.executed,"the opening button confirms once without invoking the workflow twice");
+        f.press(7,1,time+1);f.press(19,1,time+1.4);f.runtime->drain();
+        f.block="dialog-active";f.press(7,0,time+1.5);f.runtime->drain();
+        check(f.wheels==2 && f.commits==1 && f.cancels==1,"a blocked release cancels the owned wheel");
+    }
     {
         Fixture f;
         check(f.profiles->create("Saved command flow").isEmpty() && f.configure("cam_7").isEmpty(),"prepare arbitrary physical key through real profile owner");
@@ -78,9 +109,11 @@ int main(int argc,char **argv) {
             "physical request dispatches exact saved alias through native QAction once without native fallback");
         const auto original=f.mappings.first();
         check(f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty(),"clear assignment as draft");
-        f.press(7);f.runtime->drain();
+        f.press(7,0);f.press(7);f.runtime->drain();
         check(f.markerCalls==2,"draft clear keeps committed command active");
-        check(f.profiles->save().isEmpty() && f.mappings.isEmpty(),"saved clear removes physical ownership");
+        check(f.profiles->save().isEmpty() && f.mappings.size()==1,"saved clear consumes the physical button without running the old action");
+        f.press(7);f.press(7,0);f.runtime->drain();
+        check(f.markerCalls==2 && f.nativeCalls==1,"cleared gesture does not fall back to native");
         check(f.configure("cam_7","someOtherAction").isEmpty() && f.profiles->save().isEmpty(),"reassign immediately without reopening editor");
         // Old request has the current physical epoch but an obsolete profile token.
         f.ready.append({original.token,original.logicalKey,1,f.epoch});f.runtime->drain();
@@ -94,9 +127,72 @@ int main(int argc,char **argv) {
         check(f.profiles->select(SpeedEditorProfile::nativeId()).isEmpty() && f.mappings.isEmpty(),"select Native profile immediately stops remapping");
         f.press(7);f.runtime->drain();check(f.nativeCalls==nativeBefore+1 && f.otherCalls==1,"Native profile delivers original physical action");
         check(f.profiles->select(custom).isEmpty() && f.mappings.size()==1,"select custom profile restores saved mapping");
-        check(f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}}).isEmpty() && f.profiles->save().isEmpty(),"persist unsupported custom double gesture");
-        check(f.mappings.isEmpty() && f.runtime->describe("cam_7").contains("Double press") &&
-            f.runtime->describe("cam_7").contains("not active"),"unsupported double gesture is reported and whole button stays native");
+        check(f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}}).isEmpty() && f.profiles->save().isEmpty(),"persist custom double gesture");
+        check(f.mappings.size()==1,"a double press keeps the button mapped");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time);f.press(7,0,time+.01);f.press(7,1,time+.05);f.press(7,0,time+.06);
+        const auto before=f.markerCalls;
+        f.runtime->drain();
+        check(f.markerCalls==before+1 && f.otherCalls==1,"double executes once without the single");
+        f.press(7,1,time-1);f.press(7,0,time-.99);f.runtime->drain();
+        check(f.otherCalls==2,"a single still runs after the double window");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Modifier and hold").isEmpty() && f.configure("cam_7").isEmpty(),"create a saved chord profile");
+        check(f.profiles->setBehavior("roll","modifier").isEmpty(),"configure modifier");
+        check(f.profiles->assign("cam_7","press",{{"command","someOtherAction"}},"roll").isEmpty(),"assign a chord");
+        check(f.profiles->assign("cam_7","hold",{{"command","someOtherAction"}}).isEmpty() && f.profiles->save().isEmpty(),"save hold and chord");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(19,1,time);f.press(7,1,time+.01);f.press(7,0,time+.02);f.press(19,0,time+.03);
+        f.runtime->drain();
+        check(f.otherCalls==1 && f.markerCalls==0,"held button changes the second button's assignment");
+        f.press(7,1,time+.1);f.press(7,0,time+.45);f.runtime->drain();
+        check(f.otherCalls==2 && f.markerCalls==0,"hold fires once and suppresses the single");
+        check(f.profiles->assign("dial","left",{{"command","vertical-drag-down"}},"roll").isEmpty() &&
+              f.profiles->assign("dial","right",{{"command","vertical-drag-up"}},"roll").isEmpty() &&
+              f.profiles->save().isEmpty(),"save modifier plus jog assignment");
+        f.press(19,1,time+.5);f.press(19,2,time+.51,2);f.press(19,2,time+.52,-1);f.runtime->drain();
+        check(f.motion==QStringList{"vertical-drag-up2","vertical-drag-down-1"},"jog follows saved modifier directions while held");
+        f.press(19,0,time+.53);f.runtime->drain();check(f.motion.isEmpty(),"release finishes mapped motion");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Dial zoom").isEmpty() &&
+              f.profiles->assign("cam_7","press",{{"disabled",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save a single bidirectional Zoom assignment");
+        check(f.mappings.size()==1 && f.mappings.first().left && f.mappings.first().right,"hold captures the dial");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time);f.press(7,2,time+.3,3);f.press(7,2,time+.4,-2);f.runtime->drain();
+        check(f.motion==QStringList{"timeline-zoom3","timeline-zoom-2"} && f.executed==0,
+              "hold delivers signed motion without a separate hold or press action");
+        f.press(7,0,time+.5);f.runtime->drain();
+        check(f.motion.isEmpty() && f.executed==0,"release stops the zoom");
+        check(f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold_left",{{"command","timeline-zoom-out"}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold_right",{{"command","timeline-zoom-in"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save the explicit left and right zoom configuration");
+        f.press(7,1,time+1);f.press(7,2,time+1.3,-3);f.press(7,2,time+1.4,2);f.runtime->drain();
+        check(f.motion==QStringList{"timeline-zoom-out-3","timeline-zoom-in2"} && f.executed==0,
+              "a reversal switches direction without a tap or a repeated hold");
+        f.press(7,0,time+1.5);f.runtime->drain();
+        check(f.motion.isEmpty() && f.executed==0,"release ends the explicit zoom gesture");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Native tap and custom gestures").isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}}).isEmpty() &&
+              f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"native tap with custom hold and double press");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(7,1,time-1);f.press(7,0,time-.99);f.runtime->drain();
+        check(f.nativeTaps==QStringList{"cam_7"} && f.markerCalls==0,"lone tap reaches native queue once");
+        f.press(7,1,time);f.press(7,0,time+.01);f.press(7,1,time+.04);f.press(7,0,time+.05);f.runtime->drain();
+        check(f.nativeTaps.size()==1 && f.markerCalls==1,"double suppresses the native tap");
+        f.press(7,1,time+.4);f.press(7,2,time+.7,1);f.press(7,0,time+.8);f.runtime->drain();
+        check(f.nativeTaps.size()==1 && f.markerCalls==1,"dial suppresses the native tap");
     }
     {
         Fixture f;check(f.profiles->create("Reentrant flow").isEmpty() && f.configure("roll").isEmpty() && f.profiles->save().isEmpty(),"independent physical key admits same command");

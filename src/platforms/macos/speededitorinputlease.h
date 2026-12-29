@@ -75,6 +75,8 @@ public:
         struct Range {std::uintptr_t address;int size;const char *hash;};
         const Range ranges[]{
             {0x1009b30e0ULL,2668,"1760575306b949d40c9843b9847bded15f5077388a2ece17dcb5a1f5c41b2931"},
+            {0x1009b3b4cULL,752,"c6b9901279c99a34f5ea83f410f622a37265038acf67c463e43f1679819fddc2"},
+            {0x1085c3120ULL,314,"7bdf1cd572ab4587333b3eede157d9ea1eb94ad089553b7f55cdd8d4ec09206e"},
             {0x1009b0d64ULL,1060,"3af8f9bfd6543d2a85f972caaa8a30dd75c41bd7d7bab33ddffb16f8246f7669"},
             {0x1009b06bcULL,1608,"d6d181dbffe3afd4ea37db27d9378877402d20f93f51876ee45ad1e4833502d8"},
             {0x1009b2240ULL,464,"ffc610ca966b4f8d602e6a4b192d787b226e771e368a2e11d5767ce85259a53a"},

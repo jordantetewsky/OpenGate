@@ -56,7 +56,9 @@ private:
         QString text;
         if(!key.isEmpty() && behavior()=="modifier")text="Like Shift or Control, hold "+speedEditorControlName(key)+
             " to access alternate functions on other Speed Editor buttons or the wheel. Release it to return to normal functions. This role applies across this Speed Editor profile; alternate assignments can differ by panel.";
-        else if(!key.isEmpty() && behavior()=="mode")text="Press to select what the wheel controls. The mode stays active after release. Its wheel assignments can differ by panel; hold a modifier for its alternate assignments.";
+        else if(!key.isEmpty() && behavior()=="mode")text=key=="dial" ?
+            "Choose what turning the dial left or right does. Hold a modifier for its alternate assignments." :
+            "Hold this button while turning the dial. Release it to return to the regular dial. Assignments can differ by panel.";
         else if(!key.isEmpty())text="Select a panel and gesture. Click its assignment to reveal the command, then choose another to replace it. Native restores Resolve’s behavior; Disabled prevents that gesture.";
         help->setText(text);
     }

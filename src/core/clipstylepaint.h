@@ -29,9 +29,7 @@ class ClipStylePaint {
         const auto region = find(root);
         if (!region)
             return {};
-        const bool fullBody = clipBodyPrimitive(root, source) && clipBodyContains(*region, root) &&
-                              root.width() >= region->rect.width() * .9 &&
-                              root.height() >= region->rect.height() * .9;
+        const bool fullBody = clipBodyMatches(*region,root,source);
         // Native thumbnail modes repaint a partial well after the body skin.
         // Its exact verified palette identifies it without guessing its size.
         if (!fullBody && !skins.mapBodyFill(root, source).isValid())
@@ -123,15 +121,8 @@ class ClipStylePaint {
     bool texturesEnabled = true;
     QCache<qint64, QColor> inks{128};
     const ClipFillRegion *find(QRectF rect) const {
-        const ClipFillRegion *found = nullptr;
-        for (const auto &r : regions)
-            if (r.style && r.rect.contains(rect.center()) &&
-                r.rect.adjusted(-3, -3, 3, 3).contains(rect)) {
-                if (found)
-                    return nullptr;
-                found = &r;
-            }
-        return found;
+        const int owner=clipPrimitiveOwner(regions,rect,true);
+        return owner<0 ? nullptr : &regions[owner];
     }
     void labels(QPainter *out, const ClipFillRegion &region, const QTransform &toLocal) {
         const auto style = colorBackingForInk(Qt::white);
