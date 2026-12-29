@@ -1,3 +1,45 @@
+## December 29 managed timeline and four-finger preview candidate
+
+The clean da9db43a universal macOS build passed bootstrap and strict
+signature checks. The local bundle is in
+build/macos/candidates/da9db43a/Unbound.dvcp.bundle. The hidden receipt
+build/macos/verification/da9db43a21-hidden-20261229T064153Z/receipt.json
+reports 57 passes and unchanged source. This candidate is separate from
+main and the installed aac9b105. Both macOS architectures built. The native
+capacity adjustment is limited to verified Studio 21.1.1 ARM64 controls.
+
+The 21.1.1 ARM64 layout constructor assigns btnAddNewTimelineView to
+the UI object at +0x50. The controller's 0x1030dd728 setter receives
+the result of 0x102d92b74 through 0x102da36d8. That calculation reads
+frameEditPageWidgetsContainer contents and frameEditToolbarTop height,
+reserving 173 pixels per view, gaps and 21 additional pixels. OpenGate
+can park the native container while the visible splitter has room.
+NativeTimelineCapacity verifies the managed owner, original container,
+button identity and current extent. It restores the native restriction
+when the splitter shrinks. NativeTimelineStacks schedules the check on
+layout changes. The plus button, menu and drag retain their click path.
+The fixture uses a parked native layout and simulated Resolve button
+handler. It checks a disabled button, a lone tab split, insufficient
+height, a disabled parent, cancellation and return to Native. The actual
+container measurements in the recording were unavailable.
+
+The 1:19:42 recording shows a marker moving on mouse drag and lagging
+behind the clips during a four-finger move. NativeEditCapture carries
+preview, cleanup and completion through the existing native operation.
+NativeRulerMarkerDrag tracks one clip during motion and reuses the
+existing marker paint and box offset. The final compound still measures
+the full selection. Native operation, marker, horizontal and vertical
+gesture, keyboard, pane, preview, paint, box and ripple fixtures passed.
+The viewport pointer comparison failed intermittently on both the
+previous branch and this candidate. The last candidate run passed.
+
+The numbered entry mapping below applies. The combined hidden run
+covered first open and restart, workspace protection, native entry,
+panel titles, docking, flat Panels, toolbar reveal, page transitions
+and saved state. The paired startup and displayed panel suite ran on
+the preceding refactor commit. Live Resolve stacking and drag preview,
+GPU playback, actual key routing and Relay/Deliver still need observation.
+
 ## December 29 marker merge and panel undocking
 
 GitHub main 4b367d64 contains the tested marker and gesture integration
