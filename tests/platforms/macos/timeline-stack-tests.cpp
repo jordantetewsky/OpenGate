@@ -99,6 +99,7 @@ void checkPlayheads() {
     assert(cursor(b).isEmpty() && !cursor(a).isEmpty() && !cursor(c).isEmpty());
 }
 void drag(Pane &source,QPoint target,bool cancel=false);
+void send(QWidget &bar,QEvent::Type type,QPoint global);
 struct TestTabs : NativeTimelineTabAccess {
     QUuid projectId=QUuid::createUuid();
     QUuid sequenceId=QUuid::createUuid();
@@ -231,7 +232,8 @@ void checkManagedCapacity() {
     auto *nativeLayout=new QVBoxLayout(&page);
     auto *container=new QWidget(&page);
     container->setObjectName("frameEditPageWidgetsContainer");
-    container->setFixedHeight(150);
+    container->setMinimumHeight(150);
+    container->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
     nativeLayout->addWidget(container);
     auto *host=new QWidget(&page);
     host->setObjectName("frameConformTimelines");
@@ -258,6 +260,11 @@ void checkManagedCapacity() {
     assert(lease.mount(&page,host).isEmpty());
     lease.preserveNativeVisibility();
     QApplication::processEvents();
+    container->resize(container->width(),150);
+    const auto parkedSize=container->size();
+    assert(NativeRootLayout::ownsParkedWidget(container,&page));
+    assert(container->parentWidget()->isVisible());
+    assert(!container->parentWidget()->mask().intersects(container->parentWidget()->rect()));
     capacity.update(&root,&page);
     assert(!add.isEnabled());
     access.verified=true;
@@ -292,14 +299,19 @@ void checkManagedCapacity() {
     int clicks=0;
     QObject::connect(&add,&QPushButton::clicked,[&]{
         ++clicks;
+        // Resolve checks the original Edit container again in the action.
+        const int budget=(container->contentsRect().height()-1)*3/4-toolbar->height()-21;
+        if(budget<=2*173+1)return;
         second=std::make_unique<Pane>(root,QUuid{});
         second->show();
     });
-    const auto right=a.mapToGlobal({a.width()-2,a.height()/2});
-    drag(a,right,true);
+    const auto right=[&]{return a.mapToGlobal({a.width()-2,a.height()/2});};
+    drag(a,right(),true);
     assert(!clicks && !second);
-    drag(a,right);
+    drag(a,right());
+    QApplication::processEvents();
     assert(clicks==1 && tabs.settle() && root.orientation()==Qt::Horizontal);
+    assert(container->size()==parkedSize);
     assert(root.widget(1)==&a && a.view.scene()==&a.scene && a.bar.count()==1);
     capacity.update(&root,&page);
     assert(!add.isEnabled());
@@ -307,8 +319,19 @@ void checkManagedCapacity() {
     root.setFixedHeight(480);
     capacity.update(&root,&page);
     assert(add.isEnabled());
-    add.click();
+    const auto click=add.mapToGlobal(add.rect().center());
+    send(add,QEvent::MouseButtonPress,click);
+    send(add,QEvent::MouseButtonRelease,click);
+    QApplication::processEvents();
     assert(clicks==2 && root.count()==2 && !tabs.busy());
+    assert(container->size()==parkedSize);
+    second->uid=QUuid::createUuid();
+    dragger.watch(&second->bar);
+    drag(*second,root.mapToGlobal({root.width()+120,100}));
+    assert(layout.floating(second.get()) && second->view.scene()==&second->scene);
+    drag(*second,a.mapToGlobal({a.width()/2,a.height()-2}));
+    assert(!layout.floating(second.get()) && root.widget(1)==second.get());
+    assert(root.orientation()==Qt::Vertical && second->view.scene()==&second->scene);
     second.reset();
     capacity.release();
     assert(!add.isEnabled());
@@ -350,13 +373,64 @@ void checkFirstSplit() {
     dragger.split=[&](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
         tabs.split(bar,index,anchor,edge);
     };
-    const auto right=a.mapToGlobal({a.width()-2,a.height()/2});
-    drag(a,right,true);
+    const auto right=[&]{return a.mapToGlobal({a.width()-2,a.height()/2});};
+    drag(a,right(),true);
     assert(!second);
-    drag(a,right);
+    drag(a,right());
     assert(second && tabs.busy());
     assert(tabs.settle() && root.orientation()==Qt::Horizontal && root.widget(1)==&a);
     assert(!tabs.busy() && a.bar.count()==1 && a.view.scene()==&a.scene);
+}
+void checkScrolledTabTargets() {
+    QTemporaryDir dir;
+    QSplitter root(Qt::Vertical);
+    root.setAttribute(Qt::WA_DontShowOnScreen);
+    root.resize(620,490);
+    Pane pane(root,QUuid::createUuid());
+    pane.bar.setTabText(0,QString(160,'W'));
+    auto *menu=new QPushButton("Select",&pane.bar);
+    auto *close=new QPushButton("Close",&pane.bar);
+    pane.bar.setTabButton(0,QTabBar::RightSide,menu);
+    pane.bar.setTabButton(0,QTabBar::LeftSide,close);
+    root.show();
+    NativeTabViewport scrolling(&root);
+    assert(scrolling.attach(&pane.bar));
+    QApplication::processEvents();
+    QApplication::processEvents();
+    TimelineStackLayout layout([&](QWidget *){return pane.uid;},dir.path());
+    layout.attach(&root,QUuid::createUuid());
+    TimelineTabDrag dragger(layout);
+    dragger.watch(&pane.bar);
+    dragger.canStartStack=[](QTabBar *,int){return true;};
+    int splits=0;
+    dragger.split=[&](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){
+        assert(bar==&pane.bar && index==0 && anchor==&pane && edge==DropPlacement::Right);
+        ++splits;
+    };
+    auto *area=pane.findChild<QScrollArea *>("openGateTimelineTabViewport");
+    assert(area && area->horizontalScrollBar()->maximum()>0);
+    area->horizontalScrollBar()->setValue(area->horizontalScrollBar()->maximum());
+    QApplication::processEvents();
+    int selections=0;
+    QObject::connect(menu,&QPushButton::clicked,[&]{++selections;});
+    const auto arrow=menu->mapToGlobal(menu->rect().center());
+    assert(area->viewport()->rect().contains(area->viewport()->mapFromGlobal(arrow)));
+    send(*menu,QEvent::MouseButtonPress,arrow);
+    send(*menu,QEvent::MouseButtonRelease,arrow);
+    assert(selections==1 && !splits);
+    area->horizontalScrollBar()->setValue(0);
+    QApplication::processEvents();
+    const auto body=pane.bar.mapToGlobal({pane.width()/2,pane.bar.height()/2});
+    const auto edge=pane.mapToGlobal({pane.width()-2,pane.bar.height()/2});
+    // The unscrolled portion of the bar extends past the right edge. A
+    // pointer outside the visible strip must still reach the drop target.
+    const auto outside=pane.mapToGlobal({pane.width()+40,pane.bar.height()/2});
+    send(pane.bar,QEvent::MouseButtonPress,body);
+    send(pane.bar,QEvent::MouseMove,outside);
+    send(pane.bar,QEvent::MouseMove,edge);
+    send(pane.bar,QEvent::MouseButtonRelease,edge);
+    QApplication::processEvents();
+    assert(splits==1 && selections==1);
 }
 void checkNativeTransfer() {
     QTemporaryDir dir;
@@ -475,7 +549,7 @@ void checkStripVisibility() {
     presentation.restoreState({{"timeline_tabs_visible",false}});
     assert(header1.isHidden() && !header2.isHidden());
 }
-void send(QTabBar &bar,QEvent::Type type,QPoint global) {
+void send(QWidget &bar,QEvent::Type type,QPoint global) {
     const bool move=type==QEvent::MouseMove;
     QMouseEvent event(type,bar.mapFromGlobal(global),global,move?Qt::NoButton:Qt::LeftButton,
                       type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
@@ -502,6 +576,7 @@ int main(int argc,char **argv) {
     checkNativeTransfer();
     checkFirstSplit();
     checkManagedCapacity();
+    checkScrolledTabTargets();
     checkMediaPoolSwitch();
     QTemporaryDir dir;
     const auto project=QUuid::createUuid(),otherProject=QUuid::createUuid();

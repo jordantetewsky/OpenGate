@@ -47,6 +47,12 @@ protected:
             if(index<0 || !tabBar->isTabEnabled(index))return false;
             const bool shared=tabBar->count()>1;
             if(shared && !split)return false;
+            // Resolve installs the close and timeline menu as tab widgets.
+            // Keep their entire hit areas native, including nested controls.
+            for(auto side:{QTabBar::LeftSide,QTabBar::RightSide}) {
+                auto *control=tabBar->tabButton(index,side);
+                if(control && control->isVisible() && control->geometry().contains(mouse->pos()))return false;
+            }
             for(auto *child=tabBar->childAt(mouse->pos());child && child!=tabBar;child=child->parentWidget())
                 if(qobject_cast<QAbstractButton *>(child))return false;
             auto *owner=layout.owner();
@@ -73,8 +79,11 @@ protected:
             if(rejected)return true;
             if(!dragging) {
                 const auto margin=QApplication::startDragDistance();
-                if((mouse->globalPos()-origin).manhattanLength()<margin ||
-                   bar->rect().adjusted(-margin,-margin,margin,margin).contains(mouse->pos()))return false;
+                if((mouse->globalPos()-origin).manhattanLength()<margin)return false;
+                // A scrolling strip can extend beyond its viewport. Only the
+                // visible portion belongs to native in-strip reordering.
+                const auto strip=bar->visibleRegion().boundingRect();
+                if(strip.adjusted(-margin,-margin,margin,margin).contains(mouse->pos()))return false;
                 if(tab>=bar->count() || bar->tabData(tab)!=data) {
                     rejected=true;
                     return true;
