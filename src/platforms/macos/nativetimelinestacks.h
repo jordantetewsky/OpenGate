@@ -39,8 +39,8 @@ public:
             tabs.split(bar,index,anchor,edge);
             if(tabs.busy())schedule(false);
         };
-        drag.merge=[this](QTabBar *bar,int index,QWidget *anchor,DropPlacement){
-            tabs.merge(bar,index,anchor);
+        drag.merge=[this](QTabBar *bar,int index,QWidget *anchor,int insertion){
+            tabs.merge(bar,index,anchor,insertion);
             if(tabs.busy())schedule(false);
         };
         drag.detachTab=[this](QTabBar *bar,int index,QPoint at){

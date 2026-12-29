@@ -451,7 +451,8 @@ void checkNativeTransfer() {
     NativeTimelineTabs tabs(layout,access);
     TimelineTabDrag input(layout);
     input.watch(&a.bar);
-    input.merge=[&](QTabBar *bar,int index,QWidget *target,DropPlacement){tabs.merge(bar,index,target);};
+    input.watch(&b.bar);
+    input.merge=[&](QTabBar *bar,int index,QWidget *target,int insertion){tabs.merge(bar,index,target,insertion);};
     QWidget sourceViewer;
     sourceViewer.setAttribute(Qt::WA_DontShowOnScreen);
     sourceViewer.setGeometry(root.mapToGlobal({root.width()+20,0}).x(),root.mapToGlobal({0,0}).y(),240,260);
@@ -476,6 +477,34 @@ void checkNativeTransfer() {
     assert(access.sequence(access.tabObject(&b.bar,1))==a.uid);
     drag(a,b.mapToGlobal(b.rect().center()));
     assert(!tabs.busy() && b.bar.count()==2 && closed==1);
+
+    // A shared strip can transfer one tab to an existing strip even with
+    // no spare view capacity. The other tab must stay in its original pane.
+    const auto sibling=QUuid::createUuid();
+    auto *other=new QObject(&a.bar);
+    other->setProperty("id",sibling);
+    a.bar.setTabData(a.bar.addTab("Sibling"),QVariant::fromValue(other));
+    b.uid=access.sequence(access.tabObject(&b.bar,0));
+    b.bar.removeTab(1);
+    b.bar.setCurrentIndex(0);
+    input.canSplit=[&](QTabBar *bar,int index){return tabs.canSplit(bar,index);};
+    int removed=0;
+    QObject::connect(&a.bar,&QTabBar::tabCloseRequested,[&](int index){
+        assert(index==0 && b.uid==a.uid);
+        ++removed;
+        a.bar.removeTab(index);
+    });
+    QApplication::processEvents();
+    const auto first=b.bar.tabRect(0);
+    input.split=[&](QTabBar *bar,int index,QWidget *anchor,DropPlacement edge){tabs.split(bar,index,anchor,edge);};
+    assert(!tabs.canSplit(&a.bar,0));
+    drag(a,b.bar.mapToGlobal({first.left()+first.width()/4,first.center().y()}));
+    assert(tabs.busy() && b.bar.count()==2 && a.bar.count()==2 && !removed);
+    assert(tabs.settle() && !removed);
+    b.uid=a.uid;
+    assert(tabs.settle() && removed==1 && closed==1);
+    assert(access.sequence(access.tabObject(&b.bar,0))==a.uid);
+    assert(access.sequence(access.tabObject(&a.bar,0))==sibling);
 }
 void checkWindowTransfer() {
     QTemporaryDir dir;
@@ -495,8 +524,8 @@ void checkWindowTransfer() {
     dragger.watch(&a.bar);
     dragger.watch(&b.bar);
     int merges=0;
-    dragger.merge=[&](QTabBar *bar,int index,QWidget *target,DropPlacement edge){
-        assert(bar==&a.bar && index==0 && target==&b && edge==DropPlacement::Tab);
+    dragger.merge=[&](QTabBar *bar,int index,QWidget *target,int insertion){
+        assert(bar==&a.bar && index==0 && target==&b && insertion==-1);
         ++merges;
     };
     drag(a,b.mapToGlobal(b.rect().center()));

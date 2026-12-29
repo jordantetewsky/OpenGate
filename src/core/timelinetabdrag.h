@@ -14,7 +14,7 @@ class TimelineTabDrag : public QObject {
 public:
     using Split=std::function<void(QTabBar *,int,QWidget *,DropPlacement)>;
     Split split;
-    Split merge;
+    std::function<void(QTabBar *,int,QWidget *,int)> merge;
     std::function<void(QTabBar *,int,QPoint)> detachTab;
     std::function<QWidget *(QPoint)> viewerAt;
     std::function<void(QTabBar *,int)> loadSource;
@@ -45,8 +45,7 @@ protected:
             if(mouse->button()!=Qt::LeftButton || mouse->modifiers()!=Qt::NoModifier)return false;
             const int index=tabBar->tabAt(mouse->pos());
             if(index<0 || !tabBar->isTabEnabled(index))return false;
-            const bool shared=tabBar->count()>1;
-            if(shared && !split)return false;
+            if(tabBar->count()>1 && !split && !merge && !loadSource && !detachTab)return false;
             // Resolve installs the close and timeline menu as tab widgets.
             // Keep their entire hit areas native, including nested controls.
             for(auto side:{QTabBar::LeftSide,QTabBar::RightSide}) {
@@ -90,8 +89,8 @@ protected:
                 }
                 starting=bar->count()==1 && layout.owner() && layout.owner()->count()==1 &&
                          canStartStack && canStartStack(bar,tab);
-                transferable=bar->count()==1 || !canSplit || canSplit(bar,tab);
-                if(!transferable && !loadSource) {
+                transferable=bar->count()==1 || (split && (!canSplit || canSplit(bar,tab)));
+                if(!transferable && !loadSource && !merge) {
                     rejected=true;
                     return true;
                 }
@@ -106,15 +105,17 @@ protected:
             if(!dragging){cancel();return false;}
             const auto hit=targetAt(mouse->globalPos());
             const auto at=mouse->globalPos();
-            if(hit.target==destination && hit.drop.placement==placement && (hit.target || outside(at))) {
+            if(hit.target==destination && hit.drop.placement==placement && hit.insertion==insertion &&
+               (hit.target || outside(at))) {
                 const auto moving=source,anchor=destination;
                 const auto edge=placement;
+                const auto slot=insertion;
                 const auto pressed=bar;
                 const auto index=tab;
                 const auto token=data;
                 const bool shared=bar->count()>1;
                 const bool canTransfer=transferable;
-                QTimer::singleShot(0,this,[this,moving,anchor,edge,pressed,index,token,at,shared,canTransfer]{
+                QTimer::singleShot(0,this,[this,moving,anchor,edge,slot,pressed,index,token,at,shared,canTransfer]{
                     if(!moving || !pressed || layout.indexOf(moving)<0 ||
                        (pressed->count()>1)!=shared || !moving->isAncestorOf(pressed))return;
                     const int match=resolve(pressed,index,token);
@@ -126,7 +127,7 @@ protected:
                         if(!shared)layout.detach(moving,at);
                         else if(detachTab)detachTab(pressed,match,at);
                     } else if(anchor && layout.indexOf(anchor)>=0) {
-                        if(edge==DropPlacement::Tab && merge)merge(pressed,match,anchor,edge);
+                        if(edge==DropPlacement::Tab && merge)merge(pressed,match,anchor,slot);
                         else if(!shared && moving!=anchor)layout.place(moving,anchor,edge);
                         else if(split)split(pressed,match,anchor,edge);
                     }
@@ -138,11 +139,12 @@ protected:
         return false;
     }
 private:
-    struct Hit {QWidget *target=nullptr;DropSelection drop;};
+    struct Hit {QWidget *target=nullptr;DropSelection drop;int insertion=-1;};
     TimelineStackLayout &layout;
     QPointer<QTabBar> bar;
     QSet<QTabBar *> watched;
     int tab=-1;
+    int insertion=-1;
     QVariant data;
     QPointer<QWidget> source,destination,overlay;
     QPoint origin;
@@ -171,6 +173,22 @@ private:
         }
         return true;
     }
+    Hit stripTarget(QWidget *pane,QPoint global) const {
+        for(auto *strip:watched) {
+            if(!pane->isAncestorOf(strip) || !strip->isVisible() || !strip->isEnabled())continue;
+            const auto local=strip->mapFromGlobal(global);
+            const auto visible=strip->visibleRegion().boundingRect();
+            if(visible.width()<3 || !visible.contains(local))continue;
+            const int index=strip->tabAt(local);
+            const auto bounds=strip->count()?strip->tabRect(index<0?strip->count()-1:index):visible;
+            const bool after=index<0 || (local.x()>=bounds.center().x())!=strip->isRightToLeft();
+            const int slot=index<0?strip->count():index+int(after);
+            const int x=after!=strip->isRightToLeft()?bounds.right():bounds.left();
+            const auto line=QRect(qBound(visible.left(),x-1,visible.right()-2),visible.top(),3,visible.height());
+            return {pane,{DropPlacement::Tab,visible,line.translated(strip->mapToGlobal({}))},slot};
+        }
+        return {};
+    }
     Hit targetAt(QPoint global) const {
         auto *owner=layout.owner();
         if(!owner || !source || layout.indexOf(source)<0)return {};
@@ -179,10 +197,14 @@ private:
             if(!view || (view==source && bar->count()==1 && !starting) || !view->isVisible())continue;
             const QRect frame(view->mapToGlobal({}),view->size());
             if(!frame.contains(global))continue;
+            if(merge && source!=view) {
+                const auto strip=stripTarget(view,global);
+                if(strip.target)return strip;
+            }
             const auto drop=selectPanelDrop(frame,global,view==destination?placement:DropPlacement::None);
             if(drop.placement==DropPlacement::None)return {};
             if(drop.placement==DropPlacement::Tab && (!merge || source==view))return {};
-            if(!transferable)return {};
+            if(!transferable && drop.placement!=DropPlacement::Tab)return {};
             return {view,drop};
         }
         if(viewerAt && loadSource)if(auto *viewer=viewerAt(global)) {
@@ -193,9 +215,10 @@ private:
     }
     void preview(QPoint global) {
         const auto hit=targetAt(global);
-        if(hit.target==destination && hit.drop.placement==placement)return;
+        if(hit.target==destination && hit.drop.placement==placement && hit.insertion==insertion)return;
         destination=hit.target;
         placement=hit.drop.placement;
+        insertion=hit.insertion;
         if(!destination) {
             if(overlay)overlay->hide();
             return;
@@ -221,6 +244,7 @@ private:
         if(overlay)overlay->hide();
         bar.clear();
         tab=-1;
+        insertion=-1;
         data.clear();
         source.clear();
         destination.clear();

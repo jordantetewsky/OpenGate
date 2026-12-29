@@ -44,7 +44,7 @@ public:
         }
         start(id,bar,tab,anchor,edge,floating);
     }
-    void merge(QTabBar *bar,int index,QWidget *anchor) {
+    void merge(QTabBar *bar,int index,QWidget *anchor,int insertion=-1) {
         auto *tab=access.tabObject(bar,index);
         const auto id=access.sequence(tab);
         auto *owner=layout.owner();
@@ -53,12 +53,14 @@ public:
            access.project()!=layout.project())return;
         auto *target=access.strip(anchor);
         if(!target || !target->isVisible() || !target->isEnabled())return;
+        if(insertion>target->count())return;
         Job job{owner,layout.project(),id,bar,tab,anchor,anchor,DropPlacement::Tab,{}};
         job.target=target;
         for(int i=0;i<target->count();++i) {
             auto *existing=access.tabObject(target,i);
             if(!existing || access.sequence(existing)==id)return;
             job.previous.insert(existing);
+            if(i==insertion)job.before=existing;
         }
         pending=std::move(job);
         if(!access.addTab(target))pending.reset();
@@ -135,6 +137,18 @@ public:
             return true;
         }
         if(!done.bar || !done.tab || access.sequence(done.tab)!=done.id)return false;
+        if(done.edge==DropPlacement::Tab && done.before) {
+            auto *strip=done.target.data();
+            if(!strip)return false;
+            for(int i=0;i<strip->count();++i) {
+                if(access.tabObject(strip,i)!=done.before)continue;
+                const int current=strip->currentIndex();
+                if(current!=i)strip->moveTab(current,i<current?i:i-1);
+                break;
+            }
+            if(!done.target || access.tabObject(done.target,done.target->currentIndex())!=done.destination ||
+               !done.created || access.identity(done.created)!=done.id || !done.bar)return false;
+        }
         for(int i=0;i<done.bar->count();++i) {
             if(access.tabObject(done.bar,i)!=done.tab)continue;
             if(done.edge==DropPlacement::None && !layout.detach(done.created,done.floating))return false;
@@ -183,6 +197,7 @@ private:
         QPointer<QObject> destination{};
         QPoint floating{};
         bool firstSplit=false;
+        QPointer<QObject> before{};
     };
     TimelineStackLayout &layout;
     const NativeTimelineTabAccess &access;
