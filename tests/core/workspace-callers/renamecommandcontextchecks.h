@@ -4,6 +4,7 @@
 #include <QGraphicsView>
 #include <QStandardItemModel>
 #include <QTreeView>
+#include "binrenamefixture.h"
 
 // Reuse the real workflow wrapper, registry, bridge and event loop from the
 // workflow fixture; only the editors and input sequence differ here.
@@ -107,4 +108,47 @@ void renameCommandContextChecks(QWidget &main, QAction *action, Unbound::PanelCo
     settle();
     check(registryCalls == beforeSceneLate,
           "scene editability changes also guard workflow requests delivered after rename");
+
+    UiBin::UiBinScene pool;
+    QGraphicsView canvas(&pool, &main);
+    canvas.setObjectName("mediaPoolClipView");
+    canvas.show();
+    canvas.setFocus();
+    settle();
+    int wheelCalls = 0;
+    commands.add({"clip-color.selector", "Clip Color Selector", [] { return true; },
+                  [&] { ++wheelCalls; }});
+    commands.nativeMatch = [](const QKeySequence &key) {
+        return key == QKeySequence("3") ? Unbound::PanelCommands::NativeMatch{"clip-color.selector", {}}
+                                        : Unbound::PanelCommands::NativeMatch{};
+    };
+    const auto typeDigit = [&] {
+        QKeyEvent claim(QEvent::ShortcutOverride, Qt::Key_3, Qt::NoModifier, "3");
+        claim.ignore();
+        QApplication::sendEvent(canvas.viewport(), &claim);
+        QKeyEvent digit(QEvent::KeyPress, Qt::Key_3, Qt::NoModifier, "3");
+        QApplication::sendEvent(canvas.viewport(), &digit);
+        QKeyEvent release(QEvent::KeyRelease, Qt::Key_3, Qt::NoModifier);
+        QApplication::sendEvent(canvas.viewport(), &release);
+        settle();
+    };
+    typeDigit();
+    check(wheelCalls == 1, "the color shortcut works on the idle Media Pool");
+    UiBin::UiBinWidgetEditorItemBase inlineEditor;
+    pool.addItem(&inlineEditor);
+    inlineEditor.setFlag(QGraphicsItem::ItemIsFocusable);
+    inlineEditor.setFocus();
+    typeDigit();
+    check(inlineEditor.typed == "3" && wheelCalls == 1, "3 edits the clip name without opening the wheel");
+    const auto issuedInPool = QDateTime::currentMSecsSinceEpoch();
+    QApplication::sendEvent(action, &clipKey);
+    check(nativeCalls == beforeClip, "workflow shortcuts yield to the inline editor");
+    pool.removeItem(&inlineEditor);
+    typeDigit();
+    check(wheelCalls == 2, "the shortcut resumes on the same canvas after rename");
+    publish("late-pool-rename.json", issuedInPool);
+    settle();
+    check(registryCalls == beforeSceneLate, "late workflow requests from inline rename stay blocked");
+    commands.nativeMatch = {};
+    commands.remove("clip-color.selector");
 }
