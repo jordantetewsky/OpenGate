@@ -1,3 +1,55 @@
+## December 29 OpenGate timeline candidate ab64f8b3
+
+The local bundle is build/macos/candidates/ab64f8b3/Unbound.dvcp.bundle.
+The clean build passed OpenFX discovery, the IO bootstrap and strict deep
+signature validation. Both binaries contain arm64 and x86_64. Widget SHA-256
+9892273d522c279dc204c20acb2d289575e254bde021ce82ddb251093a2e3e1c.
+The installed helper remains aac9b105. No push, merge or publication.
+
+TimelineLayoutMenu replaces the inline layout menu in NativeTimelineStacks.
+Timeline View Options and the flat Panels menu both reach TimelineStackLayout's
+existing floating-window owner. The last docked tab requires a visible
+replacement before floating. Closing the last docked view returns a floating
+one. A verified Select Timeline slot is now part of the project record.
+TimelineAttachedPresentation still owns the tab visibility choice separately
+from the toolbar. TimelineContentScale replaced the single factor applied to
+every view with a per-project, per-sequence override in the existing workspace
+snapshot. TimelinePaneControls presents the native role beside the tab and
+opens the existing scale menu. It requires a supported horizontal native row.
+NativeTimelineDestination handles confirmed Program history and the Source-only
+Insert shortcut or tool button. NativeTimelinePlayheads schedules reconciliation
+on membership and role changes. Resolve retains control of transport.
+
+The broad REA string search timed out and the session was closed. Targeted
+local reads of the 21.1.1 ARM64 slice identified TabBarClicked(int) and
+TabBarClose(int) at file offsets 0x89c19b3 and 0x89c1a93. The connections
+at 0x1030dc1f4 and 0x1030dc250 target OnTabBarClicked(int) and
+OnTabBarClose(int). The click path reaches 0x1030e2778, then 0x1030e1294
+and the TabSelected signal at 0x102bba1e8. The receiver connection at
+0x102d7b058 targets OnTabSelected. NativeTimelineTabAccess now calls the
+verified controller instead of emitting the generic Qt close signal.
+
+The stack fixture passed five consecutive runs after the close change. It
+checks cross-strip order, the native chevron, split and float, the empty
+slot, timeout, return from both menus, close recovery and Program and
+Source routing with simulated controllers. Panel-scale, timeline-control,
+content-viewport, tab-scrolling and follow-up fixtures passed. The shared
+scale tests cover two different sizes, identity changes, stale popup actions
+and snapshot restoration. Windows was not run.
+
+The assembled first-open, native-entry and panel-caller fixtures passed.
+Native entry emitted QPainter warnings. These cover items 1–9 and 11 through
+managed entry, title drag, vacancy reclaim, band visibility, maximize,
+workspace selection and Native return. The stack and viewport fixtures cover
+the timeline parts of items 9–10. The separate workspace-reopen fixture
+failed four checks in both the candidate and the archived eb7a9d26 baseline.
+It attempts panel-manager undocking in Native mode, where the current
+controls gate manual undocking. The failures concern detachment, two group
+operations and the unnamed arrangement. The live sequence in item 12 remains
+open, including actual viewer switching, native Insert dispatch, GPU painting,
+shortcuts and restart. Resolve owns playhead position and inactive tab
+membership. Independent restoration of those states remains unverified.
+
 ## December 29 cross-strip transfer
 
 Commit 315e7d54 extends the existing TimelineTabDrag drop path with a

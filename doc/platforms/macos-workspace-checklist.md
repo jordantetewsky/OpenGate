@@ -2,6 +2,13 @@
 
 # Mac workspace checklist
 
+## December 29 OpenGate timeline stack
+
+Candidate ab64f8b3 passed the macOS stack, panel-scale, timeline viewport,
+first-open, native-entry and panel-caller fixtures. The workspace-reopen
+fixture also failed on the earlier eb7a9d26 source. See the December 29
+entry in opengate-task-audit-20261020.md for the exact checks and live gaps.
+
 December 29 installed aac9b105. The 57 hidden checks and paired Edit restart
 passed. Resolve reported the helper and controls ready. The live Media Pool
 double-click still needs verification in both Edit layouts.
