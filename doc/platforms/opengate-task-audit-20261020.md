@@ -1,3 +1,39 @@
+## December 29 Media Pool timeline switch candidate aac9b105
+
+Built on integration/dec28-source-transfer with standard startup and input
+customization. The universal bundle is in
+build/macos/candidates/aac9b105/Unbound.dvcp.bundle. Bootstrap and strict
+signatures passed for arm64 and x86_64. Widget SHA-256
+b67637bb28f6141bae7cf95976560778b46a369bc6d4f602bdbace10d01a5ed3.
+The installed build remains 864a0e6a.
+
+NativeTimelineSwitch replaces the two scheduled title checks in
+NativeTimelineStacks. A Media Pool double-click starts bounded checks
+for a changed Program sequence. NativeTimelineTabAccess verifies the
+project, active view, controller, selected tab and sequence. For an
+existing match, the native controller selects the tab. For a lone stale
+tab, the native replacement helper updates its binding and title. The
+transfer coordinator no longer owns title repair. The switch cancels on
+new input or a project change and leaves ambiguous bindings alone.
+The controller and replacement entries are 0x1030e102c and 0x1030dd868
+on Resolve 21.1.1 ARM64 and 0x103105fc8 and 0x103102804 on 21.2.2 ARM64.
+The second image matched the function bodies and branch targets.
+
+The Qt stack fixture passed with simulated native callbacks for both
+directions, selection after reorder, a delayed switch, a scrolled strip,
+an already correct binding, a project change and sibling isolation.
+The clean 57-test receipt is in
+build/macos/verification/aac9b105ab-hidden-20261229T050509Z/receipt.json.
+Paired Edit first-open and restart passed separately. Contract items 1–3
+and 5 use first-open, workspace Save/Update, Original UI and footer
+visibility across restart. Items 4 and 6–10 use native entry, title drag,
+vacancy reclaim, bands, flat Panels, navigation, maximize, timeline
+overflow and docking. Items 11–12 use page restoration and the restart
+child process. Native entry logged QPainter warnings. The real Media Pool
+double-click, native controller call, pointer input, viewer routing, GPU
+playback, remapped keys and Relay/Deliver require live verification.
+The new adapter is macOS-specific. Windows has its own tab scrolling path.
+
 ## December 28 local candidate be21d9ca
 
 Built on integration/dec28-source-transfer with standard startup and input
