@@ -4,6 +4,10 @@
 
 ## December 29 OpenGate timeline stack
 
+Installed ab64f8b3 after 57 hidden checks passed. Resolve reported this
+build at startup and controls ready. All 32 profile hashes matched and the
+installer preserved aac9b105 for rollback. Live timeline checks remain open.
+
 Candidate ab64f8b3 passed the macOS stack, panel-scale, timeline viewport,
 first-open, native-entry and panel-caller fixtures. The workspace-reopen
 fixture also failed on the earlier eb7a9d26 source. See the December 29

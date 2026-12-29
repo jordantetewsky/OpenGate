@@ -1,3 +1,27 @@
+## December 29 installation of ab64f8b3
+
+The 57 hidden fixtures passed on packaging commit e0a134bb. Receipt
+build/macos/verification/e0a134bb38-hidden-20261229T153713Z/receipt.json.
+The launcher and workflow request self-tests passed. The 0.0.3 tester
+preview ab64f8b-pkge0a134b verified its payload and checksums. Installer
+SHA-256 051133b85f0582f903fdf60f523861822714ba180f6cc7f22509c56a066ea78c.
+The separate workspace-reopen result below remains open.
+
+The macOS upgrade completed with Resolve closed. The installed app and
+helper passed strict signature checks. The helper matched the candidate
+byte for byte. The installed runtime manifest matched the support copy.
+The external release manifest also records notarized false. All 32 profile
+JSON hashes matched before and after installation. Transaction
+A3110391-811D-4860-80B4-2688FE23CC87 retained 68 of 68 entries, including
+the verified aac9b105 widget and the rollback command.
+
+Resolve process 99133 reported ab64f8b3 at helper startup, menu attachment,
+controls ready, the workflow command bridge and footer visibility completion.
+Panel discovery logged 14 unmatched menu entries. Live evidence covers
+startup only. The actual timeline gestures, Program and Source routing,
+native GPU painting and stack restoration remain open under item 12.
+No production change, publication or merge during installation.
+
 ## December 29 OpenGate timeline candidate ab64f8b3
 
 The local bundle is build/macos/candidates/ab64f8b3/Unbound.dvcp.bundle.
