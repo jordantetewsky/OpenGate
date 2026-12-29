@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <QWindow>
 #include "panelsession.h"
+#include "panelundock.h"
 #include "workspacesettings.h"
 #include "workspacepersistence.h"
 #include "workspacerestoration.h"
@@ -74,17 +75,9 @@
 
 class PanelControls : public QWidget
 {
-    struct Panel {
-        QString label, name, toggle;
-        bool contents = false, desired = false, pending = false;
-        bool layoutIndependent = false;
-        unsigned requestVersion = 0;
-        Unbound::ManagedPanelSession *session = nullptr;
+    struct Panel : Unbound::PanelUndock::Target {
+        using Target::Target;
         QPushButton *undock = nullptr, *dock = nullptr, *show = nullptr, *hide = nullptr, *expand = nullptr, *center = nullptr;
-        QJsonObject saved = {};
-        bool nativeUtility() const {
-            return name == Unbound::ColorManagerPanel::id() || name == "openGateGestureMonitor";
-        }
     };
 public:
     QJsonObject nativeSpeedEditorKeyboardActions() const {return commands?commands->nativeSpeedEditorKeyboardActions():QJsonObject{};}
@@ -306,7 +299,7 @@ public:
                 const unsigned request = ++groupVersion;
                 new Unbound::SurfaceReadiness(this,page(),
                     [this,request] { return !quitting && request==groupVersion; },
-                    [this,a,b] { return panels[a].session->active() && panels[b].session->active() && !panels[a].pending && !panels[b].pending; },
+                    [this,a,b] { return panels[a].session->active() && panels[b].session->active() && !panels[a].pending() && !panels[b].pending(); },
                     [this, a, b, i, request](bool ready) {
                     if (quitting || request != groupVersion) return;
                     const auto error = combinePanels(a, b, i == 3 ? Qt::Orientation(0) : i == 0 ? Qt::Horizontal : Qt::Vertical);
@@ -627,7 +620,7 @@ public:
         pageLifecycle->checkpoint=[this] { restoreExpanded(); saveTimer.stop(); save(); };
         pageLifecycle->suspend=[this] {
             workspaceRestore->cancel();
-            for (auto &panel:panels) { ++panel.requestVersion; panel.pending=false; }
+            for (auto &panel:panels) { panel.cancel(); }
             nativePresentation.restore(); nativeSizing->restore();
             if (auto main=Unbound::resolveMainWindow()) if (main->property("unboundBackgroundHidden").toBool())
                 Unbound::setNativeBackgroundHidden(main,{},false);
@@ -717,7 +710,7 @@ protected:
                 restoreTimer.start(workspaceRestore->active()?0:250);
             }
             else if (widget) for (const auto &panel : panels)
-                if (panel.desired && !panel.pending && !panel.session->active() &&
+                if (panel.desired && !panel.pending() && !panel.session->active() &&
                     (widget->objectName() == panel.name || (!Unbound::nativeWorkspacePanelAlias(panel.name).isEmpty() &&
                      widget->objectName() == Unbound::nativeWorkspacePanelAlias(panel.name))))
                     restoreTimer.start(workspaceRestore->active()?0:250);
@@ -992,7 +985,7 @@ private:
     {
         auto &p = panels[i]; const bool active = p.session->active();
         optionsScroll->preservePosition([&] {
-            p.undock->setEnabled(movable() && p.name!="frameEditToolbarTop" && (!active || p.session->placement()==Unbound::PanelPlacement::NativeSurface) && !p.pending);
+            p.undock->setEnabled(movable() && p.name!="frameEditToolbarTop" && (!active || p.session->placement()==Unbound::PanelPlacement::NativeSurface) && !p.pending());
             p.dock->setEnabled(active && !p.session->dockPending());
             p.dock->setText(p.session->dockPending() ? QStringLiteral("Pending") : QStringLiteral("Dock"));
             const bool nativeCaller=!p.toggle.isEmpty() && page() && page()->isVisible();
@@ -1030,9 +1023,9 @@ private:
             target.nativePanel = surface;
         }
         target.saved=panel.saved; target.native=nativeWorkspace->contains(panel.name) ? nativeWorkspace->saved() : QJsonObject();
-        target.pending=[this,i] { return panels[i].pending; };
+        target.pending=[this,i] { return panels[i].pending(); };
         target.undock=[this,i] { requestUndock(i,true); };
-        target.cancelPending=[this,i] { ++panels[i].requestVersion; panels[i].pending=false; };
+        target.cancelPending=[this,i] { panels[i].cancel(); };
         target.restoreSaved=[this,i](QJsonObject value) { panels[i].saved=value; };
         target.restoreNative=[this](QJsonObject value) { return nativeWorkspace->restorePresentation(value); };
         target.restored=[this,i] { panels[i].desired=panels[i].session->active() && !panels[i].session->dockPending(); };
@@ -1049,115 +1042,37 @@ private:
     }
     void requestUndock(int i, bool restoring = false)
     {
-        if (!restoring && !movable() && !panels[i].layoutIndependent && !panels[i].nativeUtility()) return;
-        if(panels[i].name=="frameEditToolbarTop"){panels[i].desired=false;return;}
-        if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar" && !(restoring && nativeWorkspace->requiredPanels().contains(panels[i].name))){if(!restoring)workspaceHeader->setShown(true);workspaceHeader->schedule();return;}
-        if (quitting) return;
-        if (QApplication::activeModalWidget()) return;
-        auto &p = panels[i];
-        if (p.name=="unboundWorkspaceToolbar" && !p.saved.contains("toolbar_float_pinned")) p.saved["toolbar_float_pinned"]=true;
-        if (p.pending || p.session->active()) return;
-        QWidget *root = page();
-        if(p.name==Unbound::InputCustomizationPanel::id()) {
-            QString error;
-            if(!inputCustomizationPanel.ensure(root,error)){outcome("undock",i,error);return;}
-        }
-        if (!restoring) p.saved["hidden"] = false;
-        if(p.name==Unbound::ColorManagerPanel::id())colorManagerPanel.ensure(root);
-#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
-        if(p.name==Unbound::TrackpadGestureMonitorPanel::id())gestureMonitor.ensure(root);
-#endif
-        QWidget *target = Unbound::panelSurface(root, p.name);
-        if (!restoring && p.name=="frameEditToolbarTop" && panels[1].session->active() && target && !target->isVisible()) {
-            showPanel(1,true);
-            if (Unbound::revealAttachedTimelineToolbar(root,target,Unbound::panelSurface(root,"frameConformTimelines"))) {
-                updateRow(i); save(); return;
-            }
-        }
-        if(target && Unbound::NativeRootLayout::ownsParkedWidget(target,root)) {
-            Unbound::setNativePanelVisibility(Unbound::resolveMainWindow(),p.toggle,true);
-            finishUndock(i);return;
-        }
-        if (!p.layoutIndependent && !p.nativeUtility() && nativeSizing && expansionController->index()<0 && root && root->isVisible()) nativeSizing->prepare(root->window(),root);
-        if (p.name == QLatin1String("widgetEditSourcePlayer") && root && root->isVisible() &&
-            Unbound::prepareSourceViewer(root, target)) {
-            p.pending = true; updateRow(i);
-            const unsigned request = ++p.requestVersion;
-            awaitUndockSurface(i, request, root);
-            return;
-        }
-        if (root && root->isVisible() && ((!target && restoring) || (target && !target->isVisible())) && !p.toggle.isEmpty()) {
-            // The pinned toolbar may be a sibling of the page or leased to
-            // its main surface. Use the existing main-window control resolver.
-            if (Unbound::setNativePanelVisibility(root->window(),p.toggle,true,target)) {
-                // Acquire while native activation has made the surface ready.
-                // A queued native visibility update can hide Index again before
-                // the first deferred readiness poll, leaving startup half-built.
-                target=Unbound::panelSurface(root,p.name);
-                if(target && target->isVisible()){finishUndock(i);return;}
-                p.pending = true; updateRow(i);
-                const unsigned request = ++p.requestVersion;
-                awaitUndockSurface(i, request, root,restoring?10000:1000);
-                return;
-            }
-        }
-        finishUndock(i);
+        undocking.request(i,restoring);
     }
-    void awaitUndockSurface(int i, unsigned request, QWidget *root,int timeoutMs=1000)
+    Unbound::PanelUndock::Hooks undockHooks()
     {
-        new Unbound::SurfaceReadiness(this,root,
-            [this,i,request] { return !quitting && panels[i].requestVersion==request; },
-            [this,i] {
-                auto surface=Unbound::panelSurface(page(),panels[i].name);
-                if (panels[i].name==QLatin1String("widgetEditSourcePlayer")) surface=Unbound::sourceViewerSurface(surface);
-                return page() && page()->isVisible() && surface && surface->isVisible();
-            }, [this,i,request](bool ready) {
-                if (quitting || panels[i].requestVersion!=request) return;
-                Unbound::logEvent("panel.undock.readiness",{{"panel",panels[i].name},{"ready",ready}});
-                panels[i].pending=false;
-                if(!ready) {
-                    const auto error=panels[i].label+": native surface did not become visible.";
-                    outcome("undock",i,error);updateRow(i);
-                    if(!workspaceRestore->failPreset(error))status->setText(error);
-                    return;
-                }
-                finishUndock(i);
-            },timeoutMs);
+        return {this,
+            [this](int i) -> Unbound::PanelUndock::Target & {return panels[i];},
+            [this] {return page();},
+            [this] {return movable();},
+            [this] {return quitting;},
+            [this](const QString &name) {return nativeWorkspace->requiredPanels().contains(name);},
+            [this] {return workspaceHeader;},
+            [this](QWidget *root) {
+                if(nativeSizing && expansionController->index()<0)nativeSizing->prepare(root->window(),root);
+            },
+            [this](int i) {updateRow(i);},
+            [this](int i,const QString &error) {outcome("undock",i,error);},
+            [this](int i,const QString &error) {
+                outcome("undock",i,error);
+                updateRow(i);
+                if(!workspaceRestore->failPreset(error))status->setText(error);
+            },
+            [this](QWidget *surface) {return managedOwnerFor(surface);},
+            [this] {return workspaceRestore->active();},
+            [this](QWidget *owner) {if(layoutMode=="managed")groupReserve->request(owner);},
+            [this](const QString &name) {return nativeDrag && nativeDrag->waitingFor(name);},
+            [this](int i,QWidget *root,const QString &error) {finishUndock(i,root,error);}};
     }
-    void finishUndock(int i)
+    void finishUndock(int i,QWidget *root,const QString &error)
     {
-        if (quitting) return;
-        auto &p = panels[i]; QWidget *root = page();
-        QWidget *target = Unbound::panelSurface(root, p.name);
-        Unbound::logEvent(QStringLiteral("panel.undock.preconditions"), {{"panel", p.name},
-            {"page_found", bool(root)}, {"page_visible", root && root->isVisible()}, {"target_found", bool(target)},
-            {"target_visible", target && target->isVisible()}, {"target_in_page", root && target && root->isAncestorOf(target)}});
-        if (p.name == QLatin1String("widgetEditSourcePlayer")) target = Unbound::sourceViewerSurface(target);
-        const QSize nativeSize = target ? target->size() : QSize();
-        QWidget *managedOwner=managedOwnerFor(target);
-        Unbound::logEvent("panel.undock.scope",{{"panel",p.name},{"managed_owner",Unbound::widgetState(managedOwner)},
-            {"accepted",Unbound::panelInManagedScope(target,root,managedOwner)}});
-        const bool staged=workspaceRestore->active() && nativeWorkspace->requiredPanels().contains(p.name);
-        const QString error = p.contents ? p.session->undockContents(target, root, p.label,managedOwner,staged) :
-            p.session->undock(target, root, p.label, p.name == QLatin1String("widgetEditSourcePlayer") ||
-                p.nativeUtility() || p.name == Unbound::InputCustomizationPanel::id(), staged, managedOwner);
+        auto &p=panels[i];
         if (error.isEmpty()) {
-            if (layoutMode=="managed") groupReserve->request(p.session->nativeOwnerWindow());
-            p.session->window()->setObjectName(QStringLiteral("unboundFloating_") + p.name);
-            p.desired = true;
-            const bool gesture=nativeDrag && nativeDrag->waitingFor(p.name);
-            if (!gesture && p.label.endsWith("Toolbar")) {
-                auto frame = p.session->floatingGeometry(); frame.setSize(QSize(qMax(320, nativeSize.width()), qMax(64, nativeSize.height()+28)));
-                p.session->setFloatingGeometry(frame);
-            }
-            const QRect position = Unbound::WorkspaceSettings::rectangle(p.saved);
-            if (!gesture && position.isValid()) p.session->setFloatingGeometry(position);
-            if (!gesture) p.session->restoreWindowMaximized(p.saved["maximized"].toBool());
-            if(p.saved.contains("display")&&Unbound::DisplayPlacement::match(p.saved,Unbound::workspaceDisplays())<0)
-                p.saved["display_fallback"]=Unbound::DisplayPlacement::rect(p.session->floatingGeometry());
-            p.session->restoreInterfaceState(p.saved);
-            p.session->setPinned(p.name=="unboundWorkspaceToolbar" ? p.saved["toolbar_float_pinned"].toBool(true) : p.saved["pinned"].toBool());
-            if (p.saved["hidden"].toBool()) p.session->setHiddenByUser(true);
             if(p.layoutIndependent && p.saved["expanded"].toBool() && !p.saved["hidden"].toBool() && expansionController->index()!=i)
                 toggleExpanded(i,false);
             if (background->isChecked()) QTimer::singleShot(0, this, [this] {
@@ -1184,7 +1099,7 @@ private:
         if(workspaceHeader && panels[i].name=="unboundWorkspaceToolbar" && !workspaceHeader->release()){status->setText("Could not restore the workspace header.");return;}
         if (expansionController->index() == i) restoreExpanded();
         auto &p = panels[i];
-        ++p.requestVersion; p.pending = false;
+        p.cancel();
         const QString error = p.session->active() ? p.session->dock() : QString();
         if (error.isEmpty()) p.desired = false;
         outcome("dock", i, error); updateRow(i); if(!restoringNative)save();
@@ -1566,6 +1481,11 @@ private:
     Unbound::NativeSurfaceDoors nativeSurfaceDoors;
     Unbound::NativePanelToggles *nativeToggles=nullptr;
     Unbound::NativePanelNavigation *nativeNavigation=nullptr;
+    Unbound::PanelUndock undocking{undockHooks(),inputCustomizationPanel,colorManagerPanel
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        ,gestureMonitor
+#endif
+    };
     QSet<int> pendingNativeDoors,pendingPrimaryPanels;
     Unbound::WorkspaceSettings settings;
     Unbound::WorkspacePersistence persistence{settings};
