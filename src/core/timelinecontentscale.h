@@ -9,6 +9,7 @@
 #include "nativepanelposition.h"
 #include "panelancestry.h"
 #include "timelinecontentviewport.h"
+#include "timelinepanecontrols.h"
 
 namespace Unbound {
 // Reversible view leases and one retained header configuration across stacked
@@ -42,11 +43,15 @@ public:
     }
     static bool supported(QWidget *root) { return !surfaces(root).isEmpty(); }
     QJsonObject snapshot() const {
-        if (headerWidth == 0. && headerOffset == 0. && pinned && headerScale==0.) return {};
-        return {{"timeline_header_width", headerWidth}, {"timeline_header_scroll", headerOffset},
-                {"timeline_header_pinned", pinned},{"timeline_header_scale",headerScale}};
+        QJsonObject saved;
+        if(headerWidth!=0. || headerOffset!=0. || !pinned || headerScale!=0.)
+            saved={{"timeline_header_width", headerWidth}, {"timeline_header_scroll", headerOffset},
+                   {"timeline_header_pinned", pinned},{"timeline_header_scale",headerScale}};
+        if(!sizes.isEmpty())saved["timeline_content_sizes"]=sizes;
+        return saved;
     }
     void restoreState(const QJsonObject &saved) {
+        sizes=saved["timeline_content_sizes"].toObject();
         headerWidth = qBound(0., saved["timeline_header_width"].toDouble(), 4096.);
         headerOffset = qBound(0., saved["timeline_header_scroll"].toDouble(), 4096.);
         pinned = saved["timeline_header_pinned"].toBool(true);
@@ -87,6 +92,18 @@ public:
             entry->viewport = new TimelineContentViewport(view, slot);
             layout->addWidget(entry->viewport);
             auto presentation = entry->viewport;
+            entry->controls=new TimelinePaneControls(presentation);
+            auto *controls=entry->controls.data();
+            controls->value=[this](const QString &key){return sizeFor(key);};
+            controls->identityChanged=[this,presentation,controls]{
+                if(presentation)configurePane(presentation,controls);
+            };
+            controls->set=[this,presentation,controls](const QString &key,double value){
+                if(!presentation || key.isEmpty() || !qIsFinite(value) || value<.7 || value>3.)return;
+                sizes[key]=value;
+                configurePane(presentation,controls);
+                if(changed)changed();
+            };
             presentation->changed = [this, presentation] {
                 if (!presentation || applying) return;
                 headerWidth = presentation->retainedHeaderWidth();
@@ -137,6 +154,7 @@ private:
     struct Entry {
         NativePanelPosition position;
         QPointer<TimelineContentViewport> viewport;
+        QPointer<TimelinePaneControls> controls;
     };
     bool releaseViews(bool retainSlotGeometry = false) {
         QScopedValueRollback<bool> guard(applying, true);
@@ -213,10 +231,18 @@ private:
         if (pausedPainting) pausedPainting->setUpdatesEnabled(true);
         pausedPainting.clear();
     }
+    double sizeFor(const QString &key) const {
+        const double factor=sizes.value(key).toDouble(amount);
+        return qIsFinite(factor) && factor>=.7 && factor<=3.?factor:amount;
+    }
+    void configurePane(TimelineContentViewport *viewport,TimelinePaneControls *controls) {
+        viewport->configure(sizeFor(controls->key()),headerWidth,headerOffset,pinned,headerScale);
+        controls->refresh();
+    }
     void configure(TimelineContentViewport *origin=nullptr) {
         for (const auto &entry : entries)
-            if (entry->viewport && entry->viewport!=origin)
-                entry->viewport->configure(amount, headerWidth, headerOffset, pinned,headerScale);
+            if (entry->viewport && entry->controls && entry->viewport!=origin)
+                configurePane(entry->viewport,entry->controls);
     }
     void watch(QWidget *surface) {
         auto widgets = surface->findChildren<QWidget *>();
@@ -239,6 +265,7 @@ private:
     QList<QPointer<QWidget>> watched;
     QList<QPointer<QAbstractButton>> trayButtons;
     std::vector<std::unique_ptr<Entry>> entries;
+    QJsonObject sizes;
     double amount = 1., headerWidth = 0., headerOffset = 0.,headerScale=0.;
     bool pinned = true, applying = false;
 };

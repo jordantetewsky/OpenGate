@@ -14,6 +14,7 @@ class NativeTimelineTabs {
 public:
     explicit NativeTimelineTabs(TimelineStackLayout &layout,const NativeTimelineTabAccess &access)
         :layout(layout),access(access) {}
+    std::function<void(QUuid)> programTransferred;
     bool canSplit(QTabBar *bar,int index) const {
         return bar && bar->count()>1 && addButton(access.sequence(access.tabObject(bar,index)),bar);
     }
@@ -72,9 +73,14 @@ public:
         if(insertion>target->count())return;
         Job job{owner,layout.project(),id,bar,tab,anchor,anchor,DropPlacement::Tab,{}};
         job.target=target;
+        job.program=wasProgram(bar,id);
         for(int i=0;i<target->count();++i) {
             auto *existing=access.tabObject(target,i);
-            if(!existing || access.sequence(existing)==id)return;
+            if(!existing)return;
+            if(access.sequence(existing)==id) {
+                if(target->currentIndex()!=i)access.activate(target,i,id);
+                return;
+            }
             job.previous.insert(existing);
             if(i==insertion)job.before=existing;
         }
@@ -86,7 +92,7 @@ public:
         const auto missing=layout.missing();
         if(missing.isEmpty())return;
         const auto options=access.choices();
-        for(const auto &id:missing)if(!options.contains(id))return;
+        for(const auto &id:missing)if(!id.isNull() && !options.contains(id))return;
         start(missing.first(),nullptr,nullptr,nullptr,DropPlacement::None);
         if(pending)attempted=layout.project();
     }
@@ -109,6 +115,12 @@ public:
             }
         }
         if(!job.created || !job.created->isVisible())return false;
+        if(job.id.isNull()) {
+            if(!access.empty(job.created))return false;
+            pending.reset();
+            attempted={};
+            return true;
+        }
         if(job.firstSplit) {
             if(!job.anchor || !job.bar || job.bar->count()!=1 || owner->count()!=job.previous.size()+1 ||
                access.tabObject(job.bar,0)!=job.tab || access.sequence(job.tab)!=job.id ||
@@ -176,6 +188,7 @@ public:
             if(done.bar && done.created && access.identity(done.created)==done.id && access.tabObject(done.bar,i)==done.tab) {
                 if(done.bar->count()>1)done.bar->tabCloseRequested(i);
                 else if(done.edge==DropPlacement::Tab)closePane(done.bar);
+                if(done.program && programTransferred)programTransferred(done.id);
             }
             return true;
         }
@@ -216,11 +229,21 @@ private:
         QPoint floating{};
         bool firstSplit=false;
         QPointer<QObject> before{};
+        bool program=false;
     };
     TimelineStackLayout &layout;
     const NativeTimelineTabAccess &access;
     QUuid attempted;
     std::optional<Job> pending;
+    bool wasProgram(QTabBar *bar,const QUuid &id) const {
+        if(!bar || !layout.owner())return false;
+        for(int i=0;i<layout.owner()->count();++i) {
+            auto *pane=layout.paneAt(i);
+            if(pane && pane->isAncestorOf(bar))
+                return access.identity(pane)==id && access.role(pane)==TimelinePlayhead::Role::Program;
+        }
+        return false;
+    }
     void closePane(QTabBar *bar) {
         for(int i=0;i<layout.owner()->count();++i) {
             auto *pane=layout.paneAt(i);
@@ -233,12 +256,12 @@ private:
     }
     QAbstractButton *addButton(QUuid id,QTabBar *bar) const {
         auto *owner=layout.owner();
-        if(id.isNull() || pending || !owner || !owner->isVisible() || layout.project().isNull() ||
-           access.project()!=layout.project() || !access.choices().contains(id))return nullptr;
+        if(pending || !owner || !owner->isVisible() || layout.project().isNull() ||
+           access.project()!=layout.project() || (!id.isNull() && !access.choices().contains(id)))return nullptr;
         QAbstractButton *add=nullptr;
         for(int i=0;i<owner->count();++i) {
             auto *view=layout.paneAt(i);
-            if(!view || (access.identity(view)==id && (!bar || !view->isAncestorOf(bar))))return nullptr;
+            if(!view || (!id.isNull() && access.identity(view)==id && (!bar || !view->isAncestorOf(bar))))return nullptr;
             if(bar && !view->isAncestorOf(bar))continue;
             auto *button=view->findChild<QAbstractButton *>("btnAddNewTimelineView");
             if(button && button->isVisible() && button->isEnabled())add=button;
@@ -255,6 +278,7 @@ private:
         Job job{owner,layout.project(),id,bar,tab,anchor,nullptr,edge,{}};
         job.floating=floating;
         job.firstSplit=firstSplit;
+        job.program=wasProgram(bar,id);
         for(int i=0;i<owner->count();++i)job.previous.insert(layout.paneAt(i));
         pending=std::move(job);
         add->click();

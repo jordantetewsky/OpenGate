@@ -20,6 +20,7 @@ namespace Unbound {
 class TimelineStackLayout : public QObject {
 public:
     using Identity=std::function<QUuid(QWidget *)>;
+    std::function<bool(QWidget *)> empty;
     explicit TimelineStackLayout(Identity identify,QString directory=settingsProfilePath("TimelineStacks"))
         :identify(std::move(identify)),directory(std::move(directory)) {
         saveTimer.setSingleShot(true);
@@ -90,20 +91,30 @@ public:
     QList<QUuid> missing() const {
         if(!waiting || !splitter || active.isNull())return {};
         QList<QUuid> ids;
+        int blanks=0;
         const auto entries=saved["views"].toArray();
         if(entries.size()>32)return {};
         for(const auto &value:entries) {
             const auto entry=value.toObject();
             const auto id=QUuid(entry["id"].toString());
             const int size=entry["size"].toInt();
-            if(id.isNull() || ids.contains(id) || size<1 || size>65536)return {};
-            ids.append(id);
+            if(size<1 || size>65536)return {};
+            if(id.isNull() && entry["empty"].toBool())++blanks;
+            else if(id.isNull() || ids.contains(id))return {};
+            else ids.append(id);
         }
         for(int i=0;i<splitter->count();++i) {
             auto *view=paneAt(i);
-            if(!view->isVisible() || !ids.removeOne(identify(view)))return {};
+            if(!view || !view->isVisible())return {};
+            const auto id=identify(view);
+            if(id.isNull() && empty && empty(view) && blanks>0)--blanks;
+            else if(!ids.removeOne(id))return {};
         }
+        for(int i=0;i<blanks;++i)ids.append(QUuid{});
         return ids;
+    }
+    void membershipChanged() {
+        if(!waiting && splitter && (splitter->count()>1 || saved["views"].toArray().size()>1))remember();
     }
     bool orient(Qt::Orientation next) {
         if(!splitter || splitter->count()<2 || !fits(next))return false;
@@ -173,9 +184,12 @@ public:
             const auto uid=identify(pane);
             const auto frame=floats.geometry(pane);
             const int extent=frame.isValid()?(splitter->orientation()==Qt::Horizontal?frame.width():frame.height()):sizes.value(i);
-            if(uid.isNull() || seen.contains(uid) || extent<=0)return;
-            seen.insert(uid);
+            if(extent<=0 || seen.contains(uid))return;
+            if(uid.isNull()) {
+                if(!empty || !empty(pane) || frame.isValid())return;
+            } else seen.insert(uid);
             QJsonObject item{{"id",uid.toString(QUuid::WithoutBraces)},{"size",extent}};
+            if(uid.isNull())item["empty"]=true;
             if(frame.isValid())item["window"]=QJsonArray{frame.x(),frame.y(),frame.width(),frame.height()};
             items.append(item);
         }
@@ -189,11 +203,14 @@ public:
         if(!splitter || saved.isEmpty() || floats.active())return false;
         QScopedValueRollback<bool> guard(transferring,true);
         QHash<QUuid,QWidget *> current;
+        QList<QWidget *> blanks;
         for(int i=0;i<splitter->count();++i) {
             auto *widget=splitter->widget(i);
             const auto id=identify(widget);
-            if(id.isNull() || current.contains(id) || widget->isHidden())return false;
-            current.insert(id,widget);
+            if(widget->isHidden() || current.contains(id))return false;
+            if(id.isNull() && empty && empty(widget))blanks.append(widget);
+            else if(id.isNull())return false;
+            else current.insert(id,widget);
         }
         QList<QWidget *> order;
         QList<int> sizes;
@@ -201,10 +218,11 @@ public:
         for(const auto &value:saved["views"].toArray()) {
             const auto entry=value.toObject();
             const auto id=QUuid(entry["id"].toString());
-            if(!current.contains(id))continue;
+            const bool blank=id.isNull() && entry["empty"].toBool();
+            if(blank?blanks.isEmpty():!current.contains(id))continue;
             const auto extent=entry["size"].toInt();
             if(extent<1 || extent>65536)return false;
-            auto *pane=current.take(id);
+            auto *pane=blank?blanks.takeFirst():current.take(id);
             order.append(pane);
             const auto frame=entry["window"].toArray();
             if(frame.size()==4) {
@@ -214,7 +232,7 @@ public:
             }
             sizes.append(extent);
         }
-        if(!current.isEmpty() || order.size()!=splitter->count() ||
+        if(!blanks.isEmpty() || !current.isEmpty() || order.size()!=splitter->count() ||
            order.size()!=saved["views"].toArray().size())return false;
         const auto orientation=saved["horizontal"].toBool()?Qt::Horizontal:Qt::Vertical;
         if(!fits(orientation) || splitter->sizes().contains(0))return false;

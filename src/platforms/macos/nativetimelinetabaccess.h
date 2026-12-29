@@ -23,9 +23,32 @@ public:
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1 && NativeEditTiming::active(views.first());
     }
+    virtual std::optional<TimelinePlayhead::Role> role(QWidget *pane) const {
+        const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
+        return views.size()==1?NativeEditTiming::role(views.first()):std::nullopt;
+    }
+    // The native strip emits TabBarClicked(int) to this controller. Its
+    // OnTabBarClicked slot validates the tab and emits TabSelected for the
+    // owning view. Never assign the global program sequence directly.
+    virtual bool activate(QTabBar *bar,int index,const QUuid &id) const {
+        if(!bar || !bar->isVisible() || !bar->isEnabled() || !bar->isTabEnabled(index) ||
+           id.isNull() || sequence(tabObject(bar,index))!=id)return false;
+        QPointer<QObject> target=controller(bar);
+        if(!target || target->metaObject()->indexOfMethod("OnTabBarClicked(int)")<0)return false;
+        QPointer<QTabBar> strip=bar;
+        if(bar->currentIndex()!=index)bar->setCurrentIndex(index);
+        if(!target || !strip || strip->currentIndex()!=index || sequence(tabObject(strip,index))!=id)return false;
+        return QMetaObject::invokeMethod(target,"OnTabBarClicked",Qt::DirectConnection,Q_ARG(int,index));
+    }
     virtual QUuid identity(QWidget *pane) const {
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
+    }
+    virtual bool empty(QWidget *pane) const {
+        auto *bar=strip(pane);
+        if(!bar || bar->count()!=1 || !identity(pane).isNull())return false;
+        const auto *tab=tabObject(bar,0);
+        return !tab && bar->tabText(0).trimmed()=="Select Timeline";
     }
     virtual QString title(QWidget *pane) const {
         using namespace MacNativeActiveTimeline;

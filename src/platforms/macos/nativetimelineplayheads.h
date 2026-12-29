@@ -4,6 +4,7 @@
 #include "../../core/nativecommandactivity.h"
 #include <QSplitter>
 #include <QTabBar>
+#include <utility>
 
 namespace Unbound {
 // Resolve draws the needle in each scene. A viewer switch can change the
@@ -13,6 +14,8 @@ public:
     using Role=TimelinePlayhead::Role;
     using ResolveRole=std::function<std::optional<Role>(QGraphicsView *)>;
     std::function<QWidget *(int)> paneAt;
+    std::function<void(QWidget *,QGraphicsView *,std::optional<Role>)> present;
+    std::function<void()> settled;
     explicit NativeTimelinePlayheads(ResolveRole resolve=NativeEditTiming::role)
         :resolve(std::move(resolve)) {
         if(auto *activity=NativeCommandActivity::shared())
@@ -26,13 +29,14 @@ public:
             owner=next;
             visible.clear();
         }
+        membershipDirty=true;
         refresh();
     }
     void watch(QTabBar *bar) {
         if(!bar || watched.contains(bar))return;
         watched.insert(bar);
         connect(bar,&QObject::destroyed,this,[this,bar]{watched.remove(bar);});
-        const auto changed=[this](int){schedule();};
+        const auto changed=[this](int){membershipDirty=true;schedule();};
         connect(bar,&QTabBar::currentChanged,this,changed);
         connect(bar,&QTabBar::tabBarClicked,this,changed);
     }
@@ -47,22 +51,26 @@ public:
             return;
         }
         QHash<QGraphicsView *,State> next;
-        QList<QGraphicsView *> views;
+        bool changed=std::exchange(membershipDirty,false);
         for(int i=0;i<owner->count();++i) {
             auto *pane=paneAt?paneAt(i):owner->widget(i);
-            if(pane && pane->isVisible())views+=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
+            if(!pane || !pane->isVisible())continue;
+            for(auto *view:pane->findChildren<QGraphicsView *>("m_TiTimelineView")) {
+                if(!view->isVisible() || !view->scene())continue;
+                const auto role=resolve(view);
+                if(present)present(pane,view,role);
+                if(!role)continue;
+                const auto prior=visible.value(view);
+                next.insert(view,{view->scene(),*role});
+                if(prior.scene==view->scene() && prior.role==*role)continue;
+                changed=true;
+                auto *needle=TimelinePlayhead::needle(view->items(view->viewport()->rect()));
+                if(needle && TimelinePlayhead::visible(*view,*needle))needle->update();
+            }
         }
-        for(auto *view:views) {
-            if(!view->isVisible() || !view->scene())continue;
-            const auto role=resolve(view);
-            if(!role)continue;
-            const auto prior=visible.value(view);
-            next.insert(view,{view->scene(),*role});
-            if(prior.scene==view->scene() && prior.role==*role)continue;
-            auto *needle=TimelinePlayhead::needle(view->items(view->viewport()->rect()));
-            if(needle && TimelinePlayhead::visible(*view,*needle))needle->update();
-        }
+        changed|=visible.size()!=next.size();
         visible=std::move(next);
+        if(changed && settled)settled();
     }
 private:
     struct State {
@@ -74,6 +82,6 @@ private:
     QHash<QGraphicsView *,State> visible;
     QSet<QTabBar *> watched;
     quint64 subscription=0;
-    bool queued=false;
+    bool queued=false,membershipDirty=false;
 };
 }

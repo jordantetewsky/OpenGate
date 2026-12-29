@@ -5,10 +5,12 @@
 #include "../../core/pagecontext.h"
 #include "nativetimelineswitch.h"
 #include "nativetimelineplayheads.h"
+#include "nativetimelinedestination.h"
 #include "../../core/timelinetabdrag.h"
 #include "../../core/nativeeditmenutarget.h"
 #include <QAbstractButton>
 #include "../../core/timelinelayoutmenu.h"
+#include "../../core/timelinepanecontrols.h"
 #include <QGraphicsView>
 #include <utility>
 
@@ -18,10 +20,27 @@ namespace Unbound {
 class NativeTimelineStacks : public QObject {
 public:
     explicit NativeTimelineStacks(QObject *parent):QObject(parent) {
+        layout.empty=[this](QWidget *pane){return access.empty(pane);};
         playheads.paneAt=[this](int index){return layout.paneAt(index);};
+        destination.changed=[this]{playheads.schedule();};
+        tabs.programTransferred=[this](QUuid id){destination.transferred(id);};
+        playheads.settled=[this]{
+            if(!tabs.busy()) {
+                destination.reconcile();
+                layout.membershipChanged();
+            }
+        };
+        playheads.present=[this](QWidget *pane,QGraphicsView *view,std::optional<TimelinePlayhead::Role> role){
+            auto *controls=TimelinePaneControls::forView(view);
+            if(!controls)return;
+            auto *bar=access.strip(pane);
+            const auto id=NativeEditTiming::sequenceId(view);
+            if(!bar || !bar->isVisible() || access.sequence(access.tabObject(bar,bar->currentIndex()))!=id)
+                bar=nullptr;
+            controls->present(bar,layout.project(),id,role,layout.owner()->count()>1);
+        };
         switching.changed=[this]{
-            playheads.schedule();
-            if(layout.owner() && layout.owner()->count()>1)layout.remember();
+            playheads.attach(layout.owner());
         };
         drag.viewerAt=[](QPoint at)->QWidget * {
             for(auto *widget=QApplication::widgetAt(at);widget;widget=widget->parentWidget()) {
@@ -61,6 +80,8 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
+        if((type==QEvent::Shortcut || type==QEvent::MouseButtonRelease) &&
+           destination.requestDestination(object,event))return true;
         if((type==QEvent::Resize && object==layout.owner()) ||
            (type==QEvent::EnabledChange && object->objectName()=="btnAddNewTimelineView")) {
             if(!capacityQueued) {
@@ -105,7 +126,8 @@ protected:
         if(!object->isWidgetType())return false;
         if(object->objectName()=="timelineViewsSplitter")attach(qobject_cast<QSplitter *>(object));
         else if(object->inherits("UiTiTimelineTabBar") || object->objectName()=="m_TiTimelineView" ||
-                object->objectName()=="btnAddNewTimelineView" || object->objectName()=="timelineTabsHolder") {
+                object->objectName()=="btnAddNewTimelineView" || object->objectName()=="timelineTabsHolder" ||
+                object->objectName()=="openGateTimelineContentViewport") {
             auto *widget=qobject_cast<QWidget *>(object);
             for(auto *parent=widget;parent;parent=parent->parentWidget())
                 if(parent->objectName()=="timelineViewsSplitter") {
@@ -121,6 +143,7 @@ private:
     TimelineStackLayout layout{[this](QWidget *pane){return access.identity(pane);}};
     TimelineTabDrag drag{layout};
     NativeTimelineTabs tabs{layout,access};
+    NativeTimelineDestination destination{layout,access};
     NativeTimelineSwitch switching{layout,access};
     NativeTimelinePlayheads playheads;
     QTimer deadline;
@@ -169,7 +192,6 @@ private:
                 deadline.stop();
                 retry.stop();
             }
-            playheads.attach(pending);
             for(int i=0;i<pending->count();++i) {
                 auto *pane=layout.paneAt(i);
                 if(!pane)continue;
@@ -181,6 +203,7 @@ private:
                         playheads.watch(bar);
                     }
             }
+            playheads.attach(pending);
         });
     }
 };

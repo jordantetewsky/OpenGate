@@ -6,7 +6,69 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 namespace OpenGateTest {
+template<class Check> void timelinePaneScaleChecks(Check check) {
+    using namespace Unbound;
+    QWidget timeline;
+    timeline.setObjectName("frameConformTimelines");
+    timeline.setAttribute(Qt::WA_DontShowOnScreen);
+    auto *layout=new QVBoxLayout(&timeline);
+    auto *splitter=new QSplitter(Qt::Horizontal,&timeline);
+    layout->addWidget(splitter);
+    QGraphicsScene scenes[2];
+    QTabBar *tabs[2];
+    QGraphicsView *views[2];
+    for(int i=0;i<2;++i) {
+        auto *pane=new QWidget(splitter);
+        auto *column=new QVBoxLayout(pane);
+        auto *holder=new QWidget(pane);
+        holder->setObjectName("timelineTabsHolder");
+        auto *row=new QHBoxLayout(holder);
+        tabs[i]=new QTabBar(holder);
+        tabs[i]->addTab("Sequence");
+        row->addWidget(tabs[i]);
+        column->addWidget(holder);
+        views[i]=new QGraphicsView(&scenes[i],pane);
+        views[i]->setObjectName("m_TiTimelineView");
+        column->addWidget(views[i]);
+    }
+    timeline.resize(1200,480);
+    timeline.show();
+    QApplication::processEvents();
+    const auto project=QUuid::createUuid(),a=QUuid::createUuid(),b=QUuid::createUuid();
+    PanelContentScale scale;
+    check(scale.apply(&timeline),"manage both native views");
+    auto *first=TimelinePaneControls::forView(views[0]);
+    auto *second=TimelinePaneControls::forView(views[1]);
+    if(!first || !second){check(false,"each view has a scale owner");return;}
+    using Role=TimelinePlayhead::Role;
+    first->present(tabs[0],project,a,Role::Program,true);
+    second->present(tabs[1],project,b,Role::Source,true);
+    auto *button=tabs[0]->parentWidget()->findChild<QToolButton *>("openGateTimelinePaneScale");
+    if(!button){check(false,"scale is beside the native strip");return;}
+    auto *menu=button->menu();
+    menu->aboutToShow();
+    for(auto *action:menu->actions())if(action->text()=="150%")action->trigger();
+    auto factor=[&](int i){return dynamic_cast<TimelineContentViewport *>(views[i]->parentWidget())->contentScale();};
+    check(factor(0)==1.5 && factor(1)==1. && button->text()=="150%","selecting a percentage affects only its timeline");
+    const auto saved=scale.snapshot();
+    first->present(tabs[0],project,b,Role::Parked,true);
+    second->present(tabs[1],project,a,Role::Program,true);
+    check(factor(0)==1. && factor(1)==1.5,"a switched timeline carries its size between panes");
+    for(auto *action:menu->actions())if(action->text()=="200%")action->trigger();
+    check(factor(0)==1. && factor(1)==1.5,"a stale popup cannot change a different timeline");
+    second->present(tabs[1],QUuid::createUuid(),a,Role::Program,true);
+    check(factor(1)==1.,"a new project has its own size");
+    check(scale.suspend(),"return both views to their native parents");
+    PanelContentScale restored;
+    restored.restoreState(saved);
+    check(restored.apply(&timeline),"reopen the saved stack");
+    auto *reopened=TimelinePaneControls::forView(views[0]);
+    if(!reopened){check(false,"restored view has controls");return;}
+    reopened->present(tabs[0],project,a,Role::Program,true);
+    check(factor(0)==1.5 && factor(1)==1.,"retain independent sizes after restart");
+}
 template<class Check> void timelineContentScaleChecks(Check check) {
+    timelinePaneScaleChecks(check);
     QWidget timeline;
     timeline.setObjectName("frameConformTimelines");
     timeline.setAttribute(Qt::WA_DontShowOnScreen);
