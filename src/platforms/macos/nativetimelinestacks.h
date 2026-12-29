@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativetimelinetabs.h"
+#include "nativetimelineswitch.h"
 #include "nativetimelineplayheads.h"
 #include "../../core/timelinetabdrag.h"
 #include "../../core/nativeeditmenutarget.h"
@@ -16,6 +17,10 @@ class NativeTimelineStacks : public QObject {
 public:
     explicit NativeTimelineStacks(QObject *parent):QObject(parent) {
         playheads.paneAt=[this](int index){return layout.paneAt(index);};
+        switching.changed=[this]{
+            playheads.schedule();
+            if(layout.owner() && layout.owner()->count()>1)layout.remember();
+        };
         drag.viewerAt=[](QPoint at)->QWidget * {
             for(auto *widget=QApplication::widgetAt(at);widget;widget=widget->parentWidget()) {
                 const auto name=widget->objectName();
@@ -53,15 +58,8 @@ public:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         const auto type=event->type();
-        if(type==QEvent::MouseButtonDblClick && layout.owner() && object->isWidgetType()) {
-            for(auto *widget=static_cast<QWidget *>(object);widget;widget=widget->parentWidget()) {
-                if(widget->objectName()!="frameEditPageMediaPool" && !widget->inherits("UiMp::UiMediaPoolClipView"))continue;
-                schedule(false);
-                // The scene can settle after the first event turn.
-                QTimer::singleShot(100,this,[this]{if(!tabs.busy())schedule(false);});
-                break;
-            }
-        }
+        if(!tabs.busy() && (type==QEvent::MouseButtonDblClick || type==QEvent::MouseButtonPress) && object->isWidgetType())
+            switching.observe(static_cast<QWidget *>(object),event);
         if(type==QEvent::MouseButtonRelease && layout.owner() && object->isWidgetType()) {
             auto *widget=static_cast<QWidget *>(object);
             if(layout.owner()->isAncestorOf(widget) || widget->window()->objectName()=="openGateFloatingTimeline")
@@ -97,9 +95,11 @@ protected:
         return false;
     }
 private:
-    TimelineStackLayout layout{NativeTimelineTabs::identity};
+    NativeTimelineTabAccess access;
+    TimelineStackLayout layout{[this](QWidget *pane){return access.identity(pane);}};
     TimelineTabDrag drag{layout};
-    NativeTimelineTabs tabs{layout};
+    NativeTimelineTabs tabs{layout,access};
+    NativeTimelineSwitch switching{layout,access};
     NativeTimelinePlayheads playheads;
     QTimer deadline;
     QTimer retry;
@@ -167,6 +167,7 @@ private:
             if(advanced)schedule(false);
             if(!removed && !requested && !tabs.busy())tabs.restore();
             if(tabs.busy()) {
+                switching.cancel();
                 if(!deadline.isActive())deadline.start(1500);
                 if(!advanced && !retry.isActive())retry.start(35);
             } else {
@@ -177,7 +178,7 @@ private:
             for(int i=0;i<pending->count();++i) {
                 auto *pane=layout.paneAt(i);
                 if(!pane)continue;
-                if(pane->isVisible())tabs.refreshTitle(pane);
+                if(pane->isVisible() && !tabs.busy())switching.refreshTitle(pane);
                 for(auto *bar:pane->findChildren<QTabBar *>())
                     if(bar->inherits("UiTiTimelineTabBar") || bar->objectName()=="UiQEditStackedTimelineActiveSourceTimelineTabBar" ||
                        bar->objectName()=="UiQEditStackedTimelineActiveTabBar") {

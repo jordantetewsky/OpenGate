@@ -12,6 +12,16 @@ class NativeTimelineTabAccess {
 public:
     virtual ~NativeTimelineTabAccess()=default;
     virtual QUuid project() const {return MacNativeMarkerProject::current();}
+    static QTabBar *strip(QWidget *pane) {
+        auto *bar=pane->findChild<QTabBar *>("UiQEditStackedTimelineActiveTabBar");
+        if(bar)return bar;
+        const auto bars=pane->findChildren<QTabBar *>();
+        return bars.size()==1?bars.first():nullptr;
+    }
+    virtual bool program(QWidget *pane) const {
+        const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
+        return views.size()==1 && NativeEditTiming::active(views.first());
+    }
     virtual QUuid identity(QWidget *pane) const {
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
@@ -35,6 +45,48 @@ public:
     }
     virtual bool select(QObject *tab,int index) const {
         return QMetaObject::invokeMethod(tab,"MenuChanged",Qt::DirectConnection,Q_ARG(int,index));
+    }
+    // Resolve has already opened the sequence. The controller's existing-tab
+    // path compares weak handles and selects the match. Its replacement helper
+    // assigns the handle and title to the current tab without opening media.
+    virtual bool synchronize(QWidget *pane,QTabBar *bar,const QUuid &id,bool alreadyOpen) const {
+#if defined(__arm64__)
+        using namespace MacNativeActiveTimeline;
+        const auto image=binding();
+        if(!image || !pane || !bar || !pane->isAncestorOf(bar) || !program(pane) ||
+           id.isNull() || identity(pane)!=id)return false;
+        auto *target=controller(bar);
+        auto *current=tabObject(bar,bar->currentIndex());
+        if(!target || !current || !choices().contains(id))return false;
+        const auto &types=image->types;
+        const auto handle=sequenceHandle(types);
+        const auto model=weakTarget(handle,types.expiredMask);
+        if(!model || QUuid(reinterpret_cast<QObject *>(model)->property("UniqueSequenceId").toString())!=id)return false;
+        if(alreadyOpen) {
+            bool found=false;
+            for(int i=0;i<bar->count();++i) {
+                auto *tab=tabObject(bar,i);
+                if(!tab)return false;
+                if(pointerAt(quintptr(tab)+0x10)==handle)found=true;
+            }
+            if(!found)return false;
+        } else if(bar->count()!=1)return false;
+        const bool baseline=types.layout==MacNativeColorDocumentTypes::Layout::Baseline;
+        if(alreadyOpen) {
+            const auto address=types.slide+(baseline?0x1030e102cULL:0x103105fc8ULL);
+            reinterpret_cast<void(*)(QObject *,const std::uintptr_t *)>(address)(target,&handle);
+        } else {
+            const auto address=types.slide+(baseline?0x1030dd868ULL:0x103102804ULL);
+            reinterpret_cast<void(*)(QObject *,QObject *,const std::uintptr_t *)>(address)(target,current,&handle);
+        }
+        return true;
+#else
+        Q_UNUSED(pane);
+        Q_UNUSED(bar);
+        Q_UNUSED(id);
+        Q_UNUSED(alreadyOpen);
+        return false;
+#endif
     }
     virtual bool loadSource(QObject *tab) const {
 #if defined(__arm64__)

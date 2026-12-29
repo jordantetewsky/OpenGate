@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/timelinetabdrag.h"
 #include "../../../src/platforms/macos/nativetimelinetabs.h"
+#include "../../../src/platforms/macos/nativetimelineswitch.h"
+#include "../../../src/core/nativetabviewport.h"
 #include "../../../src/platforms/macos/nativetimelineplayheads.h"
 #include "../../../src/platforms/macos/nativeeditmarkerprojection.h"
 #include "timelineplayheadfixture.h"
@@ -101,6 +103,22 @@ struct TestTabs : NativeTimelineTabAccess {
     QUuid sequenceId=QUuid::createUuid();
     mutable QUuid loaded;
     mutable int selections=0;
+    mutable int switches=0;
+    QWidget *programPane=nullptr;
+    bool program(QWidget *pane) const override {return pane==programPane;}
+    bool synchronize(QWidget *pane,QTabBar *bar,const QUuid &id,bool alreadyOpen) const override {
+        assert(pane==programPane && id==identity(pane));
+        ++switches;
+        if(alreadyOpen) {
+            for(int i=0;i<bar->count();++i)if(sequence(tabObject(bar,i))==id) {
+                bar->setCurrentIndex(i);
+                return true;
+            }
+            return false;
+        }
+        tabObject(bar,bar->currentIndex())->setProperty("id",id);
+        return true;
+    }
     QUuid project() const override {return projectId;}
     QUuid identity(QWidget *pane) const override {return static_cast<Pane *>(pane)->uid;}
     QString title(QWidget *pane) const override {return pane->property("title").toString();}
@@ -127,6 +145,78 @@ struct TestTabs : NativeTimelineTabAccess {
         return !loaded.isNull();
     }
 };
+void checkMediaPoolSwitch() {
+    QTemporaryDir dir;
+    TestTabs access;
+    QSplitter root(Qt::Horizontal);
+    root.setAttribute(Qt::WA_DontShowOnScreen);
+    root.resize(1000,500);
+    const auto three=QUuid::createUuid(),four=QUuid::createUuid();
+    Pane a(root,three),b(root,QUuid::createUuid());
+    access.programPane=&a;
+    auto *tab=new QObject(&a.bar);
+    tab->setProperty("id",three);
+    a.bar.setTabData(0,QVariant::fromValue(tab));
+    a.bar.setTabText(0,"Timeline 3");
+    b.bar.setTabText(0,"Sibling");
+    root.show();
+    QApplication::processEvents();
+    NativeTabViewport scrolling(&root);
+    assert(scrolling.attach(&a.bar));
+    TimelineStackLayout layout([&](QWidget *pane){return access.identity(pane);},dir.path());
+    layout.attach(&root,access.projectId);
+    NativeTimelineSwitch switching(layout,access);
+    QWidget pool;
+    pool.setObjectName("frameEditPageMediaPool");
+    QWidget row(&pool);
+    QMouseEvent open(QEvent::MouseButtonDblClick,{3,3},Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    const auto change=[&](QUuid id,const QString &name) {
+        switching.observe(&row,&open);
+        a.uid=id;
+        a.setProperty("title",name);
+        QApplication::processEvents();
+        assert(a.bar.tabText(a.bar.currentIndex())==name);
+        assert(access.sequence(access.tabObject(&a.bar,a.bar.currentIndex()))==id);
+        assert(b.bar.tabText(0)=="Sibling" && b.bar.currentIndex()==0);
+    };
+    change(four,"Timeline 4");
+    assert(access.switches==1 && a.bar.count()==1);
+    change(three,"Timeline 3");
+    assert(access.switches==2);
+    // A native switch that already selected the right timeline only needs
+    // the label checked. It must never cause a second native command.
+    tab->setProperty("id",four);
+    change(four,"Timeline 4");
+    assert(access.switches==2);
+    tab->setProperty("id",three);
+    change(three,"Timeline 3");
+    assert(access.switches==2);
+    auto *second=new QObject(&a.bar);
+    second->setProperty("id",four);
+    a.bar.setTabData(a.bar.addTab("Timeline 4"),QVariant::fromValue(second));
+    change(four,"Timeline 4");
+    assert(access.switches==3 && a.bar.currentIndex()==1 && a.bar.count()==2);
+    a.bar.moveTab(1,0);
+    change(three,"Timeline 3");
+    assert(access.switches==4 && a.bar.currentIndex()==1);
+    a.setProperty("title","Renamed");
+    assert(switching.refreshTitle(&a) && a.bar.tabText(1)=="Renamed");
+    assert(access.switches==4 && access.selections==0);
+    switching.observe(&row,&open);
+    QApplication::processEvents();
+    a.uid=four;
+    a.setProperty("title","Timeline 4");
+    QEventLoop loop;
+    QTimer::singleShot(150,&loop,&QEventLoop::quit);
+    loop.exec();
+    assert(access.switches==5 && a.bar.currentIndex()==0);
+    assert(b.bar.tabText(0)=="Sibling");
+    switching.observe(&row,&open);
+    access.projectId=QUuid::createUuid();
+    a.uid=three;
+    QApplication::processEvents();
+    assert(access.switches==5 && a.bar.currentIndex()==0);
+}
 void checkFirstSplit() {
     QTemporaryDir dir;
     TestTabs access;
@@ -145,10 +235,11 @@ void checkFirstSplit() {
     TimelineStackLayout layout([&](QWidget *pane){return access.identity(pane);},dir.path());
     layout.attach(&root,access.projectId);
     NativeTimelineTabs tabs(layout,access);
-    assert(tabs.refreshTitle(&a) && a.bar.tabText(0)=="Timeline 4");
+    NativeTimelineSwitch switching(layout,access);
+    assert(switching.refreshTitle(&a) && a.bar.tabText(0)=="Timeline 4");
     tab->setProperty("id",QUuid::createUuid());
     a.setProperty("title","Wrong owner");
-    assert(!tabs.refreshTitle(&a) && a.bar.tabText(0)=="Timeline 4");
+    assert(!switching.refreshTitle(&a) && a.bar.tabText(0)=="Timeline 4");
     tab->setProperty("id",a.uid);
     std::unique_ptr<Pane> second;
     QObject::connect(&add,&QPushButton::clicked,[&]{
@@ -313,6 +404,7 @@ int main(int argc,char **argv) {
     checkWindowTransfer();
     checkNativeTransfer();
     checkFirstSplit();
+    checkMediaPoolSwitch();
     QTemporaryDir dir;
     const auto project=QUuid::createUuid(),otherProject=QUuid::createUuid();
     const auto a=QUuid::createUuid(),b=QUuid::createUuid(),c=QUuid::createUuid();
@@ -480,7 +572,8 @@ int main(int argc,char **argv) {
     send(shared.bar,QEvent::MouseButtonRelease,right());
     app.processEvents();
     assert(transfers==2);
-    NativeTimelineTabs native(splitLayout);
+    NativeTimelineTabAccess nativeAccess;
+    NativeTimelineTabs native(splitLayout,nativeAccess);
     native.split(&shared.bar,0,&shared,DropPlacement::Right);
     assert(!native.busy() && shared.bar.count()==2);
     std::puts("PASS: four edges, 1000 moves, clicks, reorder, shared strip, stale drop, scene ownership, delayed restore and close");

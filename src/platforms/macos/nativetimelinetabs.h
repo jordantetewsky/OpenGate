@@ -12,7 +12,7 @@ namespace Unbound {
 // to that menu index. Read the live handles and let Resolve own the views.
 class NativeTimelineTabs {
 public:
-    explicit NativeTimelineTabs(TimelineStackLayout &layout,const NativeTimelineTabAccess &access=native())
+    explicit NativeTimelineTabs(TimelineStackLayout &layout,const NativeTimelineTabAccess &access)
         :layout(layout),access(access) {}
     bool canSplit(QTabBar *bar,int index) const {
         return bar && bar->count()>1 && addButton(access.sequence(access.tabObject(bar,index)),bar);
@@ -24,22 +24,6 @@ public:
         if(!pane || !pane->isAncestorOf(bar))return false;
         const auto id=access.sequence(access.tabObject(bar,index));
         return !id.isNull() && access.identity(pane)==id && addButton(id,bar);
-    }
-    static QUuid identity(QWidget *pane) {return native().identity(pane);}
-    // A Media Pool switch may replace the current sequence in place.
-    // Only repair the label of a tab already bound to the displayed scene.
-    bool refreshTitle(QWidget *pane) const {
-        if(!pane || pending || layout.indexOf(pane)<0 || layout.project().isNull() ||
-           access.project()!=layout.project())return false;
-        auto *bar=strip(pane);
-        if(!bar || !bar->isVisible() || bar->currentIndex()<0)return false;
-        const auto id=access.identity(pane);
-        const int index=bar->currentIndex();
-        if(id.isNull() || access.sequence(access.tabObject(bar,index))!=id)return false;
-        const auto name=access.title(pane);
-        if(name.isEmpty())return false;
-        if(bar->tabText(index)!=name)bar->setTabText(index,name);
-        return true;
     }
     bool loadSource(QTabBar *bar,int index) {
         if(!bar || !bar->isVisible() || pending || layout.project().isNull() ||
@@ -67,7 +51,7 @@ public:
         if(!owner || !anchor || !bar || pending || id.isNull() || !access.choices().contains(id) ||
            layout.indexOf(anchor)<0 || anchor->isAncestorOf(bar) || layout.project().isNull() ||
            access.project()!=layout.project())return;
-        auto *target=strip(anchor);
+        auto *target=access.strip(anchor);
         if(!target || !target->isVisible() || !target->isEnabled())return;
         Job job{owner,layout.project(),id,bar,tab,anchor,anchor,DropPlacement::Tab,{}};
         job.target=target;
@@ -120,7 +104,7 @@ public:
             pending.reset();
             return true;
         }
-        if(!job.target)job.target=strip(job.created);
+        if(!job.target)job.target=access.strip(job.created);
         if(!job.target)return false;
         if(!job.destination) {
             for(int i=0;i<job.target->count();++i) {
@@ -202,18 +186,8 @@ private:
     };
     TimelineStackLayout &layout;
     const NativeTimelineTabAccess &access;
-    static const NativeTimelineTabAccess &native() {
-        static const NativeTimelineTabAccess instance;
-        return instance;
-    }
     QUuid attempted;
     std::optional<Job> pending;
-    static QTabBar *strip(QWidget *pane) {
-        auto *bar=pane->findChild<QTabBar *>("UiQEditStackedTimelineActiveTabBar");
-        if(bar)return bar;
-        const auto bars=pane->findChildren<QTabBar *>();
-        return bars.size()==1?bars.first():nullptr;
-    }
     void closePane(QTabBar *bar) {
         for(int i=0;i<layout.owner()->count();++i) {
             auto *pane=layout.paneAt(i);
