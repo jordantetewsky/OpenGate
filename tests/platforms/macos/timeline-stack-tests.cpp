@@ -495,6 +495,23 @@ void checkNativeTransfer() {
     assert(tabs.settle() && removed==1 && closed==1);
     assert(access.sequence(access.tabObject(&b.bar,0))==a.uid);
     assert(access.sequence(access.tabObject(&a.bar,0))==sibling);
+    b.bar.removeTab(1);
+    b.uid={};
+    b.bar.setTabText(0,"Select Timeline");
+    auto *blank=access.tabObject(&b.bar,0);
+    blank->setProperty("id",QUuid{});
+    auto *returning=new QObject(&a.bar);
+    returning->setProperty("id",a.uid);
+    a.bar.setTabData(a.bar.insertTab(0,"Returning"),QVariant::fromValue(returning));
+    a.bar.setCurrentIndex(0);
+    drag(a,b.mapToGlobal(b.rect().center()));
+    assert(tabs.busy() && b.bar.count()==1 && a.bar.count()==2);
+    tabs.expire();
+    assert(!tabs.busy() && b.bar.count()==1 && a.bar.count()==2);
+    drag(a,b.mapToGlobal(b.rect().center()));
+    assert(tabs.settle() && access.sequence(blank)==a.uid && removed==1);
+    b.uid=a.uid;
+    assert(tabs.settle() && removed==2 && b.bar.count()==1 && a.bar.count()==1);
 }
 void checkWindowTransfer() {
     QTemporaryDir dir;

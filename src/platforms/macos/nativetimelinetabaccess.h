@@ -40,6 +40,14 @@ public:
         if(!target || !strip || strip->currentIndex()!=index || sequence(tabObject(strip,index))!=id)return false;
         return QMetaObject::invokeMethod(target,"OnTabBarClicked",Qt::DirectConnection,Q_ARG(int,index));
     }
+    // UiTiTimelineTabBar sends TabBarClose(int) to the native controller.
+    // The generic QTabBar signal is a separate path.
+    virtual bool closeTab(QTabBar *bar,int index,QObject *expected) const {
+        if(!bar || bar->count()<2 || !expected || tabObject(bar,index)!=expected)return false;
+        auto *target=controller(bar);
+        return target && target->metaObject()->indexOfMethod("OnTabBarClose(int)")>=0 &&
+               QMetaObject::invokeMethod(target,"OnTabBarClose",Qt::DirectConnection,Q_ARG(int,index));
+    }
     virtual QUuid identity(QWidget *pane) const {
         const auto views=pane->findChildren<QGraphicsView *>("m_TiTimelineView");
         return views.size()==1?NativeEditTiming::sequenceId(views.first()):QUuid{};
@@ -47,8 +55,8 @@ public:
     virtual bool empty(QWidget *pane) const {
         auto *bar=strip(pane);
         if(!bar || bar->count()!=1 || !identity(pane).isNull())return false;
-        const auto *tab=tabObject(bar,0);
-        return !tab && bar->tabText(0).trimmed()=="Select Timeline";
+        auto *tab=tabObject(bar,0);
+        return (!tab || sequence(tab).isNull()) && bar->tabText(0).trimmed()=="Select Timeline";
     }
     virtual QString title(QWidget *pane) const {
         using namespace MacNativeActiveTimeline;

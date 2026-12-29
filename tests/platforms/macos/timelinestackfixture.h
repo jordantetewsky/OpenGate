@@ -56,6 +56,11 @@ struct TestTabs : NativeTimelineTabAccess {
         bar->setCurrentIndex(index);
         return true;
     }
+    bool closeTab(QTabBar *bar,int index,QObject *expected) const override {
+        if(!expected || tabObject(bar,index)!=expected)return false;
+        bar->tabCloseRequested(index);
+        return true;
+    }
     bool select(QObject *tab,int index) const override {
         assert(index==4);
         tab->setProperty("id",sequenceId);

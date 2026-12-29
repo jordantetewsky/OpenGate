@@ -74,6 +74,12 @@ public:
         Job job{owner,layout.project(),id,bar,tab,anchor,anchor,DropPlacement::Tab,{}};
         job.target=target;
         job.program=wasProgram(bar,id);
+        if(access.empty(anchor)) {
+            job.destination=access.tabObject(target,0);
+            job.reused=true;
+            if(job.destination)pending=std::move(job);
+            return;
+        }
         for(int i=0;i<target->count();++i) {
             auto *existing=access.tabObject(target,i);
             if(!existing)return;
@@ -186,8 +192,11 @@ public:
                !layout.place(done.created,done.anchor,done.edge))return false;
             // Close only the original tab, after the second scene is verified.
             if(done.bar && done.created && access.identity(done.created)==done.id && access.tabObject(done.bar,i)==done.tab) {
-                if(done.bar->count()>1)done.bar->tabCloseRequested(i);
-                else if(done.edge==DropPlacement::Tab)closePane(done.bar);
+                if(done.bar->count()>1) {
+                    if(!access.closeTab(done.bar,i,done.tab))return false;
+                } else if(done.edge==DropPlacement::Tab) {
+                    if(!closePane(done.bar))return false;
+                }
                 if(done.program && programTransferred)programTransferred(done.id);
             }
             return true;
@@ -204,9 +213,9 @@ public:
         if(!job.created || job.owner!=layout.owner() || job.project!=layout.project() ||
            job.project!=access.project())return;
         if(job.edge==DropPlacement::Tab) {
-            if(job.target && job.destination && access.sequence(job.destination).isNull() &&
+            if(!job.reused && job.target && job.destination && access.sequence(job.destination).isNull() &&
                access.tabObject(job.target,job.target->currentIndex())==job.destination)
-                job.target->tabCloseRequested(job.target->currentIndex());
+                access.closeTab(job.target,job.target->currentIndex(),job.destination);
             return;
         }
         if(job.firstSplit || !access.identity(job.created).isNull())return;
@@ -230,6 +239,7 @@ private:
         bool firstSplit=false;
         QPointer<QObject> before{};
         bool program=false;
+        bool reused=false;
     };
     TimelineStackLayout &layout;
     const NativeTimelineTabAccess &access;
@@ -244,15 +254,17 @@ private:
         }
         return false;
     }
-    void closePane(QTabBar *bar) {
+    bool closePane(QTabBar *bar) {
         for(int i=0;i<layout.owner()->count();++i) {
             auto *pane=layout.paneAt(i);
             if(!pane || !pane->isAncestorOf(bar))continue;
-            if(!layout.dock(pane))return;
+            if(!layout.dock(pane))return false;
             auto *close=pane->findChild<QAbstractButton *>("btnCloseTimelineView");
-            if(close && close->isEnabled() && close->isVisible())close->click();
-            return;
+            if(!close || !close->isEnabled() || !close->isVisible())return false;
+            close->click();
+            return true;
         }
+        return false;
     }
     QAbstractButton *addButton(QUuid id,QTabBar *bar) const {
         auto *owner=layout.owner();
