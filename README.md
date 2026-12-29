@@ -102,7 +102,10 @@ Removing only the launcher does not remove the resident plugin.
 
 ## ROADMAP
 
-Previews of what I'm building next!
+Previews of what I'm building for the 0.0.3.6 release!
+
+**Markers gain strokes, duration paints, text perviews and pinnable timeline marker boxes so you can read notes right on the timeline**
+<img width="438" height="446" alt="Screenshot 2026-12-29 at 12 38 12 AM" src="https://github.com/user-attachments/assets/ef79fcec-027d-43d1-989f-c99cde7cee71" />
 
 **Dockable Keyboard & Panel Editor**
 
@@ -115,6 +118,8 @@ Previews of what I'm building next!
 **Chords surface**
 
 <img width="2684" height="2226" alt="chords" src="https://github.com/user-attachments/assets/cbab90f0-c84e-42f6-b2c1-53847743343b" />
+
+
 
 ## Verification and development
 
