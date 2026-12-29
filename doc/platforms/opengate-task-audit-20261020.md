@@ -1,3 +1,28 @@
+## December 28 Fairlight and stacked timeline compatibility review
+
+Four rotated logs from 0d64fbc contained 23,442 records, eight successful
+lane writes, three Fairlight visits and no Fairlight draw events. The
+manifest identifies the build host only. The runtime version and visible
+audio row colors remain unknown. That revision mapped 21.2.2 lane drawing
+with clip drawing disabled. The candidate adds clip drawing, refresh on
+Fairlight entry and runtime profile diagnostics.
+
+The local Studio 21.2.2 build 9 ARM64 pair matched the candidate hashes.
+Fairlight calls DrawRoundedRectsImp at 0xc91f34, 0xc95888 and 0xc94d40.
+The three return addresses match lane, selection and clip bindings. The
+view update, clip entry and selection slots matched. Hidden Fairlight
+header, lane menu, marker pane and marker live fixtures passed. These
+checks leave live GPU output and the tester's runtime unresolved.
+
+Resolve 21.2.2 calls setMovable, setTabData and moveTab at 0x103100e60,
+0x1031010a0 and 0x103107bdc. SourceTimelineActive, SourceTimelinePlayer
+and SourceTimelinePlayheads are separate from the add and close actions.
+The scene frame write at 0x1049db2b8 still uses +0x388. NativeEditTiming
+requires the baseline image and active handle. Shared tab transfer also
+requires the baseline image. The existing splitter has a single axis.
+Actual viewer assignment and independent per-pane transport remain open.
+Review only. No production changes or installation.
+
 ## December 28 follow-up verification of 5e6f716b
 
 The documentation-only revision 83e29af1 ran all 57 hidden Mac tests with
