@@ -1,3 +1,42 @@
+## December 29 marker merge and panel undocking
+
+GitHub main 4b367d64 contains the tested marker and gesture integration
+d6a163d9 plus the latest README. The universal macOS widget built. All 57
+hidden fixtures passed with clean source at the start and finish. The
+assignment fixture exercised removal, Save, search and independent speed
+bindings. The monitor, horizontal and vertical drag, marker preview, paint,
+box, pane and ripple fixtures passed. The full candidate branch retains
+stacking and the fractional ruler fix. The installed build is aac9b105.
+
+The recording showed the add-view button disabled in OpenGate on Timeline 2.
+Original Edit added a view on the same timeline. The log showed Z and X
+reaching Resolve on Timeline 6 and Screen Record with a readable cursor
+and unavailable ruler. The native move compares frame and fraction. The
+candidate now preserves unique fractional keys and reports the specific
+read failure. The synthetic tree test covers both directions, off-screen
+markers and collisions. The exact cause on those two timelines is open.
+Two distinct markers sharing one display frame are still ambiguous.
+
+The separate refactor moves undock eligibility, native preparation,
+readiness, cancellation, acquisition and saved floating state to PanelUndock.
+PanelControls retains workspace updates and the attached toolbar reveal in
+showPanel. The unreachable toolbar branch and the previous readiness path
+were removed. SurfaceReadiness remains the event observer. The universal
+macOS widget built and the late-reveal cancellation fixture passed. Both
+platforms include the shared controller. Windows runtime validation is open.
+
+Contract 1–3 and 5 use the paired first-open fixture, workspace menu,
+Save and Update protection, Original Edit, gold key, Show Page and restart.
+Items 4 and 6–10 use the same fixture and native-entry, hidden controls,
+attached toolbar, stack docking and panel session tests. These exercise
+backtick, monitor placement, header and footer visibility, native title
+dragging, vacancy reclaim, flat Panels, navigation, maximize and restoration.
+Items 11–12 use the page return and fresh-process checks, including hidden
+footer choices. The panel fixture passed after correcting its workspace mode,
+group overlay, animation timing and drop coordinates. Native-entry emitted
+QPainter warnings. Actual Resolve pointer input, rendering, stacked views,
+page switching, remapped shortcuts and Relay/Deliver remain live checks.
+
 ## December 29 installation of aac9b105
 
 Installed macOS 0.0.3 tester preview aac9b10-pkg460bd64 with Resolve
