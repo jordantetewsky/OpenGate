@@ -25,12 +25,14 @@ public:
         QString timeline;
         bool pending=false,full=false;
         QRegion damage;
+        std::optional<NativeEditMarkerProjection::Mapping> mapping;
         Pane(MarkerPaintStore &records,const QString &id,const std::shared_ptr<MarkerBoxFields> &fields)
             :boxes(fields),persistence(records,boxes.placement()),trim(persistence),timeline(id) {
             swatches.select(id);
         }
         ~Pane() {detach();}
         void detach() {
+            mapping.reset();
             pending=false;
             full=false;
             damage={};
@@ -61,11 +63,17 @@ public:
         }
         void present(MarkerPresentation frame,const MarkerFrameAxis &axis,bool force,bool moving=false,int offset=0) {
             if(!layer)return;
+            mapping=NativeEditMarkerProjection(view).mapping();
             selection.project(frame);
             boxes.previewText(frame);
             layer->present(std::move(frame),force);
             boxes.present(*layer,timeline,axis,moving,offset);
             if(hover)hover->refresh();
+        }
+        bool updatePlayhead(const QRegion &region) {
+            if(!mapping || !NativeEditMarkerProjection(view).updatePlayhead(*layer,region,*mapping))return false;
+            if(boxes.active())boxes.occlusion(layer->current());
+            return true;
         }
         void setPreviewOrder(bool first) {
             layer->setPreviewOrder(first);
@@ -175,9 +183,7 @@ public:
                     if(viewsChanged)viewsChanged();
                     return;
                 }
-                if(!full && NativeEditMarkerProjection(pane->view).updatePlayhead(*pane->layer,region)) {
-                    if(pane->boxes.active())pane->boxes.occlusion(pane->layer->current());
-                } else update(*pane);
+                if(full || !pane->updatePlayhead(region))update(*pane);
             });
             return true;
         }

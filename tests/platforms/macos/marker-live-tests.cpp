@@ -202,7 +202,14 @@ static void mixedDragPaint(MarkerPaintStore &store) {
     paint.hide(native);
     assert(native->isVisible() && scene.items().contains(native));
     auto moving=original;
-    NativeRulerDragPaint::project(moving,{100},180,false);
+    MarkerFrameAxis axis;
+    axis.observe(100,30,101,100);
+    assert(NativeRulerDragPaint::pixelOffset(axis,180)==180);
+    assert(NativeRulerDragPaint::pixelOffset(axis,-12)==-12);
+    NativeRulerDragPaint::project(moving,{100},NativeRulerDragPaint::pixelOffset(axis,180),false);
+    axis.observe(100,30,101,50);
+    assert(NativeRulerDragPaint::pixelOffset(axis,180)==90);
+    assert(NativeRulerDragPaint::pixelOffset({},180)==0);
     assert(moving.markers.size()==2 && moving.markers.last()==original.markers.last());
     const auto moved=draw(moving);
     assert(moved.pixelColor(75,8)==Qt::black && moved.pixelColor(75,90)==Qt::black);
@@ -290,11 +297,26 @@ int main(int argc,char **argv) {
         assert(!initial.playhead.contains(view.mapFromScene(81,150)));
         assert(!NativeEditTiming::playhead(&view));
         layer.present(initial);
+        const auto mapping=projection.mapping();
         cursor->moveBy(30,0);
         const auto next=projection.playhead(scene.items());
-        assert(!projection.updatePlayhead(layer,view.viewport()->rect()));
-        assert(projection.updatePlayhead(layer,initial.playhead+next));
+        assert(!projection.updatePlayhead(layer,view.viewport()->rect(),mapping));
+        assert(projection.updatePlayhead(layer,initial.playhead+next,mapping));
         assert(layer.current().playhead==next);
+        // A narrow repaint can arrive before the rest of a pan. The cursor
+        // strips alone cannot establish that the timeline is stationary.
+        view.setSceneRect(0,0,1600,420);
+        view.horizontalScrollBar()->setValue(40);
+        const auto panned=projection.playhead(scene.items());
+        assert(!panned.isEmpty() && panned!=next);
+        assert(!projection.updatePlayhead(layer,next+panned,mapping));
+        assert(layer.current().playhead==next);
+        layer.present(projection.collect("timeline"));
+        assert(layer.current().playhead==panned);
+        cursor->hide();
+        assert(projection.playhead(scene.items()).isEmpty());
+        assert(projection.updatePlayhead(layer,panned,projection.mapping()));
+        assert(layer.current().playhead.isEmpty());
     }
     const MarkerAnchor anchor{"timeline",{},922};
     ColorPreset gradient;
@@ -497,6 +519,42 @@ int main(int argc,char **argv) {
         assert((selection.selected()==QSet<qint64>{100,160}));
         selection.marquee(cut.timeline,mixed,{100,50,150,80},false);
         assert(selection.selected().isEmpty());
+    }
+    {
+        // The native ruler stores a frame and a fractional offset in each
+        // tree node. A marker outside the viewport still belongs to Z or X.
+        using Reader=NativeEditMarkerText;
+        struct Node {
+            quintptr parent=0,left=0,right=0;
+            Reader::Position key;
+            quintptr marker=0;
+        };
+        static_assert(offsetof(Node,key)==0x18 && offsetof(Node,marker)==0x28);
+        Node earlier{0,0,0,{80,0.25}};
+        Node later{0,0,0,{8000,0.75}};
+        Node middle{0,quintptr(&earlier),quintptr(&later),{100,0}};
+        Reader source{quintptr(&middle)};
+        const auto positions=source.positions();
+        assert(positions && positions->size()==3 && positions->value(8000)==0.75);
+        assert(source.atFrame(80) && source.atFrame(8000) && !source.atFrame(81));
+        RulerMarkerSelection selection;
+        using Direction=RulerMarkerSelection::Direction;
+        selection.select("one",Direction::Forward,100,*source.rulerFrames());
+        assert((selection.selected()==QSet<qint64>{100,8000}));
+        const auto forward=NativeRulerMarkerMove::plan(*positions,selection.selected(),20);
+        assert(forward && forward->sources.rbegin()->fraction==0.75);
+        assert(forward->expected.value(8020)==0.75 && forward->expected.value(80)==0.25);
+        selection.select("one",Direction::Backward,100,*source.rulerFrames());
+        assert((selection.selected()==QSet<qint64>{80}));
+        const auto backward=NativeRulerMarkerMove::plan(*positions,selection.selected(),-10);
+        assert(backward && backward->expected.value(70)==0.25);
+        assert(!NativeRulerMarkerMove::plan(*positions,selection.selected(),20));
+        const char *reason=nullptr;
+        later.key={100,0.75};
+        assert(!source.rulerFrames(&reason) && QString::fromLatin1(reason)=="shared-frame");
+        assert(!source.atFrame(100));
+        later.key={8000,1.5};
+        assert(!source.rulerFrames(&reason) && QString::fromLatin1(reason)=="invalid-position");
     }
     {
         const NativeEditTiming::Position playhead{4018,0};

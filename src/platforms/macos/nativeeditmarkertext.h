@@ -13,8 +13,15 @@ namespace Unbound {
 // same lookup read-only, with the verified sequence and blob types. Other
 // images can still supply the text through their native hover popup.
 class NativeEditMarkerText {
-    struct Position {qint32 frame;double fraction;};
 public:
+    struct Position {
+        qint32 frame;
+        double fraction=0;
+        bool operator<(const Position &other) const {
+            return frame<other.frame || (frame==other.frame && fraction<other.fraction);
+        }
+    };
+    using Positions=QMap<qint64,double>;
     struct RulerMarker {
         qint64 frame=0;
         int duration=1;
@@ -22,32 +29,50 @@ public:
         QString color{};
     };
     NativeEditMarkerText():NativeEditMarkerText(MacNativeActiveTimeline::sequence()) {}
+#ifdef UNBOUND_NATIVE_TESTS
+    explicit NativeEditMarkerText(std::uintptr_t testRoot):availableMap(true),root(testRoot) {}
+#endif
     explicit NativeEditMarkerText(QPointer<QObject> sequence) {
         const auto types=MacNativeColorDocumentTypes::resolve();
         const auto table=types?blobTable(types->layout):0;
         copiedFields=types && types->layout==MacNativeColorDocumentTypes::Layout::Baseline;
-        if(!table)return;
-        if(!sequence)return;
+        if(!table){failure="unsupported-layout";return;}
+        if(!sequence){failure="missing-sequence";return;}
         for(const auto name:{"FrameRate","TimelineFrameRate","frameRate"}) {
             rate=MarkerTimecode::nominal(sequence->property(name).toDouble());
             if(rate)break;
         }
         const auto blob=MacNativeActiveTimeline::weakTarget(pointer(std::uintptr_t(sequence.data())+0x158));
-        if(!blob || pointer(blob)!=types->slide+table)return;
+        if(!blob || pointer(blob)!=types->slide+table){failure="sequence-blob";return;}
         const auto map=pointer(blob+0x250);
         if(map)availableMap=copy(map+0x10,root);
+        if(!availableMap)failure=map?"unreadable-root":"missing-map";
     }
     int nominalRate() const {return rate;}
     bool available() const {return availableMap;}
-    std::optional<QSet<qint64>> rulerFrames() const {
+    std::optional<Positions> positions(const char **reason=nullptr) const {
+        if(reason)*reason=failure;
         if(!availableMap)return {};
-        QSet<qint64> result;
+        Positions result;
+        if(reason)*reason="unreadable-node";
         if(!visit([&](Position key,std::uintptr_t){
-            if(key.fraction!=0 || result.contains(key.frame))return false;
-            result.insert(key.frame);
+            if(!valid(key) || result.contains(key.frame)) {
+                if(reason)*reason=valid(key)?"shared-frame":"invalid-position";
+                return false;
+            }
+            result.insert(key.frame,key.fraction);
             return true;
         }))return {};
+        if(reason)*reason=nullptr;
         return result;
+    }
+    static QSet<qint64> frames(const Positions &positions) {
+        return {positions.keyBegin(),positions.keyEnd()};
+    }
+    std::optional<QSet<qint64>> rulerFrames(const char **reason=nullptr) const {
+        const auto keys=positions(reason);
+        if(!keys)return {};
+        return frames(*keys);
     }
     RulerMarker read(QGraphicsObject &item) const {
         if(!root)return {};
@@ -56,10 +81,26 @@ public:
         return lookup(key).value_or(RulerMarker{});
     }
     std::optional<RulerMarker> atFrame(qint64 frame) const {
-        if(frame<INT32_MIN || frame>INT32_MAX)return {};
-        return lookup({qint32(frame),0});
+        if(frame<0 || frame>INT32_MAX)return {};
+        // A display frame may correspond to a single fractional native key.
+        // An ambiguous frame cannot safely identify a box or edit target.
+        const auto first=boundary(frame,false);
+        if(!first || first!=boundary(frame,true))return {};
+        return fields(pointer(first+0x28));
     }
 private:
+    std::uintptr_t boundary(qint64 frame,bool last) const {
+        auto node=root;
+        std::uintptr_t match=0;
+        for(int depth=0;node && depth<64;++depth) {
+            Position at{};
+            if(!copy(node+0x18,at) || !valid(at))return 0;
+            if(frame==at.frame)match=node;
+            const bool left=frame<at.frame || (frame==at.frame && !last);
+            node=pointer(node+(left?0x8:0x10));
+        }
+        return node?0:match;
+    }
     std::optional<RulerMarker> lookup(Position key) const {
         auto node=root;
         for(int depth=0;node && depth<48;++depth) {
@@ -67,7 +108,7 @@ private:
             if(!copy(node+0x18,at) || !std::isfinite(at.fraction))return {};
             if(key.frame==at.frame && key.fraction==at.fraction)
                 return fields(pointer(node+0x28));
-            const bool left=key.frame<at.frame || (key.frame==at.frame && key.fraction<at.fraction);
+            const bool left=key<at;
             node=pointer(node+(left?0x8:0x10));
         }
         return {};
@@ -77,7 +118,7 @@ public:
         if(!availableMap)return {};
         RulerMarkerChanges::Snapshot result;
         if(!visit([&](Position key,std::uintptr_t marker){
-            if(key.fraction!=0 || key.frame<0 || result.contains(key.frame) || !marker)return false;
+            if(!valid(key) || result.contains(key.frame) || !marker)return false;
             const auto record=fields(marker);
             if(record.color.isEmpty() && !pointer(marker+0x18))return false;
             result.insert(key.frame,identity(marker,record,copiedFields));
@@ -159,6 +200,10 @@ private:
         }
         return 0;
     }
+    static bool valid(Position key) {
+        return key.frame>=0 && std::isfinite(key.fraction) && std::abs(key.fraction)<1.;
+    }
+    const char *failure=nullptr;
     bool availableMap=false,copiedFields=false;
     int rate=0;
     std::uintptr_t root=0;

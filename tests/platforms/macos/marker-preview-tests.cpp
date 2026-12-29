@@ -10,6 +10,38 @@
 
 using namespace Unbound;
 
+static void checkTintBehindAnnotations(QWidget &surface,MarkerPaintLayer &layer,
+                                       MarkerBoxSession &session,const MarkerPresentation &frame) {
+    const auto &range=frame.markers.last();
+    MarkerFrameAxis axis;
+    axis.observe(range.anchor.frame,240,101,200);
+    session.present(&surface,range.anchor.timeline,frame.tracks,axis);
+    auto *box=session.open(range.anchor,{range.text,{}},layer.accent(range));
+    assert(box && box->isVisible());
+    const QPoint sample=box->geometry().center();
+    assert(layer.mask().contains(sample));
+    const auto pixel=[&] {
+        QImage image(1,1,QImage::Format_ARGB32_Premultiplied);
+        surface.render(&image,{},QRegion(QRect(sample,QSize(1,1))));
+        return image.pixelColor(0,0);
+    };
+    const auto expected=pixel();
+    layer.present({});
+    assert(layer.isHidden() && pixel()==expected);
+    layer.present(frame);
+    assert(layer.isVisible() && pixel()==expected);
+    auto tintOnly=frame;
+    tintOnly.markers={range};
+    tintOnly.markers.first().text={};
+    layer.present(tintOnly);
+    layer.movePlayhead(frame.tracks);
+    assert(layer.isHidden());
+    layer.movePlayhead({});
+    assert(layer.isVisible() && pixel()==expected);
+    session.remove(range.anchor.frame);
+    assert(pixel()!=expected);
+}
+
 int main(int argc,char **argv) {
     QApplication app(argc,argv);
     QTemporaryDir temp;
@@ -54,6 +86,15 @@ int main(int argc,char **argv) {
         for(int x=band.left();x<band.right();++x)
             if(output.pixelColor(x,y).red()>200)++bright;
     assert(bright>10);
+    MarkerLineOverrides tint;
+    tint.visible=false;
+    tint.tint=true;
+    tint.opacity=60;
+    assert(store.overrideLine(range.anchor,tint,range.native));
+    layer.present(frame,true);
+    checkTintBehindAnnotations(surface,layer,session,frame);
+    assert(store.overrideLine(range.anchor,{}));
+    layer.present(frame,true);
     const auto help=[&](QPoint at) {
         assert(layer.markerAt(surface.mapToGlobal(at)));
         QHelpEvent event(QEvent::ToolTip,at,surface.mapToGlobal(at));

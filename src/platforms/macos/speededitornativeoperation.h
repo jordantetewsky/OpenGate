@@ -4,6 +4,7 @@
 #include "speededitoroperationreader.h"
 #include "speededitorsourceplayer.h"
 #include "nativecompoundidentity.h"
+#include "nativeeditcapture.h"
 #include "../../core/speededitorjogmotion.h"
 #include "../../core/nativecommandactivity.h"
 #include <cstring>
@@ -72,7 +73,7 @@ struct Snapshot : MacSpeedEditorOperationReader::Snapshot {
 };
 // The injected port exercises the production lifecycle with real QObject
 // lifetime in fixtures. Production uses only the guarded native entries below.
-using EditCompletion=std::function<bool()>;
+using EditCompletion=NativeEditCapture;
 using Capture=std::function<EditCompletion(Operation,const Snapshot &)>;
 inline Capture &editCapture() {
     static Capture capture;
@@ -378,6 +379,9 @@ public:
         if(!movement.steps)return result(s,true,{});
         s->busy=true;bool threw=false;
         try {s->api.update(s->owner.data(),Delta{movement.steps,0,0});} catch(...) {threw=true;}
+        if(!threw && !s->finishRequested && s->completeEdit.step && owned(s).valid) {
+            try {s->completeEdit.step(movement.steps);} catch(...) {threw=true;}
+        }
         s->busy=false;
         if(!owned(s).valid)return lost(s);
         if(threw || s->finishRequested) {
@@ -468,8 +472,13 @@ private:
         s->page=-1;s->fraction=0;s->active=false;s->finishRequested=false;
         s->identity.reset();
         s->alternateOwner={};
+        clearPreview(s);
         s->completeEdit={};s->metadataFailed=false;
         s->sourcePlayer={};s->savedPlayer=0;
+    }
+    static void clearPreview(const std::shared_ptr<State> &s) {
+        s->completeEdit.step={};
+        if(auto clear=std::exchange(s->completeEdit.clear,{}))clear();
     }
     static Snapshot owned(const std::shared_ptr<State> &s) {
         if(!s->owner || reinterpret_cast<std::uintptr_t>(s->owner.data())!=s->address)return {};
@@ -536,7 +545,8 @@ private:
         if(before.cutRestoreRequired && !before.cutRestoreTarget)
             return result(s,false,"native-operation-cut-restore-target-unavailable");
         s->busy=true;bool threw=false;
-        if(auto complete=std::exchange(s->completeEdit,{})) {
+        clearPreview(s);
+        if(auto complete=std::exchange(s->completeEdit.commit,{})) {
             try {s->metadataFailed=!complete();} catch(...) {s->metadataFailed=true;}
             if(!owned(s).valid){s->busy=false;return lost(s);}
         }

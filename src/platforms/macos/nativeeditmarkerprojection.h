@@ -17,6 +17,20 @@ public:
     explicit NativeEditMarkerProjection(QGraphicsView *root)
         :root(root),viewport(dynamic_cast<TimelineContentViewport *>(root->parentWidget())) {}
     QWidget *surface() const {return viewport?viewport->presentation():root->viewport();}
+    struct Mapping {
+        QTransform transform;
+        QRect tracks;
+        QSize extent;
+        qreal scale;
+        bool operator==(const Mapping &other) const {
+            return transform==other.transform && tracks==other.tracks &&
+                   extent==other.extent && scale==other.scale;
+        }
+    };
+    Mapping mapping() const {
+        return {root->viewportTransform(),viewport?viewport->visibleTracks():root->viewport()->rect(),
+                surface()->size(),viewport?viewport->contentScale():1.};
+    }
     QRectF clipBounds(const TimelineClipSelection::Clip &clip) const {
         if(!clip.object || !clip.surface)return {};
         const auto scene=TimelineClipSelection::rootBounds(root,clip.surface,clip.object->sceneBoundingRect());
@@ -33,19 +47,19 @@ public:
             if(needle && item!=needle)continue;
             if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
             const auto cursor=project(item->sceneBoundingRect()).boundingRect().intersected(surface()->rect());
-            if(cursor.isEmpty())continue;
-            if(candidate.isEmpty())candidate=cursor;
-            if(cursor.top()<=ruler) {
-                candidate=cursor;
-                break;
-            }
+            if(cursor.isEmpty() || (!needle && cursor.top()>ruler))continue;
+            candidate=cursor;
+            break;
         }
         if(candidate.isEmpty())return {};
         const int width=qMin(candidate.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
         return QRect(qRound(QRectF(candidate).center().x())-width/2,candidate.top(),width,candidate.height());
     }
-    bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage) const {
+    bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage,const Mapping &previous) const {
         if(!root->scene() || damage.isEmpty() || layer.parentWidget()!=surface())return false;
+        // A pan may deliver the cursor strips before the rest of the scene.
+        // The last full projection must still match the visible coordinates.
+        if(!(mapping()==previous))return false;
         const auto current=playhead(root->scene()->items());
         const auto old=layer.current().playhead;
         if(current==old)return false;

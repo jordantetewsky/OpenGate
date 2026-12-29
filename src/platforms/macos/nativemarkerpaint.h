@@ -29,16 +29,18 @@ namespace Unbound {
 // supply coordinates and identity. The picker and marker menu share the store.
 class NativeMarkerPaint : public QObject {
 public:
-    std::function<bool()> heldEdit(bool moveClips,std::uintptr_t transaction,std::uintptr_t compound) {
+    NativeEditCapture heldEdit(bool moveClips,std::uintptr_t transaction,std::uintptr_t compound) {
         if(!activeView || !layer || !pane || layer->current().fairlight ||
            !NativeEditTiming::active(activeView) || pane->timeline!=MacNativeMarkerIdentity::timeline())return {};
         if(moveClips) {
-            if(auto drag=rulerDrag.heldMove(activeView))return drag;
+            auto drag=rulerDrag.heldMove(activeView);
+            if(drag.commit)return drag;
         }
-        return pane->trim.capture(pane->timeline,transaction,compound);
+        return {pane->trim.capture(pane->timeline,transaction,compound),{},{}};
     }
     explicit NativeMarkerPaint(QObject *parent):QObject(parent) {
         MacNativeMarkerHistory::attach(this,records);
+        rulerDrag.changed=[this]{schedule(false);};
         panes.viewsChanged=[this] {
             projectedTimeline.clear();
             schedule(true);
@@ -611,10 +613,7 @@ private:
             pending=false;
             const auto region=std::exchange(paintDamage,QRegion{});
             if(!dirty && layer && activeView && activeView->isVisible() && !move.active() && !rulerDrag.active() &&
-               NativeEditMarkerProjection(activeView).updatePlayhead(*layer,region)) {
-                if(pane && pane->boxes.active())pane->boxes.occlusion(layer->current());
-                return;
-            }
+               pane && pane->updatePlayhead(region))return;
             refresh(std::exchange(dirty,false));
         });
     }
@@ -650,7 +649,8 @@ private:
                     surface=edit.surface();
                     layer=pane->layer;
                     QSet<qint64> frames;
-                    projection=edit.collect(timeline,pane->boxes.active()?&axis:nullptr,&pane->swatches,&frames);
+                    projection=edit.collect(timeline,pane->boxes.active() || rulerDrag.heldActive()?&axis:nullptr,
+                                            &pane->swatches,&frames);
                     const bool changedFrames=frames!=projectedFrames;
                     if(changedFrames) {
                         projectedFrames=std::move(frames);
@@ -672,7 +672,7 @@ private:
                     }
                     if(reconcile)projection.previewRuler(previewMoves);
                     move.project(projection,pane->persistence.tracking(timeline));
-                    dragOffset=rulerDrag.project(projection,timeline);
+                    dragOffset=rulerDrag.project(projection,timeline,axis);
                 }
             } else if(page=="fairlight") {
                 surface=main->findChild<QWidget *>("FL Timeline");
