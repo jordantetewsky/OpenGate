@@ -1,3 +1,25 @@
+## December 29 annotation stacking candidate
+
+The clean 064311f7 universal macOS build is in
+build/macos/candidates/064311f7/Unbound.dvcp.bundle. Both binaries contain
+arm64 and x86_64 slices. Bootstrap and deep strict signature checks passed.
+The candidate is local. The installed build remains aac9b105.
+
+MarkerPaintLayer now places returning paint beneath the lowest annotation
+on its own surface. The preview fixture reproduced a changed pixel inside
+a pinned box before the fix and verified the same pixel across both full
+projection and playhead-only refresh afterward. NativeEditMarkerProjection
+now rejects a track-only guide when the playhead disappears. The marker
+live fixture checks that the old cursor region clears. Marker preview,
+live, paint, box, pane and timeline stack fixtures passed.
+
+The recording shows a strip through Visual after panning at 3:42 while
+the playhead is over VFX. The specific frozen pixels still require live
+Resolve verification. For item 10 the tests cover overlay painting,
+pan, zoom, pinned box ownership and stacked timeline interactions.
+The earlier numbered entry evidence below belongs to its own build.
+The full entry flow and item 12 live checks remain open on this candidate.
+
 ## December 29 managed timeline and four-finger preview candidate
 
 The clean da9db43a universal macOS build passed bootstrap and strict
