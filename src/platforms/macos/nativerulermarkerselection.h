@@ -28,7 +28,12 @@ public:
                     const auto *display=ColorDisplaySettings::shared();
                     if(!display || !display->rulerMarkersInAllTracks())return;
                     const auto snapshot=this->cursor(*pane);
-                    if(!snapshot || activePane()!=pane)return;
+                    if(activePane()!=pane)return;
+                    if(!snapshot) {
+                        pane->selection.clear();
+                        this->changed();
+                        return;
+                    }
                     pane->selection.select(pane->timeline,*side,snapshot->frame,snapshot->ruler);
                     logEvent("marker-selection.changed",{{"forward",*side==RulerMarkerSelection::Direction::Forward},
                              {"cursor",double(snapshot->frame)},{"ruler",snapshot->ruler.size()},
@@ -112,9 +117,11 @@ private:
     static std::optional<Cursor> readCursor(const Pane &pane) {
         NativeEditMarkerText text(NativeEditTiming::sequence(pane.view));
         const auto cursor=NativeEditTiming::playhead(pane.view);
-        const auto frames=text.rulerFrames();
+        const char *reason=nullptr;
+        const auto frames=text.rulerFrames(&reason);
         if(!cursor || !frames) {
-            logEvent("marker-selection.unavailable",{{"cursor",bool(cursor)},{"ruler",bool(frames)}});
+            logEvent("marker-selection.unavailable",{{"cursor",bool(cursor)},{"ruler",bool(frames)},
+                     {"reason",reason?QString::fromLatin1(reason):QStringLiteral("missing-playhead")}});
             return {};
         }
         return Cursor{*cursor,*frames};
