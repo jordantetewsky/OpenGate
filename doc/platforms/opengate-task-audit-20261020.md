@@ -1,3 +1,68 @@
+## December 29 marker merge and timeline candidate b9d3c51c
+
+GitHub main advanced to 3aa95fed with the four marker commits for
+fractional ruler positions, live grouped movement, annotation stacking and
+pan projection. Eight focused macOS checks passed on the integration
+branch. The universal helper passed bootstrap and strict signature checks.
+The diagnostic probe and timeline stack remain on the feature branch.
+
+The 4:09 recording at 2:45 shows the upper marker losing its custom
+presentation when the lower strip selects a blank tab. NativeMarkerPaint
+now detects the page independently of the active sequence. NativeMarkerPanes
+keeps visible Edit owners and only acknowledges a first inactive snapshot.
+It no longer runs edit reconciliation during inactive repaints. A blank tab
+has no command target. The pane fixture verifies retained layer identity,
+saved paint, reacquisition and actual page departure with simulated IDs.
+
+At 34.96 seconds in the 4:32 recording, the seven-pixel streak starts at
+physical x752, crossing the title and both tinted regions but skipping the
+clip. Event 1083 on ab64f8b3 recorded the four-point playhead cutout at
+x377 on the 2x canvas. The streak persisted at that position during zoom.
+The managed MarkerPaintLayer now clips the cursor during painting and
+invalidates the two affected strips instead of cutting a moving hole in
+the widget mask. Original Edit and Fairlight keep the default mask route.
+The probe continues after boxes close. The paint fixture checks the old
+column, live cursor and clip pixels through 12 changes at 2x. Marker live,
+pane, preview, paint, box and ripple checks passed. The correlation is
+strong. Actual backing-store behavior remains a live check.
+
+The 4:09 recording at 1:27 shows the managed add replacing the original
+strip with Select Timeline. Event 2651 recorded one view despite a 1575
+point temporary height. The 21.1.1 arm64 add action can substitute a
+current ID after the capacity check. The old resize could be overwritten
+by layout activation. NativeTimelineCapacity now holds the minimum height
+through the queued native action, then restores it. NativeTimelineTabAccess
+verifies the controller's container, toolbar and splitter at UI offsets
+0x1a8, 0x2f8 and 0x358 before counting its native IDs at +0x98. The
+add log includes the before and after counts. NativeTimelineAdd protects
+the original strip only if the same project and pane end up with a sole
+blank tab. It uses the native menu and tab selection commands. The stack
+coordinator wires the callbacks. The existing native click remains the
+entry point for the button, layout menu and drag.
+
+Five consecutive stack runs passed with a simulated layout reset, deferred
+creation and two-tab recovery. The fixture also checks tab hit targets,
+side-by-side and vertical orientation, floating, return and active roles.
+Tab scrolling, panel scale, timeline control, follow-up, first-open,
+native entry and panel-caller checks passed. Native entry emitted QPainter
+warnings. Two physical pointer comparisons failed in the concurrent
+viewport run. The isolated rerun passed. Prior candidates also showed
+this intermittent result. The pointer implementation is unchanged.
+
+Items 1–9 and 11 have fixture coverage through managed entry, title drag,
+vacancy reclaim, bands, maximize, workspace protection and Native return.
+The stack and viewport checks cover the timeline portions of items 9–10.
+Item 12 still needs actual pointer input, GPU painting, stack creation,
+Source routing, persistence, remapped hotkeys and Relay/Deliver. The
+ordinary-launch hotkey and command submenu remain separate live checks.
+Windows was not tested. No live project changes or installation.
+
+The clean universal candidate is local at
+build/macos/candidates/b9d3c51c/Unbound.dvcp.bundle. OpenFX discovery,
+bootstrap, both architectures and strict deep signature validation passed.
+Widget SHA-256 cb8f6059c3017d913a1d8756e0afb4592aacfafdf3e52280ea6f1e3285fb5b5e.
+The installed helper remains ab64f8b3. No release publication.
+
 ## December 29 installation of ab64f8b3
 
 The 57 hidden fixtures passed on packaging commit e0a134bb. Receipt

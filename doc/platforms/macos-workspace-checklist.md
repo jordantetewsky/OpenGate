@@ -4,6 +4,13 @@
 
 ## December 29 OpenGate timeline stack
 
+Candidate b9d3c51c passed bootstrap, universal architecture and signature
+checks. The timeline and marker fixtures covered blank-tab ownership, the
+old cursor column at 2x, deferred add and recovery of an overwritten strip.
+The isolated viewport rerun passed after two cursor failures. Native entry
+passed with painter warnings. The audit records the separate main merge
+3aa95fed and the outstanding live tests. Installed helper ab64f8b3.
+
 Installed ab64f8b3 after 57 hidden checks passed. Resolve reported this
 build at startup and controls ready. All 32 profile hashes matched and the
 installer preserved aac9b105 for rollback. Live timeline checks remain open.
