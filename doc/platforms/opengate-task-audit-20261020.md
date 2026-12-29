@@ -1,3 +1,39 @@
+## December 28 follow-up verification of 5e6f716b
+
+The documentation-only revision 83e29af1 ran all 57 hidden Mac tests with
+unchanged production source. The clean receipt is in
+build/macos/verification/83e29af18c-hidden-20261229T021444Z/receipt.json.
+The native entry test emitted QPainter warnings. Separate marker, dense
+paint, timeline stack and content viewport tests ran. The first viewport
+run failed three OS cursor position comparisons. Both subsequent runs
+passed. The cause of the initial differences is undetermined.
+
+An additional 32-marker fixture zoomed from 330 to 16 pixels and back.
+All 32 compact boxes were visible at the widest view, and the full editor
+and 480-character notes returned on zooming in. No overlaps appeared in
+that spacing. A separate Qt fixture verified a single toolbar, lateral
+placement, both tab headers hiding and returning via Display Stacked
+Timelines, and one release after a native reorder and edge drag. A shared
+strip drop was observed at the callback, without a real Resolve transfer.
+
+The same ARM64 image calls QTabBar::setMovable(true) at 0x1030dbec4,
+addTab at 0x1030dc094, setTabData at 0x1030dc104 and moveTab at
+0x1030e2c40. The native metadata links tabMoved to OnTabMoved and
+separate buttons to OnAddSequenceView and OnCloseSequenceView. The
+Load Timeline to Source Viewer command exists separately. OpenGate's
+edge drop does not invoke it. The single splitter has one orientation.
+Real shared-tab transfer, Source-only resolution and live menu state
+are unverified. There is no drop onto Source Monitor or merge on center.
+
+The 80-track, 9600-clip, 100% scale synthetic fixture measured managed
+divider motion at 26.857 ms p95 during the matrix. Three runs afterward
+measured 11.254, 10.227 and 11.742 ms p95, with 31.442, 29.294 and
+28.960 ms releases. Native motion measured 31.074 to 33.344 ms p95.
+All runs reached the expected geometry. The full resize path measured
+32.741 to 36.909 ms p95 after the matrix. These include forced captures.
+There is no Premiere comparison or live GPU timing. No new production
+changes or deployment. The entry contract mapping and live gaps below apply.
+
 ## December 28 mixed drag, marker sizing and startup candidate 5e6f716b
 
 Built locally on integration/dec28-source-transfer with ordinary startup and
