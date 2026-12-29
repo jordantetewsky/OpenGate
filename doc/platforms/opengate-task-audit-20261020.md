@@ -1,3 +1,24 @@
+## December 29 cross-strip transfer
+
+Commit 315e7d54 extends the existing TimelineTabDrag drop path with a
+visible insertion point. NativeTimelineStacks forwards the slot to
+NativeTimelineTabs, which uses the existing native add and select actions,
+then moves the verified destination tab before closing the original.
+The split-capacity requirement now applies to new panes only. Native
+clicks, tab buttons and in-strip reordering keep their original path.
+
+The macOS Qt fixture passed five consecutive runs. It exercises a shared
+strip with no spare pane, insertion before an existing tab, a delayed
+scene change and preservation of the sibling tab. The native controller
+is simulated. The fixture also covers a scrolled chevron click, split,
+float and return. No new bundle or installation. Live Resolve, Windows,
+and the assembled entry test in item 12 remain open.
+
+The Edit timeline options menu contains Timeline Layout. The shared
+toolbar and tab visibility have separate saved settings. The current
+float path can hide the last docked slot. Independent pane percentages,
+role labels and a last-view policy remain design questions.
+
 ## December 29 native Add Timeline View and tab targets
 
 Resolve Studio 21.1.1 ARM64 slice SHA-256
