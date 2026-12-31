@@ -23,38 +23,52 @@ public:
         QSize extent;
         qreal scale;
         int scroll=0;
+        MarkerFrameAxis ruler;
         bool operator==(const Mapping &other) const {
             return transform==other.transform && tracks==other.tracks &&
-                   extent==other.extent && scale==other.scale && scroll==other.scroll;
+                   extent==other.extent && scale==other.scale && scroll==other.scroll && ruler==other.ruler;
         }
     };
     Mapping mapping() const {
-        return {root->viewportTransform(),viewport?viewport->visibleTracks():root->viewport()->rect(),
-                surface()->size(),viewport?viewport->contentScale():1.,root->horizontalScrollBar()->value()};
+        const auto tracks=viewport?viewport->visibleTracks():root->viewport()->rect();
+        return {root->viewportTransform(),tracks,surface()->size(),viewport?viewport->contentScale():1.,
+                root->horizontalScrollBar()->value(),rulerAxis(root,tracks)};
     }
     QRectF clipBounds(const TimelineClipSelection::Clip &clip) const {
         if(!clip.object || !clip.surface)return {};
         const auto scene=TimelineClipSelection::rootBounds(root,clip.surface,clip.object->sceneBoundingRect());
         return viewport?viewport->unclippedTrackBounds(scene):root->viewportTransform().mapRect(scene);
     }
-    QRegion playhead(const QList<QGraphicsItem *> &items) const {
-        // Scene items are in front-to-back order. A guide below the ruler
-        // can be as narrow and tall as the cursor, but it must not punch a
-        // second hole in the marker tint or in a pinned note.
-        QRect candidate;
-        const int ruler=viewport?viewport->visibleTracks().top():qRound(32.);
-        const auto *needle=TimelinePlayhead::needle(items);
-        for(auto *item:items) {
-            if(needle && item!=needle)continue;
-            if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
-            const auto cursor=project(item->sceneBoundingRect()).boundingRect().intersected(surface()->rect());
-            if(cursor.isEmpty() || (!needle && cursor.top()>ruler))continue;
-            candidate=cursor;
-            break;
+    QRegion playhead(const QList<QGraphicsItem *> &items,QString *source=nullptr) const {
+        // Geometry identifies damage, not ownership. A full-height guide can
+        // have the same bounds as a needle, even when the playhead is offscreen.
+        const auto native=NativeEditTiming::needleItem(root);
+        const auto *needle=TimelinePlayhead::needle(items,native);
+        if(source)*source="none";
+        if(needle) {
+            if(!TimelinePlayhead::visible(*root,*needle))return {};
+            if(source)*source=quintptr(needle)==native?"scene-needle":"needle";
+            return cursorRegion(*needle);
         }
-        if(candidate.isEmpty())return {};
-        const int width=qMin(candidate.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
-        return QRect(qRound(QRectF(candidate).center().x())-width/2,candidate.top(),width,candidate.height());
+        if(native)return {};
+        const auto tracks=viewport?viewport->visibleTracks():root->viewport()->rect();
+        const auto axis=rulerAxis(root,tracks);
+        if(!axis.valid)return {};
+        const auto frame=NativeEditTiming::displayedFrame(root);
+        if(!frame)return {};
+        const auto x=axis.position(*frame);
+        if(!x || *x<tracks.left() || *x>tracks.right()+1)return {};
+        const int ruler=viewport?tracks.top():qRound(32.);
+        QRegion match;
+        for(auto *item:items) {
+            if(!TimelineMovingDamage::isCursorCandidate(*root,*item))continue;
+            const auto cursor=cursorRegion(*item);
+            if(cursor.isEmpty() || cursor.top()>ruler || qAbs(QRectF(cursor).center().x()-*x)>2.)continue;
+            if(!match.isEmpty())return {};
+            match=cursor;
+        }
+        if(source && !match.isEmpty())*source="ruler";
+        return match;
     }
     bool updatePlayhead(MarkerPaintLayer &layer,const QRegion &damage,const Mapping &previous) const {
         if(!root->scene() || damage.isEmpty() || layer.parentWidget()!=surface())return false;
@@ -231,6 +245,12 @@ public:
 private:
     QGraphicsView *root;
     TimelineContentViewport *viewport;
+    QRect cursorRegion(const QGraphicsItem &item) const {
+        const auto bounds=project(item.sceneBoundingRect()).boundingRect().intersected(surface()->rect());
+        if(bounds.isEmpty())return {};
+        const int width=qMin(bounds.width(),qMax(1,qRound(4*(viewport?viewport->contentScale():1.))));
+        return QRect(qRound(QRectF(bounds).center().x())-width/2,bounds.top(),width,bounds.height());
+    }
     QRegion project(const QRectF &bounds) const {
         return viewport ? viewport->projectGlyph(bounds)
                         : QRegion(root->viewportTransform().mapRect(bounds).toAlignedRect());

@@ -229,7 +229,13 @@ int main(int argc,char **argv) {
     const QPoint position(440,160);
     box=session.open(anchor,content,Qt::green,surface.mapToGlobal(position));
     assert(box->pos()==position);
-    single.observe(200,440);
+    single.x+=60;
+    session.present(&surface,"A",tracks,single);
+    assert(box->pos()==position+QPoint(60,0));
+    single.observe(200,500);
+    session.present(&surface,"A",tracks,single);
+    assert(session.layout(100)->frame==200 && box->pos()==position+QPoint(60,0));
+    single.x-=60;
     session.present(&surface,"A",tracks,single);
     assert(box->pos()==position);
     single.x+=30;
@@ -264,6 +270,12 @@ int main(int argc,char **argv) {
     auto ruler=MarkerFrameAxis::ruler(0,100,.04);
     session.present(&surface,"pan",tracks,ruler);
     box=session.open({"pan",{},5000},content,Qt::green);
+    session.setPaint(5000,*MarkerColorCommands::reference("Blue"));
+    const auto blue=box->grab().toImage();
+    session.setPaint(5000,MarkerColorCommands::unknown());
+    assert(box->grab().toImage()==blue);
+    session.setPaint(5000,*MarkerColorCommands::reference("Red"));
+    assert(box->grab().toImage()!=blue);
     box->dropped(surface.mapToGlobal({734,160}));
     const auto pin=session.layout(5000)->frame;
     assert(pin==15850);

@@ -51,6 +51,16 @@ public:
         if(!view || !view->isVisible() || !sequence(view))return {};
         return frame(*view);
     }
+    static quintptr needleItem(QGraphicsView *view) {
+        const auto types=MacNativeColorDocumentTypes::resolve();
+        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline ||
+           !sceneHandle(view,*types))return 0;
+        // The 21.1.1 ARM64 frame update at 0x104971460 loads the scene's
+        // needle and sets its QGraphicsItem position at 0x10497147c.
+        // Compare the subobject address only against live scene items.
+        const auto owner=MacNativeActiveTimeline::pointerAt(quintptr(view->scene())+0x20);
+        return owner?owner+0x10:0;
+    }
     struct Ruler {
         qint64 frame;
         double offset,pixelsPerFrame;

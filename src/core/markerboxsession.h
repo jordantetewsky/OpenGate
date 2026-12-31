@@ -188,7 +188,11 @@ public:
     }
     void setPaint(qint64 frame,const ColorPreset &paint) {
         auto it=entries.find(frame);
-        if(it!=entries.end() && it->box)it->box->setPaint(paint);
+        if(it==entries.end() || !it->box)return;
+        // A text-only read outside the viewport carries no native swatch.
+        // Keep the last resolved color until a real paint is available.
+        if(it->box->hasPaint() && paint.id==MarkerColorCommands::unknown().id)return;
+        it->box->setPaint(paint);
     }
     QList<qint64> frames() const {return entries.keys();}
     void remove(qint64 frame,bool commitDraft=true) {
@@ -225,7 +229,7 @@ public:
             const auto from=it.key(),to=it.value();
             if(entries.contains(from)) {
                 auto entry=entries.take(from);
-                if(!entry.waitingForScale)entry.frame+=to-from;
+                entry.frame+=to-from;
                 moved.insert(to,entry);
             }
             if(pending.contains(from)) {
@@ -356,7 +360,13 @@ private:
         entry.pointOffset.reset();
         if(entry.mode==Placement::Pinned) {
             if(auto frame=axis.frame(entry.x))entry.frame=*frame;
-            else entry.waitingForScale=true;
+            else if(axis.valid) {
+                // Capture the offset in the view where the drop occurred.
+                // The first usable scale may arrive after a pan.
+                entry.frame=axis.origin;
+                entry.pointOffset=entry.x-axis.x;
+                entry.waitingForScale=true;
+            }
         }
     }
     void drop(MarkerBox *box,QPoint global) {
@@ -381,13 +391,16 @@ private:
             return;
         }
         if(entry.mode==Placement::Pinned) {
-            if(entry.waitingForScale) {
-                if(auto frame=axis.frame(entry.x)) {
+            if(entry.waitingForScale && axis.valid && axis.step>0) {
+                const auto origin=axis.position(entry.frame);
+                if(auto frame=axis.frame(*origin+*entry.pointOffset)) {
                     entry.frame=*frame;
                     entry.waitingForScale=false;
+                    saveTimer.start(180);
                 }
             }
-            auto x=entry.waitingForScale?std::optional<qreal>(entry.x):axis.position(entry.frame);
+            auto x=axis.position(entry.frame);
+            if(entry.waitingForScale && x)*x+=*entry.pointOffset;
             // One point supplies an origin but no scale. Retain the last
             // measured offset until another point or duration supplies a step.
             if(axis.step>0)entry.pointOffset=(entry.frame-ownerFrame)*axis.step;

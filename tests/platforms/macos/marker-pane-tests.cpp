@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/nativemarkerpaint.h"
+#include "timelineplayheadfixture.h"
 #include <QTemporaryDir>
 #include <cassert>
 #include <cstdio>
@@ -20,6 +21,8 @@ static void checkPanLog(const QString &path) {
         assert(record["full"].toInt()>0 && record["cursor_only"].toInt()==0);
         assert(record["boxes"].toArray().size()==1);
         const auto box=record["boxes"].toArray().first().toObject();
+        assert(box["marker_frame"].toInt()==100 && box["pin_frame"].toInt()==100);
+        assert(record["cursor_source"]=="needle" && record["ruler"].isObject());
         assert(box["holes"].toObject()["count"].toInt()==1);
         assert(record["projected_cursor"].toObject()["count"].toInt()==1);
         assert(record["box_paint"].toObject()["count"].toInt()>0);
@@ -135,7 +138,9 @@ int main(int argc,char **argv) {
     assert(a->layer->current().markers.first().text.name=="one");
     assert(panes.activate(&first,"one",false)==a);
     first.setSceneRect(0,0,1600,480);
-    scene1.addRect(370,0,4,460,Qt::NoPen,Qt::red);
+    auto *needle=new UiTiNeedleItem;
+    scene1.addItem(needle);
+    needle->setX(372);
     first.horizontalScrollBar()->setValue(40);
     assert(show(*a,240)==box1 && box1->x()==240 && box2->x()==400);
     checkPanLog(directory.filePath("events.jsonl"));

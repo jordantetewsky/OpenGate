@@ -256,6 +256,7 @@ public:
         if(title->text()!=header)title->setText(header);
         title->setToolTip(compact?QString("<qt>%1</qt>").arg(preview.toHtmlEscaped().replace('\n',"<br>")):header);
     }
+    bool hasPaint() const {return swatch.has_value();}
     void setPaint(const ColorPreset &paint) {
         if(swatch && *swatch==paint)return;
         swatch=paint;
