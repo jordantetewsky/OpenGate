@@ -426,6 +426,40 @@ int main(int argc,char **argv) {
     layer.present(frame,true);
     draw();
     assert(qAbs(image.pixelColor(244,80).alpha()-38)<=1);
+    {
+        // A managed canvas can reuse the old playhead column for a
+        // different part of a gradient after successive zoom changes.
+        QWidget surface;
+        surface.resize(800,480);
+        MarkerPaintLayer overlay(&surface,store,nullptr,MarkerPaintLayer::CursorClip::PaintOnly);
+        MarkerPresentation zoom;
+        zoom.tracks={260,41,540,420};
+        zoom.clips=QRect(260,180,540,110);
+        zoom.markers={MarkerProjection::fromBounds(ruler,"Blue",{300,23,200,18},{300,23,200,18},1.)};
+        zoom.markers.first().text.name="Marker 2";
+        zoom.playhead=QRect(377,0,4,480);
+        overlay.present(zoom);
+        const auto mask=overlay.mask();
+        assert(mask.contains(QPoint(378,80)));
+        overlay.movePlayhead(QRect(600,0,4,480));
+        assert(overlay.mask()==mask);
+        QImage pixels(1600,960,QImage::Format_ARGB32_Premultiplied);
+        pixels.setDevicePixelRatio(2);
+        for(int i=0;i<12;++i) {
+            auto &marker=zoom.markers.first();
+            marker.duration.setWidth(320+i*7);
+            marker.visibleDuration=marker.duration;
+            zoom.playhead=QRect(560+i*3,0,4,480);
+            overlay.present(zoom);
+            pixels.fill(Qt::transparent);
+            overlay.render(&pixels,overlay.mask().boundingRect().topLeft(),overlay.mask(),QWidget::DrawChildren);
+            for(int x=754;x<762;++x) {
+                assert(pixels.pixelColor(x,160).alpha()>0 && pixels.pixelColor(x,800).alpha()>0);
+                assert(pixels.pixelColor(x,440).alpha()==0);
+            }
+            assert(pixels.pixelColor(zoom.playhead.boundingRect().x()*2+2,160).alpha()==0);
+        }
+    }
     auto reverse=horizontal;
     reverse.angle=270;
     layer.preview(ruler,&reverse);

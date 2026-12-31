@@ -35,6 +35,14 @@ public:
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame) && !suppressed.contains(frame);}
+    bool reveal(qint64 frame) {
+        if(!surface || !contains(frame) || !boxAt(frame))return false;
+        auto &entry=entries[frame];
+        entry.revealed=true;
+        arrange();
+        entry.box->raise();
+        return entry.box->isVisible();
+    }
     bool suppressedFrame(qint64 frame) const {return suppressed.contains(frame);}
     void suppress(const QSet<qint64> &frames) {
         if(suppressed==frames)return;
@@ -74,7 +82,8 @@ public:
             clear();
             if(!timeline.isEmpty())pending=layouts.load(timeline);
         }
-        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || !(axis==next) ||
+        const bool axisChanged=!(axis==next);
+        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || axisChanged ||
                      markerWidths!=widths;
         markerWidths=widths;
         sequence=timeline;
@@ -82,6 +91,7 @@ public:
         area=tracks;
         axis=next;
         for(auto it=entries.begin();it!=entries.end();++it) {
+            if(axisChanged)it->revealed=false;
             const int dx=moving.contains(it.key()) && it->mode==Placement::Pinned && !it->floating ? offset : 0;
             if(it->previewOffset!=dx)changed=true;
             it->previewOffset=dx;
@@ -217,7 +227,9 @@ public:
         for(auto it=entries.cbegin();it!=entries.cend();++it) {
             if(!it->box)continue;
             auto *action=manager->addAction(it->box->windowTitle());
-            connect(action,&QAction::triggered,this,[box=it->box]{if(box)box->raise();});
+            connect(action,&QAction::triggered,this,[this,frame=it.key(),box=it->box]{
+                if(box && boxAt(frame)==box)reveal(frame);
+            });
         }
         manager->addSeparator();
         connect(manager->addAction("Close All Marker Boxes"),&QAction::triggered,this,[this]{
@@ -234,6 +246,7 @@ private:
         int y=0;
         int x=0;
         bool placed=false;
+        bool revealed=false;
         int previewOffset=0;
         bool waitingForScale=false;
         std::optional<qreal> pointOffset;
@@ -314,6 +327,7 @@ private:
         saveTimer.start(180);
     }
     void placeAt(Entry &entry,QPoint local) {
+        entry.revealed=false;
         entry.placed=true;
         entry.y=qBound(area.top(),local.y(),qMax(area.top(),area.bottom()+1-entry.box->height()));
         entry.x=qBound(area.left(),local.x(),qMax(area.left(),area.right()-24));
@@ -364,14 +378,21 @@ private:
                 x=axis.x+*entry.pointOffset;
             }
             if(x)*x+=entry.previewOffset;
+            if(entry.revealed && (!x || *x>area.right() || *x+box->width()<=area.left())) {
+                const auto anchor=axis.position(ownerFrame);
+                x=qBound<qreal>(area.left(),anchor.value_or(entry.x),
+                                qMax(area.left(),area.right()+1-box->width()));
+            }
             if(!x || *x>area.right() || *x+box->width()<=area.left()) {
                 entry.onScreen=false;
                 box->hide();
                 return;
             }
             QRect at(QPoint(qRound(*x),entry.y),box->size());
-            if(box->isCompact() && area.width()>=at.width())
+            if((box->isCompact() || entry.revealed) && area.width()>=at.width())
                 at.moveLeft(qBound(area.left(),at.left(),area.right()+1-at.width()));
+            if(entry.revealed)
+                at.moveTop(qBound(area.top(),at.top(),qMax(area.top(),area.bottom()+1-at.height())));
             if((!entry.placed || box->isCompact()) && occupied.intersects(at)) {
                 const auto band=occupied.intersected(QRect(at.left(),area.top(),at.width(),area.height()));
                 if(box->isCompact()) {
@@ -408,6 +429,15 @@ private:
             visible-=controls;
             visible-=playhead;
             if(box->behindClips)visible-=clips;
+        }
+        if(visible.isEmpty() && entry.revealed && !entry.floating) {
+            const auto available=QRegion(area).subtracted(controls+playhead);
+            for(const auto &rect:available) {
+                if(rect.width()<24 || rect.height()<24)continue;
+                box->moveTo(rect.topLeft());
+                visible=QRegion(box->geometry()).intersected(available);
+                break;
+            }
         }
         if(visible.isEmpty()){box->hide();return;}
         visible.translate(-box->pos());

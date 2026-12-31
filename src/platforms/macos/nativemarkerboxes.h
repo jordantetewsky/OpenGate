@@ -310,10 +310,12 @@ private:
     }
     void add(QMenu &menu,MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row) {
         for(auto *action:menu.actions())if(action->objectName()=="openGateMarkerBoxAction")return;
-        auto *action=menu.addAction("Open Marker Box");
+        auto *action=menu.addAction(contains(anchor)?"Reveal Marker Box":"Open Marker Box");
         action->setObjectName("openGateMarkerBoxAction");
         connect(action,&QAction::triggered,this,[this,owner=QPointer<MarkerPaintLayer>(&layer),anchor,row]{
-            if(owner)open(*owner,anchor,row);
+            if(!owner || anchor.timeline!=session.timeline())return;
+            if(contains(anchor))session.reveal(anchor.frame);
+            else open(*owner,anchor,row);
         });
         connect(&menu,&QMenu::aboutToHide,action,&QObject::deleteLater);
     }
