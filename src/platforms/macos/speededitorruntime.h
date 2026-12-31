@@ -36,6 +36,7 @@ public:
                 SpeedEditorNativeRouting::Mapping item{mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right};
                 item.mode=mapping.mode;
                 item.modifier=mapping.modifier;
+                item.dialPartners.assign(mapping.dialPartners.begin(),mapping.dialPartners.end());
                 native.push_back(item);
             }
             routing.publish(std::move(native));
@@ -50,7 +51,15 @@ public:
         port.inputFailure=[this] {return QString::fromLatin1(routing.failure());};
         port.capture=[](const QSet<QString> &ids) {return NativeCommandDescriptors{}.capture(ids);};
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
-        port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
+        port.execute=[this](const NativeCommandIdentity::Command &command) {
+            if((command.nativeId=="timelineSplitClip" || command.nativeId=="timelineSelectClipsForwardSelectAllAfter" ||
+                command.nativeId=="timelineSelectClipsBackwardSelectAllBefore") && !activeTimeline()) {
+                NativeCommandDispatch::Result result;
+                result.reason="Focus one Edit timeline.";
+                return result;
+            }
+            return dispatch.execute(command);
+        };
         port.nativeTap=MacSpeedEditorKeyboardDelivery::nativeTap;
         port.openColor=[this](const QString &id) {
             return openColor?openColor(id):SpeedEditorCommandRuntime::ColorWheel{};
@@ -109,12 +118,12 @@ protected:
     }
 private:
     QPointer<QWidget> zoomTarget;
-    double zoomRemainder=0;
+    NativeTimelineZoom::Motion zoomMotionState;
     QString zoom(const QString &id,int steps,bool finish) {
         const auto error=steps?zoomMotion(id,steps):QString{};
         if(finish) {
             zoomTarget=nullptr;
-            zoomRemainder=0;
+            zoomMotionState.reset();
         }
         return error;
     }
@@ -136,12 +145,8 @@ private:
                           (id==SpeedEditorDialCommands::zoomBoth && steps>0);
         const auto center=zoomTarget->mapToGlobal(zoomTarget->rect().center());
         const auto anchor=zoomTarget->rect().contains(zoomTarget->mapFromGlobal(QCursor::pos()))?QCursor::pos():center;
-        const double amount=double(qAbs(qBound(-256,steps,256)))*(inward?1.:-1.);
-        if(zoomRemainder*amount<0)zoomRemainder=0;
-        zoomRemainder+=amount*(300./96.);
-        const int pixels=int(zoomRemainder);
-        zoomRemainder-=pixels;
-        NativeTimelineZoom::deliver(*zoomTarget,anchor,pixels);
+        const int magnitude=qAbs(qBound(-256,steps,256));
+        zoomMotionState.dial(*zoomTarget,anchor,inward?magnitude:-magnitude);
         return {};
     }
     SpeedEditorNativeRouting routing;

@@ -82,5 +82,18 @@ int main(int argc,char **argv) {
         assert(pinch.handle(layer,layer,slight,false));
     }
     assert(layer->events==3);
-    std::puts("PASS focused native and scaled Timeline pinch, direction, fractional motion and multi-contact exclusion");
+    Unbound::NativeTimelineZoom::Motion dial;
+    const auto anchor=layer->mapToGlobal(QPoint(6,8));
+    dial.dial(*layer,anchor,8);
+    assert(layer->pixels.y()==25 && layer->angle.y()==50 && layer->modifiers==Qt::AltModifier);
+    assert(layer->globalPosition==anchor);
+    dial.dial(*layer,anchor,-8);
+    assert(layer->pixels.y()==-25 && layer->angle.y()==-50);
+    dial.dial(*layer,anchor,1);
+    dial.reset();
+    dial.dial(*layer,anchor,7);
+    assert(layer->pixels.y()==21);
+    dial.dial(*native->viewport(),native->mapToGlobal(QPoint(6,8)),8);
+    assert(native->lastDelta==50);
+    std::puts("PASS focused native and scaled Timeline pinch, dial zoom, direction, fractional motion and multi-contact exclusion");
 }
