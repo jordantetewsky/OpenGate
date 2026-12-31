@@ -207,6 +207,7 @@ private:
     }
     void resetGestures() {
         sessions.clear();
+        nativeHeld.clear();
         auto previous=std::exchange(wheel,{});
         if(previous.finish) {
             previous.finish(false);
@@ -309,7 +310,6 @@ private:
     bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false;
     void apply() {
         active=false;observingNative=false;retryable=false;poll.stop();resetGestures();bindings.clear();
-        nativeHeld.clear();
         if(port.publish)port.publish({});
         if(!profiles->error().isEmpty()){failure=profiles->error();return;}
         if(!port.acquire || !port.publish || !port.takeReady || !port.capture || !port.inspect || !port.execute) {

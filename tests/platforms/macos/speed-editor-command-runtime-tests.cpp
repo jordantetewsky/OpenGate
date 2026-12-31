@@ -29,7 +29,7 @@ struct Fixture {
         QObject::connect(marker,&QAction::triggered,[this]{++markerCalls;});
         QObject::connect(other,&QAction::triggered,[this]{++otherCalls;});
         Runtime::Port port;
-        port.controls={{"cam_7",7,31},{"roll",19,43},{"cut",15,314},{"dis",16,315},{"smth_cut",17,316},{"jog",29,0,false}};
+        port.controls={{"cam_7",7,31},{"roll",19,43},{"cut",15,314},{"dis",16,315},{"smth_cut",17,316},{"jog",29,0,false},{"audio_only",38,356,false}};
         port.acquire=[this]{++acquired;return acquireError;};
         port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
         port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
@@ -86,19 +86,19 @@ int main(int argc,char **argv) {
         Fixture f;
         const QString marker="OpenGate - Add-Edit Marker Color";
         check(f.profiles->create("Marker hold").isEmpty() &&
-              f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
-              f.profiles->assign("cam_7","hold",{{"command",marker}}).isEmpty() &&
+              f.profiles->assign("audio_only","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("audio_only","hold",{{"command",marker}}).isEmpty() &&
               f.profiles->assign("roll","press",{{"unassigned",true}}).isEmpty() &&
               f.profiles->save().isEmpty(),"save a held marker wheel and an unrelated key");
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        f.press(7,1,time);f.press(7,0,time+.1);f.runtime->drain();
+        f.press(38,1,time);f.press(38,0,time+.1);f.runtime->drain();
         check(!f.wheels && !f.commits,"a short press does not place a marker");
-        f.press(7,1,time+.2);f.press(19,1,time+.5);f.press(19,0,time+.6);f.runtime->drain();
+        f.press(38,1,time+.2);f.press(38,2,time+.3,2);f.press(19,1,time+.5);f.press(19,0,time+.6);f.runtime->drain();
         check(f.wheels==1 && !f.commits,"hold opens once and another key cannot confirm it");
-        f.press(7,0,time+.7);f.press(7,0,time+.8);f.runtime->drain();
+        f.press(38,0,time+.7);f.press(38,0,time+.8);f.runtime->drain();
         check(f.commits==1 && !f.executed,"the opening button confirms once without invoking the workflow twice");
-        f.press(7,1,time+1);f.press(19,1,time+1.4);f.runtime->drain();
-        f.block="dialog-active";f.press(7,0,time+1.5);f.runtime->drain();
+        f.press(38,1,time+1);f.press(19,1,time+1.4);f.runtime->drain();
+        f.block="dialog-active";f.press(38,0,time+1.5);f.runtime->drain();
         check(f.wheels==2 && f.commits==1 && f.cancels==1,"a blocked release cancels the owned wheel");
     }
     {
@@ -159,7 +159,7 @@ int main(int argc,char **argv) {
         QElapsedTimer timer;
         timer.start();
         while(timer.elapsed()<35)QApplication::processEvents();
-        check(diagram && diagram->button("dial")->dialAngle()>0 && !diagram->button("cut")->isDown(),
+        check(diagram && diagram->button("dial")->dialAngle()<0 && !diagram->button("cut")->isDown(),
               "wheel rotation accumulates signed turns and release clears the pressed state");
         auto *last=monitor.findChild<QLabel *>("openGateSpeedEditorLastCommand");
         check(last && last->text().contains("Clip Color"),"the command has a dedicated label after release");

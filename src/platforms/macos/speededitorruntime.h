@@ -18,7 +18,7 @@ public:
         SpeedEditorCommandRuntime::Port port;
         for(const auto &control:speedEditorPhysicalKeys)
             port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector,
-                                  !control.operation && !control.pressOnly,control.pressOnly});
+                                  control.supportsNativeTap()});
         // Mode selection remains native. Only the verified dial payload
         // for the selected mode enters an assigned direction.
         port.controls.append({"dial",0,0,false});

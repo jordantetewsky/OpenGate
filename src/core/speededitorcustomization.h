@@ -160,10 +160,6 @@ private:
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
         const auto key=diagram->selectedKey();
-        if(gesture!="press" && (key=="audio_only" || key=="video_only" || key=="ripl_del" || key=="stop_play")) {
-            profileControls->report("This button only reports a single press. Choose another button for a hold.");
-            return;
-        }
         if(command==SpeedEditorDialCommands::zoomBoth && gesture!="hold") {
             profileControls->report("Select Hold for Timeline Zoom. Turn right to zoom in and left to zoom out.");
             return;

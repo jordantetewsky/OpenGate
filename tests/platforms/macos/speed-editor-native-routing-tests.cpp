@@ -41,13 +41,23 @@ class SpeedEditorNativeRoutingTests {
     }
     static void check(bool value,const char *message) {if(!value){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}}
     static void reset() {
-        auto &s=R::state();s.down.clear();s.ready.clear();s.tags={};s.mappings.clear();s.accepting=true;s.claimed=false;s.failure="";++s.epoch;
+        auto &s=R::state();s.down.clear();s.observedButtons.clear();s.observations.clear();s.ready.clear();s.tags={};s.mappings.clear();s.accepting=true;s.claimed=false;s.failure="";++s.epoch;
         s.slide=0x1000;
         s.managerAddress=&managerAddress;
         s.originalEnqueue=reinterpret_cast<std::uintptr_t>(&push);s.originalDequeue=reinterpret_cast<std::uintptr_t>(&pop);
         receiver={};device={};manager={};nodes.clear();calls=0;corruptNext=false;
         put(receiver.data(),s.slide+0x11d3281d0ULL);put(manager.data()+0xa8,CFRunLoopGetCurrent());
         put(device.data(),s.slide+0x11d2e94e8ULL);put(device.data()+0x2dc,0x1edb);put(device.data()+0x2e0,0xda0e);relink();
+        pressedKey(0);
+    }
+    static void pressedKey(int key) {
+        const auto sentinel=reinterpret_cast<std::uintptr_t>(device.data()+0x80);
+        const auto node=reinterpret_cast<std::uintptr_t>(device.data()+0x100);
+        put(device.data()+0x78,key?node:sentinel);
+        put(device.data()+0x80,key?node:std::uintptr_t{});
+        put(device.data()+0x88,std::uint64_t(key!=0));
+        put(device.data()+0x110,sentinel);
+        put(device.data()+0x11c,key);
     }
     static void edge(int key,bool press) {
         MacSpeedEditorEvents::Frame f{};auto &s=R::state();
@@ -96,14 +106,15 @@ public:
         put(device.data()+0x90,1);
         std::array<unsigned char,32> payload{};
         put(payload.data(),R::state().slide+0x11d2e9708ULL);
-        put(payload.data()+8,1./192.);
+        put(payload.data()+8,2.5);
         put(payload.data()+0x18,reinterpret_cast<std::uintptr_t>(device.data()));
         R::state().originalDial=[](void *){};
         edge(15,true);
+        pressedKey(15);
         R::dial(payload.data());
         R::dial(payload.data());
         edge(17,true);
-        put(payload.data()+8,-1./96.);
+        put(payload.data()+8,-5.);
         R::dial(payload.data());
         edge(17,false);
         R::state().originalDial=[](void *) {
@@ -121,6 +132,13 @@ public:
         check(chord.size()==7 && chord[0].value==1 && chord[1].steps==1 && chord[2].logicalKey==17 &&
               chord[3].steps==-1 && chord[4].logicalKey==17 && chord[4].value==0 && chord[5].steps==2 &&
               chord[6].value==0,"suppressed turns, chord edges and native turns occur once in physical order");
+        SpeedEditorDialInput fallback;
+        check(fallback.fallback(0.087890625)==0 && fallback.fallback(0.966796875)==0 &&
+              fallback.fallback(8.263671875)==1 && fallback.fallback(4.9228515625)==1,
+              "small raw reports accumulate instead of skipping swatches or discarding larger reports");
+        fallback.delivered();
+        check(fallback.fallback(-12.2197265625)==-2 && fallback.fallback(5.)==1,
+              "reversal keeps the new direction and clears the old fraction");
         reset();routing.publish({{29,0,71,true,true},{30,0,72,true,true},{28,0,73,true,true}});
         put(device.data()+0x90,1);R::enqueue(turn);
         put(device.data()+0x90,3);R::enqueue(turn);R::enqueue(turn);
@@ -150,7 +168,7 @@ public:
                 turn.arguments[3]=0;
                 R::enqueue(turn);
             }
-            if(!key.pressOnly)edge(key.logicalKey,false);
+            if(!key.silentRelease)edge(key.logicalKey,false);
             drain(selector,value);
             CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
             const auto pair=routing.takeReady();
@@ -158,6 +176,53 @@ public:
                   pair.back().value==0 && (!key.operation || pair[1].steps==2) && R::state().down.empty(),
                   "physical button owns both edges exactly once");
         }
+        for(const auto &key:speedEditorPhysicalKeys) {
+            if(!key.silentRelease)continue;
+            reset();routing.publish({{key.logicalKey,key.selector,48,true,true}});
+            turn.link=R::state().slide+0x1009b0bd4ULL;
+            turn.arguments[1]=557;
+            turn.arguments[3]=1;
+            put(device.data()+0x90,1);
+            edge(key.logicalKey,true);
+            pressedKey(key.logicalKey);
+            drain(selector,value);
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+            const auto press=routing.takeReady();
+            check(press.size()==1 && press.front().value==1 && routing.takeReady().empty(),
+                  "silent-release button remains down until the native tree changes");
+            put(device.data()+0x88,std::uint64_t{});
+            check(routing.takeReady().empty(),"inconsistent snapshot does not release a hold");
+            pressedKey(key.logicalKey);
+            turn.arguments[2]=-2;
+            R::enqueue(turn);
+            pressedKey(0);
+            const auto release=routing.takeReady();
+            check(release.size()==2 && release.front().steps==-2 && release.back().value==0 &&
+                  routing.takeReady().empty() && R::state().down.empty(),
+                  "the final turn precedes one release without a native key-up selector");
+        }
+        reset();routing.publish({});
+        SpeedEditorMonitorFeed::subscribe([](const auto &){});
+        edge(16,true);pressedKey(16);
+        const auto nativePress=routing.takeReady();
+        pressedKey(0);
+        const auto nativeRelease=routing.takeReady();
+        check(nativePress.size()==1 && nativePress.front().value==1 && nativeRelease.size()==1 &&
+              nativeRelease.front().value==0 && nodes.size()==1,"native DIS clears its light without adding a Resolve command");
+        SpeedEditorMonitorFeed::subscribe({});
+        reset();routing.publish({{15,314,49,true,true}});
+        edge(15,true);pressedKey(15);drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        routing.takeReady();
+        pressedKey(0);edge(15,true);pressedKey(15);
+        drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto repeated=routing.takeReady();
+        check(repeated.size()==2 && repeated.front().value==0 && repeated.back().value==1,
+              "a second physical press between GUI polls closes the preceding hold first");
+        put(device.data()+0x288,static_cast<unsigned char>(1));
+        check(routing.takeReady().empty() && *routing.failure() && R::state().down.empty(),
+              "device removal cancels instead of committing a preview");
         reset();routing.publish({{11,298,47,true,true}});
         edge(11,true);
         turn.link=R::state().slide+0x1009b0c08ULL;

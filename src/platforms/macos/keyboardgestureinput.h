@@ -93,7 +93,9 @@ protected:
                    eligible(qobject_cast<QWidget *>(receiver),true)?action:GestureSpeed::Action::None,preset))return true;
         }
         if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
-        if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {
+        if(type==QEvent::KeyRelease && nativeActionKeys.contains(keyEvent->key())) {
+            if(keyEvent->isAutoRepeat())return true;
+            nativeActionKeys.remove(keyEvent->key());
             ClipColorSelector::releaseHeld(keyEvent->key());
             return true;
         }

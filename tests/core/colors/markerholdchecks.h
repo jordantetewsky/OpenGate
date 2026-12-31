@@ -127,6 +127,35 @@ inline void markerHoldChecks(Unbound::KeyboardGestureInput &input, QWidget &main
     assert(frame.swatches[frame.index].paint==gradient);
     selector.cancel();
     input.markers.currentPaint={};
+    input.nativeSpeedEditorActions=[] {return QJsonObject{{"P","clip-color-selector"}};};
+    input.invokeNativeSpeedEditorAction=[](QString){return true;};
+    input.invokeClipColorSelector=[&](int key){
+        return ClipColorSelector::invokeHeld(key,[&]{return input.markers.openSelector();});
+    };
+    input.refresh();
+    press(canvas,Qt::Key_P);
+    assert(frame.active);
+    const int initial=frame.index;
+    jog=1;
+    send(canvas,QEvent::KeyRelease,Qt::Key_P,true);
+    assert(frame.active && delivered.size()==2);
+    send(canvas,QEvent::KeyRelease,Qt::Key_P);
+    assert(!frame.active && delivered.size()==3 && frame.index==(initial+1)%frame.swatches.size());
+    const auto keyboardChoice=delivered.takeLast();
+    input.nativeSpeedEditorActions={};
+    input.invokeNativeSpeedEditorAction={};
+    input.invokeClipColorSelector={};
+    input.refresh();
+    input.markers.currentPaint=[&](QWidget *){return std::optional<ColorPreset>(frame.swatches[initial].paint);};
+    assert(ClipColorSelector::invokeDeviceWheel([&]{return input.markers.openSelector();}));
+    input.markers.currentPaint={};
+    auto device=selector.deviceInput();
+    const auto beforeRelease=delivered.size();
+    assert(device && device(1,false) && delivered.size()==beforeRelease);
+    const auto choice=frame.swatches[frame.index].markerColor;
+    assert(device(0,true) && !device(0,true) && delivered.size()==beforeRelease+1 && delivered.last()==choice &&
+           choice==keyboardChoice);
+    delivered.removeLast();
     for(const QString &label:{"Viewer.Context_markerColorBlue","OpenGate - Add-Edit Marker Color"}) {
         input.markers.shortcut=[label](const QKeySequence &key,const QString &page) {
             return key==QKeySequence("M")?MarkerColorCommands::shortcut({label},page,key):QString();

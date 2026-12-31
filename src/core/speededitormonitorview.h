@@ -140,7 +140,7 @@ public:
         input=next;
         if(!next.steps && !next.key.isEmpty() && next.key!="dial")last=next.key;
         if(next.steps) {
-            angle=std::fmod(angle+next.steps*6.283185307179586/96.,6.283185307179586);
+            angle=std::fmod(angle-next.steps*6.283185307179586/96.,6.283185307179586);
             dialPulse.start(100);
         }
         if(!next.command.isEmpty() && next.result!="Cancelled" && next.result!="Selector unavailable" &&

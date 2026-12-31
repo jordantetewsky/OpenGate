@@ -2,6 +2,7 @@
 #pragma once
 #include "speededitorinputlease.h"
 #include "speededitorphysicalkeys.h"
+#include "speededitorpressedkeys.h"
 #include "keyboardheldjogcapture.h"
 #include "speededitordialinput.h"
 #include "../../core/speededitormonitorfeed.h"
@@ -19,7 +20,7 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool pressOnly=false,mode=false;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool silentRelease=false,mode=false;};
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
@@ -27,7 +28,7 @@ public:
     static bool acceptsQueueEntry(std::uintptr_t slide,std::uintptr_t entry);
     void publish(std::vector<Mapping> mappings) {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
-        ++s.epoch;s.mappings.clear();s.ready.clear();s.observations.clear();s.modes.clear();
+        ++s.epoch;s.mappings.clear();s.ready.clear();s.observations.clear();s.modes.clear();s.observedButtons.clear();
         if(s.claimed && !s.accepting)return;
         for(auto mapping:mappings) {
             const auto &inventory=speedEditorPhysicalKeys;
@@ -41,18 +42,20 @@ public:
             }
             if(!dial) {
                 mapping.operation=found->operation;
-                mapping.pressOnly=found->pressOnly;
+                mapping.silentRelease=found->silentRelease;
             }
             s.mappings.emplace(mapping.logicalKey,mapping);
         }
         s.reason=s.mappings.empty()?"native-pass-through":"saved-mappings-published";
     }
     // GUI timer only. Source completion is set by that HID runloop after its
-    // current report callback returns; no device pointer is used after capture.
+    // current report callback returns. Silent releases use checked copies only.
     std::vector<Request> takeReady() {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         std::vector<Request> result;
-        if(!s.accepting || *s.failure || (s.ready.empty() && s.observations.empty()))return result;
+        if(!s.accepting || *s.failure)return result;
+        reconcileReleases(s);
+        if(*s.failure || (s.ready.empty() && s.observations.empty()))return result;
         // A timer can run in a nested native modal loop. In that case the native
         // consumer's global lock still surrounds this callback: defer execution.
         void *frames[128];const auto count=backtrace(frames,128);
@@ -77,7 +80,8 @@ public:
     bool release() {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         if(!pending() && s.claimed)return true; // A second rejected adapter owns no process state.
-        s.accepting=false;s.mappings.clear();s.ready.clear();++s.epoch;
+        s.accepting=false;s.mappings.clear();s.ready.clear();s.observedButtons.clear();++s.epoch;
+        reconcileReleases(s);
         if(!s.down.empty() || tagCount(s)) {s.reason="owned-input-draining";return false;}
         const auto dial=dialLease.release();
         const auto pop=dequeueLease.release(),push=enqueueLease.release();
@@ -107,7 +111,7 @@ private:
     struct Sequence {
         Request request;std::uintptr_t receiver=0;std::atomic<bool> sourceComplete{false};bool queued=false;
         int operation=0;
-        bool pressOnly=false;
+        bool silentRelease=false;
         SpeedEditorDialInput motion;
     };
     struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
@@ -131,6 +135,7 @@ private:
         std::map<int,Mapping> mappings;
         std::map<std::uintptr_t,std::pair<int,int>> modes;
         std::map<Node,std::shared_ptr<Sequence>> down;
+        std::map<Node,int> observedButtons;
         std::array<TaggedNode,capacity> tags;
         std::vector<Ready> ready;
         std::vector<Request> observations;
@@ -170,6 +175,42 @@ private:
     static void observeNative(State &s,std::uintptr_t device,int key,int value,int steps,int mode) {
         if(!SpeedEditorMonitorFeed::observed() || s.observations.size()>=64)return;
         s.observations.push_back({0,key,device,s.epoch,value,now(),steps,mode});
+    }
+    // Only buttons with no native release selector need a state check. Keep
+    // their releases in the same ordered stream as the originating dial turns.
+    static void reconcileReleases(State &s,std::uintptr_t source=0) {
+        using Result=SpeedEditorPressedKeys::Result;
+        for(auto it=s.down.begin();it!=s.down.end();) {
+            const auto &sequence=it->second;
+            const auto device=it->first.first;
+            if(!sequence->silentRelease || (source && device!=source) ||
+               (!source && !sequence->sourceComplete.load(std::memory_order_acquire))) {
+                ++it;
+                continue;
+            }
+            const bool valid=speedEditorDevice(s,device);
+            if(valid && SpeedEditorPressedKeys::lookup(device,sequence->request.logicalKey)!=Result::Released) {
+                ++it;
+                continue;
+            }
+            if(s.accepting && sequence->request.epoch==s.epoch) {
+                if(!valid)reject(s,"held-device-retired");
+                else queue(s,sequence,0,now());
+            }
+            it=s.down.erase(it);
+        }
+        if(!SpeedEditorMonitorFeed::observed())s.observedButtons.clear();
+        for(auto it=s.observedButtons.begin();it!=s.observedButtons.end();) {
+            const auto device=it->first.first;
+            const int key=int(it->first.second);
+            if((source && device!=source) || (speedEditorDevice(s,device) &&
+               SpeedEditorPressedKeys::lookup(device,key)!=Result::Released)) {
+                ++it;
+                continue;
+            }
+            observeNative(s,device,key,0,0,it->second);
+            it=s.observedButtons.erase(it);
+        }
     }
     static bool routeDial(State &s,std::uintptr_t device,int mode,int steps) {
         if(!steps || mode<1 || mode>3)return false;
@@ -365,15 +406,15 @@ inline void SpeedEditorNativeRouting::dial(void *payload) noexcept {
     auto &s=state();
     const auto address=reinterpret_cast<std::uintptr_t>(payload);
     std::uintptr_t device=0,vptr=0;
-    double turns=0;
+    double degrees=0;
     int mode=0,operation=0;
     std::shared_ptr<Sequence> owner;
     {
         std::lock_guard<std::recursive_mutex> lock(s.mutex);
         if(s.accepting && !s.down.empty() && read(address,vptr) && vptr==s.slide+0x11d2e9708ULL &&
-           read(address+8,turns) && turns && read(address+0x18,device) && speedEditorDevice(s,device) &&
+           read(address+8,degrees) && degrees && read(address+0x18,device) && speedEditorDevice(s,device) &&
            read(device+0x90,mode) && (mode==1 || mode==3) && read(device+0xa0,operation) && !operation)
-            owner=heldDial(s,device,turns<0?-1:1);
+            owner=heldDial(s,device,degrees<0?-1:1);
     }
     auto &scope=SpeedEditorDialInput::scope();
     const auto previous=scope;
@@ -382,8 +423,8 @@ inline void SpeedEditorNativeRouting::dial(void *payload) noexcept {
         s.originalDial(payload);
         if(owner && !scope.delivered) {
             std::lock_guard<std::recursive_mutex> lock(s.mutex);
-            if(s.accepting && owner->request.epoch==s.epoch && heldDial(s,device,turns<0?-1:1)==owner) {
-                const int steps=owner->motion.fallback(turns);
+            if(s.accepting && owner->request.epoch==s.epoch && heldDial(s,device,degrees<0?-1:1)==owner) {
+                const int steps=owner->motion.fallback(degrees);
                 if(steps)queue(s,owner,2,now(),steps,mode);
             }
         }
@@ -454,7 +495,9 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const bool valid=receiverValid(s,receiver);
         const bool operation=beginOperation || endOperation;
         if(valid && coalesce==0 && (press || release) && (operation || int(frame.preserved[3])==selector)) {
+            if(press && speedEditorDevice(s,device))reconcileReleases(s,device);
             if(release) {
+                s.observedButtons.erase(physical);
                 const auto down=s.down.find(physical);
                 if(down!=s.down.end() && down->second->operation==(operation?value:0)) {
                     sequence=down->second;
@@ -480,13 +523,11 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                     if(read(manager+0xa8,nativeLoop) && nativeLoop && nativeLoop==CFRunLoopGetCurrent()) {
                         sequence=std::make_shared<Sequence>();
                         sequence->operation=mapping->second.operation;
-                        sequence->pressOnly=mapping->second.pressOnly;
+                        sequence->silentRelease=mapping->second.silentRelease;
                         sequence->request={mapping->second.token,key,device,s.epoch};sequence->receiver=receiver;
                         if(sourceCompletion(nativeLoop,sequence)) {
-                            if(!sequence->pressOnly) {
-                                s.down.emplace(physical,sequence);
-                                newDown=true;
-                            }
+                            s.down.emplace(physical,sequence);
+                            newDown=true;
                             s.failure="";s.reason="native-routing-active";
                         } else {sequence.reset();s.failure=s.reason="physical-source-completion-unavailable";}
                     } else s.failure=s.reason="physical-source-runloop-unverified";
@@ -497,7 +538,12 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         if(!sequence && s.accepting && SpeedEditorMonitorFeed::observed() && (press || release) &&
            valid && speedEditorDevice(s,device)) {
             int mode=0;
-            if(read(device+0x90,mode))observeNative(s,device,key,press?1:0,0,mode);
+            if(read(device+0x90,mode)) {
+                observeNative(s,device,key,press?1:0,0,mode);
+                if(press && std::any_of(speedEditorPhysicalKeys.begin(),speedEditorPhysicalKeys.end(),
+                    [key](const auto &button){return button.logicalKey==key && button.silentRelease;}))
+                    s.observedButtons[physical]=mode;
+            }
         }
         if(!sequence && !tagCount(s)) {
             forwarded=true;
@@ -579,7 +625,6 @@ inline void SpeedEditorNativeRouting::dequeue(void *object,int *selector,int *va
                 tag.sequence->queued=true;
                 if(caller==s.slide+0x1010cbfbcULL && tag.sequence->request.epoch==s.epoch && s.accepting) {
                     queue(s,tag.sequence,down?1:0,tag.time);
-                    if(down && tag.sequence->pressOnly)queue(s,tag.sequence,0,tag.time);
                 } else if(caller!=s.slide+0x1010cbfbcULL)reject(s,"native-consumer-unverified");
             }
             // Consume exactly the owned original node, then obtain a genuine
