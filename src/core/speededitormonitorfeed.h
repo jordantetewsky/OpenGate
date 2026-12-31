@@ -18,11 +18,13 @@ public:
     };
     using Profile=std::function<QJsonObject()>;
     using Observer=std::function<void(const Frame &)>;
-    static void bind(QObject *owner,Profile getter,std::function<void(bool)> visibility={}) {
+    using Availability=std::function<QString(const QString &)>;
+    static void bind(QObject *owner,Profile getter,std::function<void(bool)> visibility={},Availability availability={}) {
         auto &s=state();
         s.owner=owner;
         s.profile=std::move(getter);
         s.visibility=std::move(visibility);
+        s.availability=std::move(availability);
         if(observed() && s.visibility)s.visibility(true);
         changed();
     }
@@ -41,10 +43,15 @@ public:
         return s.owner && s.profile?s.profile():QJsonObject{};
     }
     static void publish(const Frame &frame) {if(state().observe)state().observe(frame);}
+    static QString unavailable(const QString &key) {
+        auto &s=state();
+        return s.owner && s.availability?s.availability(key):QString{};
+    }
 private:
     struct State {
         QPointer<QObject> owner;
         Profile profile;
+        Availability availability;
         Observer observe;
         std::function<void()> refresh;
         std::function<void(bool)> visibility;

@@ -18,6 +18,7 @@ public:
             const auto action=row?GestureSpeed::Action::Drag:GestureSpeed::Action::Jog;
             const auto title=row?tr("Clip Drag"):tr("Jog / Scrub");
             labels[row]=new QLabel(title,this);
+            labels[row]->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);
             grid->addWidget(labels[row],row,0);
             auto *group=new QButtonGroup(this);
             for(int column=0;column<3;++column) {
@@ -53,6 +54,7 @@ private:
             setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
         }
         QSize sizeHint() const override {return {fontMetrics().horizontalAdvance(text())+10,30};}
+        QSize minimumSizeHint() const override {return {0,30};}
     protected:
         void paintEvent(QPaintEvent *) override {
             QPainter p(this);
@@ -66,7 +68,7 @@ private:
             p.drawRoundedRect(face,2,2);
             p.fillRect(width()/2-5,5,10,2,isChecked()?QColor("#ff3441"):QColor("#17191b"));
             p.setPen(isChecked()?QColor("#f4f4f4"):QColor("#c1c4c6"));
-            p.drawText(face.adjusted(0,6,0,0),Qt::AlignCenter,text());
+            p.drawText(face.adjusted(0,6,0,0),Qt::AlignCenter,fontMetrics().elidedText(text(),Qt::ElideRight,face.width()-4));
         }
     };
     QLabel *labels[2]{};

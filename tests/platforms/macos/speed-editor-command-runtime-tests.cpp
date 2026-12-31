@@ -12,6 +12,7 @@ struct Fixture {
     std::shared_ptr<Unbound::SpeedEditorProfiles> profiles=std::make_shared<Unbound::SpeedEditorProfiles>(directory.path()+"/profiles.json");
     QMenu menu;
     QAction *marker=menu.addAction("Translated marker"),*other=menu.addAction("Other translated command");
+    QAction *split=menu.addAction("Split");
     QList<Runtime::Mapping> mappings;
     QList<Runtime::Request> ready;
     int consumed=0,nativeCalls=0,markerCalls=0,otherCalls=0,acquired=0,released=0,captured=0,executed=0;
@@ -23,13 +24,15 @@ struct Fixture {
     bool workspace=true;
     Dispatch dispatch;
     std::unique_ptr<Runtime> runtime;
-    Fixture():dispatch([]{return true;},[this]{return QList<Dispatch::Candidate>{{marker,&menu},{other,&menu}};},
+    Fixture():dispatch([]{return true;},[this]{return QList<Dispatch::Candidate>{{marker,&menu},{other,&menu},{split,&menu}};},
         [this](QAction *,QMenu *owner){return owner==&menu;}) {
         marker->setObjectName("markAddMarker");other->setObjectName("someOtherAction");
         QObject::connect(marker,&QAction::triggered,[this]{++markerCalls;});
         QObject::connect(other,&QAction::triggered,[this]{++otherCalls;});
         Runtime::Port port;
         port.controls={{"cam_7",7,31},{"roll",19,43},{"cut",15,314},{"dis",16,315},{"smth_cut",17,316},{"jog",29,0,false},{"audio_only",38,356,false}};
+        port.controls.append({"smart_insrt",1,308});
+        port.controls.append({"src_owr",6,313});
         port.acquire=[this]{++acquired;return acquireError;};
         port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
         port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
@@ -41,7 +44,8 @@ struct Fixture {
             out.status=Unbound::NativeCommandDescriptors::Status::Ready;
             for(const auto &id:ids) {
                 if(id=="savedMarkerAlias")out.commands.insert(id,{id,"markAddMarker",{}});
-                else if(id=="someOtherAction")out.commands.insert(id,{id,id,{}});
+                else if(id=="someOtherAction" || id.startsWith("editSelectClipsSelectAll") || id=="editM2SplitClip")
+                    out.commands.insert(id,{id,id,{}});
                 else out.missing.insert(id);
             }
             return out;
@@ -200,7 +204,9 @@ int main(int argc,char **argv) {
     }
     {
         Fixture f;
-        check(f.profiles->create("Drag axis").isEmpty() && f.configure("dis").isEmpty() &&
+        check(f.profiles->create("Drag axis").isEmpty() &&
+              f.profiles->assign("dis","press",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("dis","double_press",{{"unassigned",true}}).isEmpty() &&
               f.profiles->setBehavior("smth_cut","modifier").isEmpty() &&
               f.profiles->assign("dis","hold_left",{{"command","horizontal-drag-left"}}).isEmpty() &&
               f.profiles->assign("dis","hold_right",{{"command","horizontal-drag-right"}}).isEmpty() &&
@@ -221,6 +227,14 @@ int main(int argc,char **argv) {
         const auto *last=monitor.findChild<QLabel *>("openGateSpeedEditorLastCommand");
         check(diagram && diagram->button("dial")->dialAngle()>0 && last && last->toolTip()=="Drag Selected Clips",
               "clockwise DIS displays the clip drag with forward wheel rotation");
+        auto *dis=diagram->button("dis");
+        check(dis->assignmentLabel()=="Move" && dis->secondaryAssignmentLabel()=="Hold + dial" &&
+              dis->toolTip().contains("While SMTH CUT is held") && dis->toolTip().contains("Move Up"),
+              "direction-only assignments show movement and both layers");
+        QHelpEvent hover(QEvent::ToolTip,dis->geometry().center(),dis->mapToGlobal(dis->rect().center()));
+        QApplication::sendEvent(diagram,&hover);
+        check(QToolTip::text()==dis->toolTip() && diagram->selectedKey().isEmpty(),"monitor hover shows mappings without selecting a key");
+        QToolTip::hideText();
         f.contexts=QStringList{"Viewer"};
         f.press(15,1,time+.15);f.press(15,0,time+.16);
         f.press(17,1,time+.2);
@@ -239,6 +253,32 @@ int main(int argc,char **argv) {
         f.press(17,1,time+.8);f.press(16,1,time+.9);f.press(16,2,time+1.,1);f.runtime->drain();
         check(f.motion==QStringList{"vertical-drag-up1"},"modifier first also moves vertically");
         f.press(16,0,time+1.1);f.press(17,0,time+1.2);f.runtime->drain();
+    }
+    {
+        Fixture f;
+        int splits=0;
+        QObject::connect(f.split,&QAction::triggered,[&]{++splits;});
+        f.split->setObjectName("timelineSplitClip");
+        f.marker->setObjectName("timelineSelectClipsForwardSelectAllAfter");
+        f.other->setObjectName("timelineSelectClipsBackwardSelectAllBefore");
+        QStringList observed;
+        auto *activity=NativeCommandActivity::shared();
+        const auto subscription=activity->subscribeActions(&f.menu,[&](QAction *action){observed.append(action->objectName());});
+        check(f.profiles->create("Timeline actions").isEmpty() &&
+              f.configure("smart_insrt","editSelectClipsSelectAllAfter").isEmpty() &&
+              f.profiles->assign("smart_insrt","double_press",{{"command","editSelectClipsSelectAllBefore"}}).isEmpty() &&
+              f.configure("src_owr","editM2SplitClip").isEmpty() && f.profiles->save().isEmpty() &&
+              f.mappings.size()==2,"saved timeline aliases resolve against native Edit actions");
+        const auto now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(1,1,now-.5);f.press(1,0,now-.46);f.runtime->drain();
+        check(f.markerCalls==1 && !f.otherCalls && !f.nativeCalls,"single SMART INSRT invokes Forward on All Tracks once");
+        f.press(1,1,now);f.press(1,0,now+.02);f.press(1,1,now+.07);f.press(1,0,now+.09);f.runtime->drain();
+        check(f.markerCalls==1 && f.otherCalls==1 && !f.nativeCalls,"double SMART INSRT invokes only Backward on All Tracks");
+        f.press(6,1,now+.2);f.press(6,0,now+.23);f.runtime->drain();
+        check(splits==1 && !f.nativeCalls,"SOURCE OVERWRITE invokes the Edit split action");
+        check(observed==QStringList{"timelineSelectClipsForwardSelectAllAfter","timelineSelectClipsBackwardSelectAllBefore","timelineSplitClip"},
+              "each physical command reaches the existing native action observer exactly once");
+        activity->unsubscribe(subscription);
     }
     {
         Fixture f;
@@ -303,7 +343,7 @@ int main(int argc,char **argv) {
     {
         Fixture f;
         check(f.profiles->create("Dial zoom").isEmpty() &&
-              f.profiles->assign("cam_7","press",{{"disabled",true}}).isEmpty() &&
+              f.profiles->assign("cam_7","press",{{"command","someOtherAction"}}).isEmpty() &&
               f.profiles->assign("cam_7","hold",{{"command","timeline-zoom"}}).isEmpty() &&
               f.profiles->save().isEmpty(),"save a single bidirectional Zoom assignment");
         check(f.mappings.size()==1 && f.mappings.first().left && f.mappings.first().right,"hold captures the dial");
@@ -313,6 +353,9 @@ int main(int argc,char **argv) {
               "hold delivers signed motion without a separate hold or press action");
         f.press(7,0,time+.5);f.runtime->drain();
         check(f.motion.isEmpty() && f.executed==0,"release stops the zoom");
+        f.press(7,1,time+.6);f.press(7,0,time+.65);f.runtime->drain();
+        check(f.otherCalls==1 && f.motion.isEmpty(),"a tap still runs the single press after a zoom");
+        f.executed=0;
         check(f.profiles->assign("cam_7","press",{{"unassigned",true}}).isEmpty() &&
               f.profiles->assign("cam_7","double_press",{{"unassigned",true}}).isEmpty() &&
               f.profiles->assign("cam_7","hold_left",{{"command","timeline-zoom-out"}}).isEmpty() &&

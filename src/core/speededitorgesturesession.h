@@ -60,11 +60,11 @@ public:
             if(decision.action==KeyboardDoubleTap::Action::Double) {
                 pending.remove(key);
                 button.used=true;
-                actions.append({twice.commandId});
+                actions.append({twice.commandId,0,false,{},Action::None,key});
             } else if(decision.action==KeyboardDoubleTap::Action::Single)emitSingle(actions,key);
             button.deferred=true;
         } else if(!canHold(button) && button.single.kind!=Bindings::Kind::Native) {
-            if(button.single.kind==Bindings::Kind::Command)actions.append({button.single.commandId});
+            if(button.single.kind==Bindings::Kind::Command)actions.append({button.single.commandId,0,false,{},Action::None,key});
             button.used=true;
         }
         return actions;
@@ -173,7 +173,7 @@ private:
         return keys;
     }
     static void appendSingle(QList<Action> &actions,const Binding &binding) {
-        if(binding.kind==Bindings::Kind::Command)actions.append({binding.commandId});
+        if(binding.kind==Bindings::Kind::Command)actions.append({binding.commandId,0,false,{},Action::None,binding.key});
         else if(binding.kind==Bindings::Kind::Native)actions.append({{},0,false,binding.key});
     }
     void emitSingle(QList<Action> &actions,const QString &key) {

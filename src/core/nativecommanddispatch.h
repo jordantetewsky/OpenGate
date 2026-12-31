@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "../platform/nativecommandidentity.h"
+#include "nativecommandactivity.h"
 #include <QAction>
 #include <QApplication>
 #include <QMenu>
@@ -120,6 +121,7 @@ private:
         const auto retainedGuard=invoking;
         struct Guard { std::shared_ptr<bool> state; ~Guard(){*state=false;} } guard{retainedGuard};
         *retainedGuard=true;
+        if(auto *activity=NativeCommandActivity::existing())activity->observe(action);
         action->trigger();
         selected.result.status=Status::Invoked;
         selected.result.reason="native-action-triggered";

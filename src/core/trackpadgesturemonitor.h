@@ -85,8 +85,9 @@ protected:
             else if(next.fingers>=3)lastSource.clear();
             if(next.fingers>0 && frame.fingers==0){trails={};if(frame.coasting)clickPulse=false;}
             const auto actionName=next.action.toLower();
-            const bool oneShot= actionName.contains("split") || actionName.contains("blade") || actionName.contains("undo") || actionName.contains("redo");
-            if(!next.action.isEmpty() && (next.action!=frame.action || next.navigationStep)){
+            const bool select=TrackpadGestureArt::selectionDirection(next.action) && next.failure.isEmpty();
+            const bool oneShot= select || actionName.contains("split") || actionName.contains("blade") || actionName.contains("undo") || actionName.contains("redo");
+            if(!next.action.isEmpty() && (next.action!=frame.action || next.navigationStep || select)){
                 if(next.action!=lastAction)angle=0;
                 animation.invalidate();animationPhase=0;
                 navigating=next.navigationStep;

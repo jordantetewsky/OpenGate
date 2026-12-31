@@ -25,18 +25,20 @@ public:
             update();
         });
     }
-    void showAction(const QString &name,int steps) {
+    void showAction(const QString &name,int steps,double dialAngle) {
         if(name!=action) {
             phase=0;
             timer.stop();
             animation.invalidate();
         }
         action=name;
-        if(steps) {
+        if(steps && (name=="JOG" || name=="SCRL" || name=="SHTL")) {
+            phase=SpeedEditorKey::gripAngle(dialAngle);
+        } else if(steps) {
             phase+=steps*.06;
             if(action.contains("Zoom"))phase=qBound(-1.5,phase,1.5);
             if(action.startsWith("Vertical Drag"))phase=steps<0?-6.28:6.28;
-        } else if(action.contains("Split") || action.contains("Blade")) {
+        } else if(action.contains("Split") || action.contains("Blade") || TrackpadGestureArt::selectionDirection(action)) {
             animation.start();
             timer.start();
         }
@@ -129,7 +131,7 @@ public:
         profile->setToolTip(name);
         if(!context.isEmpty() && context!="Application")
             saved["controls"]=SpeedEditorProfile::previewControls(saved["controls"].toObject(),context);
-        SpeedEditorAssignmentPreview::apply(diagram,saved,title);
+        SpeedEditorAssignmentPreview::apply(diagram,saved,title,SpeedEditorMonitorFeed::unavailable);
     }
     void color(const ClipColorArc::Frame &frame) {action->color(frame);}
     void receive(const SpeedEditorMonitorFeed::Frame &next) {
@@ -145,6 +147,7 @@ public:
             dialPulse.start(100);
         }
         if(!next.command.isEmpty() && next.result!="Cancelled" && next.result!="Selector unavailable" &&
+           (next.result=="invoked" || !TrackpadGestureArt::selectionDirection(next.command)) &&
            next.result!="Selector inactive") {
             command=title(next.command);
             if(next.command==SpeedEditorDialCommands::zoomBoth && next.steps)
@@ -152,10 +155,12 @@ public:
             if(next.command==SpeedEditorDialCommands::move || next.command.startsWith("horizontal-drag-"))
                 command="Drag Selected Clips";
             if(next.command.startsWith("vertical-drag-"))command=next.command.endsWith("up")?"Vertical Drag Up":"Vertical Drag Down";
-            action->showAction(command,next.steps);
+            action->showAction(command,next.steps,angle);
         } else if(next.result=="Native Resolve input" && next.gesture!="Release" && !next.key.isEmpty()) {
-            command=speedEditorControlName(next.steps?next.mode:next.key);
-            action->showAction(command,next.steps);
+            const auto *held=next.steps && next.held.size()==1?SpeedEditorNativeCommands::forKey(next.held.first()):nullptr;
+            command=held && held->lifecycle==SpeedEditorNativeCommands::Lifecycle::BeginDialEnd?
+                held->name:speedEditorControlName(next.steps?next.mode:next.key);
+            action->showAction(command,next.steps,angle);
         }
         if(!redraw.isActive())redraw.start(16);
     }
@@ -188,8 +193,8 @@ private:
         if(const auto *native=SpeedEditorNativeCommands::find(id))return native->name;
         if(id=="vertical-drag-up")return tr("Move Up");
         if(id=="vertical-drag-down")return tr("Move Down");
-        if(id=="editSelectClipsSelectAllAfter")return tr("Select All After");
-        if(id=="editSelectClipsSelectAllBefore")return tr("Select All Before");
+        if(TrackpadGestureArt::selectionDirection(id)>0)return tr("Forward on All Tracks");
+        if(TrackpadGestureArt::selectionDirection(id)<0)return tr("Backward on All Tracks");
         if(id=="viewZoomSubZoomIn")return tr("Zoom In");
         if(id=="viewZoomSubZoomOut")return tr("Zoom Out");
         if(id=="editM2SplitClip")return tr("Split Clip");

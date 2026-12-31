@@ -11,6 +11,12 @@ namespace Unbound {
 // Shared illustration of the assigned action; independent of Resolve state.
 class TrackpadGestureArt {
 public:
+    static int selectionDirection(const QString &action) {
+        const auto name=action.toLower();
+        if(name=="forward on all tracks" || name=="select all after" || name.endsWith("selectallafter"))return 1;
+        if(name=="backward on all tracks" || name=="select all before" || name.endsWith("selectallbefore"))return -1;
+        return 0;
+    }
     using Trails=std::array<QVector<QPointF>,4>;
     static void drawTouches(QPainter &p,const QRectF &area,const Trails &trails,int fingers){
         const QColor blue(87,176,232);
@@ -32,7 +38,9 @@ public:
         const auto center=area.center();
         const double w=area.width(),h=area.height(),shift=std::sin(phase),continuousShift=std::clamp(phase/6.283185307179586,-1.,1.);
         if(frame){p.setPen(QPen(muted,1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(area,8,8);}
-        if(name=="vertical drag down" || name=="vertical drag up") {
+        if(const int direction=selectionDirection(action)) {
+            drawSelection(p,area,direction,std::clamp(continuousShift,0.,1.));
+        } else if(name=="vertical drag down" || name=="vertical drag up") {
             const double lane=h*.26;
             const double direction=name.endsWith("up")?-1.:1.;
             const double offset=direction*lane*std::clamp(std::abs(phase)/6.283185307179586,0.,1.);
@@ -44,7 +52,7 @@ public:
             p.setPen(Qt::NoPen);
             p.setBrush(accent);
             p.drawRoundedRect(QRectF(center.x()-w*.19,center.y()+offset-lane*.35,w*.38,lane*.7),3,3);
-        } else if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle")) {
+        } else if(name.contains("jog") || name.contains("scrub") || name.contains("shuttle") || name=="scrl" || name=="shtl") {
             // ShuttleGlide GestureMonitorCanvasView.drawJogwheel: cyan ring,
             // 32 ticks, gold hub, and signed-motion marker.
             const double diameter=std::min(w,h)*.88;const double stroke=std::max(1.,diameter*.009),markerRadius=std::clamp(diameter*.028,3.,20.);const QColor cyan(66,209,230),blue(87,176,232),gold(235,166,61);
@@ -177,6 +185,50 @@ public:
             p.drawLine(QPointF(center.x(),center.y()),QPointF(x,center.y()));
             p.setBrush(accent);p.setPen(Qt::NoPen);p.drawEllipse(QPointF(x,center.y()),6,6);
         }
+    }
+private:
+    static void drawSelection(QPainter &p,const QRectF &area,int direction,double progress) {
+        const double unit=area.width()*.44;
+        const double row=std::min(area.height()*.18,area.width()*.13);
+        const auto center=area.center();
+        const auto clip=[&](int track,double start,double end) {
+            const double x=center.x()+unit*start;
+            const double y=center.y()+row*track;
+            const QRectF bounds(x+1,y-row*.39,(end-start)*unit-2,row*.78);
+            const double distance=direction>0?start:-end;
+            const double intensity=distance<0?0.:std::clamp((progress-distance*.8)*5.,0.,1.);
+            const QColor base=track==1?QColor(42,103,87):QColor(57,87,116);
+            const QColor active=track==1?QColor(80,203,155):QColor(87,176,232);
+            p.setPen(Qt::NoPen);
+            p.setBrush(base);
+            p.drawRoundedRect(bounds,3,3);
+            if(intensity<=0)return;
+            p.save();
+            p.setOpacity(intensity);
+            p.setPen(QPen(QColor(255,211,122),1.5));
+            p.setBrush(active);
+            p.drawRoundedRect(bounds,3,3);
+            p.restore();
+        };
+        for(int side:{-1,1}) {
+            const auto segment=[&](int track,double a,double b) {
+                if(side<0)clip(track,-b,-a);
+                else clip(track,a,b);
+            };
+            segment(-1,.22,.56);
+            segment(-1,.66,1.);
+            segment(0,0,.34);
+            segment(0,.34,.73);
+            segment(0,.73,1.);
+            segment(1,0,.49);
+            segment(1,.49,1.);
+        }
+        const auto top=center-QPointF(0,row*1.65);
+        p.setPen(QPen(QColor(246,72,61),2));
+        p.drawLine(top,center+QPointF(0,row*1.6));
+        p.setBrush(QColor(246,72,61));
+        const QPointF handle[]{top+QPointF(-5,-6),top+QPointF(5,-6),top+QPointF(5,-2),top,top+QPointF(-5,-2)};
+        p.drawPolygon(handle,5);
     }
 };
 }

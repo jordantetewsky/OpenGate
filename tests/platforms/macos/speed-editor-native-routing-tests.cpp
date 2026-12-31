@@ -9,7 +9,7 @@ namespace Unbound {
 class SpeedEditorNativeRoutingTests {
     using R=SpeedEditorNativeRouting;
     struct QueueNode {std::uintptr_t prev=0,next=0;int selector=0,value=0;};
-    inline static std::array<unsigned char,0x300> receiver{},device{},manager{};
+    inline static std::array<unsigned char,0x300> receiver{},device{},manager{},history{};
     inline static std::list<QueueNode> nodes;
     inline static int calls=0,failures=0;
     inline static bool corruptNext=false;
@@ -43,12 +43,27 @@ class SpeedEditorNativeRoutingTests {
     static void reset() {
         auto &s=R::state();s.down.clear();s.observedButtons.clear();s.observations.clear();s.ready.clear();s.tags={};s.mappings.clear();s.accepting=true;s.claimed=false;s.failure="";++s.epoch;
         s.slide=0x1000;
+        history={};
+        s.reportHistory=reinterpret_cast<std::uintptr_t>(history.data());
         s.managerAddress=&managerAddress;
         s.originalEnqueue=reinterpret_cast<std::uintptr_t>(&push);s.originalDequeue=reinterpret_cast<std::uintptr_t>(&pop);
         receiver={};device={};manager={};nodes.clear();calls=0;corruptNext=false;
         put(receiver.data(),s.slide+0x11d3281d0ULL);put(manager.data()+0xa8,CFRunLoopGetCurrent());
         put(device.data(),s.slide+0x11d2e94e8ULL);put(device.data()+0x2dc,0x1edb);put(device.data()+0x2e0,0xda0e);relink();
         pressedKey(0);
+    }
+    static void reportedKeys(int first,int second=0) {
+        const auto base=R::state().reportHistory;
+        put(history.data(),base+0x40);
+        put(history.data()+0x60,reinterpret_cast<std::uintptr_t>(device.data()));
+        put(history.data()+0x68,base+0x100);
+        put(history.data()+0x70,base+0x100);
+        put(history.data()+0x78,std::uint64_t(second?2:1));
+        put(history.data()+0x108,second?base+0x120:std::uintptr_t{});
+        put(history.data()+0x110,base+0x70);
+        put(history.data()+0x11a,std::uint16_t(first));
+        put(history.data()+0x130,base+0x100);
+        put(history.data()+0x13a,std::uint16_t(second));
     }
     static void pressedKey(int key) {
         const auto sentinel=reinterpret_cast<std::uintptr_t>(device.data()+0x80);
@@ -136,13 +151,15 @@ public:
         reset();
         R::Mapping modifier{17,316,62};
         modifier.modifier=true;
+        modifier.dialPartners={16};
         routing.publish({{16,315,61,true,true},modifier});
         put(device.data()+0x90,1);
         edge(16,true);
-        pressedKey(17);
+        pressedKey(16);
+        reportedKeys(16,17);
         R::state().originalDial=[](void *){};
         R::dial(payload.data());
-        pressedKey(16);
+        reportedKeys(16);
         R::dial(payload.data());
         edge(16,false);
         drain(selector,value);
@@ -151,6 +168,22 @@ public:
         check(silentChord.size()==6 && silentChord[1].logicalKey==17 && silentChord[1].value==1 &&
               silentChord[2].steps==-1 && silentChord[3].logicalKey==17 && silentChord[3].value==0 &&
               silentChord[4].steps==-1 && silentChord[5].value==0,"physical modifier without a selector is scoped to its turns");
+        reset();
+        routing.publish({{16,315,61,true,true},modifier});
+        put(device.data()+0x90,1);
+        edge(17,true);
+        pressedKey(17);
+        reportedKeys(16,17);
+        R::dial(payload.data());
+        drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto reversed=routing.takeReady();
+        check(reversed.size()==3 && reversed[0].logicalKey==17 && reversed[1].logicalKey==16 &&
+              reversed[1].value==1 && reversed[2].steps==-1,"modifier first recovers the suppressed drag key");
+        reportedKeys(17);
+        const auto released=routing.takeReady();
+        check(released.size()==1 && released[0].logicalKey==16 && !released[0].value,
+              "releasing DIS ends the drag without waiting for a further turn");
         SpeedEditorNativeJog jogSpeed;
         GestureSpeed::session().select(GestureSpeed::Action::Jog,GestureSpeed::Mode::Fine);
         check(!jogSpeed.step(1,1,1.) && !jogSpeed.step(1,1,1.1) && jogSpeed.step(1,2,1.2)==1 &&
@@ -226,6 +259,13 @@ public:
         }
         reset();routing.publish({});
         SpeedEditorMonitorFeed::subscribe([](const auto &){});
+        edge(10,true);pressedKey(10);
+        const auto trim=routing.takeReady();
+        pressedKey(0);
+        const auto trimUp=routing.takeReady();
+        check(trim.size()==1 && trim.front().logicalKey==10 && trimUp.size()==1 && !trimUp.front().value,
+              "a native trim with no release selector clears its monitor light");
+        nodes.clear();relink();
         edge(16,true);pressedKey(16);
         const auto nativePress=routing.takeReady();
         pressedKey(0);

@@ -20,7 +20,14 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool silentRelease=false,mode=false,modifier=false;};
+    struct Mapping {
+        int logicalKey=0,selector=0;
+        std::uint64_t token=0;
+        bool left=false,right=false;
+        int operation=0;
+        bool silentRelease=false,mode=false,modifier=false;
+        std::vector<int> dialPartners{};
+    };
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
@@ -119,7 +126,7 @@ private:
         int operation=0;
         bool silentRelease=false;
         SpeedEditorDialInput motion;
-        std::map<int,std::uint64_t> modifiers;
+        std::map<int,std::uint64_t> supplemental;
     };
     struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
     struct Tag {
@@ -132,7 +139,7 @@ private:
     static constexpr std::size_t capacity=1024;
     struct State {
         std::recursive_mutex mutex;
-        std::uintptr_t slide=0,originalEnqueue=0,originalDequeue=0;
+        std::uintptr_t slide=0,originalEnqueue=0,originalDequeue=0,reportHistory=0;
         void (*originalDial)(void *)=nullptr;
         std::uintptr_t (*managerAddress)()=nullptr;
         bool accepting=false,claimed=false;
@@ -158,13 +165,13 @@ private:
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
     static void queue(State &s,const std::shared_ptr<Sequence> &sequence,int value,double time,int steps=0,int mode=0) {
-        if(!value && !sequence->modifiers.empty()) {
-            for(const auto &[key,token]:sequence->modifiers) {
+        if(!value && !sequence->supplemental.empty()) {
+            for(const auto &[key,token]:sequence->supplemental) {
                 if(s.down.count({sequence->request.device,std::uintptr_t(key)}))continue;
                 if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
                 s.ready.push_back({sequence,{token,key,sequence->request.device,s.epoch,0,time}});
             }
-            sequence->modifiers.clear();
+            sequence->supplemental.clear();
         }
         if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
         auto request=sequence->request;
@@ -178,34 +185,52 @@ private:
             [](double stamp,const Ready &event){return stamp<event.request.time;});
         s.ready.insert(first,{sequence,request});
     }
-    static void queueTurn(State &s,const std::shared_ptr<Sequence> &owner,int steps,int mode) {
+    static void syncPartner(State &s,const std::shared_ptr<Sequence> &owner,int key,double time) {
         const auto device=owner->request.device;
+        const auto mapping=s.mappings.find(key);
+        if(mapping==s.mappings.end() || s.down.count({device,std::uintptr_t(key)}))return;
+        using Result=SpeedEditorPressedKeys::Result;
+        auto state=SpeedEditorPressedKeys::reported(s.reportHistory,device,key);
+        if(state==Result::Uncertain && mapping->second.modifier)state=SpeedEditorPressedKeys::lookup(device,key);
+        const bool wasHeld=owner->supplemental.count(key);
+        if(state==Result::Uncertain || (state==Result::Held)==wasHeld)return;
+        if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
+        if(wasHeld)owner->supplemental.erase(key);
+        else owner->supplemental.emplace(key,mapping->second.token);
+        s.ready.push_back({owner,{mapping->second.token,key,device,s.epoch,wasHeld?0:1,time}});
+    }
+    static void queueTurn(State &s,const std::shared_ptr<Sequence> &owner,int steps,int mode) {
         const auto time=now();
-        // Resolve can suppress the second button's selector during a hold.
-        // Only recover a modifier whose physical key is in the verified
-        // pressed tree, and only for this captured dial owner.
+        const int held=owner->request.logicalKey;
         for(const auto &[key,mapping]:s.mappings) {
-            if(!mapping.modifier || s.down.count({device,std::uintptr_t(key)}))continue;
-            const auto state=SpeedEditorPressedKeys::lookup(device,key);
-            const bool wasHeld=owner->modifiers.count(key);
-            if(state==SpeedEditorPressedKeys::Result::Uncertain ||
-               (state==SpeedEditorPressedKeys::Result::Held)==wasHeld)continue;
-            if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
-            if(wasHeld)owner->modifiers.erase(key);
-            else owner->modifiers.emplace(key,mapping.token);
-            s.ready.push_back({owner,{mapping.token,key,device,s.epoch,wasHeld?0:1,time}});
+            if(!mapping.modifier)continue;
+            if(key==held) {
+                for(int partner:mapping.dialPartners)syncPartner(s,owner,partner,time);
+            } else if(mapping.dialPartners.empty() ||
+                      std::find(mapping.dialPartners.begin(),mapping.dialPartners.end(),held)!=mapping.dialPartners.end()) {
+                syncPartner(s,owner,key,time);
+            }
         }
         queue(s,owner,2,time,steps,mode);
     }
     static std::shared_ptr<Sequence> heldDial(State &s,std::uintptr_t device,int direction) {
+        std::shared_ptr<Sequence> modifier;
         for(const auto &held:s.down) {
             const auto &sequence=held.second;
             if(held.first.first!=device || sequence->operation || sequence->request.epoch!=s.epoch)continue;
             const auto mapping=s.mappings.find(sequence->request.logicalKey);
             if(mapping!=s.mappings.end() && (direction<0?mapping->second.left:mapping->second.right))
                 return sequence;
+            if(mapping!=s.mappings.end() && mapping->second.modifier) {
+                for(int partner:mapping->second.dialPartners) {
+                    const auto target=s.mappings.find(partner);
+                    if(target!=s.mappings.end() && (direction<0?target->second.left:target->second.right) &&
+                       SpeedEditorPressedKeys::reported(s.reportHistory,device,partner)==SpeedEditorPressedKeys::Result::Held)
+                        modifier=sequence;
+                }
+            }
         }
-        return {};
+        return modifier;
     }
     static void observeNative(State &s,std::uintptr_t device,int key,int value,int steps,int mode) {
         if(!SpeedEditorMonitorFeed::observed() || s.observations.size()>=64)return;
@@ -225,6 +250,12 @@ private:
             }
             const bool valid=speedEditorDevice(s,device);
             if(valid && SpeedEditorPressedKeys::lookup(device,sequence->request.logicalKey)!=Result::Released) {
+                if(!source && sequence->request.epoch==s.epoch && !sequence->supplemental.empty()) {
+                    const auto mapping=s.mappings.find(sequence->request.logicalKey);
+                    if(mapping!=s.mappings.end() && mapping->second.modifier)
+                        for(int partner:mapping->second.dialPartners)if(sequence->supplemental.count(partner))
+                            syncPartner(s,sequence,partner,now());
+                }
                 ++it;
                 continue;
             }
@@ -404,6 +435,7 @@ inline SpeedEditorNativeRouting::Admission SpeedEditorNativeRouting::acquire() {
        !dlopen(info.dli_fname,RTLD_NOW|RTLD_NODELETE))return {false,"callback-code-cannot-be-pinned"};
     s.slide=image.slide;s.originalEnqueue=s.slide+0x1014869f4ULL;s.originalDequeue=s.slide+0x101486f3cULL;
     s.managerAddress=reinterpret_cast<std::uintptr_t (*)()>(s.slide+0x1009b04f4ULL);
+    s.reportHistory=s.slide+0x11d8bf8f8ULL;
     const auto d1=destructorLease.acquire(s.slide+0x11d3281d0ULL,s.slide+0x101486368ULL,
         reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingDestroy));
     if(!d1.ok()) {release();return {false,"destructor-slot-unavailable"};}
@@ -580,7 +612,7 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
             if(read(device+0x90,mode)) {
                 observeNative(s,device,key,press?1:0,0,mode);
                 if(press && std::any_of(speedEditorPhysicalKeys.begin(),speedEditorPhysicalKeys.end(),
-                    [key](const auto &button){return button.logicalKey==key && button.silentRelease;}))
+                    [key](const auto &button){return button.logicalKey==key && (button.silentRelease || button.operation);}))
                     s.observedButtons[physical]=mode;
             }
         }

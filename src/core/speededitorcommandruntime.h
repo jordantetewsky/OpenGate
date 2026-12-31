@@ -22,7 +22,12 @@ class SpeedEditorCommandRuntime : public QObject {
 public:
     using Command=NativeCommandIdentity::Command;
     struct Control {QString key;int logicalKey=0,selector=0;bool supportsTap=true,pressOnly=false;};
-    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false,mode=false,modifier=false;};
+    struct Mapping {
+        int logicalKey=0,selector=0;
+        quint64 token=0;
+        bool left=false,right=false,mode=false,modifier=false;
+        QList<int> dialPartners{};
+    };
     struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct ColorWheel {
         std::function<bool(int)> advance;
@@ -49,7 +54,13 @@ public:
         :QObject(parent),profiles(std::move(profiles)),port(std::move(port)) {
         poll.setInterval(8);poll.setTimerType(Qt::PreciseTimer);
         SpeedEditorMonitorFeed::bind(this,[this]{return this->profiles->committedProfile();},
-            [this](bool visible){monitorVisibility(visible);});
+            [this](bool visible){monitorVisibility(visible);},[this](const QString &key) {
+                const auto entry=plan.control(key);
+                if(entry && entry->status==SpeedEditorRuntimeAdmission::Status::Native)return QString{};
+                if(entry && entry->status==SpeedEditorRuntimeAdmission::Status::Eligible && active &&
+                   (!this->port.inputFailure || this->port.inputFailure().isEmpty()))return QString{};
+                return describe(key);
+            });
         connect(&poll,&QTimer::timeout,this,[this]{drain();});
         this->profiles->committedProfileChanged=[guard=QPointer<SpeedEditorCommandRuntime>(this)](const QJsonObject &) {
             if(guard)guard->refresh();
@@ -287,6 +298,12 @@ private:
                     }
                 }
             } else {
+                if(!binding.key.isEmpty() && (!request.token || binding.logicalKey!=request.logicalKey)) {
+                    for(auto it=bindings.cbegin();it!=bindings.cend();++it)if(it->key==binding.key) {
+                        binding=*it;
+                        break;
+                    }
+                }
                 binding.command=commands.value(action.command);
                 const auto result=port.execute(binding.command);
                 if(!guard)return false;
@@ -378,6 +395,7 @@ private:
         if(refreshAgain || profile!=profiles->committedProfile()){refreshAgain=true;return;}
         retryable=catalog.retryable;
         failure=catalog.reason;
+        for(auto &command:catalog.commands)command=NativeCommandDescriptors::editTimelineTarget(command);
         commands=catalog.commands;
         resolver=std::make_unique<SpeedEditorRuntimeBindings>(profile);
         plan=SpeedEditorRuntimeAdmission::prepare(profile,[&](const QJsonObject &assignment) {
@@ -431,7 +449,14 @@ private:
                     }
                     const bool mode=control.selector && resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Mode;
                     const bool modifier=resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Modifier;
-                    mappings.append({control.logicalKey,control.selector,token,left,right,mode,modifier});break;
+                    Mapping mapping{control.logicalKey,control.selector,token,left,right,mode,modifier};
+                    if(modifier)for(const auto &ref:references) {
+                        if(ref.modifier!=entry.key || (ref.gesture!="hold_left" && ref.gesture!="hold_right"))continue;
+                        for(const auto &partner:port.controls)if(partner.key==ref.key && !mapping.dialPartners.contains(partner.logicalKey))
+                            mapping.dialPartners.append(partner.logicalKey);
+                    }
+                    mappings.append(mapping);
+                    break;
                 }
                 port.publish(mappings);active=!mappings.isEmpty();
                 if(active)poll.start();

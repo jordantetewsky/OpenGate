@@ -2,6 +2,8 @@
 #pragma once
 #include <QAbstractButton>
 #include <QFocusEvent>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <QFontMetricsF>
 #include <QMap>
 #include <QPainter>
@@ -50,6 +52,7 @@ public:
         }
     }
     qreal dialAngle() const {return angle;}
+    static qreal gripAngle(qreal rotation) {return rotation+2.356194490192345;}
 
 protected:
     void focusInEvent(QFocusEvent *event) override {
@@ -200,9 +203,8 @@ private:
         painter.setBrush(finish);
         painter.drawEllipse(face);
         const qreal recess = diameter * .11;
-        const auto offset=QPointF(-diameter*.20,diameter*.20);
-        const QPointF center=face.center()+QPointF(offset.x()*qCos(angle)-offset.y()*qSin(angle),
-                                                  offset.x()*qSin(angle)+offset.y()*qCos(angle));
+        const auto position=gripAngle(angle);
+        const QPointF center=face.center()+QPointF(qCos(position),qSin(position))*(diameter*.282842712474619);
         QRadialGradient grip(center, recess);
         grip.setColorAt(0, QColor("#101214"));
         grip.setColorAt(.75, QColor("#25282a"));
@@ -287,6 +289,21 @@ public:
     QSize sizeHint() const override { return minimumSizeHint(); }
 
 protected:
+    bool event(QEvent *event) override {
+        if(monitor && event->type()==QEvent::ToolTip) {
+            const auto *help=static_cast<QHelpEvent *>(event);
+            for(const auto &position:positions) {
+                const auto bounds=position.key->geometry();
+                if(!bounds.contains(help->pos()))continue;
+                QToolTip::showText(help->globalPos(),position.key->toolTip(),this,bounds);
+                return true;
+            }
+            QToolTip::hideText();
+            event->ignore();
+            return true;
+        }
+        return QWidget::event(event);
+    }
     void mousePressEvent(QMouseEvent *event) override {
         if(event->button()==Qt::LeftButton && deviceRect().contains(event->localPos())){clearSelection();event->accept();return;}
         QWidget::mousePressEvent(event);
