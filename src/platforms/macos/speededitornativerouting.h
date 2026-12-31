@@ -27,6 +27,7 @@ public:
         int operation=0;
         bool silentRelease=false,mode=false,modifier=false;
         std::vector<int> dialPartners{};
+        bool pairedRelease=false;
     };
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
@@ -51,6 +52,7 @@ public:
             if(!dial) {
                 mapping.operation=found->operation;
                 mapping.silentRelease=found->silentRelease;
+                mapping.pairedRelease=found->pairedOperationRelease();
             }
             s.mappings.emplace(mapping.logicalKey,mapping);
         }
@@ -63,6 +65,15 @@ public:
         std::vector<Request> result;
         if(!s.accepting || *s.failure)return result;
         reconcileReleases(s);
+        // A rejected native chord produces no selector for its second key.
+        // Sample only explicitly configured partners of an owned modifier.
+        for(const auto &[physical,sequence]:s.down) {
+            if(sequence->request.epoch!=s.epoch || !sequence->queued ||
+               !sequence->sourceComplete.load(std::memory_order_acquire))continue;
+            const auto mapping=s.mappings.find(sequence->request.logicalKey);
+            if(mapping==s.mappings.end() || !mapping->second.modifier)continue;
+            for(int partner:mapping->second.dialPartners)syncPartner(s,sequence,partner,now());
+        }
         if(*s.failure || (s.ready.empty() && s.observations.empty()))return result;
         // A timer can run in a nested native modal loop. In that case the native
         // consumer's global lock still surrounds this callback: defer execution.
@@ -125,6 +136,7 @@ private:
         Request request;std::uintptr_t receiver=0;std::atomic<bool> sourceComplete{false};bool queued=false;
         int operation=0;
         bool silentRelease=false;
+        bool pairedRelease=false;
         SpeedEditorDialInput motion;
         std::map<int,std::uint64_t> supplemental;
     };
@@ -217,7 +229,7 @@ private:
         std::shared_ptr<Sequence> modifier;
         for(const auto &held:s.down) {
             const auto &sequence=held.second;
-            if(held.first.first!=device || sequence->operation || sequence->request.epoch!=s.epoch)continue;
+            if(held.first.first!=device || sequence->request.epoch!=s.epoch)continue;
             const auto mapping=s.mappings.find(sequence->request.logicalKey);
             if(mapping!=s.mappings.end() && (direction<0?mapping->second.left:mapping->second.right))
                 return sequence;
@@ -243,19 +255,13 @@ private:
         for(auto it=s.down.begin();it!=s.down.end();) {
             const auto &sequence=it->second;
             const auto device=it->first.first;
-            if(!sequence->silentRelease || (source && device!=source) ||
+            if((!sequence->silentRelease && !sequence->pairedRelease) || (source && device!=source) ||
                (!source && !sequence->sourceComplete.load(std::memory_order_acquire))) {
                 ++it;
                 continue;
             }
             const bool valid=speedEditorDevice(s,device);
             if(valid && SpeedEditorPressedKeys::lookup(device,sequence->request.logicalKey)!=Result::Released) {
-                if(!source && sequence->request.epoch==s.epoch && !sequence->supplemental.empty()) {
-                    const auto mapping=s.mappings.find(sequence->request.logicalKey);
-                    if(mapping!=s.mappings.end() && mapping->second.modifier)
-                        for(int partner:mapping->second.dialPartners)if(sequence->supplemental.count(partner))
-                            syncPartner(s,sequence,partner,now());
-                }
                 ++it;
                 continue;
             }
@@ -530,9 +536,8 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 const auto &active=held.second;
                 if(held.first.first!=device || !active->operation || active->receiver!=receiver)continue;
                 if(s.accepting && active->request.epoch==s.epoch && value) {
-                    const auto mapping=s.mappings.find(active->request.logicalKey);
-                    if(mapping!=s.mappings.end() && (value<0?mapping->second.left:mapping->second.right))
-                        queue(s,active,2,now(),value);
+                    if(heldDial(s,device,value)==active)
+                        queueTurn(s,active,value,1);
                 }
                 return;
             }
@@ -560,7 +565,11 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         }
         const bool press=beginOperation || (origin==MacSpeedEditorEvents::Origin::Press && value==1);
         const bool release=endOperation || (origin==MacSpeedEditorEvents::Origin::Release && value==0);
-        const auto device=frame.preserved[press?0:1];const auto key=int(frame.preserved[2]);
+        const auto device=frame.preserved[press?0:1];
+        int key=int(frame.preserved[2]);
+        // In the operation begin helper x21 is the receiver provider.
+        // Resolve retained the physical owner in the device before enqueue.
+        if(beginOperation && (!speedEditorDevice(s,device) || !read(device+0xa4,key)))key=0;
         physical={device,std::uintptr_t(key)};
         std::shared_ptr<Sequence> sequence;
         const bool valid=receiverValid(s,receiver);
@@ -571,6 +580,9 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 s.observedButtons.erase(physical);
                 const auto down=s.down.find(physical);
                 if(down!=s.down.end() && down->second->operation==(operation?value:0)) {
+                    sequence=down->second;
+                    if(!endOperation || !sequence->pairedRelease)s.down.erase(down);
+                } else if(down!=s.down.end() && !operation && down->second->pairedRelease) {
                     sequence=down->second;
                     s.down.erase(down);
                 }
@@ -595,6 +607,7 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                         sequence=std::make_shared<Sequence>();
                         sequence->operation=mapping->second.operation;
                         sequence->silentRelease=mapping->second.silentRelease;
+                        sequence->pairedRelease=mapping->second.pairedRelease;
                         sequence->request={mapping->second.token,key,device,s.epoch};sequence->receiver=receiver;
                         if(sourceCompletion(nativeLoop,sequence)) {
                             s.down.emplace(physical,sequence);
@@ -691,7 +704,8 @@ inline void SpeedEditorNativeRouting::dequeue(void *object,int *selector,int *va
                 reject(s,"native-queue-provenance-mismatch");return;
             }
             if(tag.hasNativeContribution) {*value=tag.nativeContribution;return;}
-            const bool down=tag.sequence->operation?*selector!=306:*value==1;
+            if(tag.sequence->pairedRelease && *selector==306)continue;
+            const bool down=tag.sequence->operation?*selector!=306 && *value!=0:*value==1;
             if(!down || !tag.sequence->queued) {
                 tag.sequence->queued=true;
                 if(caller==s.slide+0x1010cbfbcULL && tag.sequence->request.epoch==s.epoch && s.accepting) {

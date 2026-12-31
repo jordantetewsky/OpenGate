@@ -49,6 +49,7 @@ public:
         std::function<ColorWheel(const QString &)> openColor;
         std::function<QString()> blocked=PanelCommandContext::blocked;
         std::function<bool()> workspaceReady=[] {return true;};
+        std::function<double()> clock;
     };
     explicit SpeedEditorCommandRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,Port port,QObject *parent=nullptr)
         :QObject(parent),profiles(std::move(profiles)),port(std::move(port)) {
@@ -213,7 +214,8 @@ private:
     QStringList lastContexts;
     std::unique_ptr<SpeedEditorRuntimeBindings> resolver;
     QHash<QString,Command> commands;
-    static double now() {
+    double now() const {
+        if(port.clock)return port.clock();
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
     void observe(const QString &key,const Request &request,const QString &command,const QString &result) {
@@ -451,7 +453,7 @@ private:
                     const bool modifier=resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Modifier;
                     Mapping mapping{control.logicalKey,control.selector,token,left,right,mode,modifier};
                     if(modifier)for(const auto &ref:references) {
-                        if(ref.modifier!=entry.key || (ref.gesture!="hold_left" && ref.gesture!="hold_right"))continue;
+                        if(ref.modifier!=entry.key || resolver->role(ref.key)!=SpeedEditorRuntimeBindings::Role::Actions)continue;
                         for(const auto &partner:port.controls)if(partner.key==ref.key && !mapping.dialPartners.contains(partner.logicalKey))
                             mapping.dialPartners.append(partner.logicalKey);
                     }

@@ -9,8 +9,9 @@ struct SpeedEditorPhysicalKey {
     int logicalKey,selector;
     int operation=0;
     bool silentRelease=false;
-    bool supportsNativeTap() const {
-        return !operation && (!silentRelease || logicalKey==15 || logicalKey==16 || logicalKey==17);
+    // Some held operations emit their normal button-up after selector 306.
+    bool pairedOperationRelease() const {
+        return operation && (logicalKey==27 || logicalKey==34 || logicalKey==46 || logicalKey==47);
     }
 };
 inline constexpr std::array<SpeedEditorPhysicalKey,40> speedEditorPhysicalKeys{{

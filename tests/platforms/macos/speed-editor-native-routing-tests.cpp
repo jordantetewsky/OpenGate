@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/speededitornativerouting.h"
+#include "speed-editor-gesture-matrix.h"
 #include <QCoreApplication>
 #include <cstring>
 #include <cstdio>
@@ -8,6 +9,8 @@
 namespace Unbound {
 class SpeedEditorNativeRoutingTests {
     using R=SpeedEditorNativeRouting;
+    friend class SpeedEditorGestureMatrix<SpeedEditorNativeRoutingTests>;
+    static auto &state(){return R::state();}
     struct QueueNode {std::uintptr_t prev=0,next=0;int selector=0,value=0;};
     inline static std::array<unsigned char,0x300> receiver{},device{},manager{},history{};
     inline static std::list<QueueNode> nodes;
@@ -53,6 +56,7 @@ class SpeedEditorNativeRoutingTests {
         pressedKey(0);
     }
     static void reportedKeys(int first,int second=0) {
+        if(second && second<first)std::swap(first,second);
         const auto base=R::state().reportHistory;
         put(history.data(),base+0x40);
         put(history.data()+0x60,reinterpret_cast<std::uintptr_t>(device.data()));
@@ -88,8 +92,18 @@ class SpeedEditorNativeRoutingTests {
             f.link=s.slide+(press?0x1009b3e28ULL:0x1009b0ee0ULL);
             put(device.data()+0xa0,press?match->operation:0);
             put(device.data()+0xa4,press?key:0);
+            if(press) {
+                f.preserved[2]=managerAddress();
+                f.preserved[3]=match->operation;
+            }
         }
         R::enqueue(f);
+        if(!press && match!=keys.end() && match->pairedOperationRelease()) {
+            f.arguments[1]=selector;
+            f.arguments[2]=0;
+            f.link=s.slide+0x1009b0e48ULL;
+            R::enqueue(f);
+        }
     }
     static void drain(int &selector,int &value) {R::dequeue(receiver.data(),&selector,&value,R::state().slide+0x1010cbfbcULL);}
 public:
@@ -319,8 +333,17 @@ public:
         reset();routing.publish({{4,311,101}});put(device.data()+0x2e0,0xda11);edge(4,true);drain(selector,value);
         check(selector==311 && value==1 && R::state().down.empty(),"Replay Editor never acquires Speed Editor profile ownership");
         reset();R::state().accepting=false;
+        failures+=SpeedEditorGestureMatrix<SpeedEditorNativeRoutingTests>{}.run();
         std::printf("speed editor native routing failures=%d\n",failures);return failures?1:0;
     }
 };
 }
-int main(int argc,char **argv) {QCoreApplication app(argc,argv);return Unbound::SpeedEditorNativeRoutingTests::run();}
+int main(int argc,char **argv) {
+    QCoreApplication app(argc,argv);
+    QTemporaryDir diagnostics;
+    if(!diagnostics.isValid())return 1;
+    qputenv("UNBOUND_DIAGNOSTICS_DIR",diagnostics.path().toUtf8());
+    const auto result=Unbound::SpeedEditorNativeRoutingTests::run();
+    Unbound::flushDiagnostics();
+    return result;
+}

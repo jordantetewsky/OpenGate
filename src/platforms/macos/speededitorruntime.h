@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "speededitornativerouting.h"
+#include "speededitorphysicalinput.h"
 #include "speededitorkeyboarddelivery.h"
 #include "../../core/speededitorcommandruntime.h"
 #include "../../core/pagecontext.h"
@@ -16,39 +16,7 @@ public:
     explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr)
         :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}) {
         SpeedEditorCommandRuntime::Port port;
-        for(const auto &control:speedEditorPhysicalKeys)
-            port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector,
-                                  control.supportsNativeTap()});
-        // Mode selection remains native. Only the verified dial payload
-        // for the selected mode enters an assigned direction.
-        port.controls.append({"dial",0,0,false});
-        port.controls.append({"shtl",28,0,false});
-        port.controls.append({"jog",29,0,false});
-        port.controls.append({"scrl",30,0,false});
-        port.acquire=[this] {
-            const auto result=routing.acquire();
-            return result.ok?QString():QString::fromLatin1(result.reason);
-        };
-        port.publish=[this](const QList<SpeedEditorCommandRuntime::Mapping> &mappings) {
-            std::vector<SpeedEditorNativeRouting::Mapping> native;
-            native.reserve(std::size_t(mappings.size()));
-            for(const auto &mapping:mappings) {
-                SpeedEditorNativeRouting::Mapping item{mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right};
-                item.mode=mapping.mode;
-                item.modifier=mapping.modifier;
-                item.dialPartners.assign(mapping.dialPartners.begin(),mapping.dialPartners.end());
-                native.push_back(item);
-            }
-            routing.publish(std::move(native));
-        };
-        port.takeReady=[this] {
-            QList<SpeedEditorCommandRuntime::Request> requests;
-            for(const auto &request:routing.takeReady())
-                requests.append({request.token,request.logicalKey,quintptr(request.device),request.epoch,request.value,request.time,request.steps,request.mode});
-            return requests;
-        };
-        port.release=[this] {return routing.release();};
-        port.inputFailure=[this] {return QString::fromLatin1(routing.failure());};
+        SpeedEditorPhysicalInput::connect(port,routing);
         port.capture=[](const QSet<QString> &ids) {return NativeCommandDescriptors{}.capture(ids);};
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {

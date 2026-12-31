@@ -10,10 +10,10 @@ class SpeedEditorPressedKeys {
 public:
     enum class Result { Held, Released, Uncertain };
     // Report 4 (0x1009b2b8c) retains the six physical keys per device
-    // before the native chord filter. DIS and SMTH CUT have the same
-    // physical and logical IDs in the verified translation table.
+    // before the native chord filter. The verified translation initializer
+    // maps raw IDs 1–60 to the same logical IDs for the Speed Editor.
     static Result reported(std::uintptr_t history,std::uintptr_t device,int key) {
-        if(key!=16 && key!=17)return Result::Uncertain;
+        if(key<1 || key>60)return Result::Uncertain;
         std::uintptr_t cursor=0;
         if(!read(history,cursor))return Result::Uncertain;
         for(int depth=0;cursor && depth<16;++depth) {
