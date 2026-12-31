@@ -82,13 +82,16 @@ public:
         if(session.timeline()!=timeline)switchTimeline(timeline);
         QSet<qint64> selected;
         QHash<qint64,int> widths;
+        QHash<qint64,qint64> destinations;
         if(active())for(const auto &marker:layer.current().markers) {
             if(!marker.anchor.clip.isEmpty())continue;
             const auto frame=marker.paintSource.value_or(marker.anchor).frame;
+            if(marker.paintSource && marker.paintSource->clip.isEmpty() && marker.paintSource->timeline==timeline &&
+               frame!=marker.anchor.frame)destinations.insert(frame,marker.anchor.frame);
             if(dragOffset && marker.selected)selected.insert(frame);
             widths.insert(frame,displayWidth(marker));
         }
-        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset,widths);
+        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset,widths,destinations);
         if(!active())return;
         const NativeEditMarkerText source(sequence);
         if(!moving && source.available()) {
@@ -98,7 +101,7 @@ public:
             }
         }
         occlusion(layer.current());
-        if(moving)return;
+        if(moving || !destinations.isEmpty())return;
         for(auto frame:session.frames()) {
             if(session.suppressedFrame(frame))continue;
             const auto marker=read(layer,frame,source);
