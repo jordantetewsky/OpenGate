@@ -1,3 +1,23 @@
+## December 31 paired Edit installation
+
+Installed `25b8b120` with Resolve closed. All 57 hidden checks passed on
+`22d281e9` with identical production source. Receipt
+`build/macos/verification/22d281e9bd-hidden-20261231T122258Z/receipt.json`.
+Tester preview `25b8b12-pkg22d281e` passed payload and checksum verification.
+The installed helper and manifest match the candidate byte for byte. Both
+the launcher and helper passed strict signatures. All 35 current profile
+JSON files matched before launch, including the saved Edit page and OpenGate
+visibility. Transaction `10CE5345-EAA1-433B-882A-EC20D893FEB0` retained all
+66 entries, the recovery command and both verified `135aa52c` binaries.
+
+Resolve process 35103 loaded `25b8b120` and reported controls ready and
+workflow bridge at events 10–11. After Project Manager, the live log showed
+initial Cut and saved Edit at 269, managed Edit restoration at 316, Edit
+active at 347 and the managed Edit root mounted at 712. The paired restart
+fixture covers hidden Edit and the two page menus. Live footer artwork and
+the visibility of the brief Cut transition remain unverified.
+No push, merge or release.
+
 ## December 31 paired Edit startup repair
 
 The installed Speed Editor preview `135aa52c` was built from main before the
