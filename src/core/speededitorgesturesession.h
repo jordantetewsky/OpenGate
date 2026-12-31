@@ -14,7 +14,7 @@ public:
     using Bindings=SpeedEditorRuntimeBindings;
     using Binding=Bindings::Binding;
     struct Action {
-        enum Wheel {None,Open,Confirm};
+        enum Wheel {None,Open,Turn,Confirm};
         QString command;
         int steps=0;
         bool finish=false;
@@ -22,7 +22,13 @@ public:
         Wheel wheel=None;
         QString owner{};
     };
-    bool idle() const {return held.isEmpty() && pending.isEmpty() && mode=="dial";}
+    bool idle() const {return held.isEmpty() && pending.isEmpty() && (mode=="dial" || speedEditorNativeMode(mode));}
+    void setMode(const QString &key) {mode=key;}
+    QString dialMode() const {return mode;}
+    QStringList buttons() const {return held.keys();}
+    static bool colorWheel(const QString &command) {
+        return MarkerColorCommands::isSelector(command) || SpeedEditorDialCommands::clipColor(command);
+    }
     QList<Action> press(const Bindings &bindings,const QString &key,const QStringList &contexts,double now) {
         QList<Action> actions;
         if(held.contains(key))return actions;
@@ -33,7 +39,7 @@ public:
         }
         if(role==Bindings::Role::Mode) {
             held.insert(key,{});
-            mode=key;
+            mode=mode==key && !speedEditorNativeMode(key)?QString("dial"):key;
             return actions;
         }
         const auto modifiers=heldModifiers(bindings);
@@ -67,9 +73,8 @@ public:
         QList<Action> actions;
         if(!held.contains(key))return actions;
         const auto button=held.take(key);
-        if(mode==key)mode="dial";
-        if(button.markerWheel)actions.append({button.hold.commandId,0,false,{},Action::Confirm,key});
-        if(button.turned)actions.append({{},0,true});
+        if(button.wheelOpen)actions.append({button.hold.commandId,0,false,{},Action::Confirm,key});
+        if(button.turned)actions.append({button.lastMotion,0,true,{},Action::None,key});
         if(button.used) {
             taps.remove(key);
         } else if(button.deferred) {
@@ -87,9 +92,9 @@ public:
                continuous(button.hold))continue;
             button.used=true;
             taps.remove(it.key());
-            button.markerWheel=MarkerColorCommands::isSelector(button.hold.commandId);
-            if(button.markerWheel)actions.append({button.hold.commandId,0,false,{},Action::Open,it.key()});
-            else actions.append({button.hold.commandId});
+            button.wheelOpen=colorWheel(button.hold.commandId);
+            if(button.wheelOpen)actions.append({button.hold.commandId,0,false,{},Action::Open,it.key()});
+            else actions.append({button.hold.commandId,0,false,{},Action::None,it.key()});
         }
         for(const auto &key:pending.keys())
             if(taps[key].tick(now).action==KeyboardDoubleTap::Action::Single)emitSingle(actions,key);
@@ -97,29 +102,54 @@ public:
     }
     QList<Action> jog(const Bindings &bindings,int delta,const QStringList &contexts) {
         if(!delta)return {};
+        const auto modifiers=heldModifiers(bindings);
         for(auto it=held.begin();it!=held.end();++it) {
             auto &button=it.value();
-            const auto &specific=delta<0?button.left:button.right;
-            const auto &direction=specific.kind==Bindings::Kind::Native && continuous(button.hold)
-                                  ?button.hold:specific;
-            if(direction.kind!=Bindings::Kind::Command)continue;
-            button.used=button.turned=true;
-            taps.remove(it.key());
-            return {{direction.commandId,delta}};
+            if(!colorWheel(button.hold.commandId) || (button.used && !button.wheelOpen))continue;
+            QList<Action> actions;
+            if(!button.wheelOpen) {
+                button.used=button.wheelOpen=true;
+                taps.remove(it.key());
+                actions.append({button.hold.commandId,0,false,{},Action::Open,it.key()});
+            }
+            actions.append({button.hold.commandId,delta,false,{},Action::Turn,it.key()});
+            return actions;
         }
-        const auto modifiers=heldModifiers(bindings);
-        const auto direction=bindings.resolve(mode,delta<0?"left":"right",contexts,modifiers);
+        for(auto it=held.begin();it!=held.end();++it) {
+            auto &button=it.value();
+            if(bindings.role(it.key())!=Bindings::Role::Actions || (button.used && !button.turned))continue;
+            const auto specific=bindings.resolve(it.key(),delta<0?"hold_left":"hold_right",contexts,modifiers);
+            const auto hold=bindings.resolve(it.key(),"hold",contexts,modifiers);
+            const auto &direction=continuous(hold) && (specific.kind==Bindings::Kind::Native ||
+                specific.kind==Bindings::Kind::Unassigned || (!hold.modifier.isEmpty() && specific.modifier.isEmpty()))
+                                  ?hold:specific;
+            if(direction.kind!=Bindings::Kind::Command)continue;
+            if(button.turned && !compatible(button.lastMotion,direction.commandId))return {};
+            button.used=button.turned=true;
+            button.lastMotion=direction.commandId;
+            taps.remove(it.key());
+            return {{direction.commandId,delta,false,{},Action::None,it.key()}};
+        }
+        auto direction=bindings.resolve(mode,delta<0?"left":"right",contexts,modifiers);
+        if(mode!="dial" && direction.kind==Bindings::Kind::Native)
+            direction=bindings.resolve("dial",delta<0?"left":"right",contexts,modifiers);
         if(direction.kind!=Bindings::Kind::Command)return {};
-        if(!direction.modifier.isEmpty())held[direction.modifier].turned=true;
-        else if(held.contains(mode))held[mode].turned=true;
-        return {{direction.commandId,delta}};
+        const auto owner=direction.modifier.isEmpty()?mode:direction.modifier;
+        // A latched mode has no release edge to close an edit transaction.
+        if(SpeedEditorDialCommands::drag(direction.commandId) && direction.modifier.isEmpty())return {};
+        if(held.contains(owner) && !direction.modifier.isEmpty()) {
+            held[owner].turned=true;
+            held[owner].lastMotion=direction.commandId;
+        }
+        return {{direction.commandId,delta,false,{},Action::None,owner}};
     }
 private:
     struct Button {
         Binding single,hold,left,right;
         double started=0;
         bool used=false,deferred=false,turned=false;
-        bool markerWheel=false;
+        bool wheelOpen=false;
+        QString lastMotion;
     };
     static constexpr double holdTime=.25;
     QHash<QString,Button> held;
@@ -127,7 +157,11 @@ private:
     QHash<QString,Binding> pending;
     QString mode="dial";
     static bool continuous(const Binding &binding) {
-        return binding.commandId=="speed-editor.native.move" || binding.commandId==SpeedEditorDialCommands::zoomBoth;
+        return SpeedEditorDialCommands::edit(binding.commandId) || binding.commandId==SpeedEditorDialCommands::zoomBoth;
+    }
+    static bool compatible(const QString &before,const QString &after) {
+        return before==after || (SpeedEditorDialCommands::drag(before) && SpeedEditorDialCommands::drag(after)) ||
+            (SpeedEditorDialCommands::zoom(before) && SpeedEditorDialCommands::zoom(after));
     }
     static bool canHold(const Button &button) {
         return button.hold.kind==Bindings::Kind::Command || button.left.kind==Bindings::Kind::Command ||

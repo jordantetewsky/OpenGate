@@ -115,8 +115,12 @@ public:
                     }
                     auto description=scope.label+" · "+speedEditorControlName(key)+" · "+SpeedEditorProfile::gestureLabel(gesture);
                     if(!modifier.isEmpty())description+=" · while "+speedEditorControlName(modifier)+" held"+(active?"":" (inactive)");
+                    const bool pressOnly=key=="audio_only" || key=="video_only" || key=="ripl_del" || key=="stop_play";
+                    const bool available=!pressOnly || gesture=="press";
+                    if(!available)description+=" · This button only reports a single press.";
                     field->present(binding,labels(binding["command"].toString()),!modifier.isEmpty() || !scope.id.isEmpty(),
-                        inherited.isEmpty() || inherited["native"]==true?nativeName:title(inherited,labels),writable,description,nativeName);
+                        inherited.isEmpty() || inherited["native"]==true?nativeName:title(inherited,labels),writable && available,description,nativeName);
+                    field->setEnabled(available);
                     row->setToolTip(0,description);
                     if(rebuild) {
                         setItemWidget(row,1,field);

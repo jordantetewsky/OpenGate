@@ -3,6 +3,8 @@
 #include "speededitorinputlease.h"
 #include "speededitorphysicalkeys.h"
 #include "keyboardheldjogcapture.h"
+#include "speededitordialinput.h"
+#include "../../core/speededitormonitorfeed.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <execinfo.h>
 #include <algorithm>
@@ -17,26 +19,30 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool pressOnly=false;};
-    struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool pressOnly=false,mode=false;};
+    struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
     Admission acquire();
     static bool acceptsQueueEntry(std::uintptr_t slide,std::uintptr_t entry);
     void publish(std::vector<Mapping> mappings) {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
-        ++s.epoch;s.mappings.clear();s.ready.clear();
+        ++s.epoch;s.mappings.clear();s.ready.clear();s.observations.clear();s.modes.clear();
         if(s.claimed && !s.accepting)return;
         for(auto mapping:mappings) {
             const auto &inventory=speedEditorPhysicalKeys;
             const auto found=std::find_if(inventory.begin(),inventory.end(),[&](const auto &d){
                 return d.logicalKey==mapping.logicalKey && d.selector==mapping.selector;
             });
-            if(!mapping.token || found==inventory.end() || s.mappings.count(mapping.logicalKey)) {
+            const bool dial=mapping.selector==0 && (mapping.logicalKey==0 ||
+                (mapping.logicalKey>=28 && mapping.logicalKey<=30));
+            if(!mapping.token || (!dial && found==inventory.end()) || s.mappings.count(mapping.logicalKey)) {
                 reject(s,"invalid-physical-mapping");return;
             }
-            mapping.operation=found->operation;
-            mapping.pressOnly=found->pressOnly;
+            if(!dial) {
+                mapping.operation=found->operation;
+                mapping.pressOnly=found->pressOnly;
+            }
             s.mappings.emplace(mapping.logicalKey,mapping);
         }
         s.reason=s.mappings.empty()?"native-pass-through":"saved-mappings-published";
@@ -46,7 +52,7 @@ public:
     std::vector<Request> takeReady() {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         std::vector<Request> result;
-        if(!s.accepting || *s.failure || s.ready.empty())return result;
+        if(!s.accepting || *s.failure || (s.ready.empty() && s.observations.empty()))return result;
         // A timer can run in a nested native modal loop. In that case the native
         // consumer's global lock still surrounds this callback: defer execution.
         void *frames[128];const auto count=backtrace(frames,128);
@@ -55,6 +61,8 @@ public:
             const auto pc=reinterpret_cast<std::uintptr_t>(frames[i]);
             if(pc>=s.slide+0x102d06018ULL && pc<s.slide+0x102d12a00ULL)return result;
         }
+        if(SpeedEditorMonitorFeed::observed())result.swap(s.observations);
+        s.observations.clear();
         auto it=s.ready.begin();
         while(it!=s.ready.end()) {
             if(it->request.epoch!=s.epoch)it=s.ready.erase(it);
@@ -71,13 +79,15 @@ public:
         if(!pending() && s.claimed)return true; // A second rejected adapter owns no process state.
         s.accepting=false;s.mappings.clear();s.ready.clear();++s.epoch;
         if(!s.down.empty() || tagCount(s)) {s.reason="owned-input-draining";return false;}
+        const auto dial=dialLease.release();
         const auto pop=dequeueLease.release(),push=enqueueLease.release();
         const auto d0=deletingLease.release(),d1=destructorLease.release();
-        if(!pop.ok() || !push.ok() || !d0.ok() || !d1.ok()) {s.reason="pointer-restoration-pending";return false;}
+        if(!dial.ok() || !pop.ok() || !push.ok() || !d0.ok() || !d1.ok()) {s.reason="pointer-restoration-pending";return false;}
         s.reason="native-slots-restored";return true;
     }
     bool pending() const {
-        return enqueueLease.hasLease() || dequeueLease.hasLease() || destructorLease.hasLease() || deletingLease.hasLease() ||
+        return dialLease.hasLease() || dialLease.needsProtectionRepair() ||
+            enqueueLease.hasLease() || dequeueLease.hasLease() || destructorLease.hasLease() || deletingLease.hasLease() ||
             enqueueLease.needsProtectionRepair() || dequeueLease.needsProtectionRepair() ||
             destructorLease.needsProtectionRepair() || deletingLease.needsProtectionRepair();
     }
@@ -89,6 +99,7 @@ public:
     }
     // Entry points are public only for the fixed C ABI thunks below.
     static void enqueue(const MacSpeedEditorEvents::Frame &frame) noexcept;
+    static void dial(void *payload) noexcept;
     static void dequeue(void *receiver,int *selector,int *value,std::uintptr_t caller) noexcept;
     static void destroy(void *receiver,bool deleting) noexcept;
 private:
@@ -97,6 +108,7 @@ private:
         Request request;std::uintptr_t receiver=0;std::atomic<bool> sourceComplete{false};bool queued=false;
         int operation=0;
         bool pressOnly=false;
+        SpeedEditorDialInput motion;
     };
     struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
     struct Tag {
@@ -110,37 +122,78 @@ private:
     struct State {
         std::recursive_mutex mutex;
         std::uintptr_t slide=0,originalEnqueue=0,originalDequeue=0;
+        void (*originalDial)(void *)=nullptr;
         std::uintptr_t (*managerAddress)()=nullptr;
         bool accepting=false,claimed=false;
         std::uint64_t epoch=0;
         const char *reason="not-acquired";
         const char *failure="";
         std::map<int,Mapping> mappings;
+        std::map<std::uintptr_t,std::pair<int,int>> modes;
         std::map<Node,std::shared_ptr<Sequence>> down;
         std::array<TaggedNode,capacity> tags;
         std::vector<Ready> ready;
+        std::vector<Request> observations;
         State() {ready.reserve(capacity);}
     };
     static State &state() {static auto *value=new State;return *value;}
-    NativePointerLease enqueueLease,dequeueLease,destructorLease,deletingLease;
+    NativePointerLease enqueueLease,dequeueLease,destructorLease,deletingLease,dialLease;
     template<class T> static bool read(std::uintptr_t address,T &value) {
         return MacNativeImageVerification::copyMemory(address,&value,sizeof(value));
     }
     static double now() {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
-    static void queue(State &s,const std::shared_ptr<Sequence> &sequence,int value,double time,int steps=0) {
+    static void queue(State &s,const std::shared_ptr<Sequence> &sequence,int value,double time,int steps=0,int mode=0) {
         if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
         auto request=sequence->request;
         request.value=value;
         request.time=time;
         request.steps=steps;
-        if(value==1) {
-            const auto first=std::find_if(s.ready.begin(),s.ready.end(),[&](const auto &event){
-                return event.sequence==sequence;
-            });
-            s.ready.insert(first,{sequence,request});
-        } else s.ready.push_back({sequence,request});
+        request.mode=mode;
+        // Button edges are confirmed by dequeue after dial callbacks can
+        // already have run. Preserve the original physical edge order.
+        const auto first=std::upper_bound(s.ready.begin(),s.ready.end(),time,
+            [](double stamp,const Ready &event){return stamp<event.request.time;});
+        s.ready.insert(first,{sequence,request});
+    }
+    static std::shared_ptr<Sequence> heldDial(State &s,std::uintptr_t device,int direction) {
+        for(const auto &held:s.down) {
+            const auto &sequence=held.second;
+            if(held.first.first!=device || sequence->operation || sequence->request.epoch!=s.epoch)continue;
+            const auto mapping=s.mappings.find(sequence->request.logicalKey);
+            if(mapping!=s.mappings.end() && (direction<0?mapping->second.left:mapping->second.right))
+                return sequence;
+        }
+        return {};
+    }
+    static void observeNative(State &s,std::uintptr_t device,int key,int value,int steps,int mode) {
+        if(!SpeedEditorMonitorFeed::observed() || s.observations.size()>=64)return;
+        s.observations.push_back({0,key,device,s.epoch,value,now(),steps,mode});
+    }
+    static bool routeDial(State &s,std::uintptr_t device,int mode,int steps) {
+        if(!steps || mode<1 || mode>3)return false;
+        if(auto sequence=heldDial(s,device,steps)) {
+            sequence->motion.delivered();
+            queue(s,sequence,2,now(),steps,mode);
+            return true;
+        }
+        if(std::any_of(s.down.begin(),s.down.end(),[device](const auto &entry){return entry.first.first==device;}))return false;
+        int key=mode==1?29:mode==2?28:30;
+        const auto selected=s.modes.find(device);
+        if(selected!=s.modes.end()) {
+            if(selected->second.second==mode)key=selected->second.first;
+            else s.modes.erase(selected);
+        }
+        auto mapping=s.mappings.find(key);
+        if(mapping==s.mappings.end())mapping=s.mappings.find(0);
+        if(mapping==s.mappings.end() || !(steps<0?mapping->second.left:mapping->second.right))return false;
+        auto sequence=std::make_shared<Sequence>();
+        sequence->request={mapping->second.token,mapping->first,device,s.epoch};
+        sequence->queued=true;
+        sequence->sourceComplete.store(true,std::memory_order_release);
+        queue(s,sequence,2,now(),steps,mode);
+        return true;
     }
     static void reject(State &s,const char *reason) {
         s.accepting=false;s.reason=reason;s.failure=reason;s.mappings.clear();
@@ -237,6 +290,9 @@ extern "C" __attribute__((naked,used,noinline)) inline void OpenGateSpeedEditorR
         "ldp x27, x28, [sp, #96]\n" "ldp x29, x30, [sp, #112]\n"
         "add sp, sp, #128\n" "ret\n");
 }
+extern "C" inline void OpenGateSpeedEditorRoutingDial(void *payload) {
+    Unbound::SpeedEditorNativeRouting::dial(payload);
+}
 extern "C" __attribute__((used,noinline)) inline void OpenGateSpeedEditorRoutingDestroy(void *receiver) {
     Unbound::SpeedEditorNativeRouting::destroy(receiver,false);
 }
@@ -284,6 +340,10 @@ inline SpeedEditorNativeRouting::Admission SpeedEditorNativeRouting::acquire() {
     const auto pop=dequeueLease.acquire(s.slide+0x11d328228ULL,s.originalDequeue,
         reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingDequeue));
     if(!pop.ok()) {release();return {false,"dequeue-slot-unavailable"};}
+    s.originalDial=reinterpret_cast<void (*)(void *)>(image.slide+0x1009b956cULL);
+    const auto dial=dialLease.acquire(image.slide+0x11d2e9738ULL,image.slide+0x1009b956cULL,
+        reinterpret_cast<std::uintptr_t>(&OpenGateSpeedEditorRoutingDial));
+    if(!dial.ok()) {release();return {false,"dial-slot-unavailable"};}
     s.claimed=true;s.accepting=true;s.reason="native-routing-acquired";return {true,s.reason};
 #else
     return {};
@@ -301,6 +361,38 @@ inline void SpeedEditorNativeRouting::destroy(void *receiver,bool deleting) noex
     try {reinterpret_cast<void (*)(void *)>(original)(receiver);}
     catch(...) {std::lock_guard<std::recursive_mutex> lock(s.mutex);reject(s,"native-destructor-exception");}
 }
+inline void SpeedEditorNativeRouting::dial(void *payload) noexcept {
+    auto &s=state();
+    const auto address=reinterpret_cast<std::uintptr_t>(payload);
+    std::uintptr_t device=0,vptr=0;
+    double turns=0;
+    int mode=0,operation=0;
+    std::shared_ptr<Sequence> owner;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s.mutex);
+        if(s.accepting && !s.down.empty() && read(address,vptr) && vptr==s.slide+0x11d2e9708ULL &&
+           read(address+8,turns) && turns && read(address+0x18,device) && speedEditorDevice(s,device) &&
+           read(device+0x90,mode) && (mode==1 || mode==3) && read(device+0xa0,operation) && !operation)
+            owner=heldDial(s,device,turns<0?-1:1);
+    }
+    auto &scope=SpeedEditorDialInput::scope();
+    const auto previous=scope;
+    scope={device,false};
+    try {
+        s.originalDial(payload);
+        if(owner && !scope.delivered) {
+            std::lock_guard<std::recursive_mutex> lock(s.mutex);
+            if(s.accepting && owner->request.epoch==s.epoch && heldDial(s,device,turns<0?-1:1)==owner) {
+                const int steps=owner->motion.fallback(turns);
+                if(steps)queue(s,owner,2,now(),steps,mode);
+            }
+        }
+    } catch(...) {
+        std::lock_guard<std::recursive_mutex> lock(s.mutex);
+        reject(s,"native-dial-exception");
+    }
+    scope=previous;
+}
 inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame &frame) noexcept {
     auto &s=state();
     bool forwarded=false,newDown=false,tagged=false;
@@ -311,6 +403,15 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const auto value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
         const bool clearsQueue=selector==0x70010000 && (std::uint32_t(value)&0x70010200U)==0x70010200U;
         const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
+        if(origin==MacSpeedEditorEvents::Origin::Mode && selector==605) {
+            s.modes.erase(frame.preserved[0]);
+            // The native mode request carries zero in the queue payload.
+            // Its caller retains the requested mode in w20 until it commits.
+            const int requested=int(frame.preserved[1]);
+            if(s.accepting && SpeedEditorMonitorFeed::observed() && requested>=1 && requested<=3 &&
+               speedEditorDevice(s,frame.preserved[0]))
+                observeNative(s,frame.preserved[0],requested==1?29:requested==2?28:30,2,0,requested);
+        }
         const bool beginOperation=frame.link==s.slide+0x1009b3e28ULL;
         const bool endOperation=frame.link==s.slide+0x1009b0ee0ULL && selector==306;
         const bool trackedSelector=beginOperation || endOperation || origin==MacSpeedEditorEvents::Origin::Press ||
@@ -328,18 +429,16 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 return;
             }
         }
-        if(s.accepting && selector==557 && coalesce==1 && MacSpeedEditorEvents::origin(frame.link,s.slide)==MacSpeedEditorEvents::Origin::Dial) {
+        if(s.accepting && ((selector==557 && coalesce==1 && origin==MacSpeedEditorEvents::Origin::Dial) ||
+                           (selector==598 && coalesce==0 && origin==MacSpeedEditorEvents::Origin::Shuttle))) {
             const auto device=frame.preserved[2];int mode=0;
-            if(speedEditorDevice(s,device) && read(device+0x90,mode) && mode==1) {
-                if(KeyboardHeldJogCapture::offer(value))return;
-                for(const auto &held:s.down) {
-                    if(held.first.first!=device || held.second->request.epoch!=s.epoch)continue;
-                    const auto mapping=s.mappings.find(held.second->request.logicalKey);
-                    if(mapping==s.mappings.end() || !value ||
-                       !(value<0?mapping->second.left:mapping->second.right))continue;
-                    queue(s,held.second,2,now(),value);
-                    return;
-                }
+            if(speedEditorDevice(s,device) && read(device+0x90,mode) &&
+               (selector==598?mode==2:mode==1 || mode==3)) {
+                auto &scope=SpeedEditorDialInput::scope();
+                if(scope.device==device)scope.delivered=true;
+                if(mode!=2 && KeyboardHeldJogCapture::offer(value))return;
+                if(routeDial(s,device,mode,value))return;
+                observeNative(s,device,mode==1?29:mode==2?28:30,2,value,mode);
             }
         }
         if(!trackedSelector && !clearsQueue && !(coalesce && tagCount(s))) {
@@ -395,6 +494,11 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 }
             }
         }
+        if(!sequence && s.accepting && SpeedEditorMonitorFeed::observed() && (press || release) &&
+           valid && speedEditorDevice(s,device)) {
+            int mode=0;
+            if(read(device+0x90,mode))observeNative(s,device,key,press?1:0,0,mode);
+        }
         if(!sequence && !tagCount(s)) {
             forwarded=true;
             reinterpret_cast<void (*)(void *,int,int,int)>(s.originalEnqueue)(reinterpret_cast<void *>(receiver),selector,value,coalesce);
@@ -430,6 +534,15 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
             } else if(sequence)reject(s,"native-queue-node-unreadable");
         }
         if(newDown && !tagged)s.down.erase(physical);
+        if(newDown && tagged && s.accepting) {
+            const auto mapping=s.mappings.find(key);
+            if(mapping!=s.mappings.end() && mapping->second.mode) {
+                const auto previous=s.modes.find(device);
+                int mode=0;
+                if(previous!=s.modes.end() && previous->second.first==key)s.modes.erase(previous);
+                else if(read(device+0x90,mode) && mode>=1 && mode<=3)s.modes[device]={key,mode};
+            }
+        }
     } catch(...) {
         // Original native queue allocation failure cannot safely cross the naked
         // capture thunk; disable admission without invoking any command.

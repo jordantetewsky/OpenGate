@@ -41,11 +41,15 @@ struct SpeedEditorAssignmentPreview {
             }
             if(gestures.isEmpty())summary.clear();
             const auto hold=gestures["hold"].toObject()["command"].toString();
-            if(behavior=="actions" && SpeedEditorDialCommands::zoom(hold) &&
-               (primary=="Unassigned" || primary=="Disabled")) {
+            if(behavior=="actions" && !hold.isEmpty() &&
+               (primary.isEmpty() || primary=="Unassigned" || primary=="Disabled")) {
                 primary=lookup(hold);
                 if(primary.isEmpty())primary=hold;
-                if(secondary=="Unassigned" || secondary=="Disabled")secondary="Hold + dial";
+                if(secondary.isEmpty() || secondary=="Unassigned" || secondary=="Disabled")
+                    secondary=SpeedEditorDialCommands::contains(hold) || SpeedEditorDialCommands::clipColor(hold) ||
+                        hold.contains("Marker Color")?"Hold + dial":"Hold";
+            } else if(behavior=="actions" && !hold.isEmpty() && (secondary=="Unassigned" || secondary=="Disabled")) {
+                secondary=lookup(hold);
             }
             const auto modifiers=control["modifiers"].toObject();
             for(auto modifier=modifiers.begin();modifier!=modifiers.end();++modifier) {

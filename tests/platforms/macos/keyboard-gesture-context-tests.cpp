@@ -32,6 +32,10 @@ int main(int argc,char **argv) {
     ClipCanvas timelineCanvas(&timeline);timelineCanvas.setGeometry(timeline.rect());timelineCanvas.setFocusPolicy(Qt::StrongFocus);
     Unbound::KeyboardDoubleTapProfiles doubles(directory.filePath("doubles.json"));
     Unbound::KeyboardHeldEditProfiles holds(directory.filePath("holds.json"));
+    using HeldOperation=Unbound::KeyboardHeldEditSession::Operation;
+    assert(holds.assignHold("Editing",QKeySequence(Qt::Key_Z),HeldOperation::Zoom).isEmpty());
+    assert(Unbound::KeyboardHeldEditProfiles(directory.filePath("holds.json")).binding(
+        "Editing",QKeySequence(Qt::Key_Z)).operation==HeldOperation::Zoom);
     assert(doubles.assign("Editing",QKeySequence(Qt::Key_E),"clipToggleClipEnabled","Enable / Disable Clip").isEmpty());
     assert(doubles.assign("Editing",QKeySequence(Qt::Key_R),"undo","Undo").isEmpty());
     Unbound::KeyboardChordProfiles chords(directory.filePath("chords.json"));
@@ -58,6 +62,15 @@ int main(int argc,char **argv) {
     timelineCanvas.setFocus();app.processEvents();
     assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(timelineCanvas.typed.isEmpty());
     const auto keyEdge=[](QWidget *target,QEvent::Type type,int key,const QString &text){QKeyEvent event(type,key,Qt::NoModifier,text);QApplication::sendEvent(target,&event);};
+    QList<int> zoomSteps;
+    adapter.zoom=[&](int steps,bool finish) {
+        if(finish)zoomSteps.append(steps);
+        return QString{};
+    };
+    keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_Z,"z");
+    assert(adapter.active() && Unbound::KeyboardHeldJogCapture::offer(-3));
+    keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_Z,"z");
+    assert(!adapter.active() && zoomSteps==QList<int>{-3} && !Unbound::KeyboardHeldJogCapture::offer(1));
     keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_I,"i");keyEdge(&timelineCanvas,QEvent::KeyPress,Qt::Key_O,"o");keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_I,"i");keyEdge(&timelineCanvas,QEvent::KeyRelease,Qt::Key_O,"o");assert(timelineCanvas.typed.isEmpty());
     assert(tap(&timelineCanvas,Qt::Key_I,"i"));assert(timelineCanvas.typed=="i");timelineCanvas.typed.clear();
     clips.setFocus();app.processEvents();assert(!tap(&clips,Qt::Key_I,"i"));assert(!tap(&clips,Qt::Key_O,"o"));assert(clips.typed=="eeio");clips.typed="ee";

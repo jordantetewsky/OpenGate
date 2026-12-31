@@ -35,9 +35,11 @@ public:
             const auto reject=[&](QString code,QString text,QString gesture={}) {
                 entry.issues.append({std::move(code),std::move(text),std::move(gesture)});
             };
+            const bool modeKey=speedEditorNativeMode(key) || key=="dial";
             if(!verifiedEligibleControlIds.contains(key))reject("physical-control-unverified",
                 "Physical remapping has not been verified for this button.");
             const auto role=bindings.role(key);
+            if(modeKey && role!=Bindings::Role::Mode)reject("mode-only","This control selects a native dial mode.");
             if(pressOnly.contains(key) && role!=Bindings::Role::Actions)
                 reject("single-press-only","This button provides only a single press.");
             if(role==Bindings::Role::Actions) {
@@ -55,6 +57,13 @@ public:
                                                     ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});
                 if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
                     reject("zoom-needs-hold","Assign Timeline Zoom to Hold.",ref.gesture);
+                else if(SpeedEditorDialCommands::edit(ref.command) && ref.gesture!="hold")
+                    reject("edit-needs-hold","Assign this edit to Hold.",ref.gesture);
+                else if(SpeedEditorDialCommands::drag(ref.command) && ref.command!=SpeedEditorDialCommands::move &&
+                        ref.gesture!="hold_left" && ref.gesture!="hold_right" && ref.gesture!="left" && ref.gesture!="right")
+                    reject("drag-needs-direction","Assign this drag to a dial direction.",ref.gesture);
+                else if(role==Bindings::Role::Mode && ref.modifier.isEmpty() && SpeedEditorDialCommands::drag(ref.command))
+                    reject("drag-needs-release","Assign a drag to a held button or modifier.",ref.gesture);
                 else if(!binding.commandContext.isEmpty())
                     reject("native-command-context-unsupported","This native command requires a separate panel dispatcher.",ref.gesture);
                 else if(!binding.commandSupported)

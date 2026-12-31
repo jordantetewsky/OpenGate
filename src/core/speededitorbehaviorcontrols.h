@@ -42,7 +42,7 @@ public:
         key=id;controls=values;writable=canWrite;updating=true;
         active->setText(key.isEmpty()?"Select a button or the dial.":speedEditorControlName(key));
         const auto type=controls[key].toObject()["behavior"].toString(SpeedEditorProfile::defaultBehavior(key));
-        choice->setCurrentIndex(choice->findData(type));choice->setEnabled(!key.isEmpty() && key!="dial" && healthy);
+        choice->setCurrentIndex(choice->findData(type));choice->setEnabled(!key.isEmpty() && key!="dial" && !speedEditorNativeMode(key) && healthy);
         updating=false;updateHelp();
     }
     bool confirmReset() {return confirmModifierRemoval();}
@@ -56,9 +56,10 @@ private:
         QString text;
         if(!key.isEmpty() && behavior()=="modifier")text="Like Shift or Control, hold "+speedEditorControlName(key)+
             " to access alternate functions on other Speed Editor buttons or the wheel. Release it to return to normal functions. This role applies across this Speed Editor profile; alternate assignments can differ by panel.";
+        else if(speedEditorNativeMode(key))text="Press to select this dial mode. It stays active until you select another mode. Hold a mapped button to temporarily use its dial actions.";
         else if(!key.isEmpty() && behavior()=="mode")text=key=="dial" ?
             "Choose what turning the dial left or right does. Hold a modifier for its alternate assignments." :
-            "Hold this button while turning the dial. Release it to return to the regular dial. Assignments can differ by panel.";
+            "Press to select this dial mode. Press again to return to the regular dial. Assignments can differ by panel.";
         else if(!key.isEmpty())text="Select a panel and gesture. Click its assignment to reveal the command, then choose another to replace it. Native restores Resolve’s behavior; Disabled prevents that gesture.";
         help->setText(text);
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "keyboardheldeditsession.h"
+#include "speededitordialcommands.h"
 #include "atomicjsonfile.h"
 #include "settingsprofile.h"
 #include <QKeySequence>
@@ -29,11 +30,12 @@ public:
         presets=data;
     }
     static QString commandForOperation(int operation) {
+        if(operation==int(KeyboardHeldEditSession::Operation::Zoom))return SpeedEditorDialCommands::zoomBoth;
         const QStringList ids{QString(),"speed-editor.native.roll","speed-editor.native.trim-in","speed-editor.native.trim-out","speed-editor.native.audio-level","speed-editor.native.move","speed-editor.native.slip-source","speed-editor.native.slip-destination","speed-editor.native.transition-duration","speed-editor.native.slide"};
         return ids.value(operation);
     }
     static int operationForCommand(const QString &id) {
-        for(int operation=1;operation<=int(KeyboardHeldEditSession::Operation::Slide);++operation)
+        for(int operation=1;operation<=int(KeyboardHeldEditSession::Operation::Zoom);++operation)
             if(commandForOperation(operation)==id)return operation;
         return 0;
     }
@@ -89,7 +91,7 @@ private:
     }
     static bool validHold(const QJsonObject &hold) {
         const auto operation=hold["operation"].toInt();
-        if(hold.size()!=2 || operation<1 || operation>int(KeyboardHeldEditSession::Operation::Slide) || !hold["chords"].isObject())return false;
+        if(hold.size()!=2 || operation<1 || operation>int(KeyboardHeldEditSession::Operation::Zoom) || !hold["chords"].isObject())return false;
         const auto chords=hold["chords"].toObject();
         for(auto it=chords.begin();it!=chords.end();++it)if(!validKey(it.key()) || !validCommand(it.value().toObject()))return false;
         return true;

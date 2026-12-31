@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "trackpadmonitorfeed.h"
+#include "speededitormonitorview.h"
+#include <QComboBox>
 #include "gesturespeedcontrols.h"
 #include "trackpadgestureart.h"
 #include "clipcolorarc.h"
@@ -19,6 +21,12 @@ namespace Unbound {
 class TrackpadGestureMonitor : public QWidget {
 public:
     explicit TrackpadGestureMonitor(QWidget *parent):QWidget(parent) {
+        device=new QComboBox(this);
+        device->setObjectName("openGateMonitorDevice");
+        device->addItems({tr("Auto"),tr("Trackpad"),tr("Speed Editor")});
+        connect(device,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int index){
+            selectDevice(index==2 || (index==0 && lastWasEditor));
+        });
         speeds=new GestureSpeedControls(this);
         setMinimumSize(270,210);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);sticky=new QCheckBox(tr("Keep last mapped tool visible"),this);sticky->setChecked(true);connect(sticky,&QCheckBox::toggled,this,[this]{update();});redraw.setSingleShot(true);redraw.setInterval(33);
         connect(&redraw,&QTimer::timeout,this,[this]{
@@ -32,12 +40,25 @@ public:
     }
     QSize sizeHint() const override {return QSize(320,250);}
     ~TrackpadGestureMonitor() override {
-        if(subscribed) { TrackpadMonitorFeed::subscribe({}); ClipColorArc::observe({}); }
+        if(subscribed) { TrackpadMonitorFeed::subscribe({}); SpeedEditorMonitorFeed::subscribe({}); ClipColorArc::observe({}); }
     }
 protected:
     void showEvent(QShowEvent *) override {
+        selectDevice(device->currentIndex()==2 || (device->currentIndex()==0 && lastWasEditor));
+        SpeedEditorMonitorFeed::subscribe([this](const auto &event){
+            lastWasEditor=true;
+            if(device->currentIndex()==1)return;
+            selectDevice(true);
+            editor->receive(event);
+            speeds->highlight(!event.steps?GestureSpeed::Action::None:
+                SpeedEditorDialCommands::drag(event.command)?GestureSpeed::Action::Drag:
+                SpeedEditorDialCommands::edit(event.command)?GestureSpeed::Action::Jog:GestureSpeed::Action::None);
+        },[this]{
+            if(editor && editor->isVisible())editor->refresh();
+        });
         ClipColorArc::observe([this](const ClipColorArc::Frame &next) {
             arc = next;
+            if(editor && editor->isVisible())editor->color(arc);
             if (!arc.active && arc.index < 0 && colorAction(frame.action))
                 frame.action.clear();
             update();
@@ -47,6 +68,11 @@ protected:
             display->subscribe(this,[this](bool){if (isVisible() && arc.index >= 0) update();});
         }
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
+            if(next.fingers || next.coasting || next.delta) {
+                lastWasEditor=false;
+                if(!device->currentIndex())selectDevice(false);
+            }
+            if(editor && editor->isVisible())return;
             if(!next.failure.isEmpty())lastFailure=next.failure;
             else if(next.fingers>=3)lastFailure.clear();
             if(!next.bindingSource.isEmpty())lastSource=next.bindingSource;
@@ -83,9 +109,13 @@ protected:
         update();
     }
     void hideEvent(QHideEvent *) override {
+        SpeedEditorMonitorFeed::subscribe({});
+        if(editor)editor->clear();
         if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};speeds->highlight(GestureSpeed::Action::None);
     }
     void resizeEvent(QResizeEvent *event) override {
+        device->setGeometry(width()-126,3,116,24);
+        if(editor)editor->setGeometry(10,32,width()-20,height()-132);
         sticky->setGeometry(10,height()-25,width()-20,22);
         speeds->setGeometry(10,height()-94,width()-20,64);
         QWidget::resizeEvent(event);
@@ -93,14 +123,19 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.fillRect(rect(),palette().color(QPalette::Window));
         const auto fg=palette().color(QPalette::WindowText);
+        if(editor && editor->isVisible()) {
+            p.setPen(fg);
+            p.drawText(QRect(10,4,width()-142,23),Qt::AlignVCenter,tr("Speed Editor"));
+            return;
+        }
         const QRectF canvas(10,30,std::max(1,width()-20),std::max(1,height()-155));
         p.setPen(QPen(QColor(105,115,126),1));p.setBrush(QColor(19,23,27));p.drawRoundedRect(canvas,5,5);
         if (arc.active || (arc.index >= 0 && sticky->isChecked())) {
             ClipColorArc::draw(p, canvas.adjusted(4,4,-4,-4), arc, arcPaint);
             p.setPen(fg);
             const bool marker=!arc.swatches[arc.index].markerColor.isEmpty();
-            p.drawText(QRect(10,4,width()-20,23), Qt::AlignVCenter,
-                       marker?tr("Marker Color Selector"):tr("Clip Color Selector"));
+            p.drawText(QRect(10,4,width()-142,23), Qt::AlignVCenter,
+                       p.fontMetrics().elidedText(marker?tr("Marker Color Selector"):tr("Clip Color Selector"),Qt::ElideRight,width()-142));
             p.drawText(QRect(10,height()-117,width()-20,20), Qt::AlignVCenter,
                 arc.active ? tr("Right-click to cancel") : arc.swatches[arc.index].paint.name);
             return;
@@ -124,7 +159,9 @@ protected:
             TrackpadGestureArt::draw(p,artwork,action,animation.isValid() || animationPhase>0?animationPhase:angle,false,clickPulse);
         }
         if(active && frame.fingers)TrackpadGestureArt::drawTouches(p,surface,trails,frame.pointCount);
-        p.setPen(fg);p.drawText(QRect(10,4,width()-20,23),Qt::AlignLeft|Qt::AlignVCenter,frame.coasting?tr("Jog wheel · Flick"):active?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture.isEmpty()?tr("Recognizing gesture"):frame.gesture):tr("Waiting for gesture"));
+        p.setPen(fg);
+        const auto title=frame.coasting?tr("Jog wheel · Flick"):active?tr("%1-finger · %2").arg(frame.fingers).arg(frame.gesture.isEmpty()?tr("Recognizing gesture"):frame.gesture):tr("Waiting for gesture");
+        p.drawText(QRect(10,4,width()-142,23),Qt::AlignLeft|Qt::AlignVCenter,p.fontMetrics().elidedText(title,Qt::ElideRight,width()-142));
         const auto source=active?frame.bindingSource:sticky->isChecked()?lastSource:QString{};
         const auto failure=active?frame.failure:sticky->isChecked()?lastFailure:QString{};
         if(!failure.isEmpty()) {
@@ -145,6 +182,27 @@ protected:
     }
 private:
     GestureSpeedControls *speeds;
+    QComboBox *device;
+    SpeedEditorMonitorView *editor=nullptr;
+    bool lastWasEditor=false;
+    void selectDevice(bool speedEditor) {
+        if(!isVisible())return;
+        if(speedEditor && !editor) {
+            editor=new SpeedEditorMonitorView(this);
+            editor->setGeometry(10,32,width()-20,height()-132);
+            editor->hide();
+        }
+        if(editor && editor->isHidden()==speedEditor) {
+            editor->setVisible(speedEditor);
+            if(speedEditor) {
+                editor->refresh();
+                editor->color(arc);
+            }
+            else editor->clear();
+        }
+        sticky->setVisible(!speedEditor);
+        update();
+    }
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;
     QString lastSource,lastFailure;
     static bool colorAction(const QString &action) {

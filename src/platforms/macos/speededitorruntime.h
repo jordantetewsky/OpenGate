@@ -19,6 +19,12 @@ public:
         for(const auto &control:speedEditorPhysicalKeys)
             port.controls.append({QString::fromLatin1(control.key),control.logicalKey,control.selector,
                                   !control.operation && !control.pressOnly,control.pressOnly});
+        // Mode selection remains native. Only the verified dial payload
+        // for the selected mode enters an assigned direction.
+        port.controls.append({"dial",0,0,false});
+        port.controls.append({"shtl",28,0,false});
+        port.controls.append({"jog",29,0,false});
+        port.controls.append({"scrl",30,0,false});
         port.acquire=[this] {
             const auto result=routing.acquire();
             return result.ok?QString():QString::fromLatin1(result.reason);
@@ -26,13 +32,17 @@ public:
         port.publish=[this](const QList<SpeedEditorCommandRuntime::Mapping> &mappings) {
             std::vector<SpeedEditorNativeRouting::Mapping> native;
             native.reserve(std::size_t(mappings.size()));
-            for(const auto &mapping:mappings)native.push_back({mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right});
+            for(const auto &mapping:mappings) {
+                SpeedEditorNativeRouting::Mapping item{mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right};
+                item.mode=mapping.mode;
+                native.push_back(item);
+            }
             routing.publish(std::move(native));
         };
         port.takeReady=[this] {
             QList<SpeedEditorCommandRuntime::Request> requests;
             for(const auto &request:routing.takeReady())
-                requests.append({request.token,request.logicalKey,quintptr(request.device),request.epoch,request.value,request.time,request.steps});
+                requests.append({request.token,request.logicalKey,quintptr(request.device),request.epoch,request.value,request.time,request.steps,request.mode});
             return requests;
         };
         port.release=[this] {return routing.release();};
@@ -41,13 +51,14 @@ public:
         port.inspect=[this](const NativeCommandIdentity::Command &command) {return dispatch.inspect(command);};
         port.execute=[this](const NativeCommandIdentity::Command &command) {return dispatch.execute(command);};
         port.nativeTap=MacSpeedEditorKeyboardDelivery::nativeTap;
-        port.openMarker=[this] {
-            return openMarker?openMarker():std::function<void(bool)>{};
+        port.openColor=[this](const QString &id) {
+            return openColor?openColor(id):SpeedEditorCommandRuntime::ColorWheel{};
         };
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
+        port.switchable=[this](bool value){clipMotion.setSwitchable(value);};
         port.motion=[this](const QString &id,int steps,bool finish) {
-            if(finish)zoomTarget=nullptr;
-            if(SpeedEditorDialCommands::zoom(id))return zoom(id,steps);
+            if(SpeedEditorDialCommands::zoom(id))return zoom(id,steps,finish);
+            if(finish && id.isEmpty())zoom({},0,true);
             return clipMotion.apply(id,steps,finish);
         };
         port.contexts=[this] {
@@ -74,8 +85,11 @@ public:
         delete runtime;runtime=nullptr;
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
+    QString keyboardZoom(int steps,bool finish) {
+        return zoom(SpeedEditorDialCommands::zoomBoth,steps,finish);
+    }
     QString prepareKeyboardJog() {const auto result=routing.acquire();return result.ok?QString():QString::fromLatin1(result.reason);}
-    std::function<std::function<void(bool)>()> openMarker;
+    std::function<SpeedEditorCommandRuntime::ColorWheel(const QString &)> openColor;
 protected:
     bool eventFilter(QObject *object,QEvent *event) override {
         if(!runtime->needsRefresh())return false;
@@ -88,7 +102,16 @@ protected:
     }
 private:
     QPointer<QWidget> zoomTarget;
-    QString zoom(const QString &id,int steps) {
+    double zoomRemainder=0;
+    QString zoom(const QString &id,int steps,bool finish) {
+        const auto error=steps?zoomMotion(id,steps):QString{};
+        if(finish) {
+            zoomTarget=nullptr;
+            zoomRemainder=0;
+        }
+        return error;
+    }
+    QString zoomMotion(const QString &id,int steps) {
         if(context.page()!="edit")return "Open the Edit timeline to zoom.";
         if(!zoomTarget) {
             QWidget *candidate=nullptr;
@@ -102,11 +125,16 @@ private:
             zoomTarget=candidate;
         }
         if(!zoomTarget || !zoomTarget->isVisible())return "Focus the timeline to zoom.";
-        const int magnitude=qAbs(qBound(-30,steps,30));
         const bool inward=id==SpeedEditorDialCommands::zoomIn ||
                           (id==SpeedEditorDialCommands::zoomBoth && steps>0);
         const auto center=zoomTarget->mapToGlobal(zoomTarget->rect().center());
-        NativeTimelineZoom::deliver(*zoomTarget,center,(inward?1:-1)*magnitude*4);
+        const auto anchor=zoomTarget->rect().contains(zoomTarget->mapFromGlobal(QCursor::pos()))?QCursor::pos():center;
+        const double amount=double(qAbs(qBound(-256,steps,256)))*(inward?1.:-1.);
+        if(zoomRemainder*amount<0)zoomRemainder=0;
+        zoomRemainder+=amount*(300./96.);
+        const int pixels=int(zoomRemainder);
+        zoomRemainder-=pixels;
+        NativeTimelineZoom::deliver(*zoomTarget,anchor,pixels);
         return {};
     }
     SpeedEditorNativeRouting routing;

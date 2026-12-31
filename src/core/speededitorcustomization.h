@@ -159,11 +159,17 @@ private:
     void assignCommand() {
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
+        const auto key=diagram->selectedKey();
+        if(gesture!="press" && (key=="audio_only" || key=="video_only" || key=="ripl_del" || key=="stop_play")) {
+            profileControls->report("This button only reports a single press. Choose another button for a hold.");
+            return;
+        }
         if(command==SpeedEditorDialCommands::zoomBoth && gesture!="hold") {
             profileControls->report("Select Hold for Timeline Zoom. Turn right to zoom in and left to zoom out.");
             return;
         }
-        if(command!=SpeedEditorDialCommands::zoomBoth && SpeedEditorDialCommands::contains(command) &&
+        if(command!=SpeedEditorDialCommands::zoomBoth && !SpeedEditorDialCommands::edit(command) &&
+           SpeedEditorDialCommands::contains(command) &&
            gesture!="left" && gesture!="right" && gesture!="hold_left" && gesture!="hold_right") {
             profileControls->report("Choose a dial direction or Hold + dial direction for this command.");
             return;

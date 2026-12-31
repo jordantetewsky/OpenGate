@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/core/speededitorcommandruntime.h"
+#include "../../../src/core/trackpadgesturemonitor.h"
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -17,6 +18,7 @@ struct Fixture {
     quint64 epoch=1;
     QString acquireError,block,inputFailure;
     int wheels=0,commits=0,cancels=0;
+    QList<int> turns;
     bool workspace=true;
     Dispatch dispatch;
     std::unique_ptr<Runtime> runtime;
@@ -26,7 +28,7 @@ struct Fixture {
         QObject::connect(marker,&QAction::triggered,[this]{++markerCalls;});
         QObject::connect(other,&QAction::triggered,[this]{++otherCalls;});
         Runtime::Port port;
-        port.controls={{"cam_7",7,31},{"roll",19,43}};
+        port.controls={{"cam_7",7,31},{"roll",19,43},{"cut",15,314},{"dis",16,315},{"smth_cut",17,316},{"jog",29,0,false}};
         port.acquire=[this]{++acquired;return acquireError;};
         port.publish=[this](const QList<Runtime::Mapping> &next){mappings=next;++epoch;};
         port.takeReady=[this]{const auto next=ready;ready.clear();return next;};
@@ -46,9 +48,10 @@ struct Fixture {
         port.inspect=[this](const auto &command){return dispatch.inspect(command);};
         port.execute=[this](const auto &command){++executed;return dispatch.execute(command);};
         port.blocked=[this]{return block;};port.workspaceReady=[this]{return workspace;};
-        port.openMarker=[this]() -> std::function<void(bool)> {
+        port.openColor=[this](const QString &) -> Runtime::ColorWheel {
             ++wheels;
-            return [this](bool commit){if(commit)++commits;else ++cancels;};
+            return {[this](int steps){turns.append(steps);return true;},
+                    [this](bool commit){if(commit)++commits;else ++cancels;return true;}};
         };
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(finish)motion.clear();
@@ -95,6 +98,87 @@ int main(int argc,char **argv) {
         f.press(7,1,time+1);f.press(19,1,time+1.4);f.runtime->drain();
         f.block="dialog-active";f.press(7,0,time+1.5);f.runtime->drain();
         check(f.wheels==2 && f.commits==1 && f.cancels==1,"a blocked release cancels the owned wheel");
+    }
+    {
+        Fixture f;
+        SpeedEditorMonitorFeed::Frame last;
+        SpeedEditorMonitorFeed::subscribe([&](const auto &frame){last=frame;});
+        f.ready.append({0,29,1,f.epoch,2,1,0,1});
+        f.runtime->drain();
+        check(last.mode=="jog" && f.acquired==1 && f.mappings.isEmpty(),"Native profile observes a mode without remapping it");
+        f.ready.append({0,15,1,f.epoch,1,2,0,1});
+        f.runtime->drain();
+        check(last.held.contains("cut"),"native press lights the key");
+        SpeedEditorMonitorFeed::subscribe({});
+        f.ready.append({0,15,1,f.epoch,0,3,0,1});
+        f.runtime->drain();
+        check(!f.ready.isEmpty(),"hidden native monitor stops polling");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Continuous trim").isEmpty() && f.configure("cut","speed-editor.native.append").isEmpty() &&
+              f.profiles->assign("cut","hold",{{"command","speed-editor.native.roll"}}).isEmpty() &&
+              f.profiles->assign("cut","hold_left",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cut","hold_right",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"native edit and native tap can share one button");
+        f.press(15,1,1);f.press(15,2,1.4,2);f.runtime->drain();
+        check(f.motion==QStringList{"speed-editor.native.roll2"} && f.nativeTaps.isEmpty(),
+              "a held native edit consumes a signed turn");
+        f.press(15,0,1.5);f.press(15,1,2);f.press(15,0,2.1);f.runtime->drain();
+        check(f.motion.isEmpty() && f.nativeTaps==QStringList{"appnd"} && !f.executed,
+              "release finishes the edit and only a separate tap invokes Append");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Cut color").isEmpty() && f.configure("cut","someOtherAction").isEmpty() &&
+              f.profiles->assign("cut","hold",{{"command","OpenGate - Clip Color Selector"}}).isEmpty() &&
+              f.profiles->assign("cut","hold_left",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("cut","hold_right",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save Cut color without direction assignments");
+        check(f.mappings.size()==1 && f.mappings.first().left && f.mappings.first().right,"hold owns both directions");
+        TrackpadGestureMonitor monitor(nullptr);
+        monitor.setAttribute(Qt::WA_DontShowOnScreen);
+        monitor.resize(440,310);
+        check(!SpeedEditorMonitorFeed::observed() && !monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"),"hidden monitor owns no device view");
+        monitor.show();
+        QApplication::processEvents();
+        check(!monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"),"Auto waits for a device event before creating the Speed Editor view");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(15,1,time);f.press(15,2,time+.02,3);f.press(15,2,time+.4,-2);f.press(15,0,time+.5);
+        f.runtime->drain();
+        check(f.wheels==1 && f.turns==QList<int>{3,-2} && f.commits==1 && !f.executed,
+              "early turn opens color and reversal previews before a single release commit");
+        auto *diagram=dynamic_cast<SpeedEditorDiagram *>(monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"));
+        check(diagram && diagram->isVisible() && diagram->button("cut")->toolTip().contains("Clip Color Selector"),
+              "Auto shows the committed Cut mappings");
+        QElapsedTimer timer;
+        timer.start();
+        while(timer.elapsed()<35)QApplication::processEvents();
+        check(diagram && diagram->button("dial")->dialAngle()>0 && !diagram->button("cut")->isDown(),
+              "wheel rotation accumulates signed turns and release clears the pressed state");
+        monitor.hide();
+        check(!SpeedEditorMonitorFeed::observed() && !TrackpadMonitorFeed::observed(),"hiding disconnects both feeds");
+        f.press(15,1,time+.6);f.press(15,0,time+.65);f.runtime->drain();
+        check(f.otherCalls==1 && f.wheels==1,"a short press preserves the ordinary command");
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Drag axis").isEmpty() && f.configure("dis").isEmpty() &&
+              f.profiles->setBehavior("smth_cut","modifier").isEmpty() &&
+              f.profiles->assign("dis","hold",{{"command","speed-editor.native.move"}}).isEmpty() &&
+              f.profiles->assign("dis","hold_left",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("dis","hold_right",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("dis","hold_left",{{"command","vertical-drag-down"}},"smth_cut").isEmpty() &&
+              f.profiles->assign("dis","hold_right",{{"command","vertical-drag-up"}},"smth_cut").isEmpty() &&
+              f.profiles->save().isEmpty(),"save DIS and Smooth Cut axis chord");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(16,1,time);f.press(16,2,time+.1,2);f.press(17,1,time+.2);
+        f.press(16,2,time+.3,1);f.press(16,2,time+.4,-1);f.press(17,0,time+.5);
+        f.press(16,2,time+.6,-2);f.runtime->drain();
+        check(f.motion==QStringList{"speed-editor.native.move2","vertical-drag-up1","vertical-drag-down-1",
+                                     "speed-editor.native.move-2"},"changing modifiers during the drag preserves the owner");
+        f.press(16,0,time+.7);f.runtime->drain();
+        check(f.motion.isEmpty() && !f.executed,"only the drag owner's release finishes");
     }
     {
         Fixture f;

@@ -127,7 +127,9 @@ protected:
             }
         }
         const auto holdBinding=KeyboardHeldEditProfiles::decodeBinding(holdBindings.value(name).toObject());
-        const bool holdAssigned=holdNativeAvailable && holdBinding.operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
+        const auto operation=holdBinding.operation;
+        const bool holdAssigned=(holdNativeAvailable || operation==KeyboardHeldEditSession::Operation::Zoom) &&
+            operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
         const auto assigned=doubleBindings.value(name).toObject()["command"].toString();
         const bool editingChord=(held.active() || (trackpadEditing && trackpadEditing())) && !held.owns(key) && !held.chordAssigned(key);
         const bool doubleAssigned=type!=QEvent::KeyRelease && !editingChord && !holdAssigned && doubleTapEligible(assigned);

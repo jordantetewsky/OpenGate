@@ -4,6 +4,7 @@
 #include "speededitorruntimeadmission.h"
 #include "speededitorgesturesession.h"
 #include "speededitordialcommands.h"
+#include "speededitormonitorfeed.h"
 #include <chrono>
 #include "nativecommanddescriptors.h"
 #include "nativecommanddispatch.h"
@@ -19,8 +20,12 @@ class SpeedEditorCommandRuntime : public QObject {
 public:
     using Command=NativeCommandIdentity::Command;
     struct Control {QString key;int logicalKey=0,selector=0;bool supportsTap=true,pressOnly=false;};
-    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false;};
-    struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;int value=1;double time=0;int steps=0;};
+    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false,mode=false;};
+    struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
+    struct ColorWheel {
+        std::function<bool(int)> advance;
+        std::function<bool(bool)> finish;
+    };
     struct Port {
         QList<Control> controls;
         std::function<QString()> acquire;
@@ -32,14 +37,17 @@ public:
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
         std::function<QStringList()> contexts;
         std::function<QString(const QString &,int,bool)> motion;
+        std::function<void(bool)> switchable;
         std::function<QString(const QString &)> nativeTap;
-        std::function<std::function<void(bool)>()> openMarker;
+        std::function<ColorWheel(const QString &)> openColor;
         std::function<QString()> blocked=PanelCommandContext::blocked;
         std::function<bool()> workspaceReady=[] {return true;};
     };
     explicit SpeedEditorCommandRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,Port port,QObject *parent=nullptr)
         :QObject(parent),profiles(std::move(profiles)),port(std::move(port)) {
         poll.setInterval(8);poll.setTimerType(Qt::PreciseTimer);
+        SpeedEditorMonitorFeed::bind(this,[this]{return this->profiles->committedProfile();},
+            [this](bool visible){monitorVisibility(visible);});
         connect(&poll,&QTimer::timeout,this,[this]{drain();});
         this->profiles->committedProfileChanged=[guard=QPointer<SpeedEditorCommandRuntime>(this)](const QJsonObject &) {
             if(guard)guard->refresh();
@@ -66,6 +74,7 @@ public:
         if(refreshing){refreshAgain=true;return;}
         refreshing=true;refreshAgain=false;
         apply();
+        SpeedEditorMonitorFeed::changed();
         refreshing=false;
         if(refreshAgain)QTimer::singleShot(0,this,[this]{refresh();});
     }
@@ -79,7 +88,7 @@ public:
         logEvent("speed-editor.runtime.stopped",{{"native_slots_restored",restored}});
     }
     void drain() {
-        if(!active || stopped || !port.takeReady)return;
+        if((!active && !observingNative) || stopped || !port.takeReady)return;
         const auto ready=port.takeReady();
         const auto inputFailure=port.inputFailure?port.inputFailure():QString();
         if(inputFailure!=lastInputFailure) {
@@ -89,6 +98,11 @@ public:
         if(ready.isEmpty() && sessions.isEmpty())return;
         const auto blocked=!inputFailure.isEmpty()?inputFailure:(port.blocked?port.blocked():QString());
         if(!blocked.isEmpty()) {
+            if(SpeedEditorMonitorFeed::observed()) {
+                SpeedEditorMonitorFeed::Frame state;
+                state.result=blocked;
+                SpeedEditorMonitorFeed::publish(state);
+            }
             resetGestures();
             return;
         }
@@ -97,15 +111,37 @@ public:
         lastContexts=contexts;
         const auto currentGeneration=nextToken;
         for(const auto &request:ready) {
+            if(!request.token) {
+                if(SpeedEditorMonitorFeed::observed())for(const auto &control:port.controls)
+                    if(control.logicalKey==request.logicalKey) {
+                        auto &keys=nativeHeld[request.device];
+                        if(request.value==1 && !control.pressOnly && !keys.contains(control.key))keys.append(control.key);
+                        if(!request.value)keys.removeAll(control.key);
+                        if(keys.isEmpty())nativeHeld.remove(request.device);
+                        if(speedEditorNativeMode(control.key) && !request.steps)
+                            sessions[request.device].setMode(control.key);
+                        observe(control.key,request,{},"Native Resolve input");
+                        break;
+                    }
+                continue;
+            }
             const auto found=bindings.constFind(request.token);
             if(found==bindings.cend() || found->logicalKey!=request.logicalKey)continue;
             const auto binding=found.value();
             auto &session=sessions[request.device];
+            if(request.value==2 && resolver->role(binding.key)==SpeedEditorRuntimeBindings::Role::Mode &&
+               binding.key!="dial" && !speedEditorNativeMode(binding.key))
+                session.setMode(binding.key);
+            else if(request.mode && (request.value==2 || session.dialMode()=="dial" || speedEditorNativeMode(session.dialMode())))
+                session.setMode(request.mode==1?"jog":request.mode==2?"shtl":"scrl");
             const auto time=request.time?request.time:now();
             auto actions=session.tick(time);
             if(request.value==1)actions+=session.press(*resolver,binding.key,contexts,time);
             else if(request.value==0)actions+=session.release(binding.key,time);
             else actions+=session.jog(*resolver,request.steps,contexts);
+            if(actions.isEmpty() && SpeedEditorMonitorFeed::observed()) {
+                observe(binding.key,request,{},request.value==0?"Released":request.value==1?"Pressed":"No assignment");
+            }
             if(!deliver(actions,binding,request,currentGeneration))return;
         }
         for(auto it=sessions.begin();it!=sessions.end();) {
@@ -118,47 +154,83 @@ public:
 private:
     struct Binding {QString key,profileId;int logicalKey=0;Command command;};
     QHash<quintptr,SpeedEditorGestureSession> sessions;
+    QHash<quintptr,QStringList> nativeHeld;
+    bool observingNative=false;
+    void monitorVisibility(bool visible) {
+        if(stopped || active)return;
+        observingNative=false;
+        if(!visible) {
+            poll.stop();
+            nativeHeld.clear();
+            return;
+        }
+        if(!port.acquire || !port.takeReady)return;
+        const auto error=port.acquire();
+        if(!error.isEmpty()) {
+            SpeedEditorMonitorFeed::Frame frame;
+            frame.result=error;
+            SpeedEditorMonitorFeed::publish(frame);
+            return;
+        }
+        observingNative=true;
+        poll.start();
+    }
     QStringList lastContexts;
     std::unique_ptr<SpeedEditorRuntimeBindings> resolver;
     QHash<QString,Command> commands;
     static double now() {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
+    void observe(const QString &key,const Request &request,const QString &command,const QString &result) {
+        if(!SpeedEditorMonitorFeed::observed())return;
+        SpeedEditorMonitorFeed::Frame frame;
+        frame.key=key;
+        frame.command=command;
+        frame.result=result;
+        frame.steps=request.steps;
+        frame.gesture=request.steps<0?"Dial left":request.steps>0?"Dial right":
+            request.value==0?"Release":request.value==1?"Press":speedEditorNativeMode(key)?"Mode":"Hold";
+        frame.held=nativeHeld.value(request.device);
+        frame.context=lastContexts.value(0,"Application");
+        if(request.mode)frame.mode=request.mode==1?"jog":request.mode==2?"shtl":"scrl";
+        const auto session=sessions.constFind(request.device);
+        if(session!=sessions.cend()) {
+            if(frame.mode.isEmpty() || !speedEditorNativeMode(session->dialMode()))frame.mode=session->dialMode();
+            frame.held+=session->buttons();
+        }
+        SpeedEditorMonitorFeed::publish(frame);
+    }
     void resetGestures() {
         sessions.clear();
-        if(markerCompletion) {
-            auto complete=std::exchange(markerCompletion,{});
-            complete(false);
-        }
+        auto previous=std::exchange(wheel,{});
+        if(previous.finish)previous.finish(false);
         motionDirection.clear();
         if(port.motion)port.motion({},0,true);
     }
     bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,quint64 generation) {
         QPointer<SpeedEditorCommandRuntime> guard(this);
         for(const auto &action:actions) {
-            if(action.wheel!=SpeedEditorGestureSession::Action::None && port.openMarker) {
-                if(action.wheel==SpeedEditorGestureSession::Action::Open && !markerCompletion) {
-                    markerCompletion=port.openMarker();
-                    markerDevice=request.device;
-                    markerKey=action.owner;
-                } else if(action.wheel==SpeedEditorGestureSession::Action::Confirm &&
-                          markerCompletion && request.device==markerDevice && action.owner==markerKey) {
-                    auto complete=std::exchange(markerCompletion,{});
-                    complete(true);
-                }
-            } else if(!action.nativeTap.isEmpty()) {
-                const auto error=port.nativeTap?port.nativeTap(action.nativeTap):QString("Native tap unavailable.");
+            if(!action.owner.isEmpty())binding.key=action.owner;
+            if(action.wheel!=SpeedEditorGestureSession::Action::None && port.openColor) {
+                const auto result=deliverColor(action,request.device);
+                observe(binding.key,request,action.command,result);
+            } else if(!action.nativeTap.isEmpty() || nativePress(action.command)) {
+                const auto key=action.nativeTap.isEmpty()?nativePress(action.command)->key:action.nativeTap;
+                const auto error=port.nativeTap?port.nativeTap(key):QString("Native tap unavailable.");
                 if(!guard)return false;
-                logEvent("speed-editor.runtime.native-tap",{{"key",action.nativeTap},{"reason",error},{"delivered",error.isEmpty()}});
+                logEvent("speed-editor.runtime.native-tap",{{"key",key},{"reason",error},{"delivered",error.isEmpty()}});
+                observe(binding.key.isEmpty()?key:binding.key,request,action.command,error.isEmpty()?"Native tap":error);
             } else if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
                 if(port.motion) {
                     const auto failure=port.motion(action.command,action.steps,action.finish);
                     if(!guard || nextToken!=generation)return false;
                     if(!failure.isEmpty()) {
+                        observe(binding.key,request,action.command,failure);
                         logEvent("speed-editor.runtime.motion",{{"reason",failure},{"command",action.command}});
                         resetGestures();
                         return false;
                     }
+                    observe(binding.key,request,action.command,action.finish?"Finished":"Moving");
                     const int direction=action.finish?0:action.steps>0?1:-1;
                     if(motionDirection.value(request.device)!=direction) {
                         logEvent("speed-editor.runtime.motion",{{"key",binding.key},{"command",action.command},
@@ -172,13 +244,47 @@ private:
                 const auto result=port.execute(binding.command);
                 if(!guard)return false;
                 reportDispatch(binding,request,NativeCommandDispatch::statusName(result.status),result.reason);
+                observe(binding.key,request,action.command,NativeCommandDispatch::statusName(result.status));
             }
             if(!guard || stopped || !active || nextToken!=generation)return false;
         }
         return true;
     }
     static bool isMotion(const QString &id) {
-        return SpeedEditorDialCommands::contains(id) || id=="speed-editor.native.move";
+        return SpeedEditorDialCommands::contains(id);
+    }
+    static const SpeedEditorNativeCommands::Descriptor *nativePress(const QString &id) {
+        if(!id.startsWith("speed-editor.native."))return nullptr;
+        const auto *entry=SpeedEditorNativeCommands::find(id);
+        return entry && entry->lifecycle==SpeedEditorNativeCommands::Lifecycle::PressRelease?entry:nullptr;
+    }
+    QString deliverColor(const SpeedEditorGestureSession::Action &action,quintptr device) {
+        using Action=SpeedEditorGestureSession::Action;
+        if(action.wheel==Action::Open) {
+            if(wheel.finish)return "Another selector is active";
+            wheel=port.openColor(action.command);
+            wheelDevice=device;
+            wheelKey=action.owner;
+            if(!wheel.finish) {
+                logEvent("speed-editor.runtime.color",{{"key",wheelKey},{"status","unavailable"}});
+                return "Selector unavailable";
+            }
+        } else if(!wheel.finish || device!=wheelDevice || wheelKey!=action.owner)return "Selector inactive";
+        if(action.wheel==Action::Turn) {
+            if(wheel.advance && wheel.advance(action.steps))return "Preview";
+            auto previous=std::exchange(wheel,{});
+            previous.finish(false);
+            return "Cancelled";
+        }
+        const bool closing=action.wheel==Action::Confirm;
+        bool success=true;
+        if(closing) {
+            auto previous=std::exchange(wheel,{});
+            success=previous.finish(true);
+        }
+        logEvent("speed-editor.runtime.color",{{"key",wheelKey},{"command",action.command},
+            {"status",closing?(success?"committed":"cancelled"):"opened"}});
+        return closing?(success?"Applied":"Cancelled"):"Opened";
     }
     std::shared_ptr<SpeedEditorProfiles> profiles;
     Port port;
@@ -186,14 +292,15 @@ private:
     SpeedEditorRuntimeAdmission plan;
     QHash<quint64,Binding> bindings;
     QHash<quintptr,int> motionDirection;
-    std::function<void(bool)> markerCompletion;
-    quintptr markerDevice=0;
-    QString markerKey;
+    ColorWheel wheel;
+    quintptr wheelDevice=0;
+    QString wheelKey;
     quint64 nextToken=0;
     QString failure="Waiting for the native command catalog.",lastInputFailure;
     bool active=false,stopped=false,retryable=true,refreshing=false,refreshAgain=false;
     void apply() {
-        active=false;retryable=false;poll.stop();resetGestures();bindings.clear();
+        active=false;observingNative=false;retryable=false;poll.stop();resetGestures();bindings.clear();
+        nativeHeld.clear();
         if(port.publish)port.publish({});
         if(!profiles->error().isEmpty()){failure=profiles->error();return;}
         if(!port.acquire || !port.publish || !port.takeReady || !port.capture || !port.inspect || !port.execute) {
@@ -207,8 +314,15 @@ private:
             if(control.pressOnly)pressOnly.insert(control.key);
         }
         const auto references=speedEditorAssignmentReferences(profile);
+        if(port.switchable) {
+            const bool mixed=std::any_of(references.cbegin(),references.cend(),[](const auto &ref){
+                return ref.command.startsWith("vertical-drag-") && !ref.modifier.isEmpty();
+            });
+            port.switchable(mixed);
+        }
         for(const auto &reference:references)
-            if(!isMotion(reference.command))ids.insert(reference.command);
+            if(!isMotion(reference.command) && !nativePress(reference.command) && !(reference.gesture=="hold" && port.openColor &&
+               SpeedEditorGestureSession::colorWheel(reference.command)))ids.insert(reference.command);
         NativeCommandDescriptors::Snapshot catalog;
         if(ids.isEmpty())catalog.status=NativeCommandDescriptors::Status::Ready;
         else if(port.workspaceReady && !port.workspaceReady()) {
@@ -224,7 +338,8 @@ private:
         plan=SpeedEditorRuntimeAdmission::prepare(profile,[&](const QJsonObject &assignment) {
             SpeedEditorRuntimeBindings::CommandCapability result;
             const auto id=assignment.value("command").toString();
-            if(port.openMarker && MarkerColorCommands::isSelector(id))
+            if(port.nativeTap && nativePress(id))return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
+            if(port.openColor && SpeedEditorGestureSession::colorWheel(id))
                 return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
             if(port.motion && isMotion(id))return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
             const auto command=catalog.commands.value(id);
@@ -257,17 +372,25 @@ private:
                     bindings.insert(token,{entry.key,profile.value("id").toString(),control.logicalKey,catalog.commands.value(entry.press.commandId)});
                     bool left=false,right=false;
                     for(const auto &ref:references) {
-                        if(ref.key==entry.key && ref.gesture=="hold" && isMotion(ref.command))left=right=true;
-                        if(ref.key!=entry.key && !(ref.modifier==entry.key && ref.key=="dial"))continue;
+                        if(!ref.modifier.isEmpty() && resolver->role(ref.modifier)!=SpeedEditorRuntimeBindings::Role::Modifier)continue;
+                        if(ref.key==entry.key && ref.gesture=="hold" &&
+                           (isMotion(ref.command) || SpeedEditorGestureSession::colorWheel(ref.command)))left=right=true;
+                        if(ref.key!=entry.key && !(ref.modifier==entry.key && (ref.key=="dial" || speedEditorNativeMode(ref.key))))continue;
                         left|=ref.gesture=="hold_left" || ref.gesture=="left";
                         right|=ref.gesture=="hold_right" || ref.gesture=="right";
                     }
-                    mappings.append({control.logicalKey,control.selector,token,left,right});break;
+                    if(!control.selector && !left && !right) {
+                        bindings.remove(token);
+                        break;
+                    }
+                    const bool mode=control.selector && resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Mode;
+                    mappings.append({control.logicalKey,control.selector,token,left,right,mode});break;
                 }
                 port.publish(mappings);active=!mappings.isEmpty();
                 if(active)poll.start();
             }
         }
+        if(!active && SpeedEditorMonitorFeed::observed())monitorVisibility(true);
         logEvent("speed-editor.runtime.profile",{{"profile",profile.value("id")},{"active",active},
             {"mapped_buttons",bindings.size()},{"unsupported",rejected},{"reason",failure}});
     }

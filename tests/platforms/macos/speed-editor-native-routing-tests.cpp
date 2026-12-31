@@ -92,6 +92,48 @@ public:
         const auto jog=routing.takeReady();
         check(jog.size()==4 && jog[0].value==1 && jog[1].steps==3 && jog[2].steps==-2 && jog[3].value==0,
               "held jog deltas and reversal remain between the originating press and release");
+        reset();routing.publish({{15,314,61,true,true},{17,316,62,false,false}});
+        put(device.data()+0x90,1);
+        std::array<unsigned char,32> payload{};
+        put(payload.data(),R::state().slide+0x11d2e9708ULL);
+        put(payload.data()+8,1./192.);
+        put(payload.data()+0x18,reinterpret_cast<std::uintptr_t>(device.data()));
+        R::state().originalDial=[](void *){};
+        edge(15,true);
+        R::dial(payload.data());
+        R::dial(payload.data());
+        edge(17,true);
+        put(payload.data()+8,-1./96.);
+        R::dial(payload.data());
+        edge(17,false);
+        R::state().originalDial=[](void *) {
+            MacSpeedEditorEvents::Frame f{};
+            f.arguments[0]=address();f.arguments[1]=557;f.arguments[2]=2;f.arguments[3]=1;
+            f.preserved[2]=reinterpret_cast<std::uintptr_t>(device.data());
+            f.link=R::state().slide+0x1009b0bd4ULL;
+            R::enqueue(f);
+        };
+        R::dial(payload.data());
+        edge(15,false);
+        drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto chord=routing.takeReady();
+        check(chord.size()==7 && chord[0].value==1 && chord[1].steps==1 && chord[2].logicalKey==17 &&
+              chord[3].steps==-1 && chord[4].logicalKey==17 && chord[4].value==0 && chord[5].steps==2 &&
+              chord[6].value==0,"suppressed turns, chord edges and native turns occur once in physical order");
+        reset();routing.publish({{29,0,71,true,true},{30,0,72,true,true},{28,0,73,true,true}});
+        put(device.data()+0x90,1);R::enqueue(turn);
+        put(device.data()+0x90,3);R::enqueue(turn);R::enqueue(turn);
+        put(device.data()+0x90,2);
+        turn.link=R::state().slide+0x1009b0c74ULL;
+        turn.arguments[1]=598;turn.arguments[3]=0;R::enqueue(turn);
+        turn.arguments[2]=0;R::enqueue(turn);drain(selector,value);
+        const auto modes=routing.takeReady();
+        check(modes.size()==4 && modes[0].logicalKey==29 && modes[1].logicalKey==30 &&
+              modes[2].logicalKey==30 && modes[3].logicalKey==28 && selector==598 && value==0,
+              "mode persists across turns and Shuttle stop remains native");
+        turn.link=R::state().slide+0x1009b0bd4ULL;
+        turn.arguments[1]=557;turn.arguments[3]=1;
         reset();routing.publish({{7,294,44,false,true}});
         put(device.data()+0x90,1);
         edge(7,true);turn.arguments[2]=-1;R::enqueue(turn);

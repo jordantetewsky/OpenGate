@@ -46,6 +46,7 @@ public:
         interval->changed=[this](int milliseconds){setKeyDelay(milliseconds);};
         connect(useDefault,&QPushButton::clicked,this,[this]{setKeyDelay(draft.entry(this->profile()).interval);});
         operation=new QComboBox(this);operation->setObjectName("keyboardLayerHeldOperation");operation->addItems({tr("Select an operation"),tr("Roll"),tr("Trim In"),tr("Trim Out"),tr("Audio Level"),tr("Move"),tr("Slip Source"),tr("Slip Destination"),tr("Transition Duration"),tr("Slide")});
+        operation->addItem(tr("Timeline Zoom"));
         form->addRow(tr("Held operation"),operation);
         chord=new QKeySequenceEdit(this);chord->setObjectName("keyboardLayerChordKey");form->addRow(tr("Secondary key"),chord);
         assignment=new QLabel(this);assignment->hide();
