@@ -57,6 +57,19 @@ int main(int argc,char **argv){
  int nativeMixerClicks=0;QObject::connect(nativeFader,&QPushButton::clicked,mixerContent,[&]{++nativeMixerClicks;});
  nativePanels["frameConformTimelines"]->layout()->addWidget(mixer);
  auto footer=new QWidget(&main);footer->setObjectName("m_PageSwitcherContainer");outer->addWidget(footer);auto footrow=new QHBoxLayout(footer);for(const auto &id:{"buttonConformPanel","buttonFusionPanel","buttonHome","buttonConfig"}){auto b=new QPushButton(id,footer);b->setObjectName(id);footrow->addWidget(b);}
+ auto showPage=workspace->addMenu("Show Page");
+ showPage->setObjectName("workspaceShowPage");
+ auto showEdit=showPage->addAction("Edit");
+ showEdit->setObjectName("workspaceShowPageEdit");
+ showEdit->setCheckable(true);
+ showEdit->setChecked(true);
+ showPage->addAction("Fusion");
+ auto switchPage=workspace->addMenu("Switch to Page");
+ switchPage->addAction("Edit");
+ switchPage->addAction("Fusion");
+ auto edit=footer->findChild<QPushButton *>("buttonConformPanel");
+ edit->setCheckable(true);
+ QObject::connect(edit,&QPushButton::clicked,pageStack,[&]{pageStack->setCurrentWidget(page);});
  auto navigation=workspace->addAction("Show Page Navigation");navigation->setCheckable(true);navigation->setChecked(true);QObject::connect(navigation,&QAction::toggled,footer,&QWidget::setVisible);
  // Native Index can be visible only during its selector activation, then
  // hidden by Resolve's next queued visibility update while its slot is leased.
@@ -74,6 +87,20 @@ int main(int argc,char **argv){
  main.show();settle();
  QWidget projectStrip(&main);projectStrip.setObjectName("UiProjectsMainBarImp");
  projectStrip.setGeometry(0,page->mapTo(&main,QPoint()).y(),100,32);projectStrip.show();
+ const bool paired=qEnvironmentVariableIntValue("OPENGATE_TEST_PAIRED_EDIT");
+ if(paired) {
+  auto *project=new QPushButton("Active project",&projectStrip);
+  project->setObjectName("btnProjectsMainBarProjectList");
+  project->show();
+  if(restart) {
+   auto *cut=new QWidget(pageStack);
+   cut->setObjectName("WStackPage_FirstCut");
+   pageStack->addWidget(cut);
+   pageStack->setCurrentWidget(cut);
+   showEdit->setChecked(false);
+   edit->hide();
+  }
+ }
  {
 #ifdef OPENGATE_TEST_PRODUCTION_BOOTSTRAP
  ManagedBootstrapFixture bootstrap(app.arguments().last());
@@ -89,6 +116,41 @@ int main(int argc,char **argv){
   std::printf("retained close failures=%d\n",failures);return failures?1:0;
  }
  recordPersistenceSnapshot(restart?"restart":"first-open");
+ if(paired) {
+  auto *key=footer->findChild<QAbstractButton *>("openGatePage_edit");
+  auto *toggle=showPage->findChild<QAction *>("openGateShowEditPage");
+  auto *destination=switchPage->findChild<QAction *>("openGateSwitchToPage");
+  check(key && key->isChecked() && key->isVisible() && footrow->indexOf(key)==footrow->indexOf(edit)+1,
+        "OpenGate is selected next to the native Edit button");
+  check(toggle && toggle->isChecked() && showPage->actions().value(1)==toggle &&
+        destination && switchPage->actions().value(1)==destination,"both page menus offer Edit OpenGate");
+  if(!key || !toggle || !destination || !binding)return 1;
+  if(restart) {
+   check(pageStack->currentWidget()==page && binding->active() && edit->isHidden() && !showEdit->isChecked(),
+         "restore the working OpenGate page from Cut while native Edit stays hidden");
+   return failures?1:0;
+  }
+  showEdit->trigger();settle();
+  check(edit->isHidden() && key->isVisible() && binding->active(),"hiding Edit leaves the OpenGate entry available");
+  toggle->trigger();settle();
+  check(key->isHidden() && binding->active(),"hide the OpenGate key without leaving the workspace");
+  toggle->trigger();settle();
+  showEdit->trigger();settle();
+  edit->click();settle(800);
+  check(!binding->active() && edit->isChecked() && !key->isChecked(),"native Edit returns to its original layout");
+  destination->trigger();settle(1800);
+  check(binding->active() && key->isChecked() && !edit->isChecked(),"Switch to Page restores the managed layout");
+  showEdit->trigger();settle();
+  QProcess child;
+  child.setProgram(app.applicationFilePath());
+  child.setArguments({"--restart-check"});
+  child.start();
+  check(child.waitForFinished(30000),"fresh process completes the Cut startup check");
+  std::fprintf(stderr,"%s",child.readAllStandardError().constData());
+  check(child.exitStatus()==QProcess::NormalExit && child.exitCode()==0,"saved Edit destination survives restart");
+  if(!failures)std::puts("PASS: paired Edit entries, independent page visibility, Native return and Cut startup");
+  return failures?1:0;
+ }
  if(restart){
   check(binding&&binding->active()&&!binding->contains("frameEditPageMediaPool"),"restart retains the unsaved detached panel instead of reloading Resolve Layout");
   auto header=component<Unbound::PinnedWorkspaceHeader>(&controls);check(header&&!header->shown(),"restart retains the unsaved hidden header");

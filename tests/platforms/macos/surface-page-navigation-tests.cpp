@@ -75,5 +75,51 @@ int main(int argc,char **argv){
  auto lateCaller=lateMenu.findChild<QAction *>("unboundPageNavigation");check(lateCaller&&!lateCaller->isChecked(),"explicit wiring discovers a native caller menu created after initial discovery");
  if(lateCaller)lateCaller->trigger();settle();check(lateAction->isChecked()&&!lateFooter->isHidden(),"late caller controls the same native footer visibility");
  }
+ {
+    qputenv("UNBOUND_WORKSPACE_FILE",logs.filePath("Workspace.json").toUtf8());
+    QWidget window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    QStackedWidget pages(&window);
+    auto *cutPage=new QWidget;
+    cutPage->setObjectName("WStackPage_FirstCut");
+    pages.addWidget(cutPage);
+    auto *editPage=new QWidget;
+    editPage->setObjectName("WStackPage_Conform");
+    pages.addWidget(editPage);
+    QPushButton project("Project",&window);
+    project.setObjectName("btnProjectsMainBarProjectList");
+    project.hide();
+    QWidget footer(&window);
+    QPushButton editButton(&footer);
+    editButton.setObjectName("buttonConformPanel");
+    editButton.hide();
+    QObject::connect(&editButton,&QPushButton::clicked,[&]{pages.setCurrentWidget(editPage);});
+    window.show();
+    pages.setCurrentWidget(editPage);
+    project.show();
+    Unbound::PairedEditEntry entry;
+    Unbound::LastWorkspacePage first(nullptr,entry);
+    first.observe(&window,&footer);
+    pages.setCurrentWidget(cutPage);
+    project.hide();
+    Unbound::LastWorkspacePage next(nullptr,entry);
+    next.observe(&window,&footer);
+    settle();settle();
+    check(pages.currentWidget()==cutPage,"wait for the project before restoring a page");
+    project.show();
+    next.observe(&window,&footer);
+    check(!cutPage->updatesEnabled(),"defer the default Cut paint while restoring a ready project");
+    settle();settle();
+    check(cutPage->updatesEnabled(),"return native repaint ownership once Edit is active");
+    check(pages.currentWidget()==editPage && editButton.isHidden(),"restore Edit with its native button hidden");
+    pages.setCurrentWidget(cutPage);
+    Unbound::LastWorkspacePage manual(nullptr,entry);
+    manual.observe(&window,&footer);
+    QKeyEvent shortcut(QEvent::KeyPress,Qt::Key_F2,Qt::ShiftModifier);
+    manual.navigationEvent(&window,&shortcut);
+    check(cutPage->updatesEnabled(),"restore Cut painting immediately on user navigation");
+    settle();settle();
+    check(pages.currentWidget()==cutPage,"a manual choice supersedes pending restoration");
+ }
  std::printf("surface navigation failures=%d\n",failures);return failures?1:0;
 }
