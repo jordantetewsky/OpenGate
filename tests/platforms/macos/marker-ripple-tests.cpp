@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../../src/platforms/macos/nativemarkerboxes.h"
 #include "../../../src/core/rulermarkerpersistence.h"
 #include "../../../src/core/rulermarkerselection.h"
 #include "../../../src/core/rulermarkerclipboard.h"
@@ -14,7 +15,8 @@ int main(int argc,char **argv) {
     const QString timeline="visual";
     const MarkerAnchor original{timeline,{},2898},shifted{timeline,{},2790};
     MarkerPaintStore store(dir.filePath("paint"));
-    MarkerBoxSession boxes(dir.filePath("fields.json"));
+    NativeMarkerBoxes adapter(dir.filePath("fields.json"));
+    auto &boxes=adapter.placement();
     QWidget surface;
     surface.resize(1300,700);
     surface.show();
@@ -69,10 +71,23 @@ int main(int argc,char **argv) {
     MarkerPaintLayer layer(&surface,store);
     assert(layer.boxPaint(preview.markers.first())==rainbow);
     assert(store.find(original) && !store.find(shifted));
+    const auto start=box->pos();
+    const auto pin=boxes.layout(original.frame)->frame;
+    preview.tracks=surface.rect();
+    layer.present(preview,true);
+    adapter.present(layer,timeline,axis,true);
+    assert(box->pos()==start-QPoint(216,0) && boxes.layout(original.frame)->frame==pin);
+    adapter.present(layer,timeline,axis,true);
+    assert(box->pos()==start-QPoint(216,0));
+    present();
+    assert(box->pos()==start);
+    adapter.present(layer,timeline,axis,true);
     const auto pasted=RulerMarkerChanges::compare(before,{{2898,visual},{4000,visual}});
     assert(!pasted.ambiguous && pasted.added==QSet<qint64>{4000});
     assert(!persistence.reconcile(timeline,std::nullopt));
     assert(persistence.reconcile(timeline,after));
+    present();
+    assert(box->pos()==start-QPoint(216,0) && boxes.layout(shifted.frame)->frame==pin-108);
     assert(store.find(shifted)->paint==rainbow);
     auto extended=visual;
     extended.color="Lemon";

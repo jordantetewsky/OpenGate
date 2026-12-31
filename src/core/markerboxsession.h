@@ -91,7 +91,8 @@ public:
         surface=nullptr;
     }
     void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next,
-                 const QSet<qint64> &moving={},int offset=0,const QHash<qint64,int> &widths={}) {
+                 const QSet<qint64> &moving={},int offset=0,const QHash<qint64,int> &widths={},
+                 const QHash<qint64,qint64> &destinations={}) {
         if(sequence!=timeline) {
             clear();
             if(!timeline.isEmpty())pending=layouts.load(timeline);
@@ -106,7 +107,12 @@ public:
         axis=next;
         for(auto it=entries.begin();it!=entries.end();++it) {
             if(axisChanged)it->revealed=false;
-            const int dx=moving.contains(it.key()) && it->mode==Placement::Pinned && !it->floating ? offset : 0;
+            int dx=0;
+            if(it->mode==Placement::Pinned && !it->floating) {
+                if(moving.contains(it.key()))dx=offset;
+                else if(destinations.contains(it.key()) && axis.step>0)
+                    dx=qRound((destinations.value(it.key())-it.key())*axis.step);
+            }
             if(it->previewOffset!=dx)changed=true;
             it->previewOffset=dx;
         }
