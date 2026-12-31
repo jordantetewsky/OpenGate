@@ -35,6 +35,20 @@ public:
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame) && !suppressed.contains(frame);}
+    MarkerBox *existing(const MarkerAnchor &anchor) const {
+        if(!anchor.clip.isEmpty() || anchor.timeline!=sequence || !contains(anchor.frame))return nullptr;
+        return boxAt(anchor.frame);
+    }
+    void repin(const MarkerAnchor &anchor,MarkerBox *original,QPoint global) {
+        if(!surface || !original || existing(anchor)!=original || original->moving())return;
+        auto &entry=entries[anchor.frame];
+        entry.mode=Placement::Pinned;
+        entry.floating=false;
+        placeAt(entry,surface->mapFromGlobal(global));
+        arrange();
+        original->raise();
+        saveTimer.start(180);
+    }
     bool reveal(qint64 frame) {
         if(!surface || !contains(frame) || !boxAt(frame))return false;
         auto &entry=entries[frame];
