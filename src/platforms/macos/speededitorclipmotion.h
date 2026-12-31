@@ -10,7 +10,6 @@ namespace Unbound {
 // The selected clip and its starting track are discovered only on admission.
 class SpeedEditorClipMotion {
 public:
-    void setSwitchable(bool value) {switchable=value;}
     QString apply(const QString &command,int steps,bool finish) {
         if(finish) {
             if(nativeActive)nativeEdit.finish();
@@ -35,17 +34,21 @@ public:
         const bool vertical=command.startsWith("vertical-drag-");
         const int sign=command.endsWith("-up") || command.endsWith("-left") ||
                        (command=="speed-editor.native.move" && steps<0)?-1:1;
-        if(vertical)speed.reset();
-        else {
-            steps=speed.scale(GestureSpeed::Action::Drag,steps);
-            if(!steps)return {};
+        if(vertical && nativeActive) {
+            nativeEdit.finish();
+            nativeActive=false;
+        } else if(!vertical && drag.active() && drag.vertical()) {
+            const auto error=drag.finish();
+            if(!error.isEmpty())return error;
         }
+        steps=speed.scale(GestureSpeed::Action::Drag,steps);
+        if(!steps)return {};
         if(!drag.active() && !nativeActive) {
             const auto views=context.activeViews();
             if(views.size()!=1)return "Focus one Edit timeline.";
             const auto clips=TimelineClipSelection::selected(views.first());
             if(clips.isEmpty() || !clips.first().timeline)return "Select a visible timeline clip.";
-            if(!switchable && !vertical && MacSpeedEditorNativeOperation::capability().isEmpty()) {
+            if(!vertical && MacSpeedEditorNativeOperation::capability().isEmpty()) {
                 const auto error=nativeEdit.move(qAbs(steps)*sign,MacSpeedEditorNativeOperation::Operation::Move,{},clips);
                 nativeActive=error.isEmpty();
                 return error;
@@ -59,7 +62,6 @@ public:
             if(vertical)steps-=steps>0?1:-1;
         }
         if(nativeActive) {
-            if(vertical)return "Finish the current Move before changing tracks.";
             return nativeEdit.move(qAbs(steps)*sign,MacSpeedEditorNativeOperation::Operation::Move);
         }
         const auto amount=qAbs(qBound(-120,steps,120))*sign;
@@ -71,7 +73,7 @@ public:
         return {};
     }
 private:
-    bool switchable=false,nativeActive=false;
+    bool nativeActive=false;
     GestureSpeed::Motion speed;
     TrackpadContinuousOperation nativeEdit{nullptr};
     TrackpadResolveContext context;

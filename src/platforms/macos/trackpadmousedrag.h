@@ -63,7 +63,7 @@ public:
         firstTrack=horizontal?0:double(start.destination.y()-start.global.y());
         trackHeight=start.rowHeight;
         follow.begin(start);
-        motion.begin(key?Mode::Switchable:Mode::Vertical,key,conversion,!horizontal);
+        motion.begin(key?Mode::Switchable:horizontal?Mode::Horizontal:Mode::Vertical,key,conversion,!horizontal);
         down=true;
         if(!send(QEvent::MouseButtonPress,position) || !down || !surface) {
             finish(false);

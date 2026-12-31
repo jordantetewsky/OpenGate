@@ -5,6 +5,7 @@
 #include "speededitorgesturesession.h"
 #include "speededitordialcommands.h"
 #include "speededitormonitorfeed.h"
+#include "gesturespeed.h"
 #include <chrono>
 #include "nativecommanddescriptors.h"
 #include "nativecommanddispatch.h"
@@ -20,7 +21,7 @@ class SpeedEditorCommandRuntime : public QObject {
 public:
     using Command=NativeCommandIdentity::Command;
     struct Control {QString key;int logicalKey=0,selector=0;bool supportsTap=true,pressOnly=false;};
-    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false,mode=false;};
+    struct Mapping {int logicalKey=0,selector=0;quint64 token=0;bool left=false,right=false,mode=false,modifier=false;};
     struct Request {quint64 token=0;int logicalKey=0;quintptr device=0;quint64 epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct ColorWheel {
         std::function<bool(int)> advance;
@@ -37,7 +38,7 @@ public:
         std::function<NativeCommandDispatch::Result(const Command &)> inspect,execute;
         std::function<QStringList()> contexts;
         std::function<QString(const QString &,int,bool)> motion;
-        std::function<void(bool)> switchable;
+        std::function<bool()> jogging;
         std::function<QString(const QString &)> nativeTap;
         std::function<ColorWheel(const QString &)> openColor;
         std::function<QString()> blocked=PanelCommandContext::blocked;
@@ -52,7 +53,9 @@ public:
         this->profiles->committedProfileChanged=[guard=QPointer<SpeedEditorCommandRuntime>(this)](const QJsonObject &) {
             if(guard)guard->refresh();
         };
-        QTimer::singleShot(0,this,[this]{refresh();});
+        // A profile save before the first event loop turn already published
+        // the bindings. Replaying startup then would cancel a live hold.
+        QTimer::singleShot(0,this,[this]{if(!active)refresh();});
     }
     ~SpeedEditorCommandRuntime() override {profiles->committedProfileChanged={};stop();}
     bool needsRefresh() const {return retryable && !stopped;}
@@ -87,6 +90,10 @@ public:
         const bool restored=!port.release || port.release();
         logEvent("speed-editor.runtime.stopped",{{"native_slots_restored",restored}});
     }
+    GestureSpeed::Action gestureSpeedAction() const {
+        if(!motionDirection.isEmpty())return motionSpeed;
+        return port.jogging && port.jogging()?GestureSpeed::Action::Jog:GestureSpeed::Action::None;
+    }
     void drain() {
         if((!active && !observingNative) || stopped || !port.takeReady)return;
         const auto ready=port.takeReady();
@@ -108,7 +115,10 @@ public:
         }
         // The picker itself can take focus. Its captured selection owns the
         // release, even when the pointer crosses another panel mid-turn.
-        const auto contexts=wheel.finish || ready.isEmpty()?lastContexts:
+        const bool held=std::any_of(sessions.cbegin(),sessions.cend(),[](const auto &session){
+            return !session.buttons().isEmpty();
+        });
+        const auto contexts=held || wheel.finish || ready.isEmpty()?lastContexts:
             port.contexts?port.contexts():QStringList{};
         if(contexts!=lastContexts)resetGestures();
         lastContexts=contexts;
@@ -132,6 +142,8 @@ public:
             if(found==bindings.cend() || found->logicalKey!=request.logicalKey)continue;
             const auto binding=found.value();
             auto &session=sessions[request.device];
+            if(request.value!=2 && resolver->role(binding.key)==SpeedEditorRuntimeBindings::Role::Modifier)
+                logEvent("speed-editor.runtime.modifier",{{"key",binding.key},{"pressed",request.value==1}});
             if(!request.value && wheel.finish && wheelDevice==request.device && wheelKey==binding.key)
                 logEvent("speed-editor.runtime.color-release",{{"key",binding.key}});
             if(request.value==2 && resolver->role(binding.key)==SpeedEditorRuntimeBindings::Role::Mode &&
@@ -220,7 +232,13 @@ private:
         QPointer<SpeedEditorCommandRuntime> guard(this);
         for(const auto &action:actions) {
             if(!action.owner.isEmpty())binding.key=action.owner;
-            if(action.wheel!=SpeedEditorGestureSession::Action::None && port.openColor) {
+            if(action.command==SpeedEditorDialCommands::cycleSpeed) {
+                auto target=gestureSpeedAction();
+                if(target==GestureSpeed::Action::None)target=GestureSpeed::Action::Jog;
+                auto &rates=GestureSpeed::session();
+                rates.cycle(target);
+                observe(binding.key,request,action.command,GestureSpeed::label(rates.mode(target)));
+            } else if(action.wheel!=SpeedEditorGestureSession::Action::None && port.openColor) {
                 const auto result=deliverColor(action,request.device);
                 observe(binding.key,request,action.command,result);
             } else if(!action.nativeTap.isEmpty() || nativePress(action.command)) {
@@ -240,8 +258,12 @@ private:
                         return false;
                     }
                     observe(binding.key,request,action.command,action.finish?"Finished":"Moving");
+                    const auto rate=SpeedEditorDialCommands::drag(action.command)?GestureSpeed::Action::Drag:
+                        SpeedEditorDialCommands::edit(action.command)?GestureSpeed::Action::Jog:GestureSpeed::Action::None;
                     const int direction=action.finish?0:action.steps>0?1:-1;
-                    if(motionDirection.value(request.device)!=direction) {
+                    if(motionDirection.value(request.device)!=direction || motionCommand!=action.command) {
+                        motionCommand=action.command;
+                        motionSpeed=rate;
                         logEvent("speed-editor.runtime.motion",{{"key",binding.key},{"command",action.command},
                             {"direction",direction},{"finished",action.finish}});
                         if(direction)motionDirection.insert(request.device,direction);
@@ -302,6 +324,8 @@ private:
     SpeedEditorRuntimeAdmission plan;
     QHash<quint64,Binding> bindings;
     QHash<quintptr,int> motionDirection;
+    QString motionCommand;
+    GestureSpeed::Action motionSpeed=GestureSpeed::Action::None;
     ColorWheel wheel;
     quintptr wheelDevice=0;
     QString wheelKey;
@@ -323,14 +347,9 @@ private:
             if(control.pressOnly)pressOnly.insert(control.key);
         }
         const auto references=speedEditorAssignmentReferences(profile);
-        if(port.switchable) {
-            const bool mixed=std::any_of(references.cbegin(),references.cend(),[](const auto &ref){
-                return ref.command.startsWith("vertical-drag-") && !ref.modifier.isEmpty();
-            });
-            port.switchable(mixed);
-        }
         for(const auto &reference:references)
-            if(!isMotion(reference.command) && !nativePress(reference.command) && !(reference.gesture=="hold" && port.openColor &&
+            if(reference.command!=SpeedEditorDialCommands::cycleSpeed && !isMotion(reference.command) &&
+               !nativePress(reference.command) && !(reference.gesture=="hold" && port.openColor &&
                SpeedEditorGestureSession::colorWheel(reference.command)))ids.insert(reference.command);
         NativeCommandDescriptors::Snapshot catalog;
         if(ids.isEmpty())catalog.status=NativeCommandDescriptors::Status::Ready;
@@ -347,6 +366,7 @@ private:
         plan=SpeedEditorRuntimeAdmission::prepare(profile,[&](const QJsonObject &assignment) {
             SpeedEditorRuntimeBindings::CommandCapability result;
             const auto id=assignment.value("command").toString();
+            if(id==SpeedEditorDialCommands::cycleSpeed)return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
             if(port.nativeTap && nativePress(id))return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
             if(port.openColor && SpeedEditorGestureSession::colorWheel(id))
                 return SpeedEditorRuntimeBindings::CommandCapability{true,{},{}};
@@ -393,7 +413,8 @@ private:
                         break;
                     }
                     const bool mode=control.selector && resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Mode;
-                    mappings.append({control.logicalKey,control.selector,token,left,right,mode});break;
+                    const bool modifier=resolver->role(entry.key)==SpeedEditorRuntimeBindings::Role::Modifier;
+                    mappings.append({control.logicalKey,control.selector,token,left,right,mode,modifier});break;
                 }
                 port.publish(mappings);active=!mappings.isEmpty();
                 if(active)poll.start();

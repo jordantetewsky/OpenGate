@@ -11,6 +11,7 @@ struct SpeedEditorDialCommands {
     static constexpr auto zoomOut="timeline-zoom-out";
     static constexpr auto zoomBoth="timeline-zoom";
     static constexpr auto move="speed-editor.native.move";
+    static constexpr auto cycleSpeed="cycle-gesture-speed";
     static bool clipColor(const QString &id) {
         return id=="clip-color.selector" || id=="OpenGate - Clip Color Selector";
     }
@@ -30,7 +31,8 @@ struct SpeedEditorDialCommands {
         return zoom(id) || drag(id) || edit(id);
     }
     static QVector<QPair<QString,QString>> additions() {
-        return {{"horizontal-drag-left","Horizontal Drag Left"},
+        return {{cycleSpeed,"Cycle Gesture Speed"},
+                {"horizontal-drag-left","Horizontal Drag Left"},
                 {"horizontal-drag-right","Horizontal Drag Right"},
                 {zoomBoth,"Timeline Zoom"},{zoomIn,"Timeline Zoom In"},{zoomOut,"Timeline Zoom Out"}};
     }

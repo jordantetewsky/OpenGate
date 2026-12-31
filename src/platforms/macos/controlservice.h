@@ -110,7 +110,11 @@ public:
         keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();keyboardChords=std::make_unique<KeyboardChordProfiles>();
         keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this,[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},[]{return qApp->applicationState()==Qt::ApplicationActive;},keyboardChords.get());
         keyboardInput->nativeEditClipToggleShortcut=[this]{return controls?controls->nativeEditClipToggleShortcut():QKeySequence{};};
-        keyboardInput->gestureSpeedAction=[this]{return trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;};
+        keyboardInput->gestureSpeedAction=[this]{
+            const auto action=trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;
+            if(action!=GestureSpeed::Action::None || !speedEditorRuntime)return action;
+            return speedEditorRuntime->gestureSpeedAction();
+        };
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};

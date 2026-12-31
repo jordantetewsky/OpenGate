@@ -52,7 +52,8 @@ protected:
             editor->receive(event);
             speeds->highlight(!event.steps?GestureSpeed::Action::None:
                 SpeedEditorDialCommands::drag(event.command)?GestureSpeed::Action::Drag:
-                SpeedEditorDialCommands::edit(event.command)?GestureSpeed::Action::Jog:GestureSpeed::Action::None);
+                SpeedEditorDialCommands::edit(event.command) || (event.command.isEmpty() &&
+                    (event.mode=="jog" || event.mode=="scrl"))?GestureSpeed::Action::Jog:GestureSpeed::Action::None);
         },[this]{
             if(editor && editor->isVisible())editor->refresh();
         });

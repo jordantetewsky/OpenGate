@@ -140,7 +140,9 @@ public:
         input=next;
         if(!next.steps && !next.key.isEmpty() && next.key!="dial")last=next.key;
         if(next.steps) {
-            angle=std::fmod(angle-next.steps*6.283185307179586/96.,6.283185307179586);
+            const bool color=MarkerColorCommands::isSelector(next.command) || SpeedEditorDialCommands::clipColor(next.command);
+            const int direction=color?-1:1;
+            angle=std::fmod(angle+direction*next.steps*6.283185307179586/72.,6.283185307179586);
             dialPulse.start(100);
         }
         if(!next.command.isEmpty() && next.result!="Cancelled" && next.result!="Selector unavailable" &&
@@ -148,7 +150,8 @@ public:
             command=title(next.command);
             if(next.command==SpeedEditorDialCommands::zoomBoth && next.steps)
                 command=next.steps>0?"Timeline Zoom In":"Timeline Zoom Out";
-            if(next.command==SpeedEditorDialCommands::move)command="Drag Selected Clips";
+            if(next.command==SpeedEditorDialCommands::move || next.command.startsWith("horizontal-drag-"))
+                command="Drag Selected Clips";
             if(next.command.startsWith("vertical-drag-"))command=next.command.endsWith("up")?"Vertical Drag Up":"Vertical Drag Down";
             action->showAction(command,next.steps);
         } else if(next.result=="Native Resolve input" && next.gesture!="Release" && !next.key.isEmpty()) {

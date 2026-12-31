@@ -160,6 +160,10 @@ private:
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
         const auto key=diagram->selectedKey();
+        if(command==SpeedEditorDialCommands::cycleSpeed && gesture!="press" && gesture!="double_press" && gesture!="hold") {
+            profileControls->report("Choose a button press or hold for Cycle Gesture Speed.");
+            return;
+        }
         if(command==SpeedEditorDialCommands::zoomBoth && gesture!="hold") {
             profileControls->report("Select Hold for Timeline Zoom. Turn right to zoom in and left to zoom out.");
             return;

@@ -55,7 +55,10 @@ public:
                     reject("physical-modifier-unverified","The modifier button is unavailable.",ref.gesture);
                 const auto binding=bindings.resolve(key,ref.gesture,ref.context.isEmpty()?QStringList{}:QStringList{ref.context},
                                                     ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});
-                if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
+                if(ref.command==SpeedEditorDialCommands::cycleSpeed && ref.gesture!="press" &&
+                   ref.gesture!="double_press" && ref.gesture!="hold")
+                    reject("speed-needs-button","Assign Cycle Gesture Speed to a button press or hold.",ref.gesture);
+                else if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
                     reject("zoom-needs-hold","Assign Timeline Zoom to Hold.",ref.gesture);
                 else if(SpeedEditorDialCommands::edit(ref.command) && ref.gesture!="hold")
                     reject("edit-needs-hold","Assign this edit to Hold.",ref.gesture);

@@ -133,6 +133,29 @@ public:
               chord[3].steps==-1 && chord[4].logicalKey==17 && chord[4].value==0 && chord[5].steps==2 &&
               chord[6].value==0,"suppressed turns, chord edges and native turns occur once in physical order");
         SpeedEditorDialInput fallback;
+        reset();
+        R::Mapping modifier{17,316,62};
+        modifier.modifier=true;
+        routing.publish({{16,315,61,true,true},modifier});
+        put(device.data()+0x90,1);
+        edge(16,true);
+        pressedKey(17);
+        R::state().originalDial=[](void *){};
+        R::dial(payload.data());
+        pressedKey(16);
+        R::dial(payload.data());
+        edge(16,false);
+        drain(selector,value);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.001,false);
+        const auto silentChord=routing.takeReady();
+        check(silentChord.size()==6 && silentChord[1].logicalKey==17 && silentChord[1].value==1 &&
+              silentChord[2].steps==-1 && silentChord[3].logicalKey==17 && silentChord[3].value==0 &&
+              silentChord[4].steps==-1 && silentChord[5].value==0,"physical modifier without a selector is scoped to its turns");
+        SpeedEditorNativeJog jogSpeed;
+        GestureSpeed::session().select(GestureSpeed::Action::Jog,GestureSpeed::Mode::Fine);
+        check(!jogSpeed.step(1,1,1.) && !jogSpeed.step(1,1,1.1) && jogSpeed.step(1,2,1.2)==1 &&
+              !jogSpeed.step(1,3,1.3) && !jogSpeed.step(1,1,2.),"fine jog accumulates only within one gesture");
+        GestureSpeed::session().select(GestureSpeed::Action::Jog,GestureSpeed::Mode::Normal);
         check(fallback.fallback(0.087890625)==0 && fallback.fallback(0.966796875)==0 &&
               fallback.fallback(8.263671875)==1 && fallback.fallback(4.9228515625)==1,
               "small raw reports accumulate instead of skipping swatches or discarding larger reports");

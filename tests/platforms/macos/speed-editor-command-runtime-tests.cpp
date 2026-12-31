@@ -173,20 +173,41 @@ int main(int argc,char **argv) {
         Fixture f;
         check(f.profiles->create("Drag axis").isEmpty() && f.configure("dis").isEmpty() &&
               f.profiles->setBehavior("smth_cut","modifier").isEmpty() &&
-              f.profiles->assign("dis","hold",{{"command","speed-editor.native.move"}}).isEmpty() &&
-              f.profiles->assign("dis","hold_left",{{"unassigned",true}}).isEmpty() &&
-              f.profiles->assign("dis","hold_right",{{"unassigned",true}}).isEmpty() &&
+              f.profiles->assign("dis","hold_left",{{"command","horizontal-drag-left"}}).isEmpty() &&
+              f.profiles->assign("dis","hold_right",{{"command","horizontal-drag-right"}}).isEmpty() &&
+              f.profiles->assign("cut","press",{{"command","cycle-gesture-speed"}}).isEmpty() &&
               f.profiles->assign("dis","hold_left",{{"command","vertical-drag-down"}},"smth_cut").isEmpty() &&
               f.profiles->assign("dis","hold_right",{{"command","vertical-drag-up"}},"smth_cut").isEmpty() &&
               f.profiles->save().isEmpty(),"save DIS and Smooth Cut axis chord");
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        f.press(16,1,time);f.press(16,2,time+.1,2);f.press(17,1,time+.2);
+        TrackpadGestureMonitor monitor(nullptr);
+        monitor.setAttribute(Qt::WA_DontShowOnScreen);
+        monitor.resize(640,360);
+        monitor.show();
+        f.press(16,1,time);f.press(16,2,time+.1,2);f.runtime->drain();
+        QElapsedTimer redraw;
+        redraw.start();
+        while(redraw.elapsed()<35)QApplication::processEvents();
+        auto *diagram=dynamic_cast<SpeedEditorDiagram *>(monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"));
+        const auto *last=monitor.findChild<QLabel *>("openGateSpeedEditorLastCommand");
+        check(diagram && diagram->button("dial")->dialAngle()>0 && last && last->toolTip()=="Drag Selected Clips",
+              "clockwise DIS displays the clip drag with forward wheel rotation");
+        f.contexts=QStringList{"Viewer"};
+        f.press(15,1,time+.15);f.press(15,0,time+.16);
+        f.press(17,1,time+.2);
         f.press(16,2,time+.3,1);f.press(16,2,time+.4,-1);f.press(17,0,time+.5);
         f.press(16,2,time+.6,-2);f.runtime->drain();
-        check(f.motion==QStringList{"speed-editor.native.move2","vertical-drag-up1","vertical-drag-down-1",
-                                     "speed-editor.native.move-2"},"changing modifiers during the drag preserves the owner");
+        check(f.motion==QStringList{"horizontal-drag-right2","vertical-drag-up1","vertical-drag-down-1",
+                                     "horizontal-drag-left-2"},"changing focus and modifiers during the drag preserves the owner");
+        using Speed=Unbound::GestureSpeed;
+        check(f.runtime->gestureSpeedAction()==Speed::Action::Drag &&
+              Speed::session().mode(Speed::Action::Drag)==Speed::Mode::Fast,"speed key cycles the live drag");
+        Speed::session().select(Speed::Action::Drag,Speed::Mode::Normal);
         f.press(16,0,time+.7);f.runtime->drain();
         check(f.motion.isEmpty() && !f.executed,"only the drag owner's release finishes");
+        f.press(17,1,time+.8);f.press(16,1,time+.9);f.press(16,2,time+1.,1);f.runtime->drain();
+        check(f.motion==QStringList{"vertical-drag-up1"},"modifier first also moves vertically");
+        f.press(16,0,time+1.1);f.press(17,0,time+1.2);f.runtime->drain();
     }
     {
         Fixture f;

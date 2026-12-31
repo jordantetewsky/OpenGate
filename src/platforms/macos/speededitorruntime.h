@@ -35,6 +35,7 @@ public:
             for(const auto &mapping:mappings) {
                 SpeedEditorNativeRouting::Mapping item{mapping.logicalKey,mapping.selector,mapping.token,mapping.left,mapping.right};
                 item.mode=mapping.mode;
+                item.modifier=mapping.modifier;
                 native.push_back(item);
             }
             routing.publish(std::move(native));
@@ -55,7 +56,7 @@ public:
             return openColor?openColor(id):SpeedEditorCommandRuntime::ColorWheel{};
         };
         port.workspaceReady=[] {return resolveMainWindow()!=nullptr;};
-        port.switchable=[this](bool value){clipMotion.setSwitchable(value);};
+        port.jogging=[this]{return routing.jogging();};
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(SpeedEditorDialCommands::zoom(id))return zoom(id,steps,finish);
             if(finish && id.isEmpty())zoom({},0,true);
@@ -85,6 +86,7 @@ public:
         delete runtime;runtime=nullptr;
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
+    GestureSpeed::Action gestureSpeedAction() const {return runtime->gestureSpeedAction();}
     QGraphicsView *activeTimeline() {
         if(context.page()!="edit")return nullptr;
         const auto views=context.activeViews();

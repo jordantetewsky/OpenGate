@@ -20,7 +20,7 @@ namespace Unbound {
 // interpretation, command lookup, and GUI command execution belong to callers.
 class SpeedEditorNativeRouting {
 public:
-    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool silentRelease=false,mode=false;};
+    struct Mapping {int logicalKey=0,selector=0;std::uint64_t token=0;bool left=false,right=false;int operation=0;bool silentRelease=false,mode=false,modifier=false;};
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
     ~SpeedEditorNativeRouting() {if(pending())release();} // Pinned static callbacks remain safe if shutdown cannot drain.
@@ -29,6 +29,7 @@ public:
     void publish(std::vector<Mapping> mappings) {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         ++s.epoch;s.mappings.clear();s.ready.clear();s.observations.clear();s.modes.clear();s.observedButtons.clear();
+        s.jog={};
         if(s.claimed && !s.accepting)return;
         for(auto mapping:mappings) {
             const auto &inventory=speedEditorPhysicalKeys;
@@ -101,6 +102,11 @@ public:
     const char *failure() const {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);return s.failure;
     }
+    bool jogging() const {
+        auto &s=state();
+        std::lock_guard<std::recursive_mutex> lock(s.mutex);
+        return s.accepting && s.jog.active(now());
+    }
     // Entry points are public only for the fixed C ABI thunks below.
     static void enqueue(const MacSpeedEditorEvents::Frame &frame) noexcept;
     static void dial(void *payload) noexcept;
@@ -113,6 +119,7 @@ private:
         int operation=0;
         bool silentRelease=false;
         SpeedEditorDialInput motion;
+        std::map<int,std::uint64_t> modifiers;
     };
     struct Ready {std::shared_ptr<Sequence> sequence;Request request;};
     struct Tag {
@@ -136,6 +143,7 @@ private:
         std::map<std::uintptr_t,std::pair<int,int>> modes;
         std::map<Node,std::shared_ptr<Sequence>> down;
         std::map<Node,int> observedButtons;
+        SpeedEditorNativeJog jog;
         std::array<TaggedNode,capacity> tags;
         std::vector<Ready> ready;
         std::vector<Request> observations;
@@ -150,6 +158,14 @@ private:
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
     static void queue(State &s,const std::shared_ptr<Sequence> &sequence,int value,double time,int steps=0,int mode=0) {
+        if(!value && !sequence->modifiers.empty()) {
+            for(const auto &[key,token]:sequence->modifiers) {
+                if(s.down.count({sequence->request.device,std::uintptr_t(key)}))continue;
+                if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
+                s.ready.push_back({sequence,{token,key,sequence->request.device,s.epoch,0,time}});
+            }
+            sequence->modifiers.clear();
+        }
         if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
         auto request=sequence->request;
         request.value=value;
@@ -161,6 +177,25 @@ private:
         const auto first=std::upper_bound(s.ready.begin(),s.ready.end(),time,
             [](double stamp,const Ready &event){return stamp<event.request.time;});
         s.ready.insert(first,{sequence,request});
+    }
+    static void queueTurn(State &s,const std::shared_ptr<Sequence> &owner,int steps,int mode) {
+        const auto device=owner->request.device;
+        const auto time=now();
+        // Resolve can suppress the second button's selector during a hold.
+        // Only recover a modifier whose physical key is in the verified
+        // pressed tree, and only for this captured dial owner.
+        for(const auto &[key,mapping]:s.mappings) {
+            if(!mapping.modifier || s.down.count({device,std::uintptr_t(key)}))continue;
+            const auto state=SpeedEditorPressedKeys::lookup(device,key);
+            const bool wasHeld=owner->modifiers.count(key);
+            if(state==SpeedEditorPressedKeys::Result::Uncertain ||
+               (state==SpeedEditorPressedKeys::Result::Held)==wasHeld)continue;
+            if(s.ready.size()>=capacity){reject(s,"native-command-capacity-exceeded");return;}
+            if(wasHeld)owner->modifiers.erase(key);
+            else owner->modifiers.emplace(key,mapping.token);
+            s.ready.push_back({owner,{mapping.token,key,device,s.epoch,wasHeld?0:1,time}});
+        }
+        queue(s,owner,2,time,steps,mode);
     }
     static std::shared_ptr<Sequence> heldDial(State &s,std::uintptr_t device,int direction) {
         for(const auto &held:s.down) {
@@ -216,7 +251,7 @@ private:
         if(!steps || mode<1 || mode>3)return false;
         if(auto sequence=heldDial(s,device,steps)) {
             sequence->motion.delivered();
-            queue(s,sequence,2,now(),steps,mode);
+            queueTurn(s,sequence,steps,mode);
             return true;
         }
         if(std::any_of(s.down.begin(),s.down.end(),[device](const auto &entry){return entry.first.first==device;}))return false;
@@ -425,7 +460,7 @@ inline void SpeedEditorNativeRouting::dial(void *payload) noexcept {
             std::lock_guard<std::recursive_mutex> lock(s.mutex);
             if(s.accepting && owner->request.epoch==s.epoch && heldDial(s,device,degrees<0?-1:1)==owner) {
                 const int steps=owner->motion.fallback(degrees);
-                if(steps)queue(s,owner,2,now(),steps,mode);
+                if(steps)queueTurn(s,owner,steps,mode);
             }
         }
     } catch(...) {
@@ -441,7 +476,7 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
     try {
         std::lock_guard<std::recursive_mutex> lock(s.mutex);
         const auto receiver=frame.arguments[0];const auto selector=int(frame.arguments[1]);
-        const auto value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
+        int value=int(frame.arguments[2]);const auto coalesce=int(frame.arguments[3]);
         const bool clearsQueue=selector==0x70010000 && (std::uint32_t(value)&0x70010200U)==0x70010200U;
         const auto origin=MacSpeedEditorEvents::origin(frame.link,s.slide);
         if(origin==MacSpeedEditorEvents::Origin::Mode && selector==605) {
@@ -480,6 +515,10 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 if(mode!=2 && KeyboardHeldJogCapture::offer(value))return;
                 if(routeDial(s,device,mode,value))return;
                 observeNative(s,device,mode==1?29:mode==2?28:30,2,value,mode);
+                if(mode!=2 && value && s.down.empty()) {
+                    value=s.jog.step(device,value,now());
+                    if(!value)return;
+                }
             }
         }
         if(!trackedSelector && !clearsQueue && !(coalesce && tagCount(s))) {

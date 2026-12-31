@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QPointer>
 #include <array>
+#include <atomic>
 #include <functional>
 
 namespace Unbound {
@@ -22,7 +23,9 @@ public:
     Mode mode(Action action) const {return modes[action==Action::Drag];}
     double factor(Action action) const {
         if(action==Action::None)return 1.;
-        const auto rate=mode(action);
+        return factor(action,mode(action));
+    }
+    static double factor(Action action,Mode rate) {
         if(rate==Mode::Fine)return .25;
         if(rate==Mode::Normal)return 1.;
         return action==Action::Jog?2.:1.5;
@@ -30,6 +33,7 @@ public:
     void select(Action action,Mode rate) {
         if(action==Action::None || mode(action)==rate)return;
         modes[action==Action::Drag]=rate;
+        if(action==Action::Jog)nativeJog.store(rate,std::memory_order_relaxed);
         ++revision[action==Action::Drag];
         if(observer && changed)changed();
     }
@@ -54,7 +58,18 @@ public:
             return rates.factor(action);
         }
         int scale(Action action,int delta) {
-            const auto multiplier=use(action);
+            return apply(use(action),delta);
+        }
+        // The native queue runs on the device thread. Read only the published
+        // rate and keep fractional movement local to that device.
+        int scaleNativeJog(int delta) {
+            const auto rate=nativeJog.load(std::memory_order_relaxed);
+            if(rate!=lastJog)remainder=0;
+            lastJog=rate;
+            return apply(factor(Action::Jog,rate),delta);
+        }
+    private:
+        int apply(double multiplier,int delta) {
             if(multiplier==1.)return delta;
             if(remainder*delta<0)remainder=0;
             const auto total=delta*multiplier+remainder;
@@ -62,12 +77,13 @@ public:
             remainder=total-steps;
             return steps;
         }
-    private:
+        Mode lastJog=Mode::Normal;
         Action row=Action::None;
         unsigned revision=0;
         double remainder=0;
     };
 private:
+    inline static std::atomic<Mode> nativeJog{Mode::Normal};
     std::array<Mode,2> modes{Mode::Normal,Mode::Normal};
     std::array<unsigned,2> revision{};
     QPointer<QObject> observer;
