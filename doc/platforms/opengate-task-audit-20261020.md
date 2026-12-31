@@ -1,3 +1,34 @@
+## December 31 paired Edit startup repair
+
+The installed Speed Editor preview `135aa52c` was built from main before the
+paired Edit entry was merged. It loaded on Cut with native Edit hidden and no
+OpenGate key. The saved page was `edit` and the OpenGate button was enabled.
+The navigation-only repair `fb908504` merged into main as `f3afcac0`.
+The Speed Editor branch includes that merge in `25b8b120`. The timeline split
+experiment remains separate. No push or installation occurred in this repair.
+
+- FooterPanel owns the paired entry and forwards page lifecycle events.
+  PairedEditEntry coordinates both keys, PairedPageMenus owns menu discovery,
+  PageNavigationChoices stores individual choices and LastWorkspacePage
+  restores the destination after project readiness. PanelControls connects
+  these to the existing native return and working-layout restoration.
+- The paired fixture verified independent Show Page choices, Switch to Page,
+  native return, and a fresh process starting on Cut with Edit hidden and
+  OpenGate visible. Surface navigation checked deferred Cut painting, release
+  of paint ownership and cancellation by an explicit keyboard choice.
+- Contract 1–3, 5–9 and 11–12 have first-open, Native entry, workspace
+  restoration and surface navigation coverage on the main source. The paired
+  entry, Native entry, workspace restoration and surface fixtures also passed
+  on the Speed Editor source. The Native fixture emitted headless QPainter
+  warnings. Ordinary launch hotkeys, command submenu, live page paint and
+  switching, item 10 GPU rendering, hardware input, Relay and Deliver remain
+  unverified. Windows has no new paired entry wiring or live verification.
+- The universal Speed Editor candidate `25b8b120` passed strict signature,
+  bootstrap and architecture checks. Local bundle
+  `build/macos/candidates/25b8b120/Unbound.dvcp.bundle`. Widget SHA-256
+  `0758d51932d9dc8afefded52b5dd5cb9829552e7268b8b8b015ed55a81902dad`.
+  The previous 57-check installer receipt is specific to `135aa52c`.
+
 ## December 31 Speed Editor installation
 
 Installed `135aa52c` with Resolve closed. The tester preview

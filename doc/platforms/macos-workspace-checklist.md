@@ -2,6 +2,10 @@
 
 # Mac workspace checklist
 
+**December 31** — Paired Edit startup restored on main and in Speed Editor
+candidate `25b8b120`. Installed `135aa52c` still lacks the paired entry.
+See [page restoration evidence](opengate-task-audit-20261020.md#december-31-paired-edit-startup-repair).
+
 **December 31** — Universal Speed Editor candidate `135aa52c` installed and
 loaded in Resolve. The recovery transaction retains `45b75c76`. See the
 [installation record](opengate-task-audit-20261020.md#december-31-speed-editor-installation)
