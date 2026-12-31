@@ -1,3 +1,44 @@
+## December 31 Speed Editor and timeline regression review
+
+Built `4b22bed0` on the Speed Editor branch. Universal helper and widget
+passed bootstrap and strict signatures. Local bundle
+`build/macos/candidates/4b22bed0/Unbound.dvcp.bundle`. Widget SHA-256
+`8e7f41ae404508426b4ba952252b613fa1c79cafe0cd096ce5bb71955acdf035`.
+Installed `25b8b120` remains in place. No new installation, push or merge.
+
+- The production delta from `135aa52c` to `25b8b120` was seven workspace
+  files. The earlier switch from `45b75c76` omitted the managed marker
+  paint fix and probe. Restored the paint-only cursor clip, two-strip
+  invalidation, inactive pane ownership and marker pan evidence from that
+  branch. Marker Box Session now reveals a hidden box through the ruler
+  and manager while retaining the authored pin. The old raise-only action
+  is replaced. Pan or drag returns to normal placement.
+- In two `25b8b120` sessions the median of reported paint-window medians
+  was 19.64 and 21.44 ms, compared with 12.27 and 11.74 ms in two earlier
+  `45b75c76` sessions. Scene rendering accounted for most of the increase.
+  Different workloads preclude a causal comparison. Startup event-loop
+  lateness peaked at 2149.8 and 2044.3 ms. Both starts changed from Cut to
+  Edit after roughly one second. LastWorkspacePage now releases deferred
+  painting on Cut hide, explicit navigation or a 1.5-second timeout.
+- Jordan ten CUT opened one selector without a recorded commit. A second
+  attempt reported command unavailable. Device color selection now uses
+  the focused target or the sole active Edit timeline and keeps the selection
+  through release. Release and interruption are logged. The monitor retains
+  the last action independently of key highlights. Temporary preview damage
+  goes to the visible managed canvas without invalidating the covered
+  native scene. Original viewport and committed edits retain native damage.
+- Passed Speed Editor runtime, routing, keyboard context, input customization,
+  color assignment, marker box, pane, live fixture, paint, preview, trackpad,
+  timeline viewport and dense paint checks. The dense paint fixture failed
+  identically on main because it read the user's texture-off setting against
+  a textured reference. It passed with isolated test preferences.
+- First-open, paired Edit restart, workspace restoration, surface navigation
+  and Native entry covered contract 1–3, 5–9 and 11–12. The asynchronous Cut
+  test asserts paint remains deferred through the delayed switch. Native
+  entry emitted headless painter warnings. Live launch painting, hotkeys,
+  command submenu, item 10 GPU rendering, physical releases, gray strips,
+  unselected clip flashes, latency, Relay, Deliver and Windows remain open.
+
 ## December 31 paired Edit installation
 
 Installed `25b8b120` with Resolve closed. All 57 hidden checks passed on
