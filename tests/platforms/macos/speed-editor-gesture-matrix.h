@@ -150,6 +150,7 @@ public:
                 if(partner.logicalKey==button.logicalKey)continue;
                 layers=assign(layers,partner.key,"press","base");
                 layers=assign(layers,partner.key,"press",QString(partner.key)+"Alternate",key);
+                layers=assign(layers,partner.key,"double_press",QString(partner.key)+"AlternateDouble",key);
                 layers=assign(layers,partner.key,"hold_left","vertical-drag-down",key);
                 layers=assign(layers,partner.key,"hold_right","vertical-drag-up",key);
             }
@@ -163,7 +164,18 @@ public:
                 Hardware::reportedKeys(button.logicalKey);
                 deliver();
                 release(button);
+                deliver(.15);
                 verify(pair.constData(),"modifier tap",{QString(partner.key)+"Alternate"});
+                press(button.logicalKey);
+                for(int tap=0;tap<2;++tap) {
+                    Hardware::reportedKeys(button.logicalKey,partner.logicalKey);
+                    deliver();
+                    Hardware::reportedKeys(button.logicalKey);
+                    deliver();
+                }
+                release(button);
+                deliver(.15);
+                verify(pair.constData(),"modifier double",{QString(partner.key)+"AlternateDouble"});
                 press(button.logicalKey);
                 Hardware::reportedKeys(button.logicalKey,partner.logicalKey);
                 turn(-1,1,button.operation);

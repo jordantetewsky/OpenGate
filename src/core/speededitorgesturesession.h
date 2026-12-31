@@ -49,8 +49,12 @@ public:
         button.hold=bindings.resolve(key,"hold",contexts,modifiers);
         button.left=bindings.resolve(key,"hold_left",contexts,modifiers);
         button.right=bindings.resolve(key,"hold_right",contexts,modifiers);
-        const auto twice=bindings.resolve(key,"double_press",contexts,modifiers);
-        if(pending.contains(key) && pending[key].modifier!=button.single.modifier) {
+        button.twice=bindings.resolve(key,"double_press",contexts,modifiers);
+        const auto &twice=button.twice;
+        const auto first=pending.constFind(key);
+        if(first!=pending.cend() && (first->single.modifier!=button.single.modifier ||
+           first->twice.modifier!=twice.modifier || first->twice.commandId!=twice.commandId ||
+           first->twice.assignmentContext!=twice.assignmentContext)) {
             emitSingle(actions,key);
             taps.remove(key);
         }
@@ -78,7 +82,7 @@ public:
         if(button.used) {
             taps.remove(key);
         } else if(button.deferred) {
-            pending.insert(key,button.single);
+            pending.insert(key,{button.single,button.twice});
             const auto result=taps[key].release(1,now);
             if(result.decision.action==KeyboardDoubleTap::Action::Single)emitSingle(actions,key);
         } else appendSingle(actions,button.single);
@@ -145,7 +149,7 @@ public:
     }
 private:
     struct Button {
-        Binding single,hold,left,right;
+        Binding single,twice,hold,left,right;
         double started=0;
         bool used=false,deferred=false,turned=false;
         bool wheelOpen=false;
@@ -154,7 +158,8 @@ private:
     static constexpr double holdTime=.25;
     QHash<QString,Button> held;
     QHash<QString,KeyboardDoubleTap> taps;
-    QHash<QString,Binding> pending;
+    struct PendingTap {Binding single,twice;};
+    QHash<QString,PendingTap> pending;
     QString mode="dial";
     static bool continuous(const Binding &binding) {
         return SpeedEditorDialCommands::edit(binding.commandId) || binding.commandId==SpeedEditorDialCommands::zoomBoth;
@@ -177,7 +182,7 @@ private:
         else if(binding.kind==Bindings::Kind::Native)actions.append({{},0,false,binding.key});
     }
     void emitSingle(QList<Action> &actions,const QString &key) {
-        appendSingle(actions,pending.take(key));
+        appendSingle(actions,pending.take(key).single);
     }
 };
 }

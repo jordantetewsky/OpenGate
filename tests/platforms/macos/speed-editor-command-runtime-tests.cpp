@@ -256,6 +256,21 @@ int main(int argc,char **argv) {
     }
     {
         Fixture f;
+        check(f.profiles->create("Double layers").isEmpty() && f.configure("cam_7").isEmpty() &&
+              f.profiles->setBehavior("smth_cut","modifier").isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"command","someOtherAction"}}).isEmpty() &&
+              f.profiles->assign("cam_7","double_press",{{"command","savedMarkerAlias"}},"smth_cut").isEmpty() &&
+              f.profiles->save().isEmpty(),"save different double actions on the same single");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(17,1,time-1);
+        f.press(7,1,time-.99);f.press(7,0,time-.97);
+        f.press(17,0,time-.96);
+        f.press(7,1,time-.92);f.press(7,0,time-.9);
+        f.runtime->drain();
+        check(f.markerCalls==2 && !f.otherCalls,"taps across a modifier boundary remain two singles");
+    }
+    {
+        Fixture f;
         int splits=0;
         QObject::connect(f.split,&QAction::triggered,[&]{++splits;});
         f.split->setObjectName("timelineSplitClip");
