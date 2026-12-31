@@ -85,6 +85,11 @@ public:
         delete runtime;runtime=nullptr;
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
+    QGraphicsView *activeTimeline() {
+        if(context.page()!="edit")return nullptr;
+        const auto views=context.activeViews();
+        return views.size()==1?views.first():nullptr;
+    }
     QString keyboardZoom(int steps,bool finish) {
         return zoom(SpeedEditorDialCommands::zoomBoth,steps,finish);
     }

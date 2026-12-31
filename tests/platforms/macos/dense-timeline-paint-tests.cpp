@@ -152,6 +152,9 @@ static bool replayChecks() {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir logs; qputenv("UNBOUND_DIAGNOSTICS_DIR", logs.path().toUtf8());
+    // The reference raster always includes texture. Do not consult the user's
+    // display preference when comparing against that reference.
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",logs.filePath("ColorDisplay.json").toUtf8());
     if (!materialChecks() || !sectionAndClipChecks() || !replayChecks()) return 1;
     std::puts("PASS: pixel-equivalent cached material and damage-specific scene replay");
 }

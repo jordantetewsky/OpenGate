@@ -106,7 +106,10 @@ public:
             resetGestures();
             return;
         }
-        const auto contexts=port.contexts?port.contexts():QStringList{};
+        // The picker itself can take focus. Its captured selection owns the
+        // release, even when the pointer crosses another panel mid-turn.
+        const auto contexts=wheel.finish || ready.isEmpty()?lastContexts:
+            port.contexts?port.contexts():QStringList{};
         if(contexts!=lastContexts)resetGestures();
         lastContexts=contexts;
         const auto currentGeneration=nextToken;
@@ -129,6 +132,8 @@ public:
             if(found==bindings.cend() || found->logicalKey!=request.logicalKey)continue;
             const auto binding=found.value();
             auto &session=sessions[request.device];
+            if(!request.value && wheel.finish && wheelDevice==request.device && wheelKey==binding.key)
+                logEvent("speed-editor.runtime.color-release",{{"key",binding.key}});
             if(request.value==2 && resolver->role(binding.key)==SpeedEditorRuntimeBindings::Role::Mode &&
                binding.key!="dial" && !speedEditorNativeMode(binding.key))
                 session.setMode(binding.key);
@@ -203,7 +208,10 @@ private:
     void resetGestures() {
         sessions.clear();
         auto previous=std::exchange(wheel,{});
-        if(previous.finish)previous.finish(false);
+        if(previous.finish) {
+            previous.finish(false);
+            logEvent("speed-editor.runtime.color",{{"key",wheelKey},{"status","interrupted"}});
+        }
         motionDirection.clear();
         if(port.motion)port.motion({},0,true);
     }
@@ -266,7 +274,8 @@ private:
             wheelDevice=device;
             wheelKey=action.owner;
             if(!wheel.finish) {
-                logEvent("speed-editor.runtime.color",{{"key",wheelKey},{"status","unavailable"}});
+                logEvent("speed-editor.runtime.color",{{"key",wheelKey},{"status","unavailable"},
+                    {"command",action.command},{"context",lastContexts.value(0,"Application")}});
                 return "Selector unavailable";
             }
         } else if(!wheel.finish || device!=wheelDevice || wheelKey!=action.owner)return "Selector inactive";

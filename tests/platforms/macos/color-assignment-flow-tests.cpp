@@ -72,6 +72,23 @@ int main(int argc, char **argv) {
               "registered selector command opens from the native Timeline context");
         if(auto *selector=Unbound::ClipColorSelector::active())selector->cancel();
         check(document.history.index()==1,"opening and canceling the registered command preserves history");
+        auto *neighbor=new UiTiClipContainer;
+        neighbor->setProperty("fixtureNativeId","timeline-A/clip-2");
+        neighbor->setPos(250,0);
+        scene.addItem(neighbor);
+        view.clearFocus();
+        check(Unbound::ClipColorSelector::invokeDeviceWheel([&]{return colors.openDeviceSelector(&view);}),
+              "a held device command can target the single active timeline after focus leaves it");
+        if(auto *picker=Unbound::ClipColorSelector::active()) {
+            auto wheel=picker->deviceInput();
+            check(wheel && wheel(1,false) && display->temporaryBounds().size()==1 &&
+                  !display->temporaryBounds().first().intersects(neighbor->sceneBoundingRect()) &&
+                  !document.read(neighbor).present && document.history.index()==1,
+                  "wheel preview touches only the captured clip and creates no history");
+            if(wheel)wheel(0,false);
+        }
+        delete neighbor;
+        focus();
         commands.nativeMatch=[](const QKeySequence &key) {
             return Unbound::PanelCommands::NativeMatch{key==QKeySequence("P") ? "clip-color.selector" : "",{}};
         };

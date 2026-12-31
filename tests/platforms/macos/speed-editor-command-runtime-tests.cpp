@@ -17,6 +17,7 @@ struct Fixture {
     int consumed=0,nativeCalls=0,markerCalls=0,otherCalls=0,acquired=0,released=0,captured=0,executed=0;
     quint64 epoch=1;
     QString acquireError,block,inputFailure;
+    QStringList contexts{"EditTimeline"};
     int wheels=0,commits=0,cancels=0;
     QList<int> turns;
     bool workspace=true;
@@ -48,6 +49,7 @@ struct Fixture {
         port.inspect=[this](const auto &command){return dispatch.inspect(command);};
         port.execute=[this](const auto &command){++executed;return dispatch.execute(command);};
         port.blocked=[this]{return block;};port.workspaceReady=[this]{return workspace;};
+        port.contexts=[this]{return contexts;};
         port.openColor=[this](const QString &) -> Runtime::ColorWheel {
             ++wheels;
             return {[this](int steps){turns.append(steps);return true;},
@@ -144,7 +146,10 @@ int main(int argc,char **argv) {
         QApplication::processEvents();
         check(!monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"),"Auto waits for a device event before creating the Speed Editor view");
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        f.press(15,1,time);f.press(15,2,time+.02,3);f.press(15,2,time+.4,-2);f.press(15,0,time+.5);
+        f.press(15,1,time);f.press(15,2,time+.02,3);
+        f.runtime->drain();
+        f.contexts=QStringList{"Viewer"};
+        f.press(15,2,time+.4,-2);f.press(15,0,time+.5);
         f.runtime->drain();
         check(f.wheels==1 && f.turns==QList<int>{3,-2} && f.commits==1 && !f.executed,
               "early turn opens color and reversal previews before a single release commit");
@@ -156,7 +161,10 @@ int main(int argc,char **argv) {
         while(timer.elapsed()<35)QApplication::processEvents();
         check(diagram && diagram->button("dial")->dialAngle()>0 && !diagram->button("cut")->isDown(),
               "wheel rotation accumulates signed turns and release clears the pressed state");
+        auto *last=monitor.findChild<QLabel *>("openGateSpeedEditorLastCommand");
+        check(last && last->text().contains("Clip Color"),"the command has a dedicated label after release");
         monitor.hide();
+        check(last && last->toolTip()=="Clip Color Selector","hiding the monitor retains the last command");
         check(!SpeedEditorMonitorFeed::observed() && !TrackpadMonitorFeed::observed(),"hiding disconnects both feeds");
         f.press(15,1,time+.6);f.press(15,0,time+.65);f.runtime->drain();
         check(f.otherCalls==1 && f.wheels==1,"a short press preserves the ordinary command");

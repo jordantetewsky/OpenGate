@@ -89,6 +89,9 @@ public:
         return commands?commands->markerShortcut(key,page):QString();
     }
     Unbound::ClipColorSelector *colorSelector() const {return colorCommands?colorCommands->colorSelector():nullptr;}
+    bool openDeviceColorSelector(QGraphicsView *timeline) {
+        return !quitting && colorCommands && colorCommands->openDeviceSelector(timeline);
+    }
     void registerMarkerSelector(std::function<bool()> available,std::function<void()> open) {
         if(commands)commands->replace({Unbound::MarkerColorCommands::selectorId(),Unbound::MarkerColorCommands::selectorLabel(),
                                       std::move(available),std::move(open),"*"});

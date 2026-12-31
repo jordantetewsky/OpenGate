@@ -110,7 +110,7 @@ protected:
     }
     void hideEvent(QHideEvent *) override {
         SpeedEditorMonitorFeed::subscribe({});
-        if(editor)editor->clear();
+        if(editor)editor->clear(sticky->isChecked());
         if(subscribed){TrackpadMonitorFeed::subscribe({});ClipColorArc::observe({});}arc={};subscribed=false;redraw.stop();clickPulse=false;animation.invalidate();animationPhase=0;frame={};trails={};speeds->highlight(GestureSpeed::Action::None);
     }
     void resizeEvent(QResizeEvent *event) override {
@@ -187,6 +187,7 @@ private:
     bool lastWasEditor=false;
     void selectDevice(bool speedEditor) {
         if(!isVisible())return;
+        if(editor && editor->isVisible()==speedEditor)return;
         if(speedEditor && !editor) {
             editor=new SpeedEditorMonitorView(this);
             editor->setGeometry(10,32,width()-20,height()-132);
@@ -198,7 +199,7 @@ private:
                 editor->refresh();
                 editor->color(arc);
             }
-            else editor->clear();
+            else editor->clear(sticky->isChecked());
         }
         sticky->setVisible(!speedEditor);
         update();

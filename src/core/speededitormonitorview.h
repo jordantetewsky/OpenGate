@@ -105,6 +105,11 @@ public:
         details->setTextFormat(Qt::PlainText);
         details->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
         result->addWidget(details);
+        lastCommand=new QLabel(right);
+        lastCommand->setObjectName("openGateSpeedEditorLastCommand");
+        lastCommand->setTextFormat(Qt::PlainText);
+        lastCommand->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+        result->addWidget(lastCommand);
         action=new SpeedEditorActionView(right);
         result->addWidget(action,1);
         split->addWidget(left);
@@ -138,32 +143,36 @@ public:
             angle=std::fmod(angle+next.steps*6.283185307179586/96.,6.283185307179586);
             dialPulse.start(100);
         }
-        if(!next.command.isEmpty()) {
+        if(!next.command.isEmpty() && next.result!="Cancelled" && next.result!="Selector unavailable" &&
+           next.result!="Selector inactive") {
             command=title(next.command);
             if(next.command==SpeedEditorDialCommands::zoomBoth && next.steps)
                 command=next.steps>0?"Timeline Zoom In":"Timeline Zoom Out";
             if(next.command==SpeedEditorDialCommands::move)command="Drag Selected Clips";
             if(next.command.startsWith("vertical-drag-"))command=next.command.endsWith("up")?"Vertical Drag Up":"Vertical Drag Down";
             action->showAction(command,next.steps);
-        } else if(next.result=="Native Resolve input" && next.gesture!="Release") {
+        } else if(next.result=="Native Resolve input" && next.gesture!="Release" && !next.key.isEmpty()) {
             command=speedEditorControlName(next.steps?next.mode:next.key);
             action->showAction(command,next.steps);
         }
         if(!redraw.isActive())redraw.start(16);
     }
-    void clear() {
+    void clear(bool retainCommand=false) {
         redraw.stop();
         dialPulse.stop();
         input={};
         angle=0;
         last.clear();
-        command.clear();
         diagram->showInput({},{},{},0,false);
-        action->clear();
+        if(!retainCommand) {
+            command.clear();
+            lastCommand->clear();
+            action->clear();
+        }
         details->setText(tr("Waiting for Speed Editor"));
     }
 private:
-    QLabel *profile,*details;
+    QLabel *profile,*details,*lastCommand;
     SpeedEditorDiagram *diagram;
     SpeedEditorActionView *action;
     QTimer redraw,dialPulse;
@@ -189,7 +198,9 @@ private:
         QStringList held;
         for(const auto &key:input.held)held.append(speedEditorControlName(key));
         if(held.isEmpty() && !input.key.isEmpty())held.append(speedEditorControlName(input.key));
-        const QStringList lines{held.join(" + "),input.gesture,command,input.result};
+        lastCommand->setText(lastCommand->fontMetrics().elidedText(command,Qt::ElideRight,qMax(60,lastCommand->width())));
+        lastCommand->setToolTip(command);
+        const QStringList lines{held.join(" + "),input.gesture,input.result};
         const auto text=lines.join(" · ");
         details->setText(details->fontMetrics().elidedText(text,Qt::ElideRight,qMax(60,details->width())));
         details->setToolTip(text);

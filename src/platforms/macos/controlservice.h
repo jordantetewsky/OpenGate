@@ -118,7 +118,8 @@ public:
         speedEditorRuntime->openColor=[this](const QString &id) -> SpeedEditorCommandRuntime::ColorWheel {
             const bool opened=ClipColorSelector::invokeDeviceWheel([this,&id]{
                 if(MarkerColorCommands::isSelector(id))return keyboardInput && keyboardInput->markers.openSelector();
-                return SpeedEditorDialCommands::clipColor(id) && controls && controls->invokeWorkflowCommand("clip-color.selector");
+                return SpeedEditorDialCommands::clipColor(id) && controls && speedEditorRuntime &&
+                    controls->openDeviceColorSelector(speedEditorRuntime->activeTimeline());
             });
             if(!opened)return {};
             const auto input=ClipColorSelector::active()->deviceInput();
