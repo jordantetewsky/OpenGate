@@ -225,6 +225,10 @@ int main(int argc,char **argv) {
     lone.x=-900;
     session.present(&surface,"A",tracks,lone);
     assert(box->isHidden());
+    const auto savedPin=session.layout(anchor.frame);
+    assert(session.reveal(anchor.frame) && box->isVisible() && tracks.contains(box->pos()));
+    assert(session.layout(anchor.frame)->frame==savedPin->frame &&
+           session.layout(anchor.frame)->position==savedPin->position && session.count()==1);
     lone.x=270;
     session.present(&surface,"A",tracks,lone);
     assert(box->isVisible() && box->x()==470);
