@@ -46,7 +46,8 @@ protected:
     void showEvent(QShowEvent *) override {
         selectDevice(device->currentIndex()==2 || (device->currentIndex()==0 && lastWasEditor));
         SpeedEditorMonitorFeed::subscribe([this](const auto &event){
-            lastWasEditor=true;
+            if(!event.key.isEmpty() || event.steps)lastWasEditor=true;
+            else if(!lastWasEditor && device->currentIndex()==0)return;
             if(device->currentIndex()==1)return;
             selectDevice(true);
             editor->receive(event);
@@ -69,7 +70,11 @@ protected:
             display->subscribe(this,[this](bool){if (isVisible() && arc.index >= 0) update();});
         }
         subscribed=true;TrackpadMonitorFeed::subscribe([this](const auto &next){
-            if(next.fingers || next.coasting || next.delta) {
+            // Contact and momentum from an earlier flick must not steal Auto
+            // from the wheel. A pinch or a routed gesture is new input.
+            const bool gesture=next.fingers>=3 && !next.coasting &&
+                (next.delta || next.navigationStep || !next.gesture.isEmpty());
+            if(gesture || (next.fingers==2 && next.magnification!=0)) {
                 lastWasEditor=false;
                 if(!device->currentIndex())selectDevice(false);
             }

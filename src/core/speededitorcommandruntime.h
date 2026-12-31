@@ -5,6 +5,7 @@
 #include "speededitorgesturesession.h"
 #include "speededitordialcommands.h"
 #include "speededitormonitorfeed.h"
+#include "speededitormotiondelivery.h"
 #include "gesturespeed.h"
 #include <chrono>
 #include "nativecommanddescriptors.h"
@@ -123,7 +124,8 @@ public:
         if(contexts!=lastContexts)resetGestures();
         lastContexts=contexts;
         const auto currentGeneration=nextToken;
-        for(const auto &request:ready) {
+        for(int at=0;at<ready.size();++at) {
+            auto request=ready.at(at);
             if(!request.token) {
                 if(SpeedEditorMonitorFeed::observed())for(const auto &control:port.controls)
                     if(control.logicalKey==request.logicalKey) {
@@ -159,7 +161,12 @@ public:
             if(actions.isEmpty() && SpeedEditorMonitorFeed::observed()) {
                 observe(binding.key,request,{},request.value==0?"Released":request.value==1?"Pressed":"No assignment");
             }
-            if(!deliver(actions,binding,request,currentGeneration))return;
+            int reports=1;
+            if(actions.size()==1 && actions.first().steps && !actions.first().finish) {
+                reports=SpeedEditorMotionDelivery::combine(ready,at,actions.first().command,request);
+                actions.first().steps=request.steps;
+            }
+            if(!deliver(actions,binding,request,currentGeneration,reports))return;
         }
         for(auto it=sessions.begin();it!=sessions.end();) {
             const auto actions=it.value().tick(now());
@@ -228,7 +235,8 @@ private:
         motionDirection.clear();
         if(port.motion)port.motion({},0,true);
     }
-    bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,quint64 generation) {
+    bool deliver(const QList<SpeedEditorGestureSession::Action> &actions,Binding binding,const Request &request,
+                 quint64 generation,int reports=1) {
         QPointer<SpeedEditorCommandRuntime> guard(this);
         for(const auto &action:actions) {
             if(!action.owner.isEmpty())binding.key=action.owner;
@@ -249,8 +257,12 @@ private:
                 observe(binding.key.isEmpty()?key:binding.key,request,action.command,error.isEmpty()?"Native tap":error);
             } else if(action.finish || (port.motion && action.steps && isMotion(action.command))) {
                 if(port.motion) {
+                    const auto age=request.time?now()-request.time:-1.;
+                    QElapsedTimer call;
+                    call.start();
                     const auto failure=port.motion(action.command,action.steps,action.finish);
                     if(!guard || nextToken!=generation)return false;
+                    delivery.record(action.command,action.finish || !failure.isEmpty(),reports,age,call.nsecsElapsed());
                     if(!failure.isEmpty()) {
                         observe(binding.key,request,action.command,failure);
                         logEvent("speed-editor.runtime.motion",{{"reason",failure},{"command",action.command}});
@@ -324,6 +336,7 @@ private:
     SpeedEditorRuntimeAdmission plan;
     QHash<quint64,Binding> bindings;
     QHash<quintptr,int> motionDirection;
+    SpeedEditorMotionDelivery delivery;
     QString motionCommand;
     GestureSpeed::Action motionSpeed=GestureSpeed::Action::None;
     ColorWheel wheel;

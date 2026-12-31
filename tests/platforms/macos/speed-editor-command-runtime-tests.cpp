@@ -166,6 +166,18 @@ int main(int argc,char **argv) {
         monitor.hide();
         check(last && last->toolTip()=="Clip Color Selector","hiding the monitor retains the last command");
         check(!SpeedEditorMonitorFeed::observed() && !TrackpadMonitorFeed::observed(),"hiding disconnects both feeds");
+        monitor.show();
+        QApplication::processEvents();
+        TrackpadMonitorFeed::publish({.5,.5,1,0,"edit",{}});
+        TrackpadMonitorFeed::publish({.5,.5,3,0,"edit",{}});
+        TrackpadMonitorFeed::Frame coast{.5,.5,0,2,"edit","Timeline Jog"};
+        coast.coasting=true;
+        TrackpadMonitorFeed::publish(coast);
+        check(diagram->isVisible() && last->toolTip()=="Clip Color Selector",
+              "Auto remembers the device and command through reopen, contact and stale momentum");
+        TrackpadMonitorFeed::publish({.5,.5,3,1,"edit","Timeline Jog"});
+        check(!diagram->isVisible(),"a new trackpad gesture takes over Auto");
+        monitor.hide();
         f.press(15,1,time+.6);f.press(15,0,time+.65);f.runtime->drain();
         check(f.otherCalls==1 && f.wheels==1,"a short press preserves the ordinary command");
     }
@@ -184,7 +196,7 @@ int main(int argc,char **argv) {
         monitor.setAttribute(Qt::WA_DontShowOnScreen);
         monitor.resize(640,360);
         monitor.show();
-        f.press(16,1,time);f.press(16,2,time+.1,2);f.runtime->drain();
+        f.press(16,1,time);f.press(16,2,time+.1,1);f.press(16,2,time+.11,1);f.runtime->drain();
         QElapsedTimer redraw;
         redraw.start();
         while(redraw.elapsed()<35)QApplication::processEvents();
@@ -196,9 +208,11 @@ int main(int argc,char **argv) {
         f.press(15,1,time+.15);f.press(15,0,time+.16);
         f.press(17,1,time+.2);
         f.press(16,2,time+.3,1);f.press(16,2,time+.4,-1);f.press(17,0,time+.5);
-        f.press(16,2,time+.6,-2);f.runtime->drain();
+        f.press(16,2,time+.6,-1);f.press(16,2,time+.61,-1);f.press(16,2,time+.62,1);
+        f.runtime->drain();
         check(f.motion==QStringList{"horizontal-drag-right2","vertical-drag-up1","vertical-drag-down-1",
-                                     "horizontal-drag-left-2"},"changing focus and modifiers during the drag preserves the owner");
+                                     "horizontal-drag-left-2","horizontal-drag-right1"},
+              "same-direction turns share an update without merging direction changes or modifier edges");
         using Speed=Unbound::GestureSpeed;
         check(f.runtime->gestureSpeedAction()==Speed::Action::Drag &&
               Speed::session().mode(Speed::Action::Drag)==Speed::Mode::Fast,"speed key cycles the live drag");
