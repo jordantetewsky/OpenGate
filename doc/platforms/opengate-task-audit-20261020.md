@@ -1,3 +1,22 @@
+## December 31 Speed Editor installation
+
+Installed `135aa52c` with Resolve closed. The tester preview
+`135aa52-pkge76dbe2` passed archived payload and checksum verification.
+All 57 hidden checks passed on `e76dbe25` with identical production source.
+Receipt `build/macos/verification/e76dbe2532-hidden-20261231T120213Z/receipt.json`.
+The installed helper and manifest matched the candidate byte for byte.
+Strict signature checks passed for the helper and launcher. All 35 current
+profile JSON hashes matched. Transaction `49187B36-C448-45E8-8F94-52EDD6EF5415`
+retained 68 of 68 entries, the recovery command and both verified `45b75c76`
+binaries. The experimental timeline build remains on its separate branch.
+
+Resolve process 32237 loaded `135aa52c` and logged menu discovery, controls
+ready and the workflow bridge at events 9–11. The initial profile report
+showed three mapped buttons. SMART INSERT and SOURCE OVERWRITE reported
+unavailable commands. AUDIO ONLY reported a single press only. Live wheel,
+marker history, ordinary hotkey, command submenu, GPU and Relay/Deliver
+acceptance remain open. No profile edits, push, merge or release.
+
 ## December 31 Speed Editor candidate — hardware acceptance pending
 
 Built universal macOS `135aa52c` from `main` at `3aa95fed` on

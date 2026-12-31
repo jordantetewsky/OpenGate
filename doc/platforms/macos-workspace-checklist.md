@@ -2,9 +2,10 @@
 
 # Mac workspace checklist
 
-**December 31** — Universal Speed Editor candidate `135aa52c` built and
-verified locally. Installed `45b75c76` remains the timeline preview. See the
-[December 31 task audit](opengate-task-audit-20261020.md#december-31-speed-editor-candidate--hardware-acceptance-pending)
+**December 31** — Universal Speed Editor candidate `135aa52c` installed and
+loaded in Resolve. The recovery transaction retains `45b75c76`. See the
+[installation record](opengate-task-audit-20261020.md#december-31-speed-editor-installation)
+and the [candidate audit](opengate-task-audit-20261020.md#december-31-speed-editor-candidate--hardware-acceptance-pending)
 for the tested entry points, Native flow coverage and outstanding live checks.
 
 Current integration branch: `macos-panel-discovery-and-layout`. Feature ownership,
