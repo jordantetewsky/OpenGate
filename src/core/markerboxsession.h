@@ -344,7 +344,8 @@ private:
         entry.revealed=false;
         entry.placed=true;
         entry.y=qBound(area.top(),local.y(),qMax(area.top(),area.bottom()+1-entry.box->height()));
-        entry.x=qBound(area.left(),local.x(),qMax(area.left(),area.right()-24));
+        entry.x=entry.mode==Placement::Pinned && axis.step>0?local.x():
+            qBound(area.left(),local.x(),qMax(area.left(),area.right()-24));
         entry.waitingForScale=false;
         entry.pointOffset.reset();
         if(entry.mode==Placement::Pinned) {
@@ -403,7 +404,7 @@ private:
                 return;
             }
             QRect at(QPoint(qRound(*x),entry.y),box->size());
-            if((box->isCompact() || entry.revealed) && area.width()>=at.width())
+            if(entry.revealed && area.width()>=at.width())
                 at.moveLeft(qBound(area.left(),at.left(),area.right()+1-at.width()));
             if(entry.revealed)
                 at.moveTop(qBound(area.top(),at.top(),qMax(area.top(),area.bottom()+1-at.height())));

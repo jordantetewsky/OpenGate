@@ -180,10 +180,12 @@ public:
             audit->projected(expected.intersected(damage));
             break;
         }
+        const auto exposed=old.subtracted(damage);
+        if(!exposed.isEmpty())parentWidget()->update(exposed);
         if(damage.isEmpty()){hide();return;}
         if(mask()!=damage)setMask(damage);
         reveal();
-        update(old+damage);
+        update(damage);
     }
     std::optional<MarkerProjection> markerAt(QPoint global) const {
         const auto at=mapFromGlobal(global);

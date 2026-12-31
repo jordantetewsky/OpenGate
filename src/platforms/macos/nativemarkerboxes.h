@@ -289,7 +289,10 @@ private:
         const auto marker=read(layer,anchor.frame,source);
         if(!marker)return nullptr;
         if(session.empty()) {
-            MarkerFrameAxis geometry;
+            auto *view=qobject_cast<QGraphicsView *>(layer.parentWidget()->parentWidget());
+            if(auto *viewport=dynamic_cast<TimelineContentViewport *>(layer.parentWidget()))
+                view=viewport->nativeView();
+            auto geometry=NativeEditMarkerProjection::rulerAxis(view,layer.current().tracks);
             for(const auto &item:layer.current().markers) {
                 if(!item.anchor.clip.isEmpty())continue;
                 const auto x=item.duration.isEmpty()?item.head.center().x():item.duration.left();

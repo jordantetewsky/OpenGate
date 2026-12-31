@@ -257,6 +257,7 @@ int main(int argc,char **argv) {
     assert(app.sendEvent(&surface,&overPinned));
     app.processEvents();
     assert(!QToolTip::isVisible() && pinned->isVisible());
+    assert(surface.findChildren<MarkerBox *>("openGateMarkerBox").count()==1);
     axis.x+=32;
     session.present(&surface,"timeline",frame.tracks,axis);
     assert(pinned->pos()==QPoint(228,90));
@@ -284,10 +285,12 @@ int main(int argc,char **argv) {
     tooltip.setText("00:00:14:07\nScene marker\nNative help");
     QPaintEvent repaint(tooltip.rect());
     assert(app.sendEvent(&tooltip,&repaint));
+    assert(tooltip.windowOpacity()==0);
     tooltip.clear();
     assert(app.sendEvent(&tooltip,&repaint));
     tooltip.setText("Clip tooltip");
     assert(!app.sendEvent(&tooltip,&repaint));
+    assert(tooltip.windowOpacity()==1);
     const auto previewEdge=[&](QEvent::Type type,QPoint offset) {
         const auto at=surface.mapFromGlobal(preview->findChild<QLabel *>("openGateMarkerBoxHandle")->mapToGlobal({5,10}));
         const auto pos=at+offset;
