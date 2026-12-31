@@ -2,8 +2,10 @@
 
 # Mac workspace checklist
 
-**December 31** — Built `4b22bed0` for the reported timeline and Speed Editor
-regressions. Installed `25b8b120` remains in place. See the
+**December 31** — Installed `4b22bed0` for the reported timeline and Speed Editor
+regressions. See the
+[installation record](opengate-task-audit-20261020.md#december-31-marker-and-speed-editor-installation)
+and the
 [regression review](opengate-task-audit-20261020.md#december-31-speed-editor-and-timeline-regression-review).
 
 **December 31** — Installed Speed Editor candidate `25b8b120` with paired

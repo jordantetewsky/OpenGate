@@ -1,3 +1,21 @@
+## December 31 marker and Speed Editor installation
+
+Installed `4b22bed0` with Resolve closed. All 57 hidden checks passed on
+`aca41e60` with identical production source. Receipt
+`build/macos/verification/aca41e608d-hidden-20261231T125141Z/receipt.json`.
+Tester preview `4b22bed-pkgaca41e6` passed payload and checksum checks.
+The installed helper and manifest match the candidate. The launcher and helper
+passed strict signatures. All 35 current profile JSON files matched.
+Transaction `C8EC6C6F-5416-4467-ABFC-A04379F30B4E` retained all 66 entries,
+the recovery command and both verified `25b8b120` binaries.
+
+A focused Qt check placed a pinned box outside the viewport while the ruler
+marker stayed visible. Hover left the box hidden. Reveal Marker Box returned
+the same widget, rendered its text and controls and accepted a header drag.
+The solid black rectangle was not reproduced. The managed cursor paint
+repair and paint probe are included. Live gray strips, black rectangles,
+physical input, launch behavior and GPU drawing remain open.
+
 ## December 31 Speed Editor and timeline regression review
 
 Built `4b22bed0` on the Speed Editor branch. Universal helper and widget
