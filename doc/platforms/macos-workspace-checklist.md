@@ -2,6 +2,11 @@
 
 # Mac workspace checklist
 
+**December 31** — Universal Speed Editor candidate `135aa52c` built and
+verified locally. Installed `45b75c76` remains the timeline preview. See the
+[December 31 task audit](opengate-task-audit-20261020.md#december-31-speed-editor-candidate--hardware-acceptance-pending)
+for the tested entry points, Native flow coverage and outstanding live checks.
+
 Current integration branch: `macos-panel-discovery-and-layout`. Feature ownership,
 remaining scope and verification are tracked in the [integration ledger](macos-integration-ledger.md).
 Preserved public/installed source snapshot: `fbe835c` (installed helper was built

@@ -1,3 +1,46 @@
+## December 31 Speed Editor candidate — hardware acceptance pending
+
+Built universal macOS `135aa52c` from `main` at `3aa95fed` on
+`feature/speed-editor-gestures-20261231`. The clean manifest, bootstrap tests,
+arm64 and x86_64 slices and strict signature checks passed. Local bundle
+`build/macos/candidates/135aa52c/Unbound.dvcp.bundle`. Widget SHA-256
+`0afec4f65acb5118e2e04af93b51205cf4b54d5b3a9ca145a0f73dcc14eed631`.
+The separate timeline branch remains at `487f6b15`. Installed helper remains
+`45b75c76`. No installation, push, merge or release in this pass.
+
+- Gesture Monitor → Auto or Speed Editor shows the saved mapping diagram, last
+  key, pressed keys, active mode and turning wheel alongside the action view.
+  The device view is lazy. Hidden panels unsubscribe and stop monitor-only
+  polling. Existing gesture speeds remain. The mode indicator reflects the
+  requested mode or observed dial data. Physical LED output is unverified.
+- Speed Editor → Hold routes clip and marker selectors through one wheel owner.
+  The existing keyboard color shortcuts use the same selector with a final
+  pending turn on release. Keyboard Hold + Jog adds Timeline Zoom. Physical
+  keyboard-owned turns use Jog or Scroll. Shuttle retains its own behavior.
+- The verified 21.1.1 ARM64 queue supplies ordinary dial turns and held edit
+  turns. A held ordinary button can suppress selector 557. The scoped fallback
+  uses the original dial callback once and only substitutes missing turns.
+  The provisional 96 steps per revolution needs hardware calibration.
+- Hold → Drag Selected Clips uses native Move and the existing marker edit
+  capture. A modifier with vertical dial assignments uses the mapped mouse
+  drag path for axis switching. Verify mixed moves, marker-only selection,
+  cross-track motion, undo and redo in Resolve. Default native SPLIT behavior
+  has no new marker capture. AUDIO ONLY, VIDEO ONLY, RIPPLE DELETE and STOP/PLAY
+  currently supply only a press. Existing unsupported holds remain saved.
+- Passed macOS fixtures for Speed Editor command runtime, admission, bindings,
+  profiles, committed profile, native routing, events and operations, input
+  customization, keyboard chords, keyboard context, native preset bindings,
+  trackpad next pass, horizontal and vertical drags, marker paint and color
+  assignment. These use simulated inputs. Windows and live Resolve remain open.
+- Native entry contract 1–3 and 5–8, 11–12 exercised by first-open, paired
+  Edit and Native entry fixtures through startup, workspace selection, Native
+  return, title drag, detach, reclamation, pinned bands, page changes and
+  restart. Items 4 and 9 have temporary maximize and flat Panels coverage;
+  ordinary launch hotkeys and the command submenu still need live checks.
+  Item 10 has widget geometry coverage only. The Native fixture passed with
+  headless QPainter warnings. GPU rendering, physical devices, ordinary
+  launch, Relay and Deliver remain unverified.
+
 ## November 30 approved UX main integration
 
 Jordan approved merging the installed `5cbc889` fixes and preceding `2285c9c`
