@@ -376,6 +376,18 @@ public:
             return nullptr;
         }, settings.data["footer"].toObject());
         footer->changed = [this] { saveTimer.start(); };
+#if defined(Q_OS_MAC)
+        auto &entry=footer->editEntry;
+        entry.onEdit=[this]{return !quitting && page() && page()->isVisible();};
+        entry.managed=[this]{return layoutMode=="managed";};
+        entry.original=[this]{if(!quitting && workspaceMenu)workspaceMenu->nativeWorkspace("edit");};
+        entry.resume=[this] {
+            if (quitting || workspaceRestore->active()) return;
+            const auto working=Unbound::PageWorkspaceState::managedView(settings.data,"edit");
+            if (!working.isEmpty()) workspaceRestore->workingView(working);
+            else workspaceRestore->preset(Unbound::resolveLayoutEntry("edit"),true);
+        };
+#endif
         footer->primarySurface=[this]() -> QWidget * {
             if (!page() || !page()->isVisible()) return nullptr;
             // One primary owner, independent of panel location, focus or size.
@@ -454,6 +466,11 @@ public:
             for (const auto &panel:panels) if (panel.name==id) return panel.session;
             return nullptr;
         });
+#if defined(Q_OS_MAC)
+        commands->add({"page.switch.opengate","Switch to Page - OpenGate",
+            [this]{return !quitting && footer && footer->editEntry.available();},
+            [this]{footer->editEntry.enter();}});
+#endif
         commands->addNavigation([this] { return footer && Unbound::resolveMainWindow(); },[this] {
             const auto error=footer->toggleVisibility();
             if (!error.isEmpty()) status->setText(error);
@@ -1414,6 +1431,7 @@ private:
         QElapsedTimer phases;phases.start();
         updatePresetState();
         const auto menuMs=phases.nsecsElapsed()/1000000.;phases.restart();
+        if (footer) footer->refreshEditEntry();
         if (headers) headers->schedule();
         if(workspaceHeader)workspaceHeader->schedule();
         wireWorkspaceToolbar();
