@@ -116,6 +116,23 @@ static bool sectionAndClipChecks() {
     int expected = 0;
     for (const auto &region : all) if (region.visible.intersects(capture)) ++expected;
     if (partial.isEmpty() || partial.size() != expected || partial.size() >= all.size()) return false;
+    // Exercise cell boundaries, clipped bodies, thin adjacent clips and
+    // overlapping colors against the unindexed ownership rules.
+    auto samples=partial;
+    samples.append({QRectF(-2,63,4,20),Qt::red});
+    samples.append({QRectF(2,63,2,20),Qt::green});
+    samples.append({QRectF(127,128,4,20),Qt::blue});
+    samples.append({QRectF(127,128,4,20),Qt::yellow});
+    ClipRegionIndex index;
+    index.reset(samples);
+    for(const auto &sample:samples) {
+        for(const auto &tile:{sample.rect,sample.rect.adjusted(-1,0,1,0),
+                              QRectF(sample.rect.right()-1,sample.rect.top(),2,4)}) {
+            if(clipPrimitiveOwner(samples,tile)!=clipPrimitiveOwner(samples,tile,false,&index) ||
+               clipRegionReplacement(tile,Qt::blue,samples)!=clipRegionReplacement(tile,Qt::blue,samples,&index))
+                return false;
+        }
+    }
     std::printf("80 tracks / 9600 bound clips: %d visible, %d in capture\n", all.size(), partial.size());
     return true;
 }

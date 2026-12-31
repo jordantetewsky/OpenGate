@@ -17,9 +17,11 @@ class ClipSkinPaint {
     using RejectedSkin = std::function<void(QRectF, QColor, QSize, qint64)>;
     void begin(QVector<ClipFillRegion> current, RejectedSkin rejected = {}) {
         regions = std::move(current);
+        index.reset(regions);
         rejectedSkin = std::move(rejected);
         pending.clear();
         bodyColors.fill({}, regions.size());
+        bodyKnown=false;
         discovered = false;
         evicted = false;
     }
@@ -28,7 +30,9 @@ class ClipSkinPaint {
         // frame immediately would evict and relearn the same skins again.
         return discovered && !evicted;
     }
+    const ClipRegionIndex &lookup() const {return index;}
     QColor mapBodyFill(QRectF target, QColor source) const {
+        if(!bodyKnown)return {};
         const int selected = regionIndex(target);
         if (selected < 0 || !source.isValid() || source.alpha() != 255 ||
             bodyColors.value(selected) != source)
@@ -87,6 +91,7 @@ class ClipSkinPaint {
             discovered = true;
         }
         bodyColors[selected] = skin->bodyColor;
+        bodyKnown=true;
         if (!skin->colors.contains(color.rgba())) {
             auto image = clipSkinPalette(skin->original, color);
             if (image.isNull())
@@ -107,7 +112,7 @@ class ClipSkinPaint {
         }
     }
     int regionIndex(QRectF target) const {
-        return clipPrimitiveOwner(regions,target);
+        return clipPrimitiveOwner(regions,target,false,&index);
     }
     struct Skin {
         QImage original;
@@ -125,6 +130,8 @@ class ClipSkinPaint {
     QCache<qint64, QColor> invalidSkins{16};
     QHash<QPair<qint64, int>, QVector<ClipSkinTile>> pending;
     QVector<ClipFillRegion> regions;
+    ClipRegionIndex index;
+    bool bodyKnown=false;
     // A cached skin can be reused by many clips. Palette ownership is established
     // again during each capture, so a replaced scene/binding cannot inherit it.
     QVector<QColor> bodyColors;

@@ -16,9 +16,13 @@ class ClipStylePaint {
         texturesEnabled = textures;
     }
     bool owns(QRectF rect) const {
-        for (const auto &r : regions)
-            if (r.style && r.rect.contains(rect.center()))
-                return true;
+        const auto center=rect.center();
+        const auto candidates=regions.size()>=ClipRegionIndex::minimumRegions?skins.lookup().candidates(center):nullptr;
+        const int count=candidates?candidates->size():regions.size();
+        for(int j=0;j<count;++j) {
+            const auto &r=regions.at(candidates?candidates->at(j):j);
+            if(r.style && r.rect.contains(center))return true;
+        }
         return false;
     }
     QBrush brush(const QRectF &rect, QColor source, const QTransform &device) {
@@ -121,7 +125,7 @@ class ClipStylePaint {
     bool texturesEnabled = true;
     QCache<qint64, QColor> inks{128};
     const ClipFillRegion *find(QRectF rect) const {
-        const int owner=clipPrimitiveOwner(regions,rect,true);
+        const int owner=clipPrimitiveOwner(regions,rect,true,&skins.lookup());
         return owner<0 ? nullptr : &regions[owner];
     }
     void labels(QPainter *out, const ClipFillRegion &region, const QTransform &toLocal) {

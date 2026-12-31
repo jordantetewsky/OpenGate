@@ -106,7 +106,7 @@ class TimelineClipColorPaint {
                 if (styled && styles.owns(root))
                     return QColor();
                 const auto body = skins.mapBodyFill(root, source);
-                return body.isValid() ? body : clipRegionReplacement(root, source, regions);
+                return body.isValid() ? body : clipRegionReplacement(root, source, regions,&skins.lookup());
             },
             native, std::move(raster),
             [this, inverse, styled](const QRectF &r, const QPixmap &pixmap, const QRectF &source,
