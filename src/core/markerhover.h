@@ -196,7 +196,7 @@ private:
             hideNative(&widget);
             return true;
         }
-        if(!target && type!=QEvent::Paint && type!=QEvent::Move)track(surface()->mapFromGlobal(QCursor::pos()));
+        if(!target && type!=QEvent::Move)track(surface()->mapFromGlobal(QCursor::pos()));
         if(!target) {
             restoreOpacity(widget);
             return false;
@@ -213,7 +213,9 @@ private:
             return true;
         }
         if(!matching)restoreOpacity(widget);
-        return type!=QEvent::Paint && type!=QEvent::Move && replaceNative(widget,text);
+        // A reused native tooltip can paint before Show or Resize. The
+        // first paint must take the same verified handoff as a new tooltip.
+        return type!=QEvent::Move && replaceNative(widget,text);
     }
     void restoreOpacity(QWidget &widget) {
         if(concealed!=&widget)return;

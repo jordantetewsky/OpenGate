@@ -166,6 +166,30 @@ int main(int argc,char **argv) {
     point.text={};
     frame.markers={point};
     layer.present(frame);
+    // A reused tooltip can receive paint first, before a new Show event.
+    QMouseEvent approach(QEvent::MouseMove,{110,10},surface.mapToGlobal({110,10}),
+                         Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&approach);
+    struct Tooltip : QLabel {
+        Tooltip():QLabel(nullptr,Qt::ToolTip){}
+        bool event(QEvent *event) override {
+            return event->type()==QEvent::Paint?false:QLabel::event(event);
+        }
+    } reused;
+    reused.setText(item->toolTip());
+    QPaintEvent firstPaint(reused.rect());
+    app.sendEvent(&reused,&firstPaint);
+    assert(reused.windowOpacity()==0);
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
+    app.processEvents();
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+    assert(reused.windowOpacity()==1);
+    auto *fromPaint=surface.findChild<MarkerBox *>("openGateMarkerBox");
+    assert(fromPaint && fromPaint->isVisible());
+    surface.hide();
+    surface.show();
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+    layer.present(frame,true);
     QHelpEvent nativeHelp(QEvent::ToolTip,{110,10},surface.mapToGlobal({110,10}));
     QApplication::sendEvent(&surface,&nativeHelp);
     QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
@@ -276,12 +300,7 @@ int main(int argc,char **argv) {
                session.count()==1 && session.boxAt(point.anchor.frame)==pinned && !pinned->isVisible());
     };
     unchanged();
-    struct Tooltip : QLabel {
-        Tooltip():QLabel(nullptr,Qt::ToolTip){}
-        bool event(QEvent *event) override {
-            return event->type()==QEvent::Paint?false:QLabel::event(event);
-        }
-    } tooltip;
+    Tooltip tooltip;
     tooltip.setText("00:00:14:07\nScene marker\nNative help");
     QPaintEvent repaint(tooltip.rect());
     assert(app.sendEvent(&tooltip,&repaint));
