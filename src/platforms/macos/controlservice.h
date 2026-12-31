@@ -62,9 +62,11 @@ public:
         directory = qEnvironmentVariable("UNBOUND_LAUNCH_DIRECTORY",
             QDir::homePath() + QStringLiteral("/Library/Logs/OpenGate"));
         new SpeedEditorInputProbe(this,directory);
-        speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         trackpadPreferences=std::make_shared<TrackpadPreferences>();
+#endif
+        speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this,trackpadPreferences);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
         heldAdapter->zoom=[runtime=speedEditorRuntime](int steps,bool finish) {
             return runtime?runtime->keyboardZoom(steps,finish):QString("Timeline zoom is unavailable.");

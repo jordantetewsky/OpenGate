@@ -7,14 +7,17 @@
 #include "trackpadresolvecontext.h"
 #include "speededitorclipmotion.h"
 #include "nativetimelinezoom.h"
+#include "../../core/trackpadpreferences.h"
 
 namespace Unbound {
 // Supplies macOS native input/identity ports to the shared runtime coordinator.
 // Owns adapter lifetime and retries discovery on workspace readiness events.
 class SpeedEditorRuntime : public QObject {
 public:
-    explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr)
-        :QObject(parent),dispatch([] {return MacNativeImageVerification::supportedImage().valid;}) {
+    explicit SpeedEditorRuntime(std::shared_ptr<SpeedEditorProfiles> profiles,QObject *parent=nullptr,
+                                std::shared_ptr<TrackpadPreferences> preferences={})
+        :QObject(parent),trackpad(std::move(preferences)),
+         dispatch([] {return MacNativeImageVerification::supportedImage().valid;}) {
         SpeedEditorCommandRuntime::Port port;
         SpeedEditorPhysicalInput::connect(port,routing);
         port.capture=[](const QSet<QString> &ids) {return NativeCommandDescriptors{}.capture(ids);};
@@ -37,7 +40,9 @@ public:
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(SpeedEditorDialCommands::zoom(id))return zoom(id,steps,finish);
             if(finish && id.isEmpty())zoom({},0,true);
-            return clipMotion.apply(id,steps,finish);
+            const auto sensitivity=trackpad?trackpad->value().motion.linearSensitivity:
+                                           TrackpadPhysics::Settings{}.linearSensitivity;
+            return clipMotion.apply(id,steps,finish,sensitivity);
         };
         port.contexts=[this] {
             const auto page=context.page();
@@ -120,6 +125,7 @@ private:
     SpeedEditorNativeRouting routing;
     TrackpadResolveContext context;
     SpeedEditorClipMotion clipMotion;
+    std::shared_ptr<TrackpadPreferences> trackpad;
     NativeCommandDispatch dispatch;
     SpeedEditorCommandRuntime *runtime=nullptr;
     QTimer readiness;

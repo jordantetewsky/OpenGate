@@ -16,7 +16,6 @@ namespace Unbound {
 class TrackpadMouseDrag {
 public:
     bool active() const{return down;}
-    int rowHeight() const{return trackHeight;}
     using Mode=TrackpadDragMotion::Mode;
     bool horizontalClip() const {return down && motion.horizontalClip();}
     bool vertical() const {return motion.isVertical();}
@@ -32,15 +31,17 @@ public:
         return true;
     }
     void deactivate() {motion.deactivate();}
-    // A physical dial supplies incremental motion in presentation pixels.
-    // Keep the same captured surface and press when a modifier changes axes.
-    bool moveBy(QPointF delta) {
+    // The first turn lands on an adjacent row. Subsequent turns use the
+    // same screen-relative travel as a circular four-finger gesture.
+    bool moveDial(int amount,double sensitivity) {
         if(!mapped || !down || !surface || !surface->isVisible())return false;
         const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size()).adjusted(1,1,-1,-1);
         if(bounds.isEmpty())return false;
+        const auto delta=vertical()?motion.displacement({},true,-amount,sensitivity,screenSize(bounds)):
+                                    QPointF(amount,0);
         position=last+delta;
         position.setX(std::clamp(position.x(),double(bounds.left()),double(bounds.right())));
-        position.setY(std::clamp(position.y(),double(bounds.top()),double(bounds.bottom())));
+        if(!vertical())position.setY(std::clamp(position.y(),double(bounds.top()),double(bounds.bottom())));
         firstTrack=0;
         firstSample=false;
         move();
@@ -61,7 +62,6 @@ public:
         firstSample=!horizontal;
         origin=last=position=start.global;
         firstTrack=horizontal?0:double(start.destination.y()-start.global.y());
-        trackHeight=start.rowHeight;
         follow.begin(start);
         motion.begin(key?Mode::Switchable:horizontal?Mode::Horizontal:Mode::Vertical,key,conversion,!horizontal);
         down=true;
@@ -114,8 +114,7 @@ public:
         if(!down || !surface)return {};
         const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size());
         if(bounds.width()<3 || bounds.height()<3)return {};
-        const auto screen=surface->window()->screen();const auto size=screen?screen->geometry().size():bounds.size();
-        auto offset=motion.displacement({dx,dy},circular,circularDelta,linearSensitivity,size);
+        auto offset=motion.displacement({dx,dy},circular,circularDelta,linearSensitivity,screenSize(bounds));
         if(horizontalClip())offset.rx()*=speed;
         if(mapped && firstSample) {
             firstSample=false;
@@ -153,8 +152,11 @@ private:
     bool mapped=false,firstSample=true,rejected=false;
     QPointF origin;
     double firstTrack=0;
-    int trackHeight=0;
     QPointer<QWidget> surface;QPointF position,last;bool down=false;
+    QSize screenSize(const QRect &bounds) const {
+        const auto *screen=surface->window()->screen();
+        return screen?screen->geometry().size():bounds.size();
+    }
     void move() {
         if(mapped) {
             // Hold the first landing until the finger catches up. After

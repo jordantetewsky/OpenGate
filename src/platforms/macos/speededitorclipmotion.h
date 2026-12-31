@@ -4,13 +4,14 @@
 #include "trackpadaudiooperation.h"
 #include "../../core/gesturespeed.h"
 #include "../../core/speededitordialcommands.h"
+#include "../../core/trackpadphysics.h"
 
 namespace Unbound {
 // Translate admitted native JOG steps into one continuous timeline drag.
 // The selected clip and its starting track are discovered only on admission.
 class SpeedEditorClipMotion {
 public:
-    QString apply(const QString &command,int steps,bool finish) {
+    QString apply(const QString &command,int steps,bool finish,double sensitivity=TrackpadPhysics::Settings{}.linearSensitivity) {
         if(finish) {
             if(nativeActive)nativeEdit.finish();
             nativeActive=false;
@@ -56,7 +57,7 @@ public:
             auto *surface=TimelineContentViewport::displayFor(clips.first().timeline);
             if(!surface)return "The timeline is unavailable.";
             const auto cursor=QCursor::pos();
-            const auto error=drag.beginMapped(surface,cursor,clips,-sign,1,0,!vertical);
+            const auto error=drag.beginMapped(surface,cursor,clips,1,-sign,0,!vertical);
             if(!error.isEmpty())return error;
             if(vertical && qAbs(steps)==1)return {};
             if(vertical)steps-=steps>0?1:-1;
@@ -65,8 +66,7 @@ public:
             return nativeEdit.move(qAbs(steps)*sign,MacSpeedEditorNativeOperation::Operation::Move);
         }
         const auto amount=qAbs(qBound(-120,steps,120))*sign;
-        const auto movement=vertical?QPointF(0,amount*qMax(1,drag.rowHeight())):QPointF(amount,0);
-        if(!drag.moveBy(movement)) {
+        if(!drag.moveDial(amount,sensitivity)) {
             drag.finish(false);
             return "The timeline stopped accepting drag movement.";
         }
