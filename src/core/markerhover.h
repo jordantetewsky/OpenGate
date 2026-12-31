@@ -36,6 +36,7 @@ public:
     }
     ~MarkerHover() override {
         if(qApp)qApp->removeEventFilter(this);
+        if(concealed)restoreOpacity(*concealed);
         delete box.data();
     }
     void refresh() {
@@ -96,7 +97,8 @@ protected:
         }
         // Resolve can reuse the tooltip and paint it without another Show.
         // Consume that first paint too, before a black popup can cover the box.
-        if(widget && (type==QEvent::Paint || type==QEvent::Show || type==QEvent::Resize) &&
+        if(widget && (type==QEvent::Paint || type==QEvent::Show || type==QEvent::Resize ||
+                      type==QEvent::Move || type==QEvent::Hide) &&
            widget->windowType()==Qt::ToolTip)return filterNative(*widget,type);
         if(type!=QEvent::MouseMove && type!=QEvent::ToolTip && type!=QEvent::Leave &&
            type!=QEvent::Hide && type!=QEvent::Resize && type!=QEvent::Wheel)return false;
@@ -136,6 +138,8 @@ private:
     MarkerPaintLayer &layer;
     MarkerBoxSession &session;
     QPointer<MarkerBox> box;
+    QPointer<QWidget> concealed;
+    qreal originalOpacity=1.;
     QTimer timer;
     QTimer leave;
     std::optional<MarkerProjection> target;
@@ -183,32 +187,55 @@ private:
         if(!(target->text==MarkerText{}))timer.start();
     }
     bool filterNative(QWidget &widget,QEvent::Type type) {
+        if(type==QEvent::Hide) {
+            restoreOpacity(widget);
+            return false;
+        }
         if(!surface()->isVisible())return false;
         if(session.dragging() || (box && box->moving())) {
             hideNative(&widget);
             return true;
         }
-        if(!target && type!=QEvent::Paint)track(surface()->mapFromGlobal(QCursor::pos()));
-        if(!target)return false;
+        if(!target && type!=QEvent::Paint && type!=QEvent::Move)track(surface()->mapFromGlobal(QCursor::pos()));
+        if(!target) {
+            restoreOpacity(widget);
+            return false;
+        }
         const auto *label=qobject_cast<QLabel *>(&widget);
         const auto raw=label?label->text():QToolTip::text();
         const auto text=MarkerText::fromTooltip(raw);
-        if(box && (raw.isEmpty() || (!text.time.isEmpty() &&
-           (target->text.time.isEmpty() || target->text.time==text.time) &&
-           (target->text.name.isEmpty() || target->text.name==text.name)))) {
+        const bool matching=!text.time.isEmpty() &&
+            (target->text.time.isEmpty() || target->text.time==text.time) &&
+            (target->text.name.isEmpty() || target->text.name==text.name);
+        if((box || session.existing(target->anchor)) && (raw.isEmpty() || matching)) {
+            if(!box && matching && !target->text.time.isEmpty() && type!=QEvent::Paint)showPreview();
             hideNative(&widget);
             return true;
         }
-        return type!=QEvent::Paint && replaceNative(widget,text);
+        if(!matching)restoreOpacity(widget);
+        return type!=QEvent::Paint && type!=QEvent::Move && replaceNative(widget,text);
+    }
+    void restoreOpacity(QWidget &widget) {
+        if(concealed!=&widget)return;
+        concealed=nullptr;
+        widget.setWindowOpacity(originalOpacity);
     }
     void hideNative(QWidget *widget) {
+        // A blocked paint can still leave an opaque native window on screen.
+        // Conceal it before the first frame and restore it on hide or reuse.
+        if(concealed==widget)return;
+        if(concealed)restoreOpacity(*concealed);
+        concealed=widget;
+        originalOpacity=widget->windowOpacity();
+        widget->setWindowOpacity(0);
         QPointer<QWidget> popup=widget;
         const auto *label=qobject_cast<QLabel *>(widget);
         const auto text=label?label->text():QToolTip::text();
-        QTimer::singleShot(0,this,[popup,text]{
-            if(!popup)return;
+        QTimer::singleShot(0,this,[this,popup,text]{
+            if(!popup || concealed!=popup)return;
             const auto *label=qobject_cast<QLabel *>(popup.data());
             if((label?label->text():QToolTip::text())==text)popup->hide();
+            if(popup)restoreOpacity(*popup);
         });
     }
     bool replaceNative(QWidget &widget,const MarkerText &text) {
@@ -244,10 +271,19 @@ private:
         const int width=qMin(320,area.width());
         const int available=area.bottom()-top+1;
         if(width<230 || available<112)return;
+        int left=target->duration.isEmpty()?qRound(bounds.left()):point.x();
+        if(left+width>area.right()+1)left-=width;
+        left=qBound(area.left(),left,area.right()+1-width);
+        auto *original=session.existing(target->anchor);
+        if(original && original->isVisible() && original->parentWidget()==surface() &&
+           original->geometry().intersects(QRect(left,top,width,qMin(available,original->height())))) {
+            const auto *handle=original->findChild<QLabel *>("openGateMarkerBoxHandle");
+            if(handle && !handle->visibleRegion().isEmpty())return;
+        }
         previewSize=surface()->size();
         box=session.createBox(surface());
         box->dismissed=[this]{dismiss();};
-        if(auto *original=session.existing(target->anchor)) {
+        if(original) {
             box->recoveryPreview([this,anchor=target->anchor,original=QPointer<MarkerBox>(original)](QPoint global){
                 dismiss();
                 session.repin(anchor,original,global);
@@ -265,9 +301,6 @@ private:
         display();
         box->setPaint(layer.boxPaint(*target));
         box->fitToText(width,available);
-        int left=target->duration.isEmpty()?qRound(bounds.left()):point.x();
-        if(left+width>area.right()+1)left-=width;
-        left=qBound(area.left(),left,area.right()+1-width);
         box->move(left,top);
         box->show();
         box->raise();

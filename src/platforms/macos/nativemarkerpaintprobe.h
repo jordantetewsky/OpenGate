@@ -31,6 +31,7 @@ public:
         view=nullptr;
         lastCursor={};
         lastMapping.reset();
+        lastMask={};
         moved=false;
     }
     void projected(const NativeEditMarkerProjection::Mapping &mapping,bool shortcut) {
@@ -42,13 +43,19 @@ public:
         }
         const auto &cursor=layer->current().playhead;
         const bool pan=lastMapping && !(mapping==*lastMapping);
-        if(!pan && lastMapping && cursor==lastCursor && !moved)return;
+        const auto mask=layer->isHidden()?QRegion{}:layer->mask();
+        const auto exposed=lastMask.subtracted(mask);
+        lastMask=mask;
+        if(!pan && lastMapping && cursor==lastCursor && !moved && exposed.isEmpty())return;
         if(std::exchange(moved,false))++boxMoves;
         if(!idle.isActive()) {
             elapsed.start();
             firstCursor=lastCursor;
             firstMapping=lastMapping.value_or(mapping);
+            pendingExposure={};
         }
+        pendingExposure+=exposed;
+        pendingExposure-=mask;
         lastMapping=mapping;
         lastCursor=cursor;
         if(pan)++pans;
@@ -63,7 +70,10 @@ protected:
         if(event->type()!=QEvent::Paint || !surface || !layer ||
            (boxes.empty() && layer->current().markers.isEmpty()))return false;
         const auto &region=static_cast<QPaintEvent *>(event)->region();
-        if(object==surface)canvasPaint+=region;
+        if(object==surface) {
+            canvasPaint+=region;
+            pendingExposure-=region;
+        }
         else if(object==layer)tintPaint+=region;
         else if(auto *box=qobject_cast<QWidget *>(object)) {
             if(box->parentWidget()==surface && !box->isWindow())boxPaint+=region.translated(box->pos());
@@ -81,6 +91,7 @@ private:
     std::optional<Mapping> lastMapping;
     Mapping firstMapping{};
     QRegion firstCursor,lastCursor,canvasPaint,tintPaint,boxPaint;
+    QRegion lastMask,pendingExposure;
     bool moved=false;
     int pans=0,shortcuts=0,full=0,boxMoves=0;
 
@@ -119,6 +130,8 @@ private:
                 {"tracks",rect(current.tracks)},{"pan_count",pans},{"box_moves",boxMoves},
                 {"full",full},{"cursor_only",shortcuts},
                 {"start_offset",firstMapping.transform.dx()},{"end_offset",mapping.transform.dx()},
+                {"start_scroll",firstMapping.scroll},{"end_scroll",mapping.scroll},
+                {"unpainted_exposure",region(pendingExposure)},
                 {"needle",bool(needle)},{"start_cursor",region(firstCursor)},
                 {"projected_cursor",region(current.playhead)},{"live_cursor",region(live)},
                 {"scrollbars",region(current.scrollbars)},{"tint_mask",region(layer->mask())},

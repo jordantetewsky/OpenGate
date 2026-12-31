@@ -3,6 +3,7 @@
 #include "nativeactivetimeline.h"
 #include "../../core/timelineplayhead.h"
 #include <QGraphicsView>
+#include <QScrollBar>
 #include <QUuid>
 #include <cmath>
 
@@ -49,6 +50,26 @@ public:
     static std::optional<qint64> displayedFrame(QGraphicsView *view) {
         if(!view || !view->isVisible() || !sequence(view))return {};
         return frame(*view);
+    }
+    struct Ruler {
+        qint64 frame;
+        double offset,pixelsPerFrame;
+    };
+    static std::optional<Ruler> ruler(QGraphicsView *view) {
+        const auto types=MacNativeColorDocumentTypes::resolve();
+        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline ||
+           !sceneHandle(view,*types))return {};
+        // 21.1.1 ARM64: the playhead path at 0x10497141c uses the
+        // conversion at 0x104a57edc. It subtracts the ruler's BtRecFrame
+        // at +0x290, multiplies by scene +0x398, then subtracts the
+        // horizontal scrollbar value at 0x104971448.
+        const auto scene=quintptr(view->scene());
+        Position start{};
+        double scale=0;
+        if(!MacNativeImageVerification::copyMemory(scene+0x290,&start,sizeof(start)) ||
+           !MacNativeImageVerification::copyMemory(scene+0x398,&scale,sizeof(scale)) ||
+           !start.whole() || !std::isfinite(scale) || scale<=0 || scale>4096)return {};
+        return Ruler{start.frame,-view->horizontalScrollBar()->value()-start.fraction*scale,scale};
     }
     static std::optional<TimelinePlayhead::Role> role(QGraphicsView *view) {
         using namespace MacNativeActiveTimeline;

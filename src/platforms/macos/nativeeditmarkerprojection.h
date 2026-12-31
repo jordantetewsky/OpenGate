@@ -22,14 +22,15 @@ public:
         QRect tracks;
         QSize extent;
         qreal scale;
+        int scroll=0;
         bool operator==(const Mapping &other) const {
             return transform==other.transform && tracks==other.tracks &&
-                   extent==other.extent && scale==other.scale;
+                   extent==other.extent && scale==other.scale && scroll==other.scroll;
         }
     };
     Mapping mapping() const {
         return {root->viewportTransform(),viewport?viewport->visibleTracks():root->viewport()->rect(),
-                surface()->size(),viewport?viewport->contentScale():1.};
+                surface()->size(),viewport?viewport->contentScale():1.,root->horizontalScrollBar()->value()};
     }
     QRectF clipBounds(const TimelineClipSelection::Clip &clip) const {
         if(!clip.object || !clip.surface)return {};
@@ -96,6 +97,7 @@ public:
             if(!layout.sectionTops.isEmpty())result.tracks.setTop(qRound(layout.firstTrackTop));
             if(!layout.horizontalBar.isEmpty())result.tracks.setBottom(qRound(layout.horizontalBar.top())-1);
         }
+        if(axis)*axis=rulerAxis(root,result.tracks);
         // Prefer ruler geometry. If it disappears during a pan, sample the
         // widest visible clip once to avoid native model reads per clip.
         QGraphicsObject *referenceClip=nullptr;
@@ -134,12 +136,13 @@ public:
                 // Keep the full range for both boundaries and the gradient.
                 const auto full=viewport?viewport->unclippedTrackBounds(scene):
                                          root->viewportTransform().mapRect(scene);
-                if(axis && clipId.isEmpty() && visible.isEmpty()) {
+                if(axis && !axis->step && clipId.isEmpty() && visible.isEmpty()) {
                     readText();
                     const auto fields=text->read(*object);
                     const auto inset=qMin(full.height()*.5,full.width()*.25);
-                    const auto x=fields.duration>1?full.left()+inset:full.center().x();
-                    axis->observe(native->frame,x,fields.duration,full.width()-2*inset);
+                    const bool range=full.width()>full.height()*2;
+                    const auto x=range?full.left()+inset:full.center().x();
+                    axis->observe(native->frame,x,fields.duration,range?full.width()-2*inset:0);
                 }
                 if(visible.isEmpty())continue;
                 auto marker=MarkerProjection::fromBounds({timeline,clipId,native->frame},
@@ -170,7 +173,7 @@ public:
             }
         };
         visit(root,items);
-        if(axis && axis->valid && !axis->step && !result.playhead.isEmpty()) {
+        if(axis && axis->valid && !result.playhead.isEmpty()) {
             const auto frame=NativeEditTiming::displayedFrame(root);
             if(frame && *frame!=axis->origin)
                 axis->observe(*frame,result.playhead.boundingRect().center().x());
@@ -188,6 +191,14 @@ public:
             }
         }
         return result;
+    }
+    static MarkerFrameAxis rulerAxis(QGraphicsView *view,const QRect &tracks) {
+        const auto ruler=NativeEditTiming::ruler(view);
+        if(!ruler)return {};
+        const auto *viewport=dynamic_cast<TimelineContentViewport *>(view->parentWidget());
+        const qreal factor=viewport?viewport->contentScale():1.;
+        return MarkerFrameAxis::ruler(ruler->frame,tracks.left()+ruler->offset*factor,
+                                      ruler->pixelsPerFrame*factor);
     }
     // The item's outer bounds include both handle margins. The time span
     // runs between the handle centers, even when one end is offscreen.
