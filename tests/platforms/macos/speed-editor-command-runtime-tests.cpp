@@ -82,6 +82,13 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);int failures=0;
     const auto check=[&](bool pass,const char *message){if(!pass){++failures;std::fprintf(stderr,"FAIL: %s\n",message);}};
     using namespace Unbound;
+    const auto dialAngle=[](QWidget &monitor) {
+        QElapsedTimer timer;
+        timer.start();
+        while(timer.elapsed()<35)QApplication::processEvents();
+        const auto *diagram=dynamic_cast<SpeedEditorDiagram *>(monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"));
+        return diagram?diagram->button("dial")->dialAngle():0.;
+    };
     {
         Fixture f;
         const QString marker="OpenGate - Add-Edit Marker Color";
@@ -93,7 +100,18 @@ int main(int argc,char **argv) {
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         f.press(38,1,time);f.press(38,0,time+.1);f.runtime->drain();
         check(!f.wheels && !f.commits,"a short press does not place a marker");
-        f.press(38,1,time+.2);f.press(38,2,time+.3,2);f.press(19,1,time+.5);f.press(19,0,time+.6);f.runtime->drain();
+        TrackpadGestureMonitor monitor(nullptr);
+        monitor.setAttribute(Qt::WA_DontShowOnScreen);
+        monitor.resize(440,310);
+        monitor.show();
+        QApplication::processEvents();
+        f.press(38,1,time+.2);f.press(38,2,time+.3,2);f.runtime->drain();
+        const auto clockwise=dialAngle(monitor);
+        f.press(38,2,time+.4,-3);f.runtime->drain();
+        check(qAbs(clockwise-2*qDegreesToRadians(5.))<.0001 &&
+              qAbs(dialAngle(monitor)+qDegreesToRadians(5.))<.0001 && f.turns==QList<int>{2,-3},
+              "Marker Color follows both wheel directions and preserves selector steps");
+        f.press(19,1,time+.5);f.press(19,0,time+.6);f.runtime->drain();
         check(f.wheels==1 && !f.commits,"hold opens once and another key cannot confirm it");
         f.press(38,0,time+.7);f.press(38,0,time+.8);f.runtime->drain();
         check(f.commits==1 && !f.executed,"the opening button confirms once without invoking the workflow twice");
@@ -148,6 +166,7 @@ int main(int argc,char **argv) {
         const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         f.press(15,1,time);f.press(15,2,time+.02,3);
         f.runtime->drain();
+        const auto clockwise=dialAngle(monitor);
         f.contexts=QStringList{"Viewer"};
         f.press(15,2,time+.4,-2);f.press(15,0,time+.5);
         f.runtime->drain();
@@ -156,11 +175,9 @@ int main(int argc,char **argv) {
         auto *diagram=dynamic_cast<SpeedEditorDiagram *>(monitor.findChild<QWidget *>("openGateSpeedEditorDiagram"));
         check(diagram && diagram->isVisible() && diagram->button("cut")->toolTip().contains("Clip Color Selector"),
               "Auto shows the committed Cut mappings");
-        QElapsedTimer timer;
-        timer.start();
-        while(timer.elapsed()<35)QApplication::processEvents();
-        check(diagram && diagram->button("dial")->dialAngle()<0 && !diagram->button("cut")->isDown(),
-              "wheel rotation accumulates signed turns and release clears the pressed state");
+        const auto reversed=dialAngle(monitor);
+        check(diagram && clockwise>0 && reversed>0 && reversed<clockwise && !diagram->button("cut")->isDown(),
+              "Clip Color follows both directions and release clears the pressed state");
         auto *last=monitor.findChild<QLabel *>("openGateSpeedEditorLastCommand");
         check(last && last->text().contains("Clip Color"),"the command has a dedicated label after release");
         monitor.hide();

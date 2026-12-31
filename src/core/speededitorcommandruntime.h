@@ -248,7 +248,11 @@ private:
                 observe(binding.key,request,action.command,GestureSpeed::label(rates.mode(target)));
             } else if(action.wheel!=SpeedEditorGestureSession::Action::None && port.openColor) {
                 const auto result=deliverColor(action,request.device);
-                observe(binding.key,request,action.command,result);
+                // Opening and turning can share a single request. Only the
+                // turn carries physical motion into the device diagram.
+                auto event=request;
+                event.steps=action.steps;
+                observe(binding.key,event,action.command,result);
             } else if(!action.nativeTap.isEmpty() || nativePress(action.command)) {
                 const auto key=action.nativeTap.isEmpty()?nativePress(action.command)->key:action.nativeTap;
                 const auto error=port.nativeTap?port.nativeTap(key):QString("Native tap unavailable.");

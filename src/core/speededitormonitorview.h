@@ -140,9 +140,8 @@ public:
         input=next;
         if(!next.steps && !next.key.isEmpty() && next.key!="dial")last=next.key;
         if(next.steps) {
-            const bool color=MarkerColorCommands::isSelector(next.command) || SpeedEditorDialCommands::clipColor(next.command);
-            const int direction=color?-1:1;
-            angle=std::fmod(angle+direction*next.steps*6.283185307179586/72.,6.283185307179586);
+            // The device diagram follows the physical turn for every command.
+            angle=std::fmod(angle+next.steps*6.283185307179586/72.,6.283185307179586);
             dialPulse.start(100);
         }
         if(!next.command.isEmpty() && next.result!="Cancelled" && next.result!="Selector unavailable" &&

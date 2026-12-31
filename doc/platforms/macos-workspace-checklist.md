@@ -2,6 +2,29 @@
 
 # Mac workspace checklist
 
+**December 31 — Timeline paint and Speed Editor response.** Built universal
+candidate `359466e8` on `feature/speed-editor-gestures-20261231`. The bundle at
+`build/macos/candidates/359466e8/Unbound.dvcp.bundle` passed bootstrap and strict
+signature checks. Resolve remained open on `ba24df16`.
+
+- Live CPU paint summaries for `ba24df16` recorded 57% of 4,034 paints over
+  16.67 ms. The earlier `45b75c76` sessions recorded 4% of 6,430. Workloads
+  differed. This is evidence of slow paints, with the cause still open.
+- Four alternating runs per version, 60 measured frames per run, used a
+  synthetic 1440 × 850 canvas with 480 clip bodies and three inset fills each.
+  Median paint times for 10, 130 and 480 colored clips were 1.36, 3.59 and
+  6.58 ms before the shared clip lookup and 1.36, 1.52 and 2.37 ms after.
+  Image checksums matched. The separate 24-track baseline at 100% scale
+  measured 38.8 ms p95 for panning and 29.1 ms p95 for dragging.
+- Passed the macOS timeline viewport, dense paint, red preview, color assignment,
+  clip and lane menus, Speed Editor routing, native operation and command runtime
+  fixtures. Seven dial reports became five delivered updates in the chord test.
+  Auto retained the last device across hide and reopen, contact and old momentum.
+  Toolbar, shortcut and monitor fixtures covered the Input Monitor rename.
+- Live follow-up requires the same project, zoom, gestures and monitor state.
+  Compare `speed-editor.motion.timing` with `timeline.paint.timing` for mapped
+  turns. Native GPU display latency, hardware behavior and Windows remain open.
+
 **December 31** — Installed `4b22bed0` for the reported timeline and Speed Editor
 regressions. See the
 [installation record](opengate-task-audit-20261020.md#december-31-marker-and-speed-editor-installation)
