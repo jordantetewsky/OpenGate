@@ -2,6 +2,10 @@
 
 # Mac workspace checklist
 
+**December 31** — Paired Edit startup restored on main and in Speed Editor
+candidate `25b8b120`. Installed `135aa52c` still lacks the paired entry.
+See [page restoration evidence](opengate-task-audit-20261020.md#december-31-paired-edit-startup-repair).
+
 Current integration branch: `macos-panel-discovery-and-layout`. Feature ownership,
 remaining scope and verification are tracked in the [integration ledger](macos-integration-ledger.md).
 Preserved public/installed source snapshot: `fbe835c` (installed helper was built
