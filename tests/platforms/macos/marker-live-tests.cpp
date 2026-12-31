@@ -13,6 +13,7 @@
 #include "../../../src/platforms/macos/nativemarkerdialog.h"
 #include "../../../src/core/markerhover.h"
 #include "../../../src/core/markermove.h"
+#include "timelineplayheadfixture.h"
 #include <QTemporaryDir>
 #include <QLineEdit>
 #include <QPushButton>
@@ -285,7 +286,11 @@ int main(int argc,char **argv) {
         view.resize(800,420);
         view.setSceneRect(0,0,800,420);
         view.show();
-        auto *cursor=scene.addRect(100,0,4,400,Qt::NoPen,Qt::red);
+        auto *cursor=new UiTiNeedleItem;
+        scene.addItem(cursor);
+        cursor->setX(102);
+        auto *fullGuide=scene.addRect(188,0,4,400,Qt::NoPen,Qt::gray);
+        fullGuide->setZValue(30);
         auto *guide=scene.addRect(80,64,4,340,Qt::NoPen,Qt::gray);
         guide->setZValue(20);
         NativeEditMarkerProjection projection(&view);
@@ -295,6 +300,7 @@ int main(int argc,char **argv) {
         assert(initial.playhead.rectCount()==1);
         assert(initial.playhead.contains(view.mapFromScene(101,150)));
         assert(!initial.playhead.contains(view.mapFromScene(81,150)));
+        assert(!initial.playhead.contains(view.mapFromScene(190,150)));
         assert(!NativeEditTiming::playhead(&view));
         layer.present(initial);
         const auto mapping=projection.mapping();
@@ -317,6 +323,23 @@ int main(int argc,char **argv) {
         assert(projection.playhead(scene.items()).isEmpty());
         assert(projection.updatePlayhead(layer,panned,projection.mapping()));
         assert(layer.current().playhead.isEmpty());
+        scene.removeItem(cursor);
+        delete cursor;
+        assert(projection.collect("timeline").playhead.isEmpty());
+        // A native item without a QObject still has scene identity. Its
+        // guide must stay excluded as the needle goes out of view and back.
+        auto *plain=scene.addRect(200,0,8,400,Qt::NoPen,Qt::red);
+        const auto address=quintptr(static_cast<QGraphicsItem *>(plain));
+        assert(TimelinePlayhead::needle(scene.items(),address)==plain);
+        assert(TimelinePlayhead::visible(view,*plain));
+        plain->setX(1200);
+        assert(!TimelinePlayhead::visible(view,*plain));
+        assert(TimelinePlayhead::visible(view,*fullGuide));
+        plain->setX(0);
+        assert(TimelinePlayhead::visible(view,*plain));
+        scene.removeItem(plain);
+        assert(!TimelinePlayhead::needle(scene.items(),address));
+        delete plain;
     }
     const MarkerAnchor anchor{"timeline",{},922};
     ColorPreset gradient;

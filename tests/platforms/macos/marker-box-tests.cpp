@@ -21,6 +21,23 @@ int main(int argc,char **argv) {
     MarkerBoxSession session(path);
     const QRect tracks(100,42,900,580);
     MarkerFrameAxis axis;
+    // A short range with large handles and a distant point are both present
+    // at wide zoom. Panning cannot change the authored timecode.
+    MarkerFrameAxis wide;
+    wide.observe(7000,320,1001,45);
+    wide.observe(14000,530);
+    wide.observe(8000,350,301,16);
+    assert(wide.frame(590)==16000);
+    MarkerFrameAxis pan;
+    pan.observe(14000,220);
+    pan.observe(7000,10,1001,45);
+    assert(pan.position(16000)==280);
+    pan.observe(8000,40,301,12);
+    assert(pan.position(16000)==280);
+    MarkerFrameAxis reverse;
+    reverse.observe(7000,320,1001,45);
+    reverse.observe(14000,530);
+    assert(reverse.position(16000)==590);
     axis.observe(100,240,101,200);
     session.present(&surface,"A",tracks,axis);
     const MarkerAnchor anchor{"A",{},100};
@@ -212,7 +229,13 @@ int main(int argc,char **argv) {
     const QPoint position(440,160);
     box=session.open(anchor,content,Qt::green,surface.mapToGlobal(position));
     assert(box->pos()==position);
-    single.observe(200,440);
+    single.x+=60;
+    session.present(&surface,"A",tracks,single);
+    assert(box->pos()==position+QPoint(60,0));
+    single.observe(200,500);
+    session.present(&surface,"A",tracks,single);
+    assert(session.layout(100)->frame==200 && box->pos()==position+QPoint(60,0));
+    single.x-=60;
     session.present(&surface,"A",tracks,single);
     assert(box->pos()==position);
     single.x+=30;
@@ -225,6 +248,10 @@ int main(int argc,char **argv) {
     lone.x=-900;
     session.present(&surface,"A",tracks,lone);
     assert(box->isHidden());
+    const auto savedPin=session.layout(anchor.frame);
+    assert(session.reveal(anchor.frame) && box->isVisible() && tracks.contains(box->pos()));
+    assert(session.layout(anchor.frame)->frame==savedPin->frame &&
+           session.layout(anchor.frame)->position==savedPin->position && session.count()==1);
     lone.x=270;
     session.present(&surface,"A",tracks,lone);
     assert(box->isVisible() && box->x()==470);
@@ -236,6 +263,35 @@ int main(int argc,char **argv) {
     session.present(&surface,"A",tracks,single);
     // The authored offset is 100 frames. The anchor moved ten frames at 2 px/frame.
     assert(box->pos()==QPoint(490,160));
+    session.clear();
+    // The same authored pin must travel with a clip, including when both
+    // the marker and the box leave the viewport. A clipped range cannot
+    // overwrite the ruler's zoom, even as the set of visible items changes.
+    auto ruler=MarkerFrameAxis::ruler(0,100,.04);
+    session.present(&surface,"pan",tracks,ruler);
+    box=session.open({"pan",{},5000},content,Qt::green);
+    session.setPaint(5000,*MarkerColorCommands::reference("Blue"));
+    const auto blue=box->grab().toImage();
+    session.setPaint(5000,MarkerColorCommands::unknown());
+    assert(box->grab().toImage()==blue);
+    session.setPaint(5000,*MarkerColorCommands::reference("Red"));
+    assert(box->grab().toImage()!=blue);
+    box->dropped(surface.mapToGlobal({734,160}));
+    const auto pin=session.layout(5000)->frame;
+    assert(pin==15850);
+    for(int scroll:{-350,-800,1700,240,0}) {
+        ruler=MarkerFrameAxis::ruler(0,100-scroll,.04);
+        ruler.observe(5000,300-scroll,1001,50);
+        ruler.observe(9000,460-scroll);
+        session.present(&surface,"pan",tracks,ruler);
+        assert(session.layout(5000)->frame==pin);
+        if(scroll<0 || scroll>1000)assert(box->isHidden());
+        else assert(box->isVisible() && box->pos()==QPoint(734-scroll,160));
+    }
+    box->dropped(surface.mapToGlobal({1030,160}));
+    assert(box->isHidden() && session.layout(5000)->frame==23250);
+    session.present(&surface,"pan",tracks,MarkerFrameAxis::ruler(0,0,.04));
+    assert(box->isVisible() && box->x()==930);
     session.clear();
     MarkerFrameAxis zoom;
     zoom.observe(100,240,101,200);

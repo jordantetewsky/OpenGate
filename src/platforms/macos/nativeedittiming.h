@@ -3,6 +3,7 @@
 #include "nativeactivetimeline.h"
 #include "../../core/timelineplayhead.h"
 #include <QGraphicsView>
+#include <QScrollBar>
 #include <QUuid>
 #include <cmath>
 
@@ -49,6 +50,41 @@ public:
     static std::optional<qint64> displayedFrame(QGraphicsView *view) {
         if(!view || !view->isVisible() || !sequence(view))return {};
         return frame(*view);
+    }
+    static quintptr needleItem(QGraphicsView *view) {
+        const auto types=MacNativeColorDocumentTypes::resolve();
+        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline ||
+           !sceneHandle(view,*types))return 0;
+        // The 21.1.1 ARM64 frame update at 0x104971460 loads the scene's
+        // needle and sets its QGraphicsItem position at 0x10497147c.
+        // Compare the subobject address only against live scene items.
+        const auto owner=MacNativeActiveTimeline::pointerAt(quintptr(view->scene())+0x20);
+        return owner?owner+0x10:0;
+    }
+    struct Ruler {
+        qint64 frame;
+        double offset,pixelsPerFrame;
+    };
+    static std::optional<Ruler> ruler(QGraphicsView *view) {
+        const auto types=MacNativeColorDocumentTypes::resolve();
+        if(!types || types->layout!=MacNativeColorDocumentTypes::Layout::Baseline ||
+           !sceneHandle(view,*types))return {};
+        // 21.1.1 ARM64: the playhead path at 0x10497141c uses the
+        // conversion at 0x104a57edc. The scene's ruler pointer at +0x68
+        // owns the BtRecFrame at +0x290. Its scene back-reference at +0x38
+        // supplies the scale at +0x398. The playhead then subtracts the
+        // horizontal scrollbar value at 0x104971448.
+        const auto scene=quintptr(view->scene());
+        using MacNativeActiveTimeline::pointerAt;
+        const auto ruler=pointerAt(scene+0x68);
+        if(!ruler || pointerAt(ruler+0x38)!=scene || pointerAt(scene+0xa8)!=quintptr(view))return {};
+        Position start{};
+        double scale=0;
+        if(!MacNativeImageVerification::copyMemory(ruler+0x290,&start,sizeof(start)) ||
+           !MacNativeImageVerification::copyMemory(scene+0x398,&scale,sizeof(scale)) ||
+           !std::isfinite(start.fraction) || std::abs(start.fraction)>=1 ||
+           !std::isfinite(scale) || scale<=0 || scale>4096)return {};
+        return Ruler{start.frame,-view->horizontalScrollBar()->value()-start.fraction*scale,scale};
     }
     static std::optional<TimelinePlayhead::Role> role(QGraphicsView *view) {
         using namespace MacNativeActiveTimeline;

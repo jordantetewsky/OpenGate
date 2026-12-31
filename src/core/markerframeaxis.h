@@ -15,14 +15,41 @@ struct MarkerFrameAxis {
     bool operator==(const MarkerFrameAxis &other) const {
         return valid==other.valid && origin==other.origin && x==other.x && step==other.step;
     }
+    // A verified ruler supplies its own scale even with no visible items.
+    // Individual marker handles must never recalibrate it during a pan.
+    static MarkerFrameAxis ruler(qint64 frame,qreal position,qreal pixelsPerFrame) {
+        MarkerFrameAxis axis;
+        if(!qIsFinite(position) || !qIsFinite(pixelsPerFrame) || pixelsPerFrame<=0)return axis;
+        axis.origin=frame;
+        axis.x=position;
+        axis.step=pixelsPerFrame;
+        axis.valid=true;
+        axis.baseline=INT64_MAX;
+        return axis;
+    }
     void observe(qint64 frame,qreal position,int frames=1,qreal width=0) {
+        if(!qIsFinite(position) || baseline==INT64_MAX)return;
         if(!valid) {
             origin=frame;
             x=position;
             valid=true;
         }
-        if(frames>1 && width>0)step=width/(frames-1);
-        else if(!step && frame!=origin)step=(position-x)/double(frame-origin);
+        // At wide zooms a marker's handles can occupy more pixels than its
+        // duration. Prefer the longest valid distance between actual starts
+        // and never let a narrow range overwrite a better measurement.
+        const auto distance=qAbs(frame-origin);
+        if(distance>baseline) {
+            const auto measured=(position-x)/double(frame-origin);
+            if(measured>0 && qIsFinite(measured)) {
+                baseline=distance;
+                step=measured;
+            }
+        }
+        if(frames>1 && width>0 && qIsFinite(width) &&
+           (frames-1>baseline || (frame==origin && frames-1==baseline))) {
+            baseline=frames-1;
+            step=width/baseline;
+        }
     }
     std::optional<qreal> position(qint64 frame) const {
         if(!valid || (frame!=origin && step<=0))return {};
@@ -35,5 +62,7 @@ struct MarkerFrameAxis {
         const qreal value=origin+(position-x)/step;
         return qRound64(qBound<qreal>(0,value,INT32_MAX));
     }
+private:
+    qint64 baseline=0;
 };
 }

@@ -82,13 +82,16 @@ public:
         if(session.timeline()!=timeline)switchTimeline(timeline);
         QSet<qint64> selected;
         QHash<qint64,int> widths;
+        QHash<qint64,qint64> destinations;
         if(active())for(const auto &marker:layer.current().markers) {
             if(!marker.anchor.clip.isEmpty())continue;
             const auto frame=marker.paintSource.value_or(marker.anchor).frame;
+            if(marker.paintSource && marker.paintSource->clip.isEmpty() && marker.paintSource->timeline==timeline &&
+               frame!=marker.anchor.frame)destinations.insert(frame,marker.anchor.frame);
             if(dragOffset && marker.selected)selected.insert(frame);
             widths.insert(frame,displayWidth(marker));
         }
-        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset,widths);
+        session.present(layer.parentWidget(),timeline,layer.current().tracks,axis,selected,dragOffset,widths,destinations);
         if(!active())return;
         const NativeEditMarkerText source(sequence);
         if(!moving && source.available()) {
@@ -98,7 +101,7 @@ public:
             }
         }
         occlusion(layer.current());
-        if(moving)return;
+        if(moving || !destinations.isEmpty())return;
         for(auto frame:session.frames()) {
             if(session.suppressedFrame(frame))continue;
             const auto marker=read(layer,frame,source);
@@ -289,7 +292,10 @@ private:
         const auto marker=read(layer,anchor.frame,source);
         if(!marker)return nullptr;
         if(session.empty()) {
-            MarkerFrameAxis geometry;
+            auto *view=qobject_cast<QGraphicsView *>(layer.parentWidget()->parentWidget());
+            if(auto *viewport=dynamic_cast<TimelineContentViewport *>(layer.parentWidget()))
+                view=viewport->nativeView();
+            auto geometry=NativeEditMarkerProjection::rulerAxis(view,layer.current().tracks);
             for(const auto &item:layer.current().markers) {
                 if(!item.anchor.clip.isEmpty())continue;
                 const auto x=item.duration.isEmpty()?item.head.center().x():item.duration.left();
@@ -310,10 +316,12 @@ private:
     }
     void add(QMenu &menu,MarkerPaintLayer &layer,const MarkerAnchor &anchor,const QPersistentModelIndex &row) {
         for(auto *action:menu.actions())if(action->objectName()=="openGateMarkerBoxAction")return;
-        auto *action=menu.addAction("Open Marker Box");
+        auto *action=menu.addAction(contains(anchor)?"Reveal Marker Box":"Open Marker Box");
         action->setObjectName("openGateMarkerBoxAction");
         connect(action,&QAction::triggered,this,[this,owner=QPointer<MarkerPaintLayer>(&layer),anchor,row]{
-            if(owner)open(*owner,anchor,row);
+            if(!owner || anchor.timeline!=session.timeline())return;
+            if(contains(anchor))session.reveal(anchor.frame);
+            else open(*owner,anchor,row);
         });
         connect(&menu,&QMenu::aboutToHide,action,&QObject::deleteLater);
     }

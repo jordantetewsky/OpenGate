@@ -35,6 +35,28 @@ public:
     int count() const {return entries.size();}
     QString timeline() const {return sequence;}
     bool contains(qint64 frame) const {return entries.contains(frame) && !suppressed.contains(frame);}
+    MarkerBox *existing(const MarkerAnchor &anchor) const {
+        if(!anchor.clip.isEmpty() || anchor.timeline!=sequence || !contains(anchor.frame))return nullptr;
+        return boxAt(anchor.frame);
+    }
+    void repin(const MarkerAnchor &anchor,MarkerBox *original,QPoint global) {
+        if(!surface || !original || existing(anchor)!=original || original->moving())return;
+        auto &entry=entries[anchor.frame];
+        entry.mode=Placement::Pinned;
+        entry.floating=false;
+        placeAt(entry,surface->mapFromGlobal(global));
+        arrange();
+        original->raise();
+        saveTimer.start(180);
+    }
+    bool reveal(qint64 frame) {
+        if(!surface || !contains(frame) || !boxAt(frame))return false;
+        auto &entry=entries[frame];
+        entry.revealed=true;
+        arrange();
+        entry.box->raise();
+        return entry.box->isVisible();
+    }
     bool suppressedFrame(qint64 frame) const {return suppressed.contains(frame);}
     void suppress(const QSet<qint64> &frames) {
         if(suppressed==frames)return;
@@ -69,12 +91,14 @@ public:
         surface=nullptr;
     }
     void present(QWidget *parent,const QString &timeline,const QRect &tracks,const MarkerFrameAxis &next,
-                 const QSet<qint64> &moving={},int offset=0,const QHash<qint64,int> &widths={}) {
+                 const QSet<qint64> &moving={},int offset=0,const QHash<qint64,int> &widths={},
+                 const QHash<qint64,qint64> &destinations={}) {
         if(sequence!=timeline) {
             clear();
             if(!timeline.isEmpty())pending=layouts.load(timeline);
         }
-        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || !(axis==next) ||
+        const bool axisChanged=!(axis==next);
+        bool changed=std::exchange(needsArrange,false) || surface!=parent || area!=tracks || axisChanged ||
                      markerWidths!=widths;
         markerWidths=widths;
         sequence=timeline;
@@ -82,7 +106,13 @@ public:
         area=tracks;
         axis=next;
         for(auto it=entries.begin();it!=entries.end();++it) {
-            const int dx=moving.contains(it.key()) && it->mode==Placement::Pinned && !it->floating ? offset : 0;
+            if(axisChanged)it->revealed=false;
+            int dx=0;
+            if(it->mode==Placement::Pinned && !it->floating) {
+                if(moving.contains(it.key()))dx=offset;
+                else if(destinations.contains(it.key()) && axis.step>0)
+                    dx=qRound((destinations.value(it.key())-it.key())*axis.step);
+            }
             if(it->previewOffset!=dx)changed=true;
             it->previewOffset=dx;
         }
@@ -158,7 +188,11 @@ public:
     }
     void setPaint(qint64 frame,const ColorPreset &paint) {
         auto it=entries.find(frame);
-        if(it!=entries.end() && it->box)it->box->setPaint(paint);
+        if(it==entries.end() || !it->box)return;
+        // A text-only read outside the viewport carries no native swatch.
+        // Keep the last resolved color until a real paint is available.
+        if(it->box->hasPaint() && paint.id==MarkerColorCommands::unknown().id)return;
+        it->box->setPaint(paint);
     }
     QList<qint64> frames() const {return entries.keys();}
     void remove(qint64 frame,bool commitDraft=true) {
@@ -195,7 +229,7 @@ public:
             const auto from=it.key(),to=it.value();
             if(entries.contains(from)) {
                 auto entry=entries.take(from);
-                if(!entry.waitingForScale)entry.frame+=to-from;
+                entry.frame+=to-from;
                 moved.insert(to,entry);
             }
             if(pending.contains(from)) {
@@ -217,7 +251,9 @@ public:
         for(auto it=entries.cbegin();it!=entries.cend();++it) {
             if(!it->box)continue;
             auto *action=manager->addAction(it->box->windowTitle());
-            connect(action,&QAction::triggered,this,[box=it->box]{if(box)box->raise();});
+            connect(action,&QAction::triggered,this,[this,frame=it.key(),box=it->box]{
+                if(box && boxAt(frame)==box)reveal(frame);
+            });
         }
         manager->addSeparator();
         connect(manager->addAction("Close All Marker Boxes"),&QAction::triggered,this,[this]{
@@ -234,6 +270,7 @@ private:
         int y=0;
         int x=0;
         bool placed=false;
+        bool revealed=false;
         int previewOffset=0;
         bool waitingForScale=false;
         std::optional<qreal> pointOffset;
@@ -314,14 +351,22 @@ private:
         saveTimer.start(180);
     }
     void placeAt(Entry &entry,QPoint local) {
+        entry.revealed=false;
         entry.placed=true;
         entry.y=qBound(area.top(),local.y(),qMax(area.top(),area.bottom()+1-entry.box->height()));
-        entry.x=qBound(area.left(),local.x(),qMax(area.left(),area.right()-24));
+        entry.x=entry.mode==Placement::Pinned && axis.step>0?local.x():
+            qBound(area.left(),local.x(),qMax(area.left(),area.right()-24));
         entry.waitingForScale=false;
         entry.pointOffset.reset();
         if(entry.mode==Placement::Pinned) {
             if(auto frame=axis.frame(entry.x))entry.frame=*frame;
-            else entry.waitingForScale=true;
+            else if(axis.valid) {
+                // Capture the offset in the view where the drop occurred.
+                // The first usable scale may arrive after a pan.
+                entry.frame=axis.origin;
+                entry.pointOffset=entry.x-axis.x;
+                entry.waitingForScale=true;
+            }
         }
     }
     void drop(MarkerBox *box,QPoint global) {
@@ -346,13 +391,16 @@ private:
             return;
         }
         if(entry.mode==Placement::Pinned) {
-            if(entry.waitingForScale) {
-                if(auto frame=axis.frame(entry.x)) {
+            if(entry.waitingForScale && axis.valid && axis.step>0) {
+                const auto origin=axis.position(entry.frame);
+                if(auto frame=axis.frame(*origin+*entry.pointOffset)) {
                     entry.frame=*frame;
                     entry.waitingForScale=false;
+                    saveTimer.start(180);
                 }
             }
-            auto x=entry.waitingForScale?std::optional<qreal>(entry.x):axis.position(entry.frame);
+            auto x=axis.position(entry.frame);
+            if(entry.waitingForScale && x)*x+=*entry.pointOffset;
             // One point supplies an origin but no scale. Retain the last
             // measured offset until another point or duration supplies a step.
             if(axis.step>0)entry.pointOffset=(entry.frame-ownerFrame)*axis.step;
@@ -364,14 +412,21 @@ private:
                 x=axis.x+*entry.pointOffset;
             }
             if(x)*x+=entry.previewOffset;
+            if(entry.revealed && (!x || *x>area.right() || *x+box->width()<=area.left())) {
+                const auto anchor=axis.position(ownerFrame);
+                x=qBound<qreal>(area.left(),anchor.value_or(entry.x),
+                                qMax(area.left(),area.right()+1-box->width()));
+            }
             if(!x || *x>area.right() || *x+box->width()<=area.left()) {
                 entry.onScreen=false;
                 box->hide();
                 return;
             }
             QRect at(QPoint(qRound(*x),entry.y),box->size());
-            if(box->isCompact() && area.width()>=at.width())
+            if(entry.revealed && area.width()>=at.width())
                 at.moveLeft(qBound(area.left(),at.left(),area.right()+1-at.width()));
+            if(entry.revealed)
+                at.moveTop(qBound(area.top(),at.top(),qMax(area.top(),area.bottom()+1-at.height())));
             if((!entry.placed || box->isCompact()) && occupied.intersects(at)) {
                 const auto band=occupied.intersected(QRect(at.left(),area.top(),at.width(),area.height()));
                 if(box->isCompact()) {
@@ -408,6 +463,15 @@ private:
             visible-=controls;
             visible-=playhead;
             if(box->behindClips)visible-=clips;
+        }
+        if(visible.isEmpty() && entry.revealed && !entry.floating) {
+            const auto available=QRegion(area).subtracted(controls+playhead);
+            for(const auto &rect:available) {
+                if(rect.width()<24 || rect.height()<24)continue;
+                box->moveTo(rect.topLeft());
+                visible=QRegion(box->geometry()).intersected(available);
+                break;
+            }
         }
         if(visible.isEmpty()){box->hide();return;}
         visible.translate(-box->pos());

@@ -256,6 +256,7 @@ public:
         if(title->text()!=header)title->setText(header);
         title->setToolTip(compact?QString("<qt>%1</qt>").arg(preview.toHtmlEscaped().replace('\n',"<br>")):header);
     }
+    bool hasPaint() const {return swatch.has_value();}
     void setPaint(const ColorPreset &paint) {
         if(swatch && *swatch==paint)return;
         swatch=paint;
@@ -276,6 +277,13 @@ public:
         title->unsetCursor();
         editor->readOnlyPreview();
         findChild<QWidget *>("openGateMarkerBoxSize")->hide();
+    }
+    // A recovery preview has a drag handle, but its controls belong to the
+    // existing box. Only a completed drag can change that box's placement.
+    void recoveryPreview(std::function<void(QPoint)> drop) {
+        for(auto *control:findChildren<MarkerBoxControl *>())control->hide();
+        findChild<QWidget *>("openGateMarkerBoxSize")->hide();
+        dropped=std::move(drop);
     }
     void attach(QWidget *surface,Placement next,bool floating) {
         const auto size=this->size();
@@ -320,7 +328,7 @@ protected:
     }
     bool eventFilter(QObject *object,QEvent *event) override {
         if(object!=this && object!=title && (!editor || !editor->draggable(object)))return false;
-        if(!place && !engaged)return false;
+        if(!place && !engaged && !dropped)return false;
         const auto type=event->type();
         if(type==QEvent::MouseButtonDblClick && static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton) {
             engage();
@@ -355,7 +363,7 @@ protected:
             static_cast<QWidget *>(object)->setCursor(Qt::OpenHandCursor);
             if(moved && dropped)dropped(global);
             else if(!moved && commit && editor->start(object,mouse->pos(),content.text))return true;
-            else if(!moved && (compact || object==title)) {
+            else if(!moved && place && (compact || object==title)) {
                 scale.toggle(compact);
                 if(scaleChanged)scaleChanged();
             }

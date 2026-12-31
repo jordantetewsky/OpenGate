@@ -100,9 +100,11 @@ int main(int argc,char **argv) {
         QHelpEvent event(QEvent::ToolTip,at,surface.mapToGlobal(at));
         QApplication::sendEvent(&surface,&event);
         QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
-        auto *box=surface.findChild<MarkerBox *>("openGateMarkerBox");
-        assert(box && box->isVisible());
-        return box;
+        MarkerBox *top=nullptr;
+        for(auto *box:surface.findChildren<MarkerBox *>("openGateMarkerBox"))
+            if(box->isVisible())top=box;
+        assert(top);
+        return top;
     };
     auto *box=help({110,10});
     assert(box->geometry().topLeft()==QPoint(105,20));
@@ -164,6 +166,30 @@ int main(int argc,char **argv) {
     point.text={};
     frame.markers={point};
     layer.present(frame);
+    // A reused tooltip can receive paint first, before a new Show event.
+    QMouseEvent approach(QEvent::MouseMove,{110,10},surface.mapToGlobal({110,10}),
+                         Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&approach);
+    struct Tooltip : QLabel {
+        Tooltip():QLabel(nullptr,Qt::ToolTip){}
+        bool event(QEvent *event) override {
+            return event->type()==QEvent::Paint?false:QLabel::event(event);
+        }
+    } reused;
+    reused.setText(item->toolTip());
+    QPaintEvent firstPaint(reused.rect());
+    app.sendEvent(&reused,&firstPaint);
+    assert(reused.windowOpacity()==0);
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
+    app.processEvents();
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+    assert(reused.windowOpacity()==1);
+    auto *fromPaint=surface.findChild<MarkerBox *>("openGateMarkerBox");
+    assert(fromPaint && fromPaint->isVisible());
+    surface.hide();
+    surface.show();
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+    layer.present(frame,true);
     QHelpEvent nativeHelp(QEvent::ToolTip,{110,10},surface.mapToGlobal({110,10}));
     QApplication::sendEvent(&surface,&nativeHelp);
     QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
@@ -251,14 +277,70 @@ int main(int argc,char **argv) {
     const auto bodyArea=QRect(qRound(header.x()*ratio),0,before.width()-qRound(header.x()*ratio),before.height());
     assert(before.copy(bodyArea)==after.copy(bodyArea));
     assert(pinned && pinned->isVisible() && pinned->pos()==QPoint(196,90));
-    hover.alreadyOpen=[&](const MarkerAnchor &anchor){return session.contains(anchor.frame);};
     QHelpEvent overPinned(QEvent::ToolTip,{110,10},surface.mapToGlobal({110,10}));
     assert(app.sendEvent(&surface,&overPinned));
     app.processEvents();
     assert(!QToolTip::isVisible() && pinned->isVisible());
+    assert(surface.findChildren<MarkerBox *>("openGateMarkerBox").count()==1);
     axis.x+=32;
     session.present(&surface,"timeline",frame.tracks,axis);
     assert(pinned->pos()==QPoint(228,90));
+    // Keep the marker visible but move the authored pin out of view.
+    const auto savedPin=session.layout(point.anchor.frame);
+    auto distant=axis;
+    distant.step=30;
+    session.present(&surface,"timeline",frame.tracks,distant);
+    assert(!pinned->isVisible());
+    QPointer<MarkerBox> preview=help({110,10});
+    assert(preview && preview!=pinned && preview->isVisible());
+    const auto unchanged=[&]{
+        const auto current=session.layout(point.anchor.frame);
+        assert(current && current->frame==savedPin->frame && current->position==savedPin->position &&
+               current->placement==savedPin->placement && current->size==savedPin->size &&
+               session.count()==1 && session.boxAt(point.anchor.frame)==pinned && !pinned->isVisible());
+    };
+    unchanged();
+    Tooltip tooltip;
+    tooltip.setText("00:00:14:07\nScene marker\nNative help");
+    QPaintEvent repaint(tooltip.rect());
+    assert(app.sendEvent(&tooltip,&repaint));
+    assert(tooltip.windowOpacity()==0);
+    tooltip.clear();
+    assert(app.sendEvent(&tooltip,&repaint));
+    tooltip.setText("Clip tooltip");
+    assert(!app.sendEvent(&tooltip,&repaint));
+    assert(tooltip.windowOpacity()==1);
+    const auto previewEdge=[&](QEvent::Type type,QPoint offset) {
+        const auto at=surface.mapFromGlobal(preview->findChild<QLabel *>("openGateMarkerBoxHandle")->mapToGlobal({5,10}));
+        const auto pos=at+offset;
+        const auto button=type==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton;
+        const auto buttons=type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton;
+        QMouseEvent event(type,pos,surface.mapToGlobal(pos),button,buttons,Qt::NoModifier);
+        app.sendEvent(&surface,&event);
+    };
+    previewEdge(QEvent::MouseButtonPress,{});
+    previewEdge(QEvent::MouseButtonRelease,{});
+    unchanged();
+    QMouseEvent leavePreview(QEvent::MouseMove,{780,410},Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&leavePreview);
+    QTimer::singleShot(550,&crossing,&QEventLoop::quit);
+    crossing.exec();
+    assert(!preview || !preview->isVisible());
+    unchanged();
+    preview=help({110,10});
+    previewEdge(QEvent::MouseButtonPress,{});
+    unchanged();
+    const auto hitPosition=preview->findChild<QLabel *>("openGateMarkerBoxHandle")->mapTo(&surface,{5,10});
+    const auto to=QPoint(260,120);
+    previewEdge(QEvent::MouseMove,to);
+    unchanged();
+    QMouseEvent recovered(QEvent::MouseButtonRelease,hitPosition+to,surface.mapToGlobal(hitPosition+to),
+                          Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    app.sendEvent(&surface,&recovered);
+    assert(!preview->isVisible() && pinned->isVisible() && session.count()==1);
+    assert(session.boxAt(point.anchor.frame)==pinned && session.layout(point.anchor.frame)->frame!=savedPin->frame);
+    assert(session.layout(point.anchor.frame)->size==savedPin->size && pinned->y()==140);
+    session.present(&surface,"timeline",frame.tracks,axis);
     MarkerAnchor edited;
     session.edit=[&](MarkerAnchor owner){edited=owner;};
     auto *body=pinned->findChild<QTextEdit *>("openGateMarkerNotes");
@@ -376,6 +458,26 @@ int main(int argc,char **argv) {
     assert(session.savedFrames().contains(point.anchor.frame));
     box=session.open(point.anchor,{point.text,{}},layer.accent(point));
     assert(box && box->isVisible() && box->size()==expected && box->fullSize()==expected);
+    session.remove(point.anchor.frame);
+    range=MarkerProjection::fromBounds({"timeline",{},2},"Red",QRectF(240,2,500,18),QRect(240,2,500,18),1.);
+    range.text=MarkerText::fromTooltip("00:00:18:00\nPickup\nLook & listen");
+    frame.markers={range};
+    layer.present(frame);
+    auto *savedRange=session.open(range.anchor,{range.text,{}},layer.accent(range),surface.mapToGlobal({510,250}));
+    const auto pin=session.layout(range.anchor.frame);
+    assert(savedRange && savedRange->isVisible() && pin);
+    const auto savedPosition=savedRange->pos();
+    preview=help({320,10});
+    assert(preview!=savedRange && preview->text()==range.text && savedRange->pos()==savedPosition);
+    QToolTip::showText(surface.mapToGlobal({320,10}),"00:00:18:00\nPickup\nLook & listen");
+    app.processEvents();
+    assert(!QToolTip::isVisible() && preview->isVisible() && savedRange->pos()==savedPosition);
+    app.sendEvent(&surface,&leavePreview);
+    QTimer::singleShot(550,&crossing,&QEventLoop::quit);
+    crossing.exec();
+    assert((!preview || !preview->isVisible()) && savedRange->isVisible() && savedRange->pos()==savedPosition &&
+           session.layout(range.anchor.frame)->frame==pin->frame);
+    std::puts("PASS: point and range recovery previews preserve pins until drop, suppress native marker help and preserve unrelated tooltips.");
     std::puts("PASS: direct hover resize, same widget, no timeline clicks and restored size.");
     std::puts("Marker preview passed: stock band, handles, point, range, wrapped notes, drag, clipped range and scroll.");
 }

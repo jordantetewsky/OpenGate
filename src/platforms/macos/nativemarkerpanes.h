@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "nativemarkerboxes.h"
+#include "nativemarkerpaintprobe.h"
 #include "nativeruleredithistory.h"
 #include "../../core/markerhover.h"
 #include "../../core/rulermarkerselection.h"
@@ -26,12 +27,14 @@ public:
         bool pending=false,full=false;
         QRegion damage;
         std::optional<NativeEditMarkerProjection::Mapping> mapping;
+        NativeMarkerPaintProbe probe{boxes.placement()};
         Pane(MarkerPaintStore &records,const QString &id,const std::shared_ptr<MarkerBoxFields> &fields)
             :boxes(fields),persistence(records,boxes.placement()),trim(persistence),timeline(id) {
             swatches.select(id);
         }
         ~Pane() {detach();}
         void detach() {
+            probe.detach();
             mapping.reset();
             pending=false;
             full=false;
@@ -50,13 +53,15 @@ public:
             auto owner=NativeEditTiming::sequence(next);
             if(!owner && timeline==MacNativeMarkerIdentity::timeline())owner=MacNativeActiveTimeline::sequence();
             boxes.bind(owner);
-            layer=new MarkerPaintLayer(surface,records,&audit);
+            const auto clip=surface==next->viewport()?MarkerPaintLayer::CursorClip::WidgetMask:
+                                                       MarkerPaintLayer::CursorClip::PaintOnly;
+            layer=new MarkerPaintLayer(surface,records,&audit,clip);
+            probe.attach(view,layer);
             hover=new MarkerHover(*layer,boxes.placement());
             hover->content=[owner](const MarkerProjection &marker){
                 return NativeMarkerBoxes::fields(marker,NativeEditMarkerText(owner).nominalRate());
             };
             hover->timestamp=[this](const MarkerAnchor &anchor,const QString &time){boxes.timestamp(anchor,time);};
-            hover->alreadyOpen=[this](const MarkerAnchor &anchor){return boxes.contains(anchor);};
             hover->grabbed=[this](const MarkerProjection &marker,MarkerBox *box){
                 if(layer)boxes.promote(*layer,marker,box);
             };
@@ -68,11 +73,13 @@ public:
             boxes.previewText(frame);
             layer->present(std::move(frame),force);
             boxes.present(*layer,timeline,axis,moving,offset);
+            probe.projected(*mapping,false);
             if(hover)hover->refresh();
         }
         bool updatePlayhead(const QRegion &region) {
             if(!mapping || !NativeEditMarkerProjection(view).updatePlayhead(*layer,region,*mapping))return false;
             if(boxes.active())boxes.occlusion(layer->current());
+            probe.projected(*mapping,true);
             return true;
         }
         void setPreviewOrder(bool first) {
@@ -106,7 +113,14 @@ public:
         pane->setPreviewOrder(notesFirst);
         return pane;
     }
-    Pane *synchronize(const QString &active,bool notesFirst) {
+    // A blank Select Timeline tab has no command target. Its siblings are
+    // still visible Edit views and retain their own marker presentations.
+    Pane *synchronize(const QString &page,const QString &active,bool notesFirst,
+                      QUuid (*identify)(QGraphicsView *)=NativeEditTiming::sequenceId) {
+        if(page!="edit") {
+            suspend();
+            return nullptr;
+        }
         QHash<QString,QGraphicsView *> visible;
         QSet<QString> ambiguous;
         QGraphicsView *unidentified=nullptr;
@@ -116,7 +130,7 @@ public:
             auto *view=qobject_cast<QGraphicsView *>(widget);
             if(!view || !view->scene())continue;
             ++count;
-            const auto uid=NativeEditTiming::sequenceId(view);
+            const auto uid=identify(view);
             if(uid.isNull())unidentified=view;
             else {
                 const auto id=uid.toString(QUuid::WithoutBraces);
@@ -207,8 +221,11 @@ private:
         MarkerFrameAxis axis;
         auto projection=NativeEditMarkerProjection(pane.view).collect(pane.timeline,
                                   pane.boxes.active()?&axis:nullptr,&pane.swatches);
-        if(pane.boxes.active() || !pane.persistence.tracking(pane.timeline))
-            pane.persistence.reconcile(pane.timeline,pane.boxes.source().snapshot());
+        // An inactive view can redraw during a native tab change. Its
+        // snapshot is not an edit and must not rewrite saved colors.
+        if(!pane.persistence.tracking(pane.timeline))
+            if(const auto snapshot=pane.boxes.source().snapshot())
+                pane.persistence.acknowledge(pane.timeline,*snapshot);
         pane.present(std::move(projection),axis,false);
     }
 };

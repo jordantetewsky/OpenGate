@@ -101,8 +101,10 @@ struct MarkerPresentation {
 // are damaged when the view changes. Native input and scene ownership stay put.
 class MarkerPaintLayer : public QWidget {
 public:
-    explicit MarkerPaintLayer(QWidget *parent,MarkerPaintStore &records,MarkerPaintAudit *audit=nullptr)
-        :QWidget(parent),records(records),audit(audit) {
+    enum class CursorClip {WidgetMask,PaintOnly};
+    explicit MarkerPaintLayer(QWidget *parent,MarkerPaintStore &records,MarkerPaintAudit *audit=nullptr,
+                              CursorClip clip=CursorClip::WidgetMask)
+        :QWidget(parent),cursorClip(clip),records(records),audit(audit) {
         setObjectName("openGateMarkerPaint");
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setFocusPolicy(Qt::NoFocus);
@@ -161,7 +163,7 @@ public:
         damage &= rect();
         damage-=presentation.scrollbars;
         coverage=damage;
-        damage-=presentation.playhead;
+        if(cursorClip==CursorClip::WidgetMask)damage-=presentation.playhead;
         foreground &= rect();
         damage+=foreground+highlights;
         damage-=presentation.scrollbars;
@@ -178,10 +180,12 @@ public:
             audit->projected(expected.intersected(damage));
             break;
         }
+        const auto exposed=old.subtracted(damage);
+        if(!exposed.isEmpty())parentWidget()->update(exposed);
         if(damage.isEmpty()){hide();return;}
         if(mask()!=damage)setMask(damage);
         reveal();
-        update(old+damage);
+        update(damage);
     }
     std::optional<MarkerProjection> markerAt(QPoint global) const {
         const auto at=mapFromGlobal(global);
@@ -282,6 +286,7 @@ protected:
         if(audit)audit->painted(event->region());
     }
 private:
+    const CursorClip cursorClip;
     void reveal() {
         if(!isHidden())return;
         show();
@@ -296,6 +301,17 @@ private:
         raise();
     }
     void refreshMask(const QRegion &changed) {
+        // On a managed canvas the playhead is already in the scene image.
+        // Keep the widget mask stable and clip in paintEvent. Otherwise a
+        // later zoom can reuse the backing-store hole at the old cursor.
+        if(cursorClip==CursorClip::PaintOnly) {
+            const auto strips=changed.intersected(damage);
+            if(!strips.isEmpty()) {
+                parentWidget()->update(strips);
+                update(strips);
+            }
+            return;
+        }
         const auto previous=damage;
         damage=coverage.subtracted(presentation.playhead)+foreground+highlights;
         damage-=presentation.scrollbars;
