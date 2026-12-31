@@ -1,3 +1,26 @@
+## December 31 Input Monitor and marker hover installation
+
+Built and installed macOS tester preview `0222c6b9` from
+`feature/speed-editor-gestures-20261231` with Resolve closed. The installer
+verified the payload. The launcher and installed helper passed strict signature
+checks. The helper matched the candidate byte for byte. All 37 profile JSON
+hashes matched. Transaction `094808C6-1AFD-4EBF-906C-C3C9AFAD4754` retained
+66 previous entries and a recovery command. The backup helper matched
+`ba24df16` and passed signature checks under its original bundle name.
+Both Input Monitor workflow scripts replaced their Gesture Monitor counterparts.
+
+All 57 hidden checks passed. Receipt
+`build/macos/verification/0222c6b9d9-hidden-20261231T194600Z/receipt.json`.
+First-open, workspace restoration, page navigation and Native entry exercised
+startup, selection, Native return, title drag, docking, band visibility,
+maximize, flat Panels and restart. The Native fixture emitted headless Qt
+paint warnings. Ordinary-launch shortcuts, legacy monitor bindings, command
+submenus and workflow launch passed fixtures. Separate tests covered marker
+tooltip first paint, pin recovery, color rendering and Speed Editor direction.
+Live hardware, hover, gray streaks, GPU painting, launch and navigation,
+hotkeys, submenu, Relay/Deliver and Windows remain unverified. The separate
+timeline experiment remains parked. No push, merge or publication.
+
 ## December 31 marker and Speed Editor installation
 
 Installed `4b22bed0` with Resolve closed. All 57 hidden checks passed on
