@@ -62,7 +62,6 @@ public:
                 return NativeMarkerBoxes::fields(marker,NativeEditMarkerText(owner).nominalRate());
             };
             hover->timestamp=[this](const MarkerAnchor &anchor,const QString &time){boxes.timestamp(anchor,time);};
-            hover->alreadyOpen=[this](const MarkerAnchor &anchor){return boxes.contains(anchor);};
             hover->grabbed=[this](const MarkerProjection &marker,MarkerBox *box){
                 if(layer)boxes.promote(*layer,marker,box);
             };
