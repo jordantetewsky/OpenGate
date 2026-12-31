@@ -90,13 +90,19 @@ public:
         return preset->snapshot().owners.value(sequence.toString(QKeySequence::PortableText));
     }
 private:
-    static QString presetLabel(const Command &command) {
+    static QString presetLabel(const Command &command,const NativePresetSnapshot &snapshot) {
         auto label=command.label;
         if(command.id=="edit.inspector.stabilize")label="Edit - Stabilize";
         else if(command.id=="edit.timeline.fixed-playhead")label="Edit - Toggle Fixed Playhead";
         else if(command.id=="panel.expand.hovered")label="Maximize-Restore Hovered Panel";
         else label.replace(" / ","-");
-        return "OpenGate - "+label;
+        const auto current="OpenGate - "+label;
+        // An explicit new row, including a cleared assignment, takes precedence.
+        if(!snapshot.commands.contains(current)) {
+            if(command.id=="panel.toggle.openGateGestureMonitor")return "OpenGate - Show-Hide Gesture Monitor";
+            if(command.id=="panel.expand.openGateGestureMonitor")return "OpenGate - Maximize-Restore Gesture Monitor";
+        }
+        return current;
     }
     NativeMatch matchPreset(const QKeySequence &pressed) const {
         const auto page=currentWorkspacePage(resolveMainWindow());
@@ -106,7 +112,7 @@ private:
         for(const auto &command:entries()) {
             const bool wheel = command.id=="clip-color.selector" || command.id==MarkerColorCommands::selectorId();
             if (page!="edit" && command.id!="page.switch.opengate" && !(page=="fairlight" && wheel)) continue;
-            const auto nativeLabel=presetLabel(command);
+            const auto nativeLabel=presetLabel(command,snapshot);
             if(!snapshot.commands.value(nativeLabel).contains(pressed) || !shortcutEligible(command.id) || !command.available || !command.available())continue;
             if(!id.isEmpty() && id!=command.id)return {{},"ambiguous-opengate-assignment"};
             id=command.id;label=nativeLabel;
@@ -116,7 +122,7 @@ private:
         for(const auto &other:snapshot.owners.value(pressed.toString(QKeySequence::PortableText))) {
             if(other==label)continue;
             bool disjoint=false;
-            for(const auto &command:entries()) if(presetLabel(command)==other)
+            for(const auto &command:entries()) if(presetLabel(command,snapshot)==other)
                 disjoint=!PanelCommandContext::overlaps(commandScope(id),command.scope);
             if(disjoint)continue;
             if(!NativeShortcutContext::active(other,page,focusedTarget().panel))continue;

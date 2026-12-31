@@ -217,7 +217,7 @@ int main(int argc,char **argv){
     assert(find(&nativeCommands,"Load Keyboard Preset").parent()==openGateGroup);
     assert(find(&nativeCommands,"Show-Hide Mixer").parent()==panels);
     assert(find(&nativeCommands,"Panel Content Scale-Reset").parent()==panels);
-    assert(find(&nativeCommands,"Maximize-Restore Gesture Monitor").parent()==panels);
+    assert(find(&nativeCommands,"Maximize-Restore Input Monitor").parent()==panels);
     DeviceNativeCommandModel device;
     device.setSourceModel(&nativeCommands);
     const auto mixer=device.preferredSource(workflow->child(4)->index());

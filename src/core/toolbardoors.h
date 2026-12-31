@@ -48,7 +48,13 @@ public:
 };
 class ToolbarDoors : public QObject {
 public:
-    struct Door{QString id,title;std::function<bool()> shown;std::function<void()> toggle;std::function<void(QPoint)> drag={};};
+    struct Door {
+        QString id,title;
+        std::function<bool()> shown;
+        std::function<void()> toggle;
+        std::function<void(QPoint)> drag={};
+        QString tooltip={};
+    };
     explicit ToolbarDoors(QObject *owner):QObject(owner){timer.setSingleShot(true);timer.setInterval(50);connect(&timer,&QTimer::timeout,this,[this]{fit();});qApp->installEventFilter(this);}
     ~ToolbarDoors()override{qApp->removeEventFilter(this);for(auto strip:strips)if(strip)delete strip;}
     void abandonForQuit(){
@@ -74,12 +80,21 @@ public:
                     auto button=new NativeUndockButton(controls);button->drag=door.drag;button->setObjectName("openGateToolbarDoor_"+door.id);button->setText(QString(door.title).replace("&","&&"));
                     button->setIcon(QIcon(new DoorGlyph(door.id)));button->setIconSize(QSize(18,18));button->setAutoRaise(true);button->setCheckable(true);button->setFocusPolicy(Qt::NoFocus);
                     button->setStyleSheet("QToolButton { color: #929292; } QToolButton:checked, QToolButton:hover { color: #ebebeb; }");
-                    button->setToolTip("Show or hide "+door.title+" in its remembered location"+(door.drag?QStringLiteral("; drag to move"):QString()));button->setAccessibleName(door.title);layout->addWidget(button);
+                    button->setToolTip(door.tooltip.isEmpty()
+                        ? "Show or hide "+door.title+" in its remembered location"+(door.drag?QStringLiteral("; drag to move"):QString())
+                        : door.tooltip);
+                    button->setAccessibleName(door.title);layout->addWidget(button);
                     connect(button,&QToolButton::clicked,this,[this,door]{QTimer::singleShot(0,this,[this,door]{if(stopped)return;logEvent("toolbar.panel-door",{{"panel",door.id}});if(door.toggle)door.toggle();});});
                 }
                 auto more=new QToolButton(controls);more->setObjectName("openGateToolbarOverflow");more->setText(QString::fromUtf8("⋯"));more->setToolTip("More OpenGate panels");more->setAccessibleName(more->toolTip());more->setAutoRaise(true);more->setPopupMode(QToolButton::InstantPopup);
                 auto menu=new QMenu(more);menu->setProperty("unboundOwnMenu",true);more->setMenu(menu);
-                for(const auto &door:doors){auto action=menu->addAction(QString(door.title).replace("&","&&"));action->setCheckable(true);connect(action,&QAction::triggered,this,[this,door]{QTimer::singleShot(0,this,[this,door]{if(!stopped && door.toggle)door.toggle();});});}
+                for(const auto &door:doors) {
+                    auto action=menu->addAction(QString(door.title).replace("&","&&"));
+                    action->setCheckable(true);
+                    if(!door.tooltip.isEmpty())action->setToolTip(door.tooltip);
+                    connect(action,&QAction::triggered,this,[this,door]{QTimer::singleShot(0,this,[this,door]{if(!stopped && door.toggle)door.toggle();});});
+                }
+                menu->setToolTipsVisible(true);
                 layout->addWidget(more);
                 // Resolve bounds its native left button row to the native buttons.
                 // Reuse the adjacent slot in that same toolbar's box layout;

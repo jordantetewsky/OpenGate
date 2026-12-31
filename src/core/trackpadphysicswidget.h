@@ -48,7 +48,7 @@ public:
         setup->setAutoRaise(true);
         layout->addWidget(setup,0,Qt::AlignLeft);
         auto *guide=new QLabel(tr("To copy your mappings, use the profile menu’s Export Saved Preset on the other Mac and Import Preset here. Enable Trackpad Physics in Resolve on this Mac.\n\n"
-            "Open Gesture Monitor and try the gesture over the timeline. If fingers appear but the action is missing, check the active preset, panel and modifiers. If macOS switches desktops or opens Mission Control, check the matching gesture in System Settings → Trackpad → More Gestures. OpenGate only handles input inside Resolve."),this);
+            "Open Input Monitor and try the gesture over the timeline. If fingers appear but the action is missing, check the active preset, panel and modifiers. If macOS switches desktops or opens Mission Control, check the matching gesture in System Settings → Trackpad → More Gestures. OpenGate only handles input inside Resolve."),this);
         guide->setWordWrap(true);
         guide->hide();
         layout->addWidget(guide);

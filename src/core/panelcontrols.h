@@ -577,9 +577,10 @@ public:
                 [this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);}});
         if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name=="openGateGestureMonitor")
-            toolbarDoors->add({panels[i].name,"Gesture Monitor",[this,i]{return panelShown(i);},
+            toolbarDoors->add({panels[i].name,panels[i].label,[this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);},
-                [this,i](QPoint point){beginPanelDrag(i,point,true);}});
+                [this,i](QPoint point){beginPanelDrag(i,point,true);},
+                Unbound::TrackpadGestureMonitorPanel::tooltip()});
         headers=new Unbound::WorkspaceHeaders(this);
         for (int i=0;i<panels.size();++i) headers->add({panels[i].name,panels[i].label,
             [this,i]() -> QWidget * { return panels[i].session->active() && panels[i].session->window() ? panels[i].session->window()->window() : nullptr; },

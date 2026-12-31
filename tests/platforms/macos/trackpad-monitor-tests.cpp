@@ -89,5 +89,5 @@ int main(int argc,char **argv) {
     monitor->findChild<QCheckBox *>()->setChecked(false);
     assert(monitor->grab().toImage()!=remembered);
     QCoreApplication::sendEvent(monitor,&hide);
-    std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");
+    std::puts("Input Monitor lazy creation and show/hide observer lifecycle passed");
 }
