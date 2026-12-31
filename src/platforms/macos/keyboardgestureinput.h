@@ -38,8 +38,11 @@ public:
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
                          DescriptorLoader loader=[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},
                          std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;},KeyboardChordProfiles *chords=nullptr,
-                         GestureSpeedShortcut &speedKeys=GestureSpeedShortcut::shared())
-        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),speedKeys(speedKeys),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),chordInput(this) {
+                         GestureSpeedShortcut &speedKeys=GestureSpeedShortcut::shared(),
+                         NativeCommandDispatch commands=NativeCommandDispatch([]{return MacNativeImageVerification::supportedImage().valid;}))
+        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),speedKeys(speedKeys),
+         loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),
+         chordInput(this),dispatch(std::move(commands)) {
         chordInput.routes=[this](int key){return eligibleChords(key);};chordInput.valid=[this]{return eligible() && !QApplication::activePopupWidget() && (!this->profile || this->profile()==preset);};
         chordInput.replay=[this](const KeyboardChordInput::Event &edge){if(!edge.target || QApplication::focusWidget()!=edge.target)return;QScopedValueRollback<bool> guard(replayingChord,true);QScopedValueRollback<double> ts(chordTime,edge.time);QKeyEvent event(edge.type,edge.key,edge.mods,edge.scan,edge.virtualKey,edge.nativeModifiers,edge.text,edge.repeat,1);event.setTimestamp(edge.timestamp);QCoreApplication::sendEvent(edge.target,&event);};
         chordInput.execute=[this](const KeyboardChordInput::Route &route){if(tap.awaiting())deliver(tap.tick(now()+0.35));if(route.behavior=="jog"){const auto error=this->adapter.begin(KeyboardHeldEditSession::Operation(KeyboardHeldEditProfiles::operationForCommand(route.command)));if(!error.isEmpty())logEvent("keyboard.chord.jog-rejected",{{"reason",error}});}else execute(route.command);};
@@ -187,7 +190,7 @@ private:
     QSet<int> nativeActionKeys;
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     QHash<int,std::uint32_t> heldKeys,tapKeys;
-    NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
+    NativeCommandDispatch dispatch;
     KeyboardDoubleTap tap;
     KeyboardHeldEditSession held;
     Retained press;
@@ -219,11 +222,14 @@ private:
     void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
     void cancel(){speedKeys.deactivate();markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
-        const auto command=descriptors.value(id);
+        auto command=descriptors.value(id);
+        if(currentWorkspacePage(resolveMainWindow())=="edit")
+            command=NativeCommandDescriptors::editTimelineTarget(command);
         if(!NativeCommandDispatch::supports(command))return;
         const auto result=dispatch.execute(command);
         const bool replayed=result.status==NativeCommandDispatch::Status::Disabled && command.nativeId=="clipToggleClipEnabled" && replayClipToggle();
-        logEvent("keyboard.gesture.command",{{"command",id},{"status",NativeCommandDispatch::statusName(result.status)},{"reason",result.reason},{"native_shortcut_replayed",replayed}});
+        logEvent("keyboard.gesture.command",{{"command",id},{"native_id",command.nativeId},
+            {"status",NativeCommandDispatch::statusName(result.status)},{"reason",result.reason},{"native_shortcut_replayed",replayed}});
     }
     bool replayClipToggle() {
         if(!nativeEditClipToggleShortcut || !eligible() || currentWorkspacePage(resolveMainWindow())!="edit")return false;

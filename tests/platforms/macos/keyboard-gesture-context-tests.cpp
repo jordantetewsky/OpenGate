@@ -23,6 +23,7 @@ protected:
 
 int main(int argc,char **argv) {
     QApplication app(argc,argv);QTemporaryDir directory;assert(directory.isValid());
+    qputenv("UNBOUND_DIAGNOSTICS_DIR",directory.path().toUtf8());
     qputenv("OPENGATE_COLOR_DISPLAY_FILE",directory.filePath("ColorDisplay.json").toUtf8());
     QWidget main;main.setObjectName("UiMainWindow");main.resize(600,500);
     QWidget edit(&main);edit.setObjectName("WStackPage_Conform");edit.setGeometry(main.rect());
@@ -38,6 +39,7 @@ int main(int argc,char **argv) {
         "Editing",QKeySequence(Qt::Key_Z)).operation==HeldOperation::Zoom);
     assert(doubles.assign("Editing",QKeySequence(Qt::Key_E),"clipToggleClipEnabled","Enable / Disable Clip").isEmpty());
     assert(doubles.assign("Editing",QKeySequence(Qt::Key_R),"undo","Undo").isEmpty());
+    assert(doubles.assign("Editing",QKeySequence(Qt::Key_T),"editTrim","Trim Mode").isEmpty());
     Unbound::KeyboardChordProfiles chords(directory.filePath("chords.json"));
     Unbound::KeyboardChord chord{{Qt::Key_I,Qt::Key_O},0};Unbound::KeyboardChordProfiles::Layer layer;
     layer.bindings[chord.id()]=QJsonObject{{"window",100},{"hold",300},{"assignments",QJsonObject{{"EditTimeline",QJsonObject{{"command","markResetInOut"},{"label","Clear In and Out"},{"behavior","press"}}}}}};
@@ -48,7 +50,8 @@ int main(int argc,char **argv) {
     using Action=Unbound::GestureSpeed::Action;
     auto speedAction=Action::None;
     Unbound::KeyboardGestureInput input([]{return QString("Editing");},doubles,holds,adapter,nullptr,
-        [](const QSet<QString> &ids){QHash<QString,Unbound::NativeCommandIdentity::Command> result;for(const auto &id:ids)result.insert(id,{id,id,{}});return result;},[]{return true;},&chords,speedKeys);
+        [](const QSet<QString> &ids){return Unbound::NativeCommandDescriptors{}.capture(ids).commands;},
+        []{return true;},&chords,speedKeys,Unbound::NativeCommandDispatch([]{return true;}));
     input.gestureSpeedAction=[&]{return speedAction;};
     main.show();QApplication::setActiveWindow(&main);clips.setFocus();app.processEvents();input.refresh();
     assert(QApplication::focusWidget()==&clips);
@@ -60,6 +63,23 @@ int main(int argc,char **argv) {
     };
     assert(!tap(&clips,Qt::Key_E,"e"));assert(!tap(&clips,Qt::Key_E,"e"));assert(clips.typed=="ee");
     timelineCanvas.setFocus();app.processEvents();
+    // With the keyboard editor closed, the catalog supplies the saved ID.
+    // Only the native Trim Mode action is present in the Edit menu.
+    QMenu trimMenu(&main);
+    auto *trim=new UiMenuItemAction("Trim Mode",&trimMenu);
+    trim->setObjectName("trimTrimMode");
+    trimMenu.addAction(trim);
+    int trimCount=0;
+    QObject::connect(trim,&QAction::triggered,[&]{++trimCount;});
+    assert(tap(&timelineCanvas,Qt::Key_T,"t"));
+    assert(tap(&timelineCanvas,Qt::Key_T,"t"));
+    assert(trimCount==1 && timelineCanvas.typed.isEmpty());
+    assert(tap(&timelineCanvas,Qt::Key_T,"t"));
+    QEventLoop single;
+    QTimer::singleShot(180,&single,&QEventLoop::quit);
+    single.exec();
+    assert(trimCount==1 && timelineCanvas.typed=="t");
+    timelineCanvas.typed.clear();
     assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(tap(&timelineCanvas,Qt::Key_E,"e"));assert(timelineCanvas.typed.isEmpty());
     const auto keyEdge=[](QWidget *target,QEvent::Type type,int key,const QString &text){QKeyEvent event(type,key,Qt::NoModifier,text);QApplication::sendEvent(target,&event);};
     QList<int> zoomSteps;
@@ -134,5 +154,7 @@ int main(int argc,char **argv) {
     assert(!tap(&timelineCanvas,Qt::Key_B,"b") && timelineCanvas.typed=="b");
     timelineCanvas.typed.clear();
     markerHoldChecks(input,main,edit,timelineCanvas,directory.path());
+    Unbound::flushDiagnostics();
+    std::puts("PASS: double T invokes Trim Mode once and single T reaches the canvas once with the keyboard editor closed");
     std::puts("PASS: Timeline Double Tap is scoped before capture; custom clip canvas and graphics rename retain typing");
 }
