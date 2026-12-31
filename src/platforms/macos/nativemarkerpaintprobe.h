@@ -117,13 +117,28 @@ private:
                 auto *box=boxes.boxAt(frame);
                 if(!box || !box->isVisible() || box->isWindow() || box->parentWidget()!=surface)continue;
                 const auto covered=box->mask().isEmpty()?QRegion(box->rect()):box->mask();
-                pins.append(QJsonObject{{"bounds",rect(box->geometry())},
-                    {"holes",region(QRegion(box->rect()).subtracted(covered).translated(box->pos()))}});
+                QJsonObject pin{{"bounds",rect(box->geometry())},
+                    {"holes",region(QRegion(box->rect()).subtracted(covered).translated(box->pos()))}};
+                if(const auto layout=boxes.layout(frame);layout && layout->placement==int(MarkerBox::Placement::Pinned)) {
+                    pin.insert("marker_frame",frame);
+                    pin.insert("pin_frame",layout->frame);
+                    if(const auto x=mapping.ruler.position(layout->frame))pin.insert("ruler_x",*x);
+                }
+                pins.append(pin);
                 if(pins.size()==12)break;
             }
             const auto items=view->scene()->items();
-            const auto *needle=TimelinePlayhead::needle(items);
-            const auto live=NativeEditMarkerProjection(view).playhead(items);
+            const auto *needle=TimelinePlayhead::needle(items,NativeEditTiming::needleItem(view));
+            QString cursorSource;
+            const auto live=NativeEditMarkerProjection(view).playhead(items,&cursorSource);
+            QJsonObject ruler{{"pixels_per_frame",mapping.ruler.step}};
+            if(auto frame=NativeEditTiming::displayedFrame(view)) {
+                ruler.insert("frame",*frame);
+                if(auto x=mapping.ruler.position(*frame)) {
+                    ruler.insert("cursor_x",*x);
+                    ruler.insert("in_view",*x>=current.tracks.left() && *x<current.tracks.right()+1);
+                }
+            }
             logEvent("marker.paint.pan",{
                 {"surface",surface->objectName()},{"origin",QJsonArray{origin.x(),origin.y()}},
                 {"dpr",surface->devicePixelRatioF()},{"scale",mapping.scale},
@@ -132,7 +147,7 @@ private:
                 {"start_offset",firstMapping.transform.dx()},{"end_offset",mapping.transform.dx()},
                 {"start_scroll",firstMapping.scroll},{"end_scroll",mapping.scroll},
                 {"unpainted_exposure",region(pendingExposure)},
-                {"needle",bool(needle)},{"start_cursor",region(firstCursor)},
+                {"needle",bool(needle)},{"cursor_source",cursorSource},{"ruler",ruler},{"start_cursor",region(firstCursor)},
                 {"projected_cursor",region(current.playhead)},{"live_cursor",region(live)},
                 {"scrollbars",region(current.scrollbars)},{"tint_mask",region(layer->mask())},
                 {"boxes",pins},{"canvas_paint",region(canvasPaint)},

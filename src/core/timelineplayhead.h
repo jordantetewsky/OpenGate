@@ -21,7 +21,10 @@ public:
         return bounds.intersects(QRectF(view.viewport()->rect()));
     }
 
-    static QGraphicsItem *needle(const QList<QGraphicsItem *> &items) {
+    static QGraphicsItem *needle(const QList<QGraphicsItem *> &items,quintptr sceneItem=0) {
+        // Some native needles have no Qt class name. Match the owner's
+        // current item by identity without dereferencing a stored address.
+        if(sceneItem)for(auto *item:items)if(quintptr(item)==sceneItem)return item;
         for(auto *item:items)if(isNeedle(*item))return item;
         return nullptr;
     }
