@@ -22,7 +22,9 @@ public:
     Mode mode(Action action) const {return modes[action==Action::Drag];}
     double factor(Action action) const {
         if(action==Action::None)return 1.;
-        const auto rate=mode(action);
+        return factor(action,mode(action));
+    }
+    static double factor(Action action,Mode rate) {
         if(rate==Mode::Fine)return .25;
         if(rate==Mode::Normal)return 1.;
         return action==Action::Jog?2.:1.5;
@@ -54,7 +56,16 @@ public:
             return rates.factor(action);
         }
         int scale(Action action,int delta) {
-            const auto multiplier=use(action);
+            return apply(use(action),delta);
+        }
+        int scaleRate(Action action,Mode rate,int delta) {
+            if(rate!=lastRate || action!=row)remainder=0;
+            row=action;
+            lastRate=rate;
+            return apply(factor(action,rate),delta);
+        }
+    private:
+        int apply(double multiplier,int delta) {
             if(multiplier==1.)return delta;
             if(remainder*delta<0)remainder=0;
             const auto total=delta*multiplier+remainder;
@@ -62,7 +73,7 @@ public:
             remainder=total-steps;
             return steps;
         }
-    private:
+        Mode lastRate=Mode::Normal;
         Action row=Action::None;
         unsigned revision=0;
         double remainder=0;

@@ -15,6 +15,16 @@ namespace Unbound {
 class NativeCommandDescriptors {
 public:
     using Command=NativeCommandIdentity::Command;
+    // The keyboard catalog and the Edit timeline menu use different IDs for
+    // these actions. Keep the saved identity for binding and diagnostics.
+    static Command editTimelineTarget(Command command) {
+        if(!command.context.id.isEmpty())return command;
+        if(command.nativeId=="editTrim")command.nativeId="trimTrimMode";
+        else if(command.nativeId=="editM2SplitClip")command.nativeId="timelineSplitClip";
+        else if(command.nativeId=="editSelectClipsSelectAllAfter")command.nativeId="timelineSelectClipsForwardSelectAllAfter";
+        else if(command.nativeId=="editSelectClipsSelectAllBefore")command.nativeId="timelineSelectClipsBackwardSelectAllBefore";
+        return command;
+    }
     enum class Status { Ready, Unavailable, WrongThread, InvalidRequest };
     struct Snapshot {
         QHash<QString,Command> commands;

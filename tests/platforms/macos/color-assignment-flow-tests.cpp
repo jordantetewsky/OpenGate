@@ -9,6 +9,8 @@
 #include "../../core/colors/timelineinteractionchecks.h"
 #include "../../../src/platforms/macos/trackpadcommandrouter.h"
 #include "../../../src/platforms/macos/nativeclipidentitysnapshot.h"
+#include "../../../src/platforms/macos/keyboardheldjogcapture.h"
+#include "../../../src/platforms/macos/speededitordialinput.h"
 #include <QTemporaryDir>
 #include <cstdio>
 
@@ -72,6 +74,63 @@ int main(int argc, char **argv) {
               "registered selector command opens from the native Timeline context");
         if(auto *selector=Unbound::ClipColorSelector::active())selector->cancel();
         check(document.history.index()==1,"opening and canceling the registered command preserves history");
+        using Capture=Unbound::KeyboardHeldJogCapture;
+        using Selector=Unbound::ClipColorSelector;
+        using Arc=Unbound::ClipColorArc;
+        Arc::Frame frame;
+        Arc::observe([&](const auto &next){frame=next;});
+        Selector::setPhysicalJogPort({
+            []{return Capture::begin(Capture::Owner::ColorSelector);},
+            []{return Capture::take(Capture::Owner::ColorSelector);},
+            []{Capture::end(Capture::Owner::ColorSelector);}
+        });
+        check(Selector::invokeDeviceWheel([&]{return colors.openDeviceSelector(&view);}),
+              "device opens the same selector");
+        const int start=frame.index;
+        int deviceChoice=-1;
+        if(auto *picker=Selector::active()) {
+            auto wheel=picker->deviceInput();
+            Unbound::SpeedEditorDialInput dial;
+            check(!Capture::offer(1) && wheel && wheel(dial.fallback(5.),false),
+                  "device motion reaches the selector once");
+            deviceChoice=frame.index;
+            wheel(0,false);
+        }
+        check(Selector::invokeHeld(Qt::Key_P,[&]{return commands.invoke("clip-color.selector","fixture");}) &&
+              frame.index==start,"keyboard hold opens on the same initial swatch");
+        check(Capture::offer(1) && Selector::releaseHeld(Qt::Key_P) && document.history.index()==2,
+              "keyboard release drains the last pending Jog step");
+        check(frame.index==deviceChoice && frame.index!=start,
+              "one native Jog step and five degrees of held motion select the same swatch");
+        if(document.history.index()==2)document.history.undo();
+        Selector::setPhysicalJogPort({});
+        Arc::observe({});
+        auto *neighbor=new UiTiClipContainer;
+        neighbor->setProperty("fixtureNativeId","timeline-A/clip-2");
+        neighbor->setPos(250,0);
+        scene.addItem(neighbor);
+        view.clearFocus();
+        check(Unbound::ClipColorSelector::invokeDeviceWheel([&]{return colors.openDeviceSelector(&view);}),
+              "a held device command can target the single active timeline after focus leaves it");
+        if(auto *picker=Unbound::ClipColorSelector::active()) {
+            auto wheel=picker->deviceInput();
+            check(wheel && wheel(1,false) && display->temporaryBounds().size()==1 &&
+                  !display->temporaryBounds().first().intersects(neighbor->sceneBoundingRect()) &&
+                  !document.read(neighbor).present && document.history.index()==1,
+                  "wheel preview touches only the captured clip and creates no history");
+            if(wheel)wheel(0,false);
+        }
+        check(Unbound::ClipColorSelector::invokeDeviceWheel([&]{return colors.openDeviceSelector(&view);}),
+              "device selector reopens after cancellation");
+        if(auto *picker=Unbound::ClipColorSelector::active()) {
+            auto wheel=picker->deviceInput();
+            check(wheel && wheel(1,false) && wheel(0,true) && !wheel(0,true) &&
+                  document.history.index()==2 && !document.read(neighbor).present,
+                  "device release commits only the captured clip in one undo step");
+            if(document.history.index()==2)document.history.undo();
+        }
+        delete neighbor;
+        focus();
         commands.nativeMatch=[](const QKeySequence &key) {
             return Unbound::PanelCommands::NativeMatch{key==QKeySequence("P") ? "clip-color.selector" : "",{}};
         };

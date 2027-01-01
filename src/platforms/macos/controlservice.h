@@ -62,10 +62,15 @@ public:
         directory = qEnvironmentVariable("UNBOUND_LAUNCH_DIRECTORY",
             QDir::homePath() + QStringLiteral("/Library/Logs/OpenGate"));
         new SpeedEditorInputProbe(this,directory);
-        speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this);
 #if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         trackpadPreferences=std::make_shared<TrackpadPreferences>();
+#endif
+        speedEditorRuntime=new SpeedEditorRuntime(deviceProfiles,this,trackpadPreferences);
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(__arm64__)
         heldAdapter=new KeyboardHeldEditAdapter([this]{return speedEditorRuntime?speedEditorRuntime->prepareKeyboardJog():QString("Speed Editor runtime unavailable.");},this);
+        heldAdapter->zoom=[runtime=speedEditorRuntime](int steps,bool finish) {
+            return runtime?runtime->keyboardZoom(steps,finish):QString("Timeline zoom is unavailable.");
+        };
         auto *trackpad=new TrackpadRuntime(trackpadPreferences,this);
         trackpadRuntime=trackpad;
         trackpad->openClipColorSelector=[this]{return controls && controls->invokeWorkflowCommand("clip-color.selector");};
@@ -107,15 +112,30 @@ public:
         keyboardDoubles=std::make_unique<KeyboardDoubleTapProfiles>();keyboardHolds=std::make_unique<KeyboardHeldEditProfiles>();keyboardChords=std::make_unique<KeyboardChordProfiles>();
         keyboardInput=new KeyboardGestureInput([this]{return controls?controls->activeKeyboardPreset():QString();},*keyboardDoubles,*keyboardHolds,*heldAdapter,this,[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},[]{return qApp->applicationState()==Qt::ApplicationActive;},keyboardChords.get());
         keyboardInput->nativeEditClipToggleShortcut=[this]{return controls?controls->nativeEditClipToggleShortcut():QKeySequence{};};
-        keyboardInput->gestureSpeedAction=[this]{return trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;};
+        keyboardInput->gestureSpeedAction=[this]{
+            const auto action=trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;
+            if(action!=GestureSpeed::Action::None || !speedEditorRuntime)return action;
+            return speedEditorRuntime->wheelActive()?GestureSpeed::Action::Jog:GestureSpeed::Action::None;
+        };
+        keyboardInput->cycleWheel=[this]{
+            const auto action=trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;
+            if(action!=GestureSpeed::Action::None)GestureSpeed::session().cycle(action);
+            else if(speedEditorRuntime)speedEditorRuntime->wheelPrecision().cycle();
+        };
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};
         keyboardInput->nativeSpeedEditorActions=[this]{return controls?controls->nativeSpeedEditorKeyboardActions():QJsonObject{};};
         keyboardInput->markers.picker=[this]{return controls?controls->colorSelector():nullptr;};
-        speedEditorRuntime->openMarker=[input=keyboardInput]() -> std::function<void(bool)> {
-            if(!input || !input->markers.openSelector())return {};
-            auto *picker=ClipColorSelector::active();
-            return picker?picker->markerCompletion():std::function<void(bool)>{};
+        speedEditorRuntime->openColor=[this](const QString &id) -> SpeedEditorCommandRuntime::ColorWheel {
+            const bool opened=ClipColorSelector::invokeDeviceWheel([this,&id]{
+                if(MarkerColorCommands::isSelector(id))return keyboardInput && keyboardInput->markers.openSelector();
+                return SpeedEditorDialCommands::clipColor(id) && controls && speedEditorRuntime &&
+                    controls->openDeviceColorSelector(speedEditorRuntime->activeTimeline());
+            });
+            if(!opened)return {};
+            const auto input=ClipColorSelector::active()->deviceInput();
+            if(!input)return {};
+            return {[input](int steps){return input(steps,false);},[input](bool commit){return input(0,commit);}};
         };
         keyboardInput->markers.playing=TrackpadPlaybackSession::playing;
         auto *markerPaint=new NativeMarkerPaint(this);

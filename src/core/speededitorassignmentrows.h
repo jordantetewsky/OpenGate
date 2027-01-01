@@ -117,6 +117,7 @@ public:
                     if(!modifier.isEmpty())description+=" · while "+speedEditorControlName(modifier)+" held"+(active?"":" (inactive)");
                     field->present(binding,labels(binding["command"].toString()),!modifier.isEmpty() || !scope.id.isEmpty(),
                         inherited.isEmpty() || inherited["native"]==true?nativeName:title(inherited,labels),writable,description,nativeName);
+                    field->setEnabled(true);
                     row->setToolTip(0,description);
                     if(rebuild) {
                         setItemWidget(row,1,field);

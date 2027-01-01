@@ -8,10 +8,15 @@ namespace Unbound {
 // visible chip identifies the exact control, modifier, and native context.
 struct SpeedEditorAssignmentReference {
     QString command,label,key,gesture,modifier,context;
+    QString chord{};
 };
 inline QVector<SpeedEditorAssignmentReference> speedEditorAssignmentReferences(const QJsonObject &profile) {
     QVector<SpeedEditorAssignmentReference> references;
     const auto controls=profile["controls"].toObject();
+    const auto chords=SpeedEditorChords::bindings(profile);
+    for(auto it=chords.begin();it!=chords.end();++it)
+        references.append({SpeedEditorChords::command(it.value().toObject()),SpeedEditorChords::label(it.key()),
+                           {},{},{},{},it.key()});
     visitSpeedEditorControls([&](QString id,QString legend,QString,SpeedEditorTone,qreal,qreal,qreal=1.,qreal=1.){
         const auto control=controls[id].toObject();
         const auto append=[&](const QJsonObject &gestures,const QString &context,const QString &modifier,const QString &suffix){

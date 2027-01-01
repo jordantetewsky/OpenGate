@@ -93,7 +93,13 @@ int main(int argc,char **argv){
     QPushButton editButton(&footer);
     editButton.setObjectName("buttonConformPanel");
     editButton.hide();
-    QObject::connect(&editButton,&QPushButton::clicked,[&]{pages.setCurrentWidget(editPage);});
+    bool deferredDuringSwitch=false;
+    QObject::connect(&editButton,&QPushButton::clicked,[&]{
+        QTimer::singleShot(30,&pages,[&]{
+            deferredDuringSwitch=!cutPage->updatesEnabled();
+            pages.setCurrentWidget(editPage);
+        });
+    });
     window.show();
     pages.setCurrentWidget(editPage);
     project.show();
@@ -110,6 +116,7 @@ int main(int argc,char **argv){
     next.observe(&window,&footer);
     check(!cutPage->updatesEnabled(),"defer the default Cut paint while restoring a ready project");
     settle();settle();
+    check(deferredDuringSwitch,"Cut remains deferred until the asynchronous Edit switch completes");
     check(cutPage->updatesEnabled(),"return native repaint ownership once Edit is active");
     check(pages.currentWidget()==editPage && editButton.isHidden(),"restore Edit with its native button hidden");
     pages.setCurrentWidget(cutPage);

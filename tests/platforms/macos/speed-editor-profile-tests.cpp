@@ -29,6 +29,49 @@ int main(int argc,char **argv) {
     check(arrangements.create("Workspace",{{"page","edit"}},workspaceId).isEmpty(),"existing workspace caller uses shared atomic write");
     const auto workspaceBytes=bytes(directory.filePath("arrangements.json"));
     auto owner=std::make_shared<SpeedEditorProfiles>(path);
+    {
+        const auto file=directory.filePath("chords.json");
+        auto settings=std::make_shared<SpeedEditorProfiles>(file);
+        check(settings->create("Chords").isEmpty(),"create chord preset");
+        SpeedEditorCustomization view(settings);
+        view.setAttribute(Qt::WA_DontShowOnScreen);
+        view.resize(990,760);
+        view.show();
+        auto *toggle=view.findChild<QPushButton *>("openGateSpeedEditorChordsButton");
+        auto *diagram=static_cast<SpeedEditorDiagram *>(view.findChild<QWidget *>("openGateSpeedEditorDiagram"));
+        auto *browser=static_cast<NativeCommandBrowser *>(view.findChild<QWidget *>("openGateDeviceCommandBrowser"));
+        auto *list=view.findChild<QListWidget *>("openGateSpeedEditorAssignedChords");
+        toggle->click();
+        app.processEvents();
+        check(list->count()==1 && list->item(0)->text().contains("IN + OUT"),"native IN and OUT appear immediately");
+        diagram->button("out")->click();
+        diagram->button("in")->click();
+        check(diagram->button("in")->isChecked() && diagram->button("out")->isChecked() &&
+              browser->choosingCommand(),"both chord members selected and browser ready");
+        check(browser->revealCommand(SpeedEditorDialCommands::cycleSpeed),"select a device command for the chord");
+        auto *tree=view.findChild<QTreeView *>("openGateDeviceCommands");
+        emit tree->clicked(tree->currentIndex());
+        check(settings->dirty() && settings->current()["chords"].toObject()["in+out"].toObject()["command"]==
+              SpeedEditorDialCommands::cycleSpeed,"assign a chord through the existing command browser");
+        check(SpeedEditorProfiles(file).current()==settings->current(),"chord draft survives reopening");
+        for(const auto size:{QSize(780,620),QSize(1100,760),QSize(1500,900)}) {
+            view.resize(size);
+            app.processEvents();
+            auto *surface=view.findChild<QWidget *>("openGateSpeedEditorChords");
+            const auto bounds=[&](QWidget *w){return QRect(w->mapTo(&view,{}),w->size());};
+            check(!bounds(toggle).intersects(bounds(diagram)) && !bounds(diagram).intersects(bounds(surface)) &&
+                  !bounds(browser).intersects(bounds(surface)),"chord controls, keycaps and browser have separate bounds");
+            for(auto *key:diagram->findChildren<QAbstractButton *>())
+                check(diagram->rect().contains(key->geometry()),"keycap fits the diagram");
+        }
+        toggle->click();
+        check(diagram->selectedKey()=="roll" && diagram->button("roll")->isChecked(),"return to the original selected key");
+        check(settings->save().isEmpty() && SpeedEditorProfiles(file).committedProfile()==settings->committedProfile(),
+              "chord survives save and restart");
+        check(settings->assignChord("in+out",{}).isEmpty() &&
+              SpeedEditorChords::display(settings->current())["in+out"].toObject()["native"].toBool(),"restore native IN and OUT");
+        check(settings->discard().isEmpty() && settings->current()==settings->committedProfile(),"discard restores chord");
+    }
     check(owner->error().isEmpty() && owner->list().size()==1 && owner->activeId()=="native","Native is first on clean launch");
     check(!owner->save().isEmpty() && !owner->rename("Changed").isEmpty() && !owner->remove().isEmpty(),"Native protected below UI");
     check(!owner->create("native speed editor").isEmpty(),"Native name cannot be reused");

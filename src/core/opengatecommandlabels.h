@@ -14,6 +14,8 @@ inline QString group(const QString &name) {
     return commands;
 }
 inline QString label(const QString &name) {
+    if(name=="OpenGate - Show-Hide Gesture Monitor")return "Show-Hide Input Monitor";
+    if(name=="OpenGate - Maximize-Restore Gesture Monitor")return "Maximize-Restore Input Monitor";
     if(name=="OpenGate - Edit - Stabilize")return "Stabilize Clip";
     if(name=="OpenGate - Edit - Toggle Fixed Playhead")return "Fixed Playhead";
     for(const auto &prefix:QStringList{"OpenGate - Speed Editor - ","OpenGate - Edit - ","OpenGate - "})

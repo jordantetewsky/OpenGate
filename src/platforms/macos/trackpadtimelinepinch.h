@@ -14,7 +14,7 @@ namespace Unbound {
 // The visible timeline surface remains responsible for zoom and coordinates.
 class TrackpadTimelinePinch {
 public:
-    void reset() { target=nullptr;fraction=0; }
+    void reset() { target=nullptr;motion.reset(); }
     bool handle(QWidget *receiver,QWidget *focus,QNativeGestureEvent &gesture,bool multiContactOwned) {
         // Qt first delivers native gestures to QWindow and then forwards them
         // to the widget under the pointer. Only the widget delivery owns state.
@@ -37,14 +37,12 @@ public:
         if(target!=surface){reset();target=surface;}
         // Cocoa reports incremental scale changes. Logarithmic accumulation
         // preserves equal zoom in/out distances and retains subpixel movement.
-        fraction+=std::clamp(std::log1p(magnification)*300.,-120.,120.);
-        const int pixels=static_cast<int>(fraction);fraction-=pixels;
-        NativeTimelineZoom::deliver(*surface,gesture.screenPos(),pixels);
+        motion.pinch(*surface,gesture.screenPos(),magnification);
         gesture.accept();return true;
     }
 private:
     QPointer<QWidget> target;
-    double fraction=0;
+    NativeTimelineZoom::Motion motion;
     static QWidget *timelineSurface(QWidget *widget) {
         for(auto *ancestor=widget;ancestor;ancestor=ancestor->parentWidget()) {
             if(ancestor->objectName()=="openGateTimelineContentLayer")return ancestor;

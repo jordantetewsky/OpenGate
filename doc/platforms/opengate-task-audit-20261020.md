@@ -1,3 +1,105 @@
+## December 31 Input Monitor and marker hover installation
+
+Built and installed macOS tester preview `0222c6b9` from
+`feature/speed-editor-gestures-20261231` with Resolve closed. The installer
+verified the payload. The launcher and installed helper passed strict signature
+checks. The helper matched the candidate byte for byte. All 37 profile JSON
+hashes matched. Transaction `094808C6-1AFD-4EBF-906C-C3C9AFAD4754` retained
+66 previous entries and a recovery command. The backup helper matched
+`ba24df16` and passed signature checks under its original bundle name.
+Both Input Monitor workflow scripts replaced their Gesture Monitor counterparts.
+
+All 57 hidden checks passed. Receipt
+`build/macos/verification/0222c6b9d9-hidden-20261231T194600Z/receipt.json`.
+First-open, workspace restoration, page navigation and Native entry exercised
+startup, selection, Native return, title drag, docking, band visibility,
+maximize, flat Panels and restart. The Native fixture emitted headless Qt
+paint warnings. Ordinary-launch shortcuts, legacy monitor bindings, command
+submenus and workflow launch passed fixtures. Separate tests covered marker
+tooltip first paint, pin recovery, color rendering and Speed Editor direction.
+Live hardware, hover, gray streaks, GPU painting, launch and navigation,
+hotkeys, submenu, Relay/Deliver and Windows remain unverified. The separate
+timeline experiment remains parked. No push, merge or publication.
+
+## December 31 marker and Speed Editor installation
+
+Installed `4b22bed0` with Resolve closed. All 57 hidden checks passed on
+`aca41e60` with identical production source. Receipt
+`build/macos/verification/aca41e608d-hidden-20261231T125141Z/receipt.json`.
+Tester preview `4b22bed-pkgaca41e6` passed payload and checksum checks.
+The installed helper and manifest match the candidate. The launcher and helper
+passed strict signatures. All 35 current profile JSON files matched.
+Transaction `C8EC6C6F-5416-4467-ABFC-A04379F30B4E` retained all 66 entries,
+the recovery command and both verified `25b8b120` binaries.
+
+A focused Qt check placed a pinned box outside the viewport while the ruler
+marker stayed visible. Hover left the box hidden. Reveal Marker Box returned
+the same widget, rendered its text and controls and accepted a header drag.
+The solid black rectangle was not reproduced. The managed cursor paint
+repair and paint probe are included. Live gray strips, black rectangles,
+physical input, launch behavior and GPU drawing remain open.
+
+## December 31 Speed Editor and timeline regression review
+
+Built `4b22bed0` on the Speed Editor branch. Universal helper and widget
+passed bootstrap and strict signatures. Local bundle
+`build/macos/candidates/4b22bed0/Unbound.dvcp.bundle`. Widget SHA-256
+`8e7f41ae404508426b4ba952252b613fa1c79cafe0cd096ce5bb71955acdf035`.
+Installed `25b8b120` remains in place. No new installation, push or merge.
+
+- The production delta from `135aa52c` to `25b8b120` was seven workspace
+  files. The earlier switch from `45b75c76` omitted the managed marker
+  paint fix and probe. Restored the paint-only cursor clip, two-strip
+  invalidation, inactive pane ownership and marker pan evidence from that
+  branch. Marker Box Session now reveals a hidden box through the ruler
+  and manager while retaining the authored pin. The old raise-only action
+  is replaced. Pan or drag returns to normal placement.
+- In two `25b8b120` sessions the median of reported paint-window medians
+  was 19.64 and 21.44 ms, compared with 12.27 and 11.74 ms in two earlier
+  `45b75c76` sessions. Scene rendering accounted for most of the increase.
+  Different workloads preclude a causal comparison. Startup event-loop
+  lateness peaked at 2149.8 and 2044.3 ms. Both starts changed from Cut to
+  Edit after roughly one second. LastWorkspacePage now releases deferred
+  painting on Cut hide, explicit navigation or a 1.5-second timeout.
+- Jordan ten CUT opened one selector without a recorded commit. A second
+  attempt reported command unavailable. Device color selection now uses
+  the focused target or the sole active Edit timeline and keeps the selection
+  through release. Release and interruption are logged. The monitor retains
+  the last action independently of key highlights. Temporary preview damage
+  goes to the visible managed canvas without invalidating the covered
+  native scene. Original viewport and committed edits retain native damage.
+- Passed Speed Editor runtime, routing, keyboard context, input customization,
+  color assignment, marker box, pane, live fixture, paint, preview, trackpad,
+  timeline viewport and dense paint checks. The dense paint fixture failed
+  identically on main because it read the user's texture-off setting against
+  a textured reference. It passed with isolated test preferences.
+- First-open, paired Edit restart, workspace restoration, surface navigation
+  and Native entry covered contract 1–3, 5–9 and 11–12. The asynchronous Cut
+  test asserts paint remains deferred through the delayed switch. Native
+  entry emitted headless painter warnings. Live launch painting, hotkeys,
+  command submenu, item 10 GPU rendering, physical releases, gray strips,
+  unselected clip flashes, latency, Relay, Deliver and Windows remain open.
+
+## December 31 paired Edit installation
+
+Installed `25b8b120` with Resolve closed. All 57 hidden checks passed on
+`22d281e9` with identical production source. Receipt
+`build/macos/verification/22d281e9bd-hidden-20261231T122258Z/receipt.json`.
+Tester preview `25b8b12-pkg22d281e` passed payload and checksum verification.
+The installed helper and manifest match the candidate byte for byte. Both
+the launcher and helper passed strict signatures. All 35 current profile
+JSON files matched before launch, including the saved Edit page and OpenGate
+visibility. Transaction `10CE5345-EAA1-433B-882A-EC20D893FEB0` retained all
+66 entries, the recovery command and both verified `135aa52c` binaries.
+
+Resolve process 35103 loaded `25b8b120` and reported controls ready and
+workflow bridge at events 10–11. After Project Manager, the live log showed
+initial Cut and saved Edit at 269, managed Edit restoration at 316, Edit
+active at 347 and the managed Edit root mounted at 712. The paired restart
+fixture covers hidden Edit and the two page menus. Live footer artwork and
+the visibility of the brief Cut transition remain unverified.
+No push, merge or release.
+
 ## December 31 paired Edit startup repair
 
 The installed Speed Editor preview `135aa52c` was built from main before the
@@ -28,6 +130,68 @@ experiment remains separate. No push or installation occurred in this repair.
   `build/macos/candidates/25b8b120/Unbound.dvcp.bundle`. Widget SHA-256
   `0758d51932d9dc8afefded52b5dd5cb9829552e7268b8b8b015ed55a81902dad`.
   The previous 57-check installer receipt is specific to `135aa52c`.
+
+## December 31 Speed Editor installation
+
+Installed `135aa52c` with Resolve closed. The tester preview
+`135aa52-pkge76dbe2` passed archived payload and checksum verification.
+All 57 hidden checks passed on `e76dbe25` with identical production source.
+Receipt `build/macos/verification/e76dbe2532-hidden-20261231T120213Z/receipt.json`.
+The installed helper and manifest matched the candidate byte for byte.
+Strict signature checks passed for the helper and launcher. All 35 current
+profile JSON hashes matched. Transaction `49187B36-C448-45E8-8F94-52EDD6EF5415`
+retained 68 of 68 entries, the recovery command and both verified `45b75c76`
+binaries. The experimental timeline build remains on its separate branch.
+
+Resolve process 32237 loaded `135aa52c` and logged menu discovery, controls
+ready and the workflow bridge at events 9–11. The initial profile report
+showed three mapped buttons. SMART INSERT and SOURCE OVERWRITE reported
+unavailable commands. AUDIO ONLY reported a single press only. Live wheel,
+marker history, ordinary hotkey, command submenu, GPU and Relay/Deliver
+acceptance remain open. No profile edits, push, merge or release.
+
+## December 31 Speed Editor candidate — hardware acceptance pending
+
+Built universal macOS `135aa52c` from `main` at `3aa95fed` on
+`feature/speed-editor-gestures-20261231`. The clean manifest, bootstrap tests,
+arm64 and x86_64 slices and strict signature checks passed. Local bundle
+`build/macos/candidates/135aa52c/Unbound.dvcp.bundle`. Widget SHA-256
+`0afec4f65acb5118e2e04af93b51205cf4b54d5b3a9ca145a0f73dcc14eed631`.
+The separate timeline branch remains at `487f6b15`. Installed helper remains
+`45b75c76`. No installation, push, merge or release in this pass.
+
+- Gesture Monitor → Auto or Speed Editor shows the saved mapping diagram, last
+  key, pressed keys, active mode and turning wheel alongside the action view.
+  The device view is lazy. Hidden panels unsubscribe and stop monitor-only
+  polling. Existing gesture speeds remain. The mode indicator reflects the
+  requested mode or observed dial data. Physical LED output is unverified.
+- Speed Editor → Hold routes clip and marker selectors through one wheel owner.
+  The existing keyboard color shortcuts use the same selector with a final
+  pending turn on release. Keyboard Hold + Jog adds Timeline Zoom. Physical
+  keyboard-owned turns use Jog or Scroll. Shuttle retains its own behavior.
+- The verified 21.1.1 ARM64 queue supplies ordinary dial turns and held edit
+  turns. A held ordinary button can suppress selector 557. The scoped fallback
+  uses the original dial callback once and only substitutes missing turns.
+  The provisional 96 steps per revolution needs hardware calibration.
+- Hold → Drag Selected Clips uses native Move and the existing marker edit
+  capture. A modifier with vertical dial assignments uses the mapped mouse
+  drag path for axis switching. Verify mixed moves, marker-only selection,
+  cross-track motion, undo and redo in Resolve. Default native SPLIT behavior
+  has no new marker capture. AUDIO ONLY, VIDEO ONLY, RIPPLE DELETE and STOP/PLAY
+  currently supply only a press. Existing unsupported holds remain saved.
+- Passed macOS fixtures for Speed Editor command runtime, admission, bindings,
+  profiles, committed profile, native routing, events and operations, input
+  customization, keyboard chords, keyboard context, native preset bindings,
+  trackpad next pass, horizontal and vertical drags, marker paint and color
+  assignment. These use simulated inputs. Windows and live Resolve remain open.
+- Native entry contract 1–3 and 5–8, 11–12 exercised by first-open, paired
+  Edit and Native entry fixtures through startup, workspace selection, Native
+  return, title drag, detach, reclamation, pinned bands, page changes and
+  restart. Items 4 and 9 have temporary maximize and flat Panels coverage;
+  ordinary launch hotkeys and the command submenu still need live checks.
+  Item 10 has widget geometry coverage only. The Native fixture passed with
+  headless QPainter warnings. GPU rendering, physical devices, ordinary
+  launch, Relay and Deliver remain unverified.
 
 ## November 30 approved UX main integration
 

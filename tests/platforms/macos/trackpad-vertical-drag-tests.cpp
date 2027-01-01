@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/trackpadmousedrag.h"
+#include "../../../src/platforms/macos/speededitorverticaldrag.h"
 #include "../../../src/core/trackpadclipdragassignment.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <QTemporaryDir>
@@ -125,6 +126,22 @@ static void run(bool scaled) {
         assert(clip->isSelected() && !drag.active());
     }
     assert(clip->presses==4 && clip->moves==4 && clip->releases==4);
+    const auto original=clip->pos();
+    SpeedEditorVerticalDrag wheel(drag);
+    const auto begin=[&](int direction){
+        return drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,-direction);
+    };
+    assert(wheel.turn(-35,begin).isEmpty() && !drag.active() && clip->pos()==original);
+    assert(wheel.turn(35,begin).isEmpty() && !drag.active());
+    assert(wheel.turn(-36,begin).isEmpty() && drag.active());
+    assert(qAbs(clip->pos().y()-original.y()+70)<2);
+    assert(wheel.turn(72,begin).isEmpty() && qAbs(clip->pos().y()-original.y()-70)<2);
+    assert(wheel.turn(-36,begin).isEmpty() && qAbs(clip->pos().y()-original.y())<2);
+    assert(drag.finish().isEmpty() && clip->pos().x()==original.x());
+    wheel.turn(35,begin);
+    wheel.reset();
+    assert(wheel.turn(1,begin).isEmpty() && !drag.active());
+    clip->setPos(original);
     // Start midway through a scrollable video section, cross the top of
     // the visible rows and reverse without releasing the native grab.
     auto *section=qobject_cast<QGraphicsView *>(view->tracksProxy->widget());

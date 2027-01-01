@@ -91,11 +91,12 @@ class TimelineClipColorBindings : public QObject {
             Entry entry;entry.clip=target.object;entry.surface=target.surface;entry.color=style.color;entry.style=definition;
             next.insert(target.object,entry);
         }
-        auto damage=previewBounds(previews);damage+=previewBounds(next);
-        previews=std::move(next);changed(damage);return true;
+        auto damage=previewBounds(previews);
+        for(const auto &bounds:previewBounds(next))if(!damage.contains(bounds))damage.append(bounds);
+        previews=std::move(next);changed(damage,true);return true;
     }
     QList<QRectF> temporaryBounds() const { return previewBounds(previews); }
-    void clearPreview(){if(!previews.isEmpty()){const auto damage=previewBounds(previews);previews.clear();changed(damage);}}
+    void clearPreview(){if(!previews.isEmpty()){const auto damage=previewBounds(previews);previews.clear();changed(damage,true);}}
     QString presetId(QGraphicsObject *clip) const {
         const auto entry = entries.constFind(clip);
         if (entry != entries.cend() && entry->style)
@@ -205,6 +206,7 @@ class TimelineClipColorBindings : public QObject {
     void subscribe(QObject *owner,std::function<void(const QList<QRectF> &)> changed) {
         if(owner && changed)listeners.append({owner,std::move(changed)});
     }
+    void setProjectedSurface(QWidget *surface) {projectedSurface=surface;}
     quint64 revision() const {
         return version;
     }
@@ -225,6 +227,7 @@ class TimelineClipColorBindings : public QObject {
     struct Listener { QPointer<QObject> owner;std::function<void(const QList<QRectF> &)> changed; };
     QVector<Listener> listeners;
     QPointer<QGraphicsView> root;
+    QPointer<QWidget> projectedSurface;
     QPointer<ColorDisplaySettings> display;
     mutable QHash<QGraphicsObject *, Entry> entries,previews;
     QSet<QGraphicsObject *> observed;
@@ -256,7 +259,7 @@ class TimelineClipColorBindings : public QObject {
         }
         return result;
     }
-    void changed(const QList<QRectF> &damage={}) {
+    void changed(const QList<QRectF> &damage={},bool temporary=false) {
         if (batchDepth) {
             pendingDamage = true;
             return;
@@ -268,6 +271,9 @@ class TimelineClipColorBindings : public QObject {
         for(int i=listeners.size()-1;i>=0;--i)if(!listeners[i].owner)listeners.removeAt(i);
         const auto current=listeners;
         for(const auto &listener:current)if(listener.owner)listener.changed(damage);
+        // Preview paints are replayed by the managed canvas. Invalidating the
+        // covered native scene as well can repaint unrelated clips mid-turn.
+        if(temporary && projectedSurface && projectedSurface->isVisible() && !damage.isEmpty())return;
         // QObject children can clear bindings during QWidget destruction,
         // after the graphics-view subclass and its viewport have gone away.
         if (auto view = qobject_cast<QGraphicsView *>(root.data())) {

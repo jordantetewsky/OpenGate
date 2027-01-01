@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitorcontrols.h"
+#include "speededitorchords.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QHash>
@@ -147,14 +148,27 @@ struct SpeedEditorProfile {
         }
         return {};
     }
+    static int version(const QJsonObject &profile) {
+        return profile.contains("chords")?4:controlsVersion(profile["controls"].toObject());
+    }
+    static QString validateChords(const QJsonObject &chords) {
+        for(auto it=chords.begin();it!=chords.end();++it) {
+            const auto value=it.value().toObject();
+            if(!SpeedEditorChords::valid(it.key()) || value.size()!=1 || !value["command"].isString() ||
+               !validateAssignment(value).isEmpty())return "Invalid Speed Editor chord.";
+        }
+        return {};
+    }
     static QString validate(const QJsonObject &profile) {
         static const QRegularExpression id("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$");
         const auto name=profile["name"].toString();
-        if(!fields(profile,{"id","name","controls"}) || !id.match(profile["id"].toString()).hasMatch() ||
+        if(!fields(profile,{"id","name","controls","chords"}) || !id.match(profile["id"].toString()).hasMatch() ||
            name.trimmed().isEmpty() || name.size()>128 || !profile["controls"].isObject())return "Invalid Speed Editor profile.";
         if(profile["id"]==nativeId() || name.trimmed().compare(nativeName(),Qt::CaseInsensitive)==0)
             return "Native Speed Editor is read-only.";
-        return validateControls(profile["controls"].toObject());
+        if(profile.contains("chords") && !profile["chords"].isObject())return "Invalid Speed Editor chords.";
+        const auto problem=validateChords(profile["chords"].toObject());
+        return problem.isEmpty()?validateControls(profile["controls"].toObject()):problem;
     }
 };
 }

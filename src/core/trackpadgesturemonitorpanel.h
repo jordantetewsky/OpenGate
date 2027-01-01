@@ -10,7 +10,8 @@ class TrackpadGestureMonitorPanel {
 public:
     ~TrackpadGestureMonitorPanel(){delete content;delete parking;}
     static QString id(){return "openGateGestureMonitor";}
-    static QString label(){return "Gesture Monitor";}
+    static QString label(){return "Input Monitor";}
+    static QString tooltip(){return "Shows Speed Editor and trackpad input and the commands each triggers.";}
     QWidget *ensure(QWidget *page) {
         if(content)return content;
         if(!page)return nullptr;

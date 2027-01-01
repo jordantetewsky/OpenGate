@@ -47,6 +47,12 @@ int main(int argc,char **argv) {
     monitor->resize(360,300);
     auto *fine=monitor->findChild<QAbstractButton *>("openGateSpeedJogFine");
     auto *fast=monitor->findChild<QAbstractButton *>("openGateSpeedDragFast");
+    monitor->resize(270,300);
+    monitor->grab();
+    for(auto *label:fine->parentWidget()->findChildren<QLabel *>())
+        assert(label->width()>=label->fontMetrics().horizontalAdvance(label->text()));
+    assert(fine->parentWidget()->rect().contains(fast->geometry()));
+    monitor->resize(360,300);
     assert(fine && fine->isChecked() && fast && !fast->isChecked());
     fast->click();
     assert(fast->isChecked() && fine->isChecked() && speed.mode(Action::Drag)==Mode::Fast);
@@ -79,6 +85,20 @@ int main(int argc,char **argv) {
         assert(pixel(15,40)==canvas);
         assert(pixel(size.width()-15,size.height()-165)==canvas);
     }
+    const auto selection=[&](const QString &command,double progress) {
+        QImage image(400,200,QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::black);
+        QPainter painter(&image);
+        TrackpadGestureArt::draw(painter,image.rect(),command,progress*6.283185307179586);
+        painter.end();
+        return image;
+    };
+    const auto before=selection("Forward on All Tracks",0);
+    const auto forward=selection("Forward on All Tracks",1);
+    const auto backward=selection("Backward on All Tracks",1);
+    assert(forward.pixel(225,100)!=before.pixel(225,100) && forward.pixel(175,100)==before.pixel(175,100));
+    assert(backward.pixel(225,100)==before.pixel(225,100) && backward.pixel(175,100)!=before.pixel(175,100));
+    assert(forward.pixel(200,100)==backward.pixel(200,100));
     // Temporary hiding during layout transfer must preserve the sticky tool.
     Unbound::TrackpadMonitorFeed::publish({});
     const auto remembered=monitor->grab().toImage();
@@ -89,5 +109,5 @@ int main(int argc,char **argv) {
     monitor->findChild<QCheckBox *>()->setChecked(false);
     assert(monitor->grab().toImage()!=remembered);
     QCoreApplication::sendEvent(monitor,&hide);
-    std::puts("Gesture Monitor lazy creation and show/hide observer lifecycle passed");
+    std::puts("Input Monitor lazy creation and show/hide observer lifecycle passed");
 }

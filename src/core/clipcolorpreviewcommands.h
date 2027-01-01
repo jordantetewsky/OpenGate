@@ -89,6 +89,12 @@ class ClipColorPreviewCommands : public QObject {
             TimelineLaneCommands::headerControls(parent, *sharedPalette, context, openLaneManager()) : nullptr;
     }
     ClipColorSelector *colorSelector() const {return selector;}
+    bool openDeviceSelector(QGraphicsView *activeTimeline) {
+        if(!selector || ClipColorSelector::inputActive() || !PanelCommandContext::blocked().isEmpty())return false;
+        auto *origin=focus();
+        if(!target(origin).surface)origin=activeTimeline;
+        return openSelector(origin);
+    }
     ~ClipColorPreviewCommands() override {
         delete selector;
         for (const auto &entry : menus)
@@ -159,9 +165,12 @@ class ClipColorPreviewCommands : public QObject {
     bool selectorAvailable() {
         return ClipColorSelector::canOpen(timeline(focus())) || selectorDocument(focus()).has_value();
     }
-    void openSelector() {
-        if (auto *adapter=timeline(focus())) selector->open(adapter);
-        else if (auto selection=selectorDocument(focus())) selector->openDocument(std::move(*selection));
+    void openSelector() {openSelector(focus());}
+    bool openSelector(QWidget *origin) {
+        if(!origin || !selector)return false;
+        if (auto *adapter=timeline(origin))return selector->open(adapter);
+        if (auto selection=selectorDocument(origin))return selector->openDocument(std::move(*selection));
+        return false;
     }
     TimelineClipColorPreview *timeline(QWidget *widget) {
         const auto panel = target(widget);

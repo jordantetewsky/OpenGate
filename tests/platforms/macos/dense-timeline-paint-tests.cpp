@@ -116,6 +116,23 @@ static bool sectionAndClipChecks() {
     int expected = 0;
     for (const auto &region : all) if (region.visible.intersects(capture)) ++expected;
     if (partial.isEmpty() || partial.size() != expected || partial.size() >= all.size()) return false;
+    // Exercise cell boundaries, clipped bodies, thin adjacent clips and
+    // overlapping colors against the unindexed ownership rules.
+    auto samples=partial;
+    samples.append({QRectF(-2,63,4,20),Qt::red});
+    samples.append({QRectF(2,63,2,20),Qt::green});
+    samples.append({QRectF(127,128,4,20),Qt::blue});
+    samples.append({QRectF(127,128,4,20),Qt::yellow});
+    ClipRegionIndex index;
+    index.reset(samples);
+    for(const auto &sample:samples) {
+        for(const auto &tile:{sample.rect,sample.rect.adjusted(-1,0,1,0),
+                              QRectF(sample.rect.right()-1,sample.rect.top(),2,4)}) {
+            if(clipPrimitiveOwner(samples,tile)!=clipPrimitiveOwner(samples,tile,false,&index) ||
+               clipRegionReplacement(tile,Qt::blue,samples)!=clipRegionReplacement(tile,Qt::blue,samples,&index))
+                return false;
+        }
+    }
     std::printf("80 tracks / 9600 bound clips: %d visible, %d in capture\n", all.size(), partial.size());
     return true;
 }
@@ -152,6 +169,9 @@ static bool replayChecks() {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir logs; qputenv("UNBOUND_DIAGNOSTICS_DIR", logs.path().toUtf8());
+    // The reference raster always includes texture. Do not consult the user's
+    // display preference when comparing against that reference.
+    qputenv("OPENGATE_COLOR_DISPLAY_FILE",logs.filePath("ColorDisplay.json").toUtf8());
     if (!materialChecks() || !sectionAndClipChecks() || !replayChecks()) return 1;
     std::puts("PASS: pixel-equivalent cached material and damage-specific scene replay");
 }

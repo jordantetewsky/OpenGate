@@ -33,13 +33,17 @@ public:
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
     std::function<GestureSpeed::Action()> gestureSpeedAction;
+    std::function<void()> cycleWheel;
     using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
                          DescriptorLoader loader=[](const QSet<QString> &ids){return NativeCommandDescriptors{}.capture(ids).commands;},
                          std::function<bool()> applicationActive=[]{return qApp->applicationState()==Qt::ApplicationActive;},KeyboardChordProfiles *chords=nullptr,
-                         GestureSpeedShortcut &speedKeys=GestureSpeedShortcut::shared())
-        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),speedKeys(speedKeys),loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),chordInput(this) {
+                         GestureSpeedShortcut &speedKeys=GestureSpeedShortcut::shared(),
+                         NativeCommandDispatch commands=NativeCommandDispatch([]{return MacNativeImageVerification::supportedImage().valid;}))
+        :QObject(parent),profile(std::move(profile)),doubles(doubles),holds(holds),adapter(adapter),speedKeys(speedKeys),
+         loadDescriptors(std::move(loader)),applicationActive(std::move(applicationActive)),chordProfiles(chords),
+         chordInput(this),dispatch(std::move(commands)) {
         chordInput.routes=[this](int key){return eligibleChords(key);};chordInput.valid=[this]{return eligible() && !QApplication::activePopupWidget() && (!this->profile || this->profile()==preset);};
         chordInput.replay=[this](const KeyboardChordInput::Event &edge){if(!edge.target || QApplication::focusWidget()!=edge.target)return;QScopedValueRollback<bool> guard(replayingChord,true);QScopedValueRollback<double> ts(chordTime,edge.time);QKeyEvent event(edge.type,edge.key,edge.mods,edge.scan,edge.virtualKey,edge.nativeModifiers,edge.text,edge.repeat,1);event.setTimestamp(edge.timestamp);QCoreApplication::sendEvent(edge.target,&event);};
         chordInput.execute=[this](const KeyboardChordInput::Route &route){if(tap.awaiting())deliver(tap.tick(now()+0.35));if(route.behavior=="jog"){const auto error=this->adapter.begin(KeyboardHeldEditSession::Operation(KeyboardHeldEditProfiles::operationForCommand(route.command)));if(!error.isEmpty())logEvent("keyboard.chord.jog-rejected",{{"reason",error}});}else execute(route.command);};
@@ -90,10 +94,12 @@ protected:
             if((type==QEvent::KeyRelease || action!=GestureSpeed::Action::None) &&
                speedKeys.handle(*keyEvent,
                    action!=GestureSpeed::Action::None && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
-                   eligible(qobject_cast<QWidget *>(receiver),true)?action:GestureSpeed::Action::None,preset))return true;
+                   eligible(qobject_cast<QWidget *>(receiver),true)?action:GestureSpeed::Action::None,preset,cycleWheel))return true;
         }
         if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
-        if(type==QEvent::KeyRelease && nativeActionKeys.remove(keyEvent->key())) {
+        if(type==QEvent::KeyRelease && nativeActionKeys.contains(keyEvent->key())) {
+            if(keyEvent->isAutoRepeat())return true;
+            nativeActionKeys.remove(keyEvent->key());
             ClipColorSelector::releaseHeld(keyEvent->key());
             return true;
         }
@@ -127,7 +133,9 @@ protected:
             }
         }
         const auto holdBinding=KeyboardHeldEditProfiles::decodeBinding(holdBindings.value(name).toObject());
-        const bool holdAssigned=holdNativeAvailable && holdBinding.operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
+        const auto operation=holdBinding.operation;
+        const bool holdAssigned=(holdNativeAvailable || operation==KeyboardHeldEditSession::Operation::Zoom) &&
+            operation!=KeyboardHeldEditSession::Operation::None && currentWorkspacePage(resolveMainWindow())=="edit";
         const auto assigned=doubleBindings.value(name).toObject()["command"].toString();
         const bool editingChord=(held.active() || (trackpadEditing && trackpadEditing())) && !held.owns(key) && !held.chordAssigned(key);
         const bool doubleAssigned=type!=QEvent::KeyRelease && !editingChord && !holdAssigned && doubleTapEligible(assigned);
@@ -183,7 +191,7 @@ private:
     QSet<int> nativeActionKeys;
     QHash<QString,NativeCommandIdentity::Command> descriptors;
     QHash<int,std::uint32_t> heldKeys,tapKeys;
-    NativeCommandDispatch dispatch{[]{return MacNativeImageVerification::supportedImage().valid;}};
+    NativeCommandDispatch dispatch;
     KeyboardDoubleTap tap;
     KeyboardHeldEditSession held;
     Retained press;
@@ -215,11 +223,14 @@ private:
     void cancelTap(){timer.stop();tap.cancel();press={};tapKeys.clear();}
     void cancel(){speedKeys.deactivate();markers.cancel();chordInput.cancel();cancelTap();heldKeys.clear();nativeActionKeys.clear();held.cancel();adapter.finish(false);}
     void execute(const QString &id) {
-        const auto command=descriptors.value(id);
+        auto command=descriptors.value(id);
+        if(currentWorkspacePage(resolveMainWindow())=="edit")
+            command=NativeCommandDescriptors::editTimelineTarget(command);
         if(!NativeCommandDispatch::supports(command))return;
         const auto result=dispatch.execute(command);
         const bool replayed=result.status==NativeCommandDispatch::Status::Disabled && command.nativeId=="clipToggleClipEnabled" && replayClipToggle();
-        logEvent("keyboard.gesture.command",{{"command",id},{"status",NativeCommandDispatch::statusName(result.status)},{"reason",result.reason},{"native_shortcut_replayed",replayed}});
+        logEvent("keyboard.gesture.command",{{"command",id},{"native_id",command.nativeId},
+            {"status",NativeCommandDispatch::statusName(result.status)},{"reason",result.reason},{"native_shortcut_replayed",replayed}});
     }
     bool replayClipToggle() {
         if(!nativeEditClipToggleShortcut || !eligible() || currentWorkspacePage(resolveMainWindow())!="edit")return false;

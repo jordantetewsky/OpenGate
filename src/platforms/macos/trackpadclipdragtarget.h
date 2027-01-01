@@ -98,6 +98,12 @@ public:
         }
         return best;
     }
+    static QPoint nextTrack(QWidget *target,QPoint global,int direction) {
+        auto *host=dynamic_cast<TimelineContentViewport *>(target->parentWidget());
+        auto *view=host?host->nativeView():qobject_cast<QGraphicsView *>(target->parentWidget());
+        int height=0;
+        return view?adjacent(*view,*target,host,global,direction,&height):QPoint{};
+    }
     static QWidget *surface(QWidget *widget, QPoint global, bool requireClip,
                             const QVector<TimelineClipSelection::Clip> *selection=nullptr) {
         for(auto *parent=widget;parent;parent=parent->parentWidget()) {

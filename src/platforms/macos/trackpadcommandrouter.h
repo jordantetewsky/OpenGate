@@ -57,21 +57,13 @@ public:
                             !MacNativeImageVerification::supportedImage().valid;
         return session.drag(bindings,action,gesture,key,inverted,portable);
     }
-    static NativeCommandIdentity::Command commandTarget(NativeCommandIdentity::Command command,const QString &scope) {
-        // Resolve exposes the Cut and Edit split actions under the same label.
-        // Resolve Layout and OpenGate both use the Edit Timeline menu action.
-        const bool edit=!scope.isEmpty() && (!scope.contains(':') || scope.startsWith("edit:"));
-        if(edit && command.context.id.isEmpty() && command.nativeId=="editM2SplitClip")
-            command.nativeId="timelineSplitClip";
-        return command;
-    }
     QString execute(const QString &id) {
         if(qApp->applicationState()!=Qt::ApplicationActive || QApplication::activeModalWidget())return "Resolve is not ready for a trackpad command.";
         const bool verified=MacNativeImageVerification::supportedImage().valid;
         if(!verified && id.contains('.'))return "Trackpad command requires the native command catalog.";
         auto descriptor=verified ? descriptors.value(id) : NativeCommandIdentity::Command{id,id,{}};
         if(!NativeCommandDispatch::supports(descriptor))return "Trackpad command is unavailable in this Resolve session.";
-        descriptor=commandTarget(descriptor,gestureScope);
+        if(context.page()=="edit")descriptor=NativeCommandDescriptors::editTimelineTarget(descriptor);
         const auto result=(verified ? dispatch : menuDispatch).execute(descriptor);
         return result.status==NativeCommandDispatch::Status::Invoked?QString():result.reason;
     }

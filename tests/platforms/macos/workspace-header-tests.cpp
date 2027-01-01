@@ -5,6 +5,7 @@
 #include "floatinghost.h"
 #include "compacttoolbar.h"
 #include "toolbardoors.h"
+#include "../../../src/core/trackpadgesturemonitorpanel.h"
 #include "paneloverflow.h"
 #include <QElapsedTimer>
 #include <QThread>
@@ -85,8 +86,15 @@ int main(int argc,char **argv) {
     ok &= Unbound::setNativeHeaderMenu(&strip,true,[] {});
     QWidget doorSurface;QWidget doorRow(&doorSurface);doorRow.setObjectName("frameEditTopBarLeftInSSM");new QHBoxLayout(&doorRow);
     bool doorShown=false;int doorCalls=0;Unbound::ToolbarDoors doors(nullptr);
-    doors.add({"source","Source Monitor",[&] { return doorShown; },[&] { doorShown=!doorShown;++doorCalls; }});
-    doors.wire(&doorSurface);doors.wire(&doorSurface);auto door=doorRow.findChild<QToolButton *>("openGateToolbarDoor_source");
+    using Monitor=Unbound::TrackpadGestureMonitorPanel;
+    doors.add({Monitor::id(),Monitor::label(),[&] { return doorShown; },
+               [&] { doorShown=!doorShown;++doorCalls; },{},Monitor::tooltip()});
+    doors.wire(&doorSurface);doors.wire(&doorSurface);
+    auto *door=doorRow.findChild<QToolButton *>("openGateToolbarDoor_"+Monitor::id());
+    const auto *monitorOverflow=doorRow.findChild<QToolButton *>("openGateToolbarOverflow");
+    ok &= door && door->text()=="Input Monitor" && door->toolTip()==Monitor::tooltip();
+    ok &= monitorOverflow && monitorOverflow->menu()->toolTipsVisible() &&
+          monitorOverflow->menu()->actions().first()->toolTip()==Monitor::tooltip();
     if(door){
         door->ensurePolished();
         ok &= door->isEnabled() && !door->isChecked() && door->palette().color(QPalette::ButtonText)==QColor(146,146,146);

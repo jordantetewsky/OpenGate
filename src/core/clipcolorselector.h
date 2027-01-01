@@ -39,6 +39,11 @@ public:
     static ClipColorSelector *active(){return current().data();}
     static void setPhysicalJogPort(PhysicalJogPort value){jogPort()=std::move(value);}
     static bool invokeHeld(int key,const std::function<bool()> &invoke){QScopedValueRollback<int> held(requestedKey(),key);return invoke && invoke();}
+    static bool invokeDeviceWheel(const std::function<bool()> &invoke) {
+        if(active())return false;
+        QScopedValueRollback<bool> held(deviceWheel(),true);
+        return invoke && invoke() && active();
+    }
     static bool invokeGesture(const std::function<bool()> &invoke) {
         QScopedValueRollback<bool> gesture(requestedGesture(), true);
         return invoke && invoke();
@@ -59,12 +64,17 @@ public:
     bool pickingMarker() const {return marker.has_value();}
     // A particular opening owns the release, even if the same selector
     // instance is subsequently reused for a different wheel.
-    std::function<void(bool)> markerCompletion() {
-        if(!marker || !overlay || active()!=this)return {};
-        return [owner=QPointer<ClipColorSelector>(this),view=overlay](bool commit) {
-            if(!owner || !view || active()!=owner || owner->overlay!=view || !owner->marker)return;
-            if(commit)owner->releaseKey();
-            else owner->cancel();
+    std::function<bool(int,bool)> deviceInput() {
+        if(!overlay || active()!=this)return {};
+        return [owner=QPointer<ClipColorSelector>(this),view=overlay](int steps,bool commit) {
+            if(!owner || !view || active()!=owner || owner->overlay!=view)return false;
+            if(steps) {
+                owner->advance(steps);
+                return active()==owner && owner->overlay==view;
+            }
+            if(commit)return owner->confirm();
+            owner->cancel();
+            return true;
         };
     }
     bool flickEnabled() const {return wheelInput.flick;}
@@ -145,7 +155,7 @@ private:
         position();
         overlay->show();
         overlay->raise();
-        if(jogPort().begin && jogPort().begin()){physicalJog=true;jogTimer.start();}
+        if(!deviceWheel() && jogPort().begin && jogPort().begin()){physicalJog=true;jogTimer.start();}
         return true;
     }
 public:
@@ -303,6 +313,7 @@ private:
     bool gestureOpened=false, gestureBrowsed=false;
     static bool &requestedGesture(){static bool value=false;return value;}
     static int &requestedKey(){static int key=0;return key;}
+    static bool &deviceWheel(){static bool value=false;return value;}
     bool validTargets()const {
         if(marker)return marker->valid();
         if(document.surface) return document.surface->isVisible() && document.valid();
@@ -327,7 +338,7 @@ private:
     void choose(int selected){if(!overlay || selected==index)return;const int steps=selected-index;index=selected;browsed=true;overlay->select(index,steps);if(!preview())cancel();}
     void releaseKey(){
         heldKey=0;
-        if(marker && physicalJog && jogPort().take)advance(jogPort().take());
+        if(physicalJog && jogPort().take)advance(jogPort().take());
         if(marker || browsed || opened.elapsed()>=180)confirm();
     }
     void position() {

@@ -2,6 +2,8 @@
 #pragma once
 #include <QAbstractButton>
 #include <QFocusEvent>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <QFontMetricsF>
 #include <QMap>
 #include <QPainter>
@@ -39,6 +41,19 @@ public:
     QString secondaryAssignmentLabel() const {return frontLabel;}
     bool hasModeIndicator() const {return modeIndicator;}
     void setDiagramScale(qreal value) {diagramScale=value;update();}
+    void setMonitorKey() {monitor=true;}
+    void setChordTint(bool value) {chordTint=value;update();}
+    void showInput(bool pressed,bool active,bool selectedMode,qreal rotation) {
+        if(pressed!=isDown())setDown(pressed);
+        if(live!=active || angle!=rotation || modeActive!=selectedMode) {
+            live=active;
+            modeActive=selectedMode;
+            angle=rotation;
+            update();
+        }
+    }
+    qreal dialAngle() const {return angle;}
+    static qreal gripAngle(qreal rotation) {return rotation+2.356194490192345;}
 
 protected:
     void focusInEvent(QFocusEvent *event) override {
@@ -90,6 +105,11 @@ protected:
         surface.setColorAt(0,cap.lighter(108));surface.setColorAt(.55,cap);surface.setColorAt(1,cap.darker(105));
         painter.setBrush(surface);
         painter.drawRoundedRect(top, radius * .7, radius * .7);
+        if(chordTint || (chordMode && isChecked())) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(255,208,65,isChecked()?110:52));
+            painter.drawRoundedRect(top,radius*.7,radius*.7);
+        }
         painter.setPen(ink);
         auto legendFont = paintFont;
         if (legendFont.pixelSize() > 0)
@@ -111,7 +131,7 @@ protected:
             painter.drawText(front,
                              Qt::AlignHCenter | Qt::AlignVCenter, fittedLegend(caption,front.width(),small));
         }
-        if(modeIndicator||physicalIndicator)paintModeIndicator(painter,top,em,modeIndicator);
+        if(modeIndicator||physicalIndicator)paintModeIndicator(painter,top,em,monitor?modeActive:modeIndicator);
         paintSelection(painter, outer, radius, line);
     }
     bool hitButton(const QPoint &point) const override {
@@ -123,12 +143,18 @@ protected:
 
 private:
     bool keyboardFocus=false;
+    bool live=false;
+    bool chordTint=false;
+    bool chordMode=false;
+    bool monitor=false,modeActive=false;
+    qreal angle=0;
     QString alternate;
     QString mappedLabel,frontLabel;
     bool modeIndicator=false;
     bool physicalIndicator=false;
     qreal diagramScale=1.;
     Tone tone;
+    friend class SpeedEditorDiagram;
     static QString fittedLegend(const QString &text,qreal width,const QFont &font) {
         const QFontMetrics metrics(font);
         if(text.contains('\n')) {
@@ -159,9 +185,15 @@ private:
         painter.drawRoundedRect(led,em*.04,em*.04);
     }
     void paintSelection(QPainter &painter, const QRectF &rect, qreal radius, qreal line) {
+        if(live) {
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(isDown()?QColor("#54dbff"):QColor("#f0ac4c"),qMax(1.5,line*2)));
+            painter.drawRoundedRect(rect,radius,radius);
+            return;
+        }
         if (!isChecked() && !keyboardFocus) return;
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(QColor("#f0f0f0"), line * 1.7,
+        painter.setPen(QPen(QColor(chordMode?"#ffd141":"#f0f0f0"), line * 1.7,
                             isChecked() ? Qt::SolidLine : Qt::DashLine));
         painter.drawRoundedRect(rect, radius, radius);
     }
@@ -180,7 +212,8 @@ private:
         painter.setBrush(finish);
         painter.drawEllipse(face);
         const qreal recess = diameter * .11;
-        const QPointF center = face.center() + QPointF(-diameter * .20, diameter * .20);
+        const auto position=gripAngle(angle);
+        const QPointF center=face.center()+QPointF(qCos(position),qSin(position))*(diameter*.282842712474619);
         QRadialGradient grip(center, recess);
         grip.setColorAt(0, QColor("#101214"));
         grip.setColorAt(.75, QColor("#25282a"));
@@ -212,6 +245,7 @@ public:
             keys.insert(id, key);
             positions.append({key, QRectF(x, y, width, height)});
             connect(key, &QAbstractButton::clicked, this, [this, id](bool checked) {
+                if(chordSelected){chordSelected(id,checked);return;}
                 setSelectedKey(checked?id:QString());
                 if (selected) selected(current);
             });
@@ -220,6 +254,37 @@ public:
         setSelectedKey("roll");
     }
     QString selectedKey() const { return current; }
+    void showChords(const QStringList &members,const QSet<QString> &assigned) {
+        for(auto it=keys.begin();it!=keys.end();++it) {
+            auto *key=it.value();
+            key->chordMode=bool(chordSelected);
+            key->setEnabled(!chordSelected || (it.key()!="dial" && !speedEditorNativeMode(it.key())));
+            key->setChecked(chordSelected?members.contains(it.key()):it.key()==current);
+            key->setChordTint(chordSelected && assigned.contains(it.key()));
+        }
+    }
+    std::function<void(QString,bool)> chordSelected;
+    void makeMonitor() {
+        monitor=true;
+        setSelectedKey({});
+        setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
+        setFocusPolicy(Qt::NoFocus);
+        for(auto *key:keys) {
+            key->setMonitorKey();
+            key->setFocusPolicy(Qt::NoFocus);
+            key->setCursor(Qt::ArrowCursor);
+            key->setAttribute(Qt::WA_TransparentForMouseEvents);
+        }
+        arrange();
+    }
+    void showInput(const QStringList &held,const QString &last,const QString &mode,qreal angle,bool turning) {
+        if(!monitor)return;
+        for(auto it=keys.cbegin();it!=keys.cend();++it) {
+            const bool dial=it.key()=="dial";
+            const bool pressed=held.contains(it.key()) || (dial && turning);
+            it.value()->showInput(pressed,pressed || it.key()==last,it.key()==mode,dial?angle:0);
+        }
+    }
     bool setSelectedKey(const QString &id) {
         auto key = keys.value(id);
         if (!id.isEmpty() && !key) return false;
@@ -228,6 +293,7 @@ public:
         return true;
     }
     void clearSelection() {
+        if(chordSelected){chordSelected({},false);return;}
         if(current.isEmpty())return;
         setSelectedKey({});
         for(auto key:keys)key->clearFocus();
@@ -237,12 +303,28 @@ public:
     QStringList keyIds() const { return keys.keys(); }
     std::function<void(QString)> selected;
     QSize minimumSizeHint() const override {
+        if(monitor)return {0,0};
         const qreal unit = QFontMetricsF(font()).height() * 3.3;
         return QSize(qCeil(12.1 * unit), qCeil(7.1 * unit));
     }
     QSize sizeHint() const override { return minimumSizeHint(); }
 
 protected:
+    bool event(QEvent *event) override {
+        if(monitor && event->type()==QEvent::ToolTip) {
+            const auto *help=static_cast<QHelpEvent *>(event);
+            for(const auto &position:positions) {
+                const auto bounds=position.key->geometry();
+                if(!bounds.contains(help->pos()))continue;
+                QToolTip::showText(help->globalPos(),position.key->toolTip(),this,bounds);
+                return true;
+            }
+            QToolTip::hideText();
+            event->ignore();
+            return true;
+        }
+        return QWidget::event(event);
+    }
     void mousePressEvent(QMouseEvent *event) override {
         if(event->button()==Qt::LeftButton && deviceRect().contains(event->localPos())){clearSelection();event->accept();return;}
         QWidget::mousePressEvent(event);
@@ -270,6 +352,7 @@ private:
     QList<Position> positions;
     QMap<QString, SpeedEditorKey *> keys;
     QString current;
+    bool monitor=false;
     QRectF deviceRect() const {
         const qreal unit = qMin(width() / 12.1, height() / 7.1);
         const QSizeF size(unit * 12.1, unit * 7.1);
@@ -283,7 +366,7 @@ private:
         const qreal gap = unit * .045;
         for (const auto &position : positions) {
             const auto r = position.units;
-            position.key->setDiagramScale(qMax(1.,unit/(QFontMetricsF(font()).height()*3.3)));
+            position.key->setDiagramScale(qMax(monitor?.18:1.,unit/(QFontMetricsF(font()).height()*3.3)));
             position.key->setGeometry(QRectF(origin + QPointF(r.x() * unit, r.y() * unit),
                                               QSizeF(r.width() * unit - gap, r.height() * unit - gap)).toAlignedRect());
         }

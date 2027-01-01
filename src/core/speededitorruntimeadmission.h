@@ -27,17 +27,25 @@ public:
         plan.id=bindings.profileId();plan.problem=bindings.error();
         if(!plan.problem.isEmpty())return plan;
         const auto controls=committedProfile.value("controls").toObject();
+        QSet<QString> chordKeys;
+        const auto chords=SpeedEditorChords::bindings(committedProfile);
+        for(auto it=chords.begin();it!=chords.end();++it) {
+            const auto members=it.key().split('+');
+            for(const auto &key:members)chordKeys.insert(key);
+        }
         for(const auto &key:speedEditorControlIds()) {
             Entry entry;entry.key=key;
             const auto control=controls.value(key).toObject();
-            if(nativeOnly(key,control)) {plan.entries.append(entry);continue;}
+            if(nativeOnly(key,control) && !chordKeys.contains(key)) {plan.entries.append(entry);continue;}
             entry.status=Status::Unsupported;
             const auto reject=[&](QString code,QString text,QString gesture={}) {
                 entry.issues.append({std::move(code),std::move(text),std::move(gesture)});
             };
+            const bool modeKey=speedEditorNativeMode(key) || key=="dial";
             if(!verifiedEligibleControlIds.contains(key))reject("physical-control-unverified",
                 "Physical remapping has not been verified for this button.");
             const auto role=bindings.role(key);
+            if(modeKey && role!=Bindings::Role::Mode)reject("mode-only","This control selects a native dial mode.");
             if(pressOnly.contains(key) && role!=Bindings::Role::Actions)
                 reject("single-press-only","This button provides only a single press.");
             if(role==Bindings::Role::Actions) {
@@ -53,8 +61,18 @@ public:
                     reject("physical-modifier-unverified","The modifier button is unavailable.",ref.gesture);
                 const auto binding=bindings.resolve(key,ref.gesture,ref.context.isEmpty()?QStringList{}:QStringList{ref.context},
                                                     ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});
-                if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
+                if(SpeedEditorDialCommands::speedCommand(ref.command) && ref.gesture!="press" &&
+                   ref.gesture!="double_press" && ref.gesture!="hold")
+                    reject("speed-needs-button","Assign speed changes to a single press, double press or hold.",ref.gesture);
+                else if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
                     reject("zoom-needs-hold","Assign Timeline Zoom to Hold.",ref.gesture);
+                else if(SpeedEditorDialCommands::edit(ref.command) && ref.gesture!="hold")
+                    reject("edit-needs-hold","Assign this edit to Hold.",ref.gesture);
+                else if(SpeedEditorDialCommands::drag(ref.command) && ref.command!=SpeedEditorDialCommands::move &&
+                        ref.gesture!="hold_left" && ref.gesture!="hold_right" && ref.gesture!="left" && ref.gesture!="right")
+                    reject("drag-needs-direction","Assign this drag to a dial direction.",ref.gesture);
+                else if(role==Bindings::Role::Mode && ref.modifier.isEmpty() && SpeedEditorDialCommands::drag(ref.command))
+                    reject("drag-needs-release","Assign a drag to a held button or modifier.",ref.gesture);
                 else if(!binding.commandContext.isEmpty())
                     reject("native-command-context-unsupported","This native command requires a separate panel dispatcher.",ref.gesture);
                 else if(!binding.commandSupported)

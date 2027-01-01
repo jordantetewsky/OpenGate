@@ -113,6 +113,19 @@ int main(int argc,char **argv){
  save("keyboard.preset.xml",nativePresetFixture({{stabilize,{t}},{"unqualifiedNative",{t}}}));settle();
  press(timeline,Qt::Key_T,Qt::AltModifier|Qt::ShiftModifier,6,2);
  check(calls==6,"unknown native scope is not silently whitelisted");
+ int toggles=0;
+ commands.addPanel("openGateGestureMonitor","Input Monitor",[]{return true;},[&]{++toggles;},[]{});
+ const QString oldMonitor="OpenGate - Show-Hide Gesture Monitor";
+ const QString newMonitor="OpenGate - Show-Hide Input Monitor";
+ save("keyboard.preset.xml",nativePresetFixture({{oldMonitor,{QKeySequence("F18")}}}));settle();
+ press(timeline,Qt::Key_F18,Qt::NoModifier,6,2);
+ check(toggles==1,"existing Gesture Monitor binding opens Input Monitor");
+ save("keyboard.preset.xml",nativePresetFixture({{oldMonitor,{QKeySequence("F18")}},{newMonitor,{}}}));settle();
+ press(timeline,Qt::Key_F18,Qt::NoModifier,6,2);
+ check(toggles==1,"explicitly clearing Input Monitor supersedes the old binding");
+ save("keyboard.preset.xml",nativePresetFixture({{newMonitor,{QKeySequence("F18")}}}));settle();
+ press(timeline,Qt::Key_F18,Qt::NoModifier,6,2);
+ check(toggles==2,"new Input Monitor binding dispatches once");
  if(failures){Unbound::flushDiagnostics();dir.setAutoRemove(false);std::fprintf(stderr,"Native preset diagnostics retained: %s; calls=%d expanded=%d active=%s\n",qPrintable(dir.path()),calls,expanded,qPrintable(QApplication::activeWindow()?QApplication::activeWindow()->objectName():QString("none")));}
  std::printf("native preset failures=%d\n",failures);return failures?1:0;
 }

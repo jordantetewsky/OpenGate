@@ -89,6 +89,9 @@ public:
         return commands?commands->markerShortcut(key,page):QString();
     }
     Unbound::ClipColorSelector *colorSelector() const {return colorCommands?colorCommands->colorSelector():nullptr;}
+    bool openDeviceColorSelector(QGraphicsView *timeline) {
+        return !quitting && colorCommands && colorCommands->openDeviceSelector(timeline);
+    }
     void registerMarkerSelector(std::function<bool()> available,std::function<void()> open) {
         if(commands)commands->replace({Unbound::MarkerColorCommands::selectorId(),Unbound::MarkerColorCommands::selectorLabel(),
                                       std::move(available),std::move(open),"*"});
@@ -573,10 +576,13 @@ public:
             toolbarDoors->add({panels[i].name,"Keyboard & Panels",
                 [this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);}});
-        if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name=="openGateGestureMonitor")
-            toolbarDoors->add({panels[i].name,"Gesture Monitor",[this,i]{return panelShown(i);},
+#if defined(OPENGATE_INPUT_CUSTOMIZATION_PREVIEW) && defined(Q_OS_MAC) && defined(__arm64__)
+        if(inputCustomizationEnabled)for(int i=0;i<panels.size();++i)if(panels[i].name==Unbound::TrackpadGestureMonitorPanel::id())
+            toolbarDoors->add({panels[i].name,panels[i].label,[this,i]{return panelShown(i);},
                 [this,i]{if(!quitting && !QApplication::activeModalWidget())togglePanelDoor(i);},
-                [this,i](QPoint point){beginPanelDrag(i,point,true);}});
+                [this,i](QPoint point){beginPanelDrag(i,point,true);},
+                Unbound::TrackpadGestureMonitorPanel::tooltip()});
+#endif
         headers=new Unbound::WorkspaceHeaders(this);
         for (int i=0;i<panels.size();++i) headers->add({panels[i].name,panels[i].label,
             [this,i]() -> QWidget * { return panels[i].session->active() && panels[i].session->window() ? panels[i].session->window()->window() : nullptr; },
