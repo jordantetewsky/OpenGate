@@ -12,6 +12,9 @@ struct SpeedEditorDialCommands {
     static constexpr auto zoomBoth="timeline-zoom";
     static constexpr auto move="speed-editor.native.move";
     static constexpr auto cycleSpeed="cycle-gesture-speed";
+    static bool speedCommand(const QString &id) {
+        return id==cycleSpeed;
+    }
     static bool clipColor(const QString &id) {
         return id=="clip-color.selector" || id=="OpenGate - Clip Color Selector";
     }

@@ -33,6 +33,7 @@ public:
     std::function<bool()> trackpadEditing;
     std::function<QKeySequence()> nativeEditClipToggleShortcut;
     std::function<GestureSpeed::Action()> gestureSpeedAction;
+    std::function<void()> cycleWheel;
     using DescriptorLoader=std::function<QHash<QString,NativeCommandIdentity::Command>(const QSet<QString> &)>;
     KeyboardGestureInput(Profile profile,KeyboardDoubleTapProfiles &doubles,KeyboardHeldEditProfiles &holds,
                          KeyboardHeldEditAdapter &adapter,QObject *parent,
@@ -93,7 +94,7 @@ protected:
             if((type==QEvent::KeyRelease || action!=GestureSpeed::Action::None) &&
                speedKeys.handle(*keyEvent,
                    action!=GestureSpeed::Action::None && !ClipColorSelector::inputActive() && !QApplication::activePopupWidget() &&
-                   eligible(qobject_cast<QWidget *>(receiver),true)?action:GestureSpeed::Action::None,preset))return true;
+                   eligible(qobject_cast<QWidget *>(receiver),true)?action:GestureSpeed::Action::None,preset,cycleWheel))return true;
         }
         if(type==QEvent::KeyRelease && markers.handle(*keyEvent,{}))return true;
         if(type==QEvent::KeyRelease && nativeActionKeys.contains(keyEvent->key())) {

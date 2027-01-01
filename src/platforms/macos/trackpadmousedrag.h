@@ -31,15 +31,21 @@ public:
         return true;
     }
     void deactivate() {motion.deactivate();}
-    // The first turn lands on an adjacent row. Subsequent turns use the
-    // same screen-relative travel as a circular four-finger gesture.
-    bool moveDial(int amount,double sensitivity) {
+    bool moveTrack(int direction) {
+        if(!mapped || !down || !surface || !surface->isVisible() || !vertical())return false;
+        const auto next=TrackpadClipDragTarget::nextTrack(surface,last.toPoint(),direction);
+        if(next.isNull())return false;
+        position=next;
+        firstTrack=0;
+        firstSample=false;
+        move();
+        return down && surface && position==last;
+    }
+    bool moveHorizontal(int amount) {
         if(!mapped || !down || !surface || !surface->isVisible())return false;
         const auto bounds=QRect(surface->mapToGlobal(QPoint()),surface->size()).adjusted(1,1,-1,-1);
         if(bounds.isEmpty())return false;
-        const auto delta=vertical()?motion.displacement({},true,-amount,sensitivity,screenSize(bounds)):
-                                    QPointF(amount,0);
-        position=last+delta;
+        position=last+QPointF(amount,0);
         position.setX(std::clamp(position.x(),double(bounds.left()),double(bounds.right())));
         if(!vertical())position.setY(std::clamp(position.y(),double(bounds.top()),double(bounds.bottom())));
         firstTrack=0;

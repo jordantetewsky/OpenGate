@@ -26,6 +26,7 @@ public:
     // Draft edits never notify runtime consumers; this remains the sole writer.
     std::function<void(const QJsonObject &)> committedProfileChanged;
     std::function<void()> selectionChanged;
+    QString precisionPath() const {return path+".precision.json";}
     QJsonObject committedProfile() const {return saved(activeId());}
     QString error() const {return failure;}
     QString activeId() const {return state["active"].toString();}
@@ -42,7 +43,14 @@ public:
     QJsonObject current() const {
         auto profile=saved(activeId());
         const auto drafts=state["drafts"].toObject();
-        if(drafts.contains(activeId()))profile["controls"]=drafts[activeId()];
+        if(drafts.contains(activeId())) {
+            const auto draft=drafts[activeId()].toObject();
+            if(draft.contains("controls")) {
+                profile["controls"]=draft["controls"];
+                if(draft["chords"].toObject().isEmpty())profile.remove("chords");
+                else profile["chords"]=draft["chords"];
+            } else profile["controls"]=draft;
+        }
         return profile;
     }
     bool dirty() const {return state["drafts"].toObject().contains(activeId());}
@@ -76,10 +84,15 @@ public:
     QString edit(const QJsonObject &controls) {
         if(!writable())return protectedError();
         const auto problem=SpeedEditorProfile::validateControls(controls);if(!problem.isEmpty())return problem;
-        auto next=state;auto drafts=next["drafts"].toObject();
-        if(saved(activeId())["controls"].toObject()==controls)drafts.remove(activeId());
-        else drafts[activeId()]=controls;
-        next["drafts"]=drafts;return commit(next);
+        return draft(controls,SpeedEditorChords::bindings(current()));
+    }
+    QString assignChord(const QString &id,const QString &command) {
+        if(!writable())return protectedError();
+        if(!SpeedEditorChords::valid(id))return "Choose two to six Speed Editor buttons.";
+        auto chords=SpeedEditorChords::bindings(current());
+        if(command.isEmpty())chords.remove(id);
+        else chords[id]=QJsonObject{{"command",command}};
+        return draft(current()["controls"].toObject(),chords);
     }
     QString resetKey(const QString &key) {
         if(!speedEditorControlIds().contains(key))return "Unknown Speed Editor control.";
@@ -121,7 +134,7 @@ public:
             return "Choose an export file outside the profile store.";
         // Export saved assignments only; a draft never implicitly replaces Save.
         return AtomicJsonFile::write(destination,{{"format","opengate-speed-editor-profile"},
-            {"version",SpeedEditorProfile::controlsVersion(saved(activeId())["controls"].toObject())},
+            {"version",SpeedEditorProfile::version(saved(activeId()))},
             {"profile",saved(activeId())}})?QString():QString("Cannot export Speed Editor profile.");
     }
     QString importProfile(const QString &source) {
@@ -129,11 +142,11 @@ public:
         QJsonParseError parse;const auto doc=QJsonDocument::fromJson(bytes,&parse);const auto object=doc.object();
         if(parse.error!=QJsonParseError::NoError || !doc.isObject() ||
            !SpeedEditorProfile::fields(object,{"format","version","profile"}) ||
-           object["format"]!="opengate-speed-editor-profile" || (object["version"]!=1 && object["version"]!=2 && object["version"]!=3) || !object["profile"].isObject())
+           object["format"]!="opengate-speed-editor-profile" || !supportedVersion(object["version"]) || !object["profile"].isObject())
             return "Invalid or unsupported Speed Editor export.";
         auto profile=object["profile"].toObject();problem=SpeedEditorProfile::validate(profile);
         if(!problem.isEmpty())return problem;
-        if(SpeedEditorProfile::controlsVersion(profile["controls"].toObject())>object["version"].toInt())return "Assignments require a newer profile version.";
+        if(SpeedEditorProfile::version(profile)>object["version"].toInt())return "Assignments require a newer profile version.";
         problem=validName(profile["name"].toString());if(!problem.isEmpty())return problem;
         // Import is additive. Never overwrite an existing profile by imported ID.
         profile["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);return append(profile);
@@ -155,6 +168,20 @@ public:
     }
 private:
     QString path,failure;QByteArray original;QJsonObject state;
+    static bool supportedVersion(const QJsonValue &version) {
+        return version==1 || version==2 || version==3 || version==4;
+    }
+    QString draft(const QJsonObject &controls,const QJsonObject &chords) {
+        const auto originalProfile=saved(activeId());
+        auto next=state;
+        auto drafts=next["drafts"].toObject();
+        if(originalProfile["controls"].toObject()==controls && SpeedEditorChords::bindings(originalProfile)==chords)
+            drafts.remove(activeId());
+        else if(chords.isEmpty() && !originalProfile.contains("chords"))drafts[activeId()]=controls;
+        else drafts[activeId()]=QJsonObject{{"controls",controls},{"chords",chords}};
+        next["drafts"]=drafts;
+        return commit(next);
+    }
     QStringList selectionIdentity() const {
         QStringList identity{activeId()};for(const auto &entry:state["profiles"].toArray()){const auto row=entry.toObject();identity.append(row["id"].toString());identity.append(row["name"].toString());}return identity;
     }
@@ -172,7 +199,7 @@ private:
     }
     static QString decode(const QByteArray &bytes,QJsonObject &result) {
         QJsonParseError parse;const auto doc=QJsonDocument::fromJson(bytes,&parse);const auto root=doc.object();
-        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || (root["version"]!=1 && root["version"]!=2 && root["version"]!=3) ||
+        if(parse.error!=QJsonParseError::NoError || !doc.isObject() || !supportedVersion(root["version"]) ||
            !SpeedEditorProfile::fields(root,{"version","active","profiles","drafts"}) ||
            !root["profiles"].isArray() || !root["drafts"].isObject() || root["profiles"].toArray().size()>128)
             return "Invalid or unsupported Speed Editor profile file; original preserved.";
@@ -181,7 +208,7 @@ private:
             if(!value.isObject())return "Invalid device profile entry.";
             const auto entry=value.toObject();auto problem=SpeedEditorProfile::validate(entry);
             if(!problem.isEmpty())return problem;
-            if(SpeedEditorProfile::controlsVersion(entry["controls"].toObject())>root["version"].toInt())return "Assignments require a newer profile version.";
+            if(SpeedEditorProfile::version(entry)>root["version"].toInt())return "Assignments require a newer profile version.";
             const auto id=entry["id"].toString(),name=entry["name"].toString().trimmed().toCaseFolded();
             if(ids.contains(id)||names.contains(name))return "Duplicate Speed Editor profile identity or name.";
             ids.insert(id);names.insert(name);
@@ -190,8 +217,17 @@ private:
         const auto drafts=root["drafts"].toObject();
         for(auto it=drafts.begin();it!=drafts.end();++it) {
             if(it.key()==SpeedEditorProfile::nativeId() || !ids.contains(it.key()) || !it.value().isObject())return "Invalid profile draft.";
-            const auto problem=SpeedEditorProfile::validateControls(it.value().toObject());if(!problem.isEmpty())return problem;
-            if(SpeedEditorProfile::controlsVersion(it.value().toObject())>root["version"].toInt())return "Assignments require a newer profile version.";
+            const auto draft=it.value().toObject();
+            const bool extended=draft.contains("controls");
+            if(extended) {
+                if(root["version"]!=4 || !SpeedEditorProfile::fields(draft,{"controls","chords"}) ||
+                   !draft["controls"].isObject() || !draft["chords"].isObject())return "Invalid profile draft.";
+                const auto error=SpeedEditorProfile::validateChords(draft["chords"].toObject());
+                if(!error.isEmpty())return error;
+            }
+            const auto controls=extended?draft["controls"].toObject():draft;
+            const auto problem=SpeedEditorProfile::validateControls(controls);if(!problem.isEmpty())return problem;
+            if(SpeedEditorProfile::controlsVersion(controls)>root["version"].toInt())return "Assignments require a newer profile version.";
         }
         result=root;return {};
     }
@@ -210,9 +246,12 @@ private:
     QString commit(QJsonObject next) {
         if(!failure.isEmpty())return failure;
         int version=next["version"].toInt(1);
-        for(const auto &entry:next["profiles"].toArray())version=qMax(version,SpeedEditorProfile::controlsVersion(entry.toObject()["controls"].toObject()));
+        for(const auto &entry:next["profiles"].toArray())version=qMax(version,SpeedEditorProfile::version(entry.toObject()));
         const auto drafts=next["drafts"].toObject();
-        for(auto it=drafts.begin();it!=drafts.end();++it)version=qMax(version,SpeedEditorProfile::controlsVersion(it.value().toObject()));
+        for(auto it=drafts.begin();it!=drafts.end();++it) {
+            const auto draft=it.value().toObject();
+            version=qMax(version,draft.contains("controls")?4:SpeedEditorProfile::controlsVersion(draft));
+        }
         next["version"]=version;
         const auto bytes=QJsonDocument(next).toJson();QJsonObject checked;const auto problem=decode(bytes,checked);
         if(!problem.isEmpty())return problem;

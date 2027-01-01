@@ -27,10 +27,16 @@ public:
         plan.id=bindings.profileId();plan.problem=bindings.error();
         if(!plan.problem.isEmpty())return plan;
         const auto controls=committedProfile.value("controls").toObject();
+        QSet<QString> chordKeys;
+        const auto chords=SpeedEditorChords::bindings(committedProfile);
+        for(auto it=chords.begin();it!=chords.end();++it) {
+            const auto members=it.key().split('+');
+            for(const auto &key:members)chordKeys.insert(key);
+        }
         for(const auto &key:speedEditorControlIds()) {
             Entry entry;entry.key=key;
             const auto control=controls.value(key).toObject();
-            if(nativeOnly(key,control)) {plan.entries.append(entry);continue;}
+            if(nativeOnly(key,control) && !chordKeys.contains(key)) {plan.entries.append(entry);continue;}
             entry.status=Status::Unsupported;
             const auto reject=[&](QString code,QString text,QString gesture={}) {
                 entry.issues.append({std::move(code),std::move(text),std::move(gesture)});
@@ -55,9 +61,9 @@ public:
                     reject("physical-modifier-unverified","The modifier button is unavailable.",ref.gesture);
                 const auto binding=bindings.resolve(key,ref.gesture,ref.context.isEmpty()?QStringList{}:QStringList{ref.context},
                                                     ref.modifier.isEmpty()?QStringList{}:QStringList{ref.modifier});
-                if(ref.command==SpeedEditorDialCommands::cycleSpeed && ref.gesture!="press" &&
+                if(SpeedEditorDialCommands::speedCommand(ref.command) && ref.gesture!="press" &&
                    ref.gesture!="double_press" && ref.gesture!="hold")
-                    reject("speed-needs-button","Assign Cycle Gesture Speed to a button press or hold.",ref.gesture);
+                    reject("speed-needs-button","Assign speed changes to a single press, double press or hold.",ref.gesture);
                 else if(ref.command==SpeedEditorDialCommands::zoomBoth && ref.gesture!="hold")
                     reject("zoom-needs-hold","Assign Timeline Zoom to Hold.",ref.gesture);
                 else if(SpeedEditorDialCommands::edit(ref.command) && ref.gesture!="hold")

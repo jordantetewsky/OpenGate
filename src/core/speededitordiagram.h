@@ -42,6 +42,7 @@ public:
     bool hasModeIndicator() const {return modeIndicator;}
     void setDiagramScale(qreal value) {diagramScale=value;update();}
     void setMonitorKey() {monitor=true;}
+    void setChordTint(bool value) {chordTint=value;update();}
     void showInput(bool pressed,bool active,bool selectedMode,qreal rotation) {
         if(pressed!=isDown())setDown(pressed);
         if(live!=active || angle!=rotation || modeActive!=selectedMode) {
@@ -104,6 +105,11 @@ protected:
         surface.setColorAt(0,cap.lighter(108));surface.setColorAt(.55,cap);surface.setColorAt(1,cap.darker(105));
         painter.setBrush(surface);
         painter.drawRoundedRect(top, radius * .7, radius * .7);
+        if(chordTint || (chordMode && isChecked())) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(255,208,65,isChecked()?110:52));
+            painter.drawRoundedRect(top,radius*.7,radius*.7);
+        }
         painter.setPen(ink);
         auto legendFont = paintFont;
         if (legendFont.pixelSize() > 0)
@@ -138,6 +144,8 @@ protected:
 private:
     bool keyboardFocus=false;
     bool live=false;
+    bool chordTint=false;
+    bool chordMode=false;
     bool monitor=false,modeActive=false;
     qreal angle=0;
     QString alternate;
@@ -146,6 +154,7 @@ private:
     bool physicalIndicator=false;
     qreal diagramScale=1.;
     Tone tone;
+    friend class SpeedEditorDiagram;
     static QString fittedLegend(const QString &text,qreal width,const QFont &font) {
         const QFontMetrics metrics(font);
         if(text.contains('\n')) {
@@ -184,7 +193,7 @@ private:
         }
         if (!isChecked() && !keyboardFocus) return;
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(QColor("#f0f0f0"), line * 1.7,
+        painter.setPen(QPen(QColor(chordMode?"#ffd141":"#f0f0f0"), line * 1.7,
                             isChecked() ? Qt::SolidLine : Qt::DashLine));
         painter.drawRoundedRect(rect, radius, radius);
     }
@@ -236,6 +245,7 @@ public:
             keys.insert(id, key);
             positions.append({key, QRectF(x, y, width, height)});
             connect(key, &QAbstractButton::clicked, this, [this, id](bool checked) {
+                if(chordSelected){chordSelected(id,checked);return;}
                 setSelectedKey(checked?id:QString());
                 if (selected) selected(current);
             });
@@ -244,6 +254,16 @@ public:
         setSelectedKey("roll");
     }
     QString selectedKey() const { return current; }
+    void showChords(const QStringList &members,const QSet<QString> &assigned) {
+        for(auto it=keys.begin();it!=keys.end();++it) {
+            auto *key=it.value();
+            key->chordMode=bool(chordSelected);
+            key->setEnabled(!chordSelected || (it.key()!="dial" && !speedEditorNativeMode(it.key())));
+            key->setChecked(chordSelected?members.contains(it.key()):it.key()==current);
+            key->setChordTint(chordSelected && assigned.contains(it.key()));
+        }
+    }
+    std::function<void(QString,bool)> chordSelected;
     void makeMonitor() {
         monitor=true;
         setSelectedKey({});
@@ -273,6 +293,7 @@ public:
         return true;
     }
     void clearSelection() {
+        if(chordSelected){chordSelected({},false);return;}
         if(current.isEmpty())return;
         setSelectedKey({});
         for(auto key:keys)key->clearFocus();

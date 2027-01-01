@@ -28,6 +28,7 @@ public:
         bool silentRelease=false,mode=false,modifier=false;
         std::vector<int> dialPartners{};
         bool pairedRelease=false;
+        std::vector<int> chordPartners{};
     };
     struct Request {std::uint64_t token=0;int logicalKey=0;std::uintptr_t device=0;std::uint64_t epoch=0;int value=1;double time=0;int steps=0;int mode=0;};
     struct Admission {bool ok=false;const char *reason="unsupported-architecture";};
@@ -37,7 +38,7 @@ public:
     void publish(std::vector<Mapping> mappings) {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
         ++s.epoch;s.mappings.clear();s.ready.clear();s.observations.clear();s.modes.clear();s.observedButtons.clear();
-        s.jog={};
+        s.jog.reset();
         if(s.claimed && !s.accepting)return;
         for(auto mapping:mappings) {
             const auto &inventory=speedEditorPhysicalKeys;
@@ -71,8 +72,10 @@ public:
             if(sequence->request.epoch!=s.epoch || !sequence->queued ||
                !sequence->sourceComplete.load(std::memory_order_acquire))continue;
             const auto mapping=s.mappings.find(sequence->request.logicalKey);
-            if(mapping==s.mappings.end() || !mapping->second.modifier)continue;
-            for(int partner:mapping->second.dialPartners)syncPartner(s,sequence,partner,now());
+            if(mapping==s.mappings.end())continue;
+            if(mapping->second.modifier)
+                for(int partner:mapping->second.dialPartners)syncPartner(s,sequence,partner,now());
+            for(int partner:mapping->second.chordPartners)syncPartner(s,sequence,partner,now());
         }
         if(*s.failure || (s.ready.empty() && s.observations.empty()))return result;
         // A timer can run in a nested native modal loop. In that case the native
@@ -83,7 +86,7 @@ public:
             const auto pc=reinterpret_cast<std::uintptr_t>(frames[i]);
             if(pc>=s.slide+0x102d06018ULL && pc<s.slide+0x102d12a00ULL)return result;
         }
-        if(SpeedEditorMonitorFeed::observed())result.swap(s.observations);
+        if(SpeedEditorMonitorFeed::observed() || !s.mappings.empty())result.swap(s.observations);
         s.observations.clear();
         auto it=s.ready.begin();
         while(it!=s.ready.end()) {
@@ -119,6 +122,10 @@ public:
     }
     const char *failure() const {
         auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);return s.failure;
+    }
+    void setRates(const SpeedEditorPrecision::Rates &rates) {
+        auto &s=state();std::lock_guard<std::recursive_mutex> lock(s.mutex);
+        s.jog.setRates(rates);
     }
     bool jogging() const {
         auto &s=state();
@@ -245,7 +252,9 @@ private:
         return modifier;
     }
     static void observeNative(State &s,std::uintptr_t device,int key,int value,int steps,int mode) {
-        if(!SpeedEditorMonitorFeed::observed() || s.observations.size()>=64)return;
+        // Hidden monitors only need held edit edges for the speed command.
+        const bool heldEdit=!s.mappings.empty() && key>=9 && key<=13 && value!=2;
+        if((!SpeedEditorMonitorFeed::observed() && !heldEdit) || s.observations.size()>=64)return;
         s.observations.push_back({0,key,device,s.epoch,value,now(),steps,mode});
     }
     // Only buttons with no native release selector need a state check. Keep
@@ -271,7 +280,7 @@ private:
             }
             it=s.down.erase(it);
         }
-        if(!SpeedEditorMonitorFeed::observed())s.observedButtons.clear();
+        if(!SpeedEditorMonitorFeed::observed() && s.mappings.empty())s.observedButtons.clear();
         for(auto it=s.observedButtons.begin();it!=s.observedButtons.end();) {
             const auto device=it->first.first;
             const int key=int(it->first.second);
@@ -530,7 +539,7 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
         const bool endOperation=frame.link==s.slide+0x1009b0ee0ULL && selector==306;
         const bool trackedSelector=beginOperation || endOperation || origin==MacSpeedEditorEvents::Origin::Press ||
                                    origin==MacSpeedEditorEvents::Origin::Release;
-        if(origin==MacSpeedEditorEvents::Origin::HeldDial && selector==307 && coalesce==0 && !s.down.empty()) {
+        if(origin==MacSpeedEditorEvents::Origin::HeldDial && selector==307 && coalesce==0) {
             const auto device=frame.preserved[2];
             for(const auto &held:s.down) {
                 const auto &active=held.second;
@@ -540,6 +549,19 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                         queueTurn(s,active,value,1);
                 }
                 return;
+            }
+            // Native held edits that pass through Resolve's queue never
+            // reach the mapped-motion handler. Scale this payload once.
+            int key=0,operation=0;
+            if(s.accepting && value && speedEditorDevice(s,device) && receiverValid(s,receiver) &&
+               read(device+0xa4,key) && read(device+0xa0,operation)) {
+                using Op=SpeedEditorPrecision::Operation;
+                const auto target=operation==1 || operation==2?Op::Trim:
+                                  operation==3?Op::Roll:operation==4 || operation==5?Op::Slip:Op::Count;
+                if(target!=Op::Count && key==operation+8) {
+                    value=s.jog.step(device,value,now(),target);
+                    if(!value)return;
+                }
             }
         }
         if(s.accepting && ((selector==557 && coalesce==1 && origin==MacSpeedEditorEvents::Origin::Dial) ||
@@ -619,7 +641,8 @@ inline void SpeedEditorNativeRouting::enqueue(const MacSpeedEditorEvents::Frame 
                 }
             }
         }
-        if(!sequence && s.accepting && SpeedEditorMonitorFeed::observed() && (press || release) &&
+        if(!sequence && s.accepting && (SpeedEditorMonitorFeed::observed() || (operation && !s.mappings.empty())) &&
+           (press || release) &&
            valid && speedEditorDevice(s,device)) {
             int mode=0;
             if(read(device+0x90,mode)) {

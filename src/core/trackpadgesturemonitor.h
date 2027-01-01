@@ -51,10 +51,6 @@ protected:
             if(device->currentIndex()==1)return;
             selectDevice(true);
             editor->receive(event);
-            speeds->highlight(!event.steps?GestureSpeed::Action::None:
-                SpeedEditorDialCommands::drag(event.command)?GestureSpeed::Action::Drag:
-                SpeedEditorDialCommands::edit(event.command) || (event.command.isEmpty() &&
-                    (event.mode=="jog" || event.mode=="scrl"))?GestureSpeed::Action::Jog:GestureSpeed::Action::None);
         },[this]{
             if(editor && editor->isVisible())editor->refresh();
         });
@@ -122,7 +118,7 @@ protected:
     }
     void resizeEvent(QResizeEvent *event) override {
         device->setGeometry(width()-126,3,116,24);
-        if(editor)editor->setGeometry(10,32,width()-20,height()-132);
+        if(editor)editor->setGeometry(10,32,width()-20,height()-42);
         sticky->setGeometry(10,height()-25,width()-20,22);
         speeds->setGeometry(10,height()-94,width()-20,64);
         QWidget::resizeEvent(event);
@@ -197,7 +193,7 @@ private:
         if(editor && editor->isVisible()==speedEditor)return;
         if(speedEditor && !editor) {
             editor=new SpeedEditorMonitorView(this);
-            editor->setGeometry(10,32,width()-20,height()-132);
+            editor->setGeometry(10,32,width()-20,height()-42);
             editor->hide();
         }
         if(editor && editor->isHidden()==speedEditor) {
@@ -209,6 +205,7 @@ private:
             else editor->clear(sticky->isChecked());
         }
         sticky->setVisible(!speedEditor);
+        speeds->setVisible(!speedEditor);
         update();
     }
     TrackpadMonitorFeed::Frame frame;TrackpadGestureArt::Trails trails;QCheckBox *sticky;QString lastAction;

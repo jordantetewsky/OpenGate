@@ -5,6 +5,7 @@
 #include "nativecommandbrowser.h"
 #include "speededitorprofilecontrols.h"
 #include "speededitorassignmentpreview.h"
+#include "speededitorchordsurface.h"
 #include "speededitorassignmentrows.h"
 #include "speededitorbehaviorcontrols.h"
 #include "speededitordialcommands.h"
@@ -25,6 +26,11 @@ public:
         auto layout=ProfileEditFooter::scrollBody(this,outer);layout->setContentsMargins(0,0,0,0);
         auto header=new QHBoxLayout;
         header->addWidget(new QLabel("Speed Editor Customization",this));
+        auto *chordButton=new QPushButton(tr("Chords"),this);
+        chordButton->setCheckable(true);
+        chordButton->setObjectName("openGateSpeedEditorChordsButton");
+        chordButton->setStyleSheet("QPushButton:checked { color: #ffd141; }");
+        header->addWidget(chordButton);
         header->addStretch();header->addWidget(new QLabel("Context",this));
         contextChoice=new QComboBox(this);contextChoice->setObjectName("openGateSpeedEditorPreviewContext");
         contextChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);contextChoice->setMinimumContentsLength(18);
@@ -46,6 +52,13 @@ public:
         auto directions=TrackpadGestureBindings::verticalDragCommands();
         directions+=SpeedEditorDialCommands::additions();
         browser=new NativeCommandBrowser(lowerContent,std::move(loader),directions);lower->addWidget(browser,3);
+        chords=new SpeedEditorChordSurface(*diagram,*browser,*profileOwner,selectedBox);
+        details->insertWidget(0,chords,1);
+        chords->report=[this](const QString &error){profileControls->report(error);};
+        connect(chordButton,&QPushButton::toggled,this,[this](bool enabled){
+            chords->toggle(enabled);
+            refresh();
+        });
         splitter->setStretchFactor(0,0);splitter->setStretchFactor(1,1);
         splitter->handle(1)->setToolTip("Drag to resize the Speed Editor diagram. This divider position is remembered.");
         footer=new ProfileEditFooter(this);outer->addWidget(footer);save=footer->save;
@@ -61,7 +74,7 @@ public:
         connect(reset,&QPushButton::clicked,this,[this]{
             if(behaviorControls->confirmReset())profileControls->report(profileOwner->resetKey(diagram->selectedKey()));
         });
-        browser->catalogChanged=[this]{refreshRows();refreshDiagram();};
+        browser->catalogChanged=[this]{refreshRows();refreshDiagram();chords->refresh();};
         rows->selectionUpdated=[this]{
             const QSignalBlocker block(contextChoice);contextChoice->setCurrentIndex(contextChoice->findData(rows->selectedContext()));
             browser->cancelChoosing();refreshDiagram();
@@ -72,6 +85,10 @@ public:
             if(!profileOwner->writable())return;
             for(const auto &reference:speedEditorAssignmentReferences(profileOwner->current())) {
                 if(reference.command==id && reference.label==label) {
+                    if(!reference.chord.isEmpty()) {
+                        profileControls->report(profileOwner->assignChord(reference.chord,{}));
+                        return;
+                    }
                     profileControls->report(profileOwner->assign(reference.key,reference.gesture,{{"unassigned",true}},reference.modifier,reference.context));return;
                 }
             }
@@ -119,6 +136,7 @@ public:
     std::function<bool()> resolvePending;
 private:
     SpeedEditorDiagram *diagram;
+    SpeedEditorChordSurface *chords;
     NativeCommandBrowser *browser;
     std::shared_ptr<SpeedEditorProfiles> profileOwner;
     RuntimeStatus runtimeStatus;
@@ -136,6 +154,11 @@ private:
         footer->saveAs->setEnabled(profileOwner->error().isEmpty());
         reset->setEnabled(profileOwner->writable() && controls.contains(diagram->selectedKey()));
         browser->setProfile(profileOwner->current());refreshDiagram();
+        const bool editingChords=chords->enabledMode();
+        behaviorControls->setVisible(!editingChords);
+        reset->setVisible(!editingChords);
+        contextChoice->setEnabled(!editingChords);
+        if(editingChords)chords->refresh();
         const auto runtime=runtimeStatus?runtimeStatus(diagram->selectedKey()):QString("Hardware remapping is not active.");
         notice->setText(profileOwner->error().isEmpty()?
             (profileOwner->dirty()?QString("Save to apply these edits. "):QString())+runtime:profileOwner->error());
@@ -154,14 +177,18 @@ private:
         if(!contextChoice->count())contextChoice->addItem("Application",QString());
         contextChoice->setCurrentIndex(contextChoice->findData(rows->selectedContext()));
         auto policy=rows->sizePolicy();policy.setRetainSizeWhenHidden(true);rows->setSizePolicy(policy);
-        rows->setVisible(!diagram->selectedKey().isEmpty() && behaviorControls->behavior()!="modifier");
+        rows->setVisible(!chords->enabledMode() && !diagram->selectedKey().isEmpty() && behaviorControls->behavior()!="modifier");
     }
     void assignCommand() {
+        if(chords->enabledMode()) {
+            if(!browser->selectedCommand().isEmpty())chords->assign(browser->selectedCommand());
+            return;
+        }
         if(!profileOwner->writable() || diagram->selectedKey().isEmpty() || rows->selectedGesture().isEmpty() || browser->selectedCommand().isEmpty())return;
         const auto command=browser->selectedCommand(),gesture=rows->selectedGesture(),modifier=rows->selectedModifier();
         const auto key=diagram->selectedKey();
-        if(command==SpeedEditorDialCommands::cycleSpeed && gesture!="press" && gesture!="double_press" && gesture!="hold") {
-            profileControls->report("Choose a button press or hold for Cycle Gesture Speed.");
+        if(SpeedEditorDialCommands::speedCommand(command) && gesture!="press" && gesture!="double_press" && gesture!="hold") {
+            profileControls->report("Choose a single press, double press or hold to cycle speed.");
             return;
         }
         if(command==SpeedEditorDialCommands::zoomBoth && gesture!="hold") {

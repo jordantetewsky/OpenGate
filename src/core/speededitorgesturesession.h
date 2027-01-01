@@ -26,6 +26,17 @@ public:
     void setMode(const QString &key) {mode=key;}
     QString dialMode() const {return mode;}
     QStringList buttons() const {return held.keys();}
+    QString heldOperation(const Bindings &bindings,const QStringList &contexts) const {
+        const auto modifiers=heldModifiers(bindings);
+        for(auto it=held.cbegin();it!=held.cend();++it) {
+            if(bindings.role(it.key())!=Bindings::Role::Actions)continue;
+            for(const auto &gesture:QStringList{"hold","hold_left","hold_right"}) {
+                const auto command=bindings.resolve(it.key(),gesture,contexts,modifiers).commandId;
+                if(SpeedEditorDialCommands::drag(command) || SpeedEditorDialCommands::edit(command))return command;
+            }
+        }
+        return {};
+    }
     static bool colorWheel(const QString &command) {
         return MarkerColorCommands::isSelector(command) || SpeedEditorDialCommands::clipColor(command);
     }

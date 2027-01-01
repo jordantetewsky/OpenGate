@@ -102,7 +102,7 @@ public:
         settingRow(tr("Flick decay"),flick,tr("Higher values let timeline jog coast longer after lift. Touch again to stop."));
         auto *clipMoveFollow=new QComboBox(physicsSettings);clipMoveFollow->setObjectName("trackpadClipMoveFollow");
         clipMoveFollow->addItems({tr("Smooth scroll"),tr("Page jump"),tr("Off")});
-        settingRow(tr("Clip move view (all profiles)"),clipMoveFollow,tr("Page jump follows clips at the viewport edge. Smooth scroll uses Fixed Playhead; Off keeps the view stationary."));
+        settingRow(tr("Clip move view (all profiles)"),clipMoveFollow,tr("Applies to horizontal clip moves on Trackpad and Speed Editor. Page jump follows clips at the viewport edge. Smooth scroll uses Fixed Playhead during the move. Off keeps the view stationary."));
         settingRow(tr("Linear sensitivity"),linear,tr("Higher values move more frames or editing increments per swipe."));
         settingRow(tr("Circular sensitivity"),circular,tr("Higher values move more frames or editing increments per rotation."));
         settingRow(tr("Slow-motion sensitivity"),precision,tr("Lower values give finer control when moving slowly."));

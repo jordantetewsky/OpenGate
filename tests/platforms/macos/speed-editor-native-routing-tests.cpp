@@ -199,10 +199,14 @@ public:
         check(released.size()==1 && released[0].logicalKey==16 && !released[0].value,
               "releasing DIS ends the drag without waiting for a further turn");
         SpeedEditorNativeJog jogSpeed;
-        GestureSpeed::session().select(GestureSpeed::Action::Jog,GestureSpeed::Mode::Fine);
+        SpeedEditorPrecision::Rates rates;
+        rates.fill(GestureSpeed::Mode::Normal);
+        rates[0]=GestureSpeed::Mode::Fine;
+        jogSpeed.setRates(rates);
         check(!jogSpeed.step(1,1,1.) && !jogSpeed.step(1,1,1.1) && jogSpeed.step(1,2,1.2)==1 &&
               !jogSpeed.step(1,3,1.3) && !jogSpeed.step(1,1,2.),"fine jog accumulates only within one gesture");
-        GestureSpeed::session().select(GestureSpeed::Action::Jog,GestureSpeed::Mode::Normal);
+        rates[0]=GestureSpeed::Mode::Normal;
+        jogSpeed.setRates(rates);
         check(fallback.fallback(0.087890625)==0 && fallback.fallback(0.966796875)==0 &&
               fallback.fallback(8.263671875)==1 && fallback.fallback(4.9228515625)==1,
               "small raw reports accumulate instead of skipping swatches or discarding larger reports");
@@ -275,6 +279,16 @@ public:
         SpeedEditorMonitorFeed::subscribe([](const auto &){});
         edge(10,true);pressedKey(10);
         const auto trim=routing.takeReady();
+        rates[int(SpeedEditorPrecision::Operation::Trim)]=GestureSpeed::Mode::Fine;
+        routing.setRates(rates);
+        turn.link=R::state().slide+0x1009b0c08ULL;
+        turn.arguments[1]=307;turn.arguments[2]=4;turn.arguments[3]=0;
+        R::enqueue(turn);
+        drain(selector,value);
+        drain(selector,value);
+        check(selector==307 && value==1,"native Trim uses its own Fine setting");
+        rates.fill(GestureSpeed::Mode::Normal);
+        routing.setRates(rates);
         pressedKey(0);
         const auto trimUp=routing.takeReady();
         check(trim.size()==1 && trim.front().logicalKey==10 && trimUp.size()==1 && !trimUp.front().value,

@@ -115,7 +115,12 @@ public:
         keyboardInput->gestureSpeedAction=[this]{
             const auto action=trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;
             if(action!=GestureSpeed::Action::None || !speedEditorRuntime)return action;
-            return speedEditorRuntime->gestureSpeedAction();
+            return speedEditorRuntime->wheelActive()?GestureSpeed::Action::Jog:GestureSpeed::Action::None;
+        };
+        keyboardInput->cycleWheel=[this]{
+            const auto action=trackpadRuntime?trackpadRuntime->gestureSpeedAction():GestureSpeed::Action::None;
+            if(action!=GestureSpeed::Action::None)GestureSpeed::session().cycle(action);
+            else if(speedEditorRuntime)speedEditorRuntime->wheelPrecision().cycle();
         };
         keyboardInput->trackpadEditing=[this]{return trackpadRuntime && trackpadRuntime->editingGestureActive();};
         keyboardInput->nativeHeldBindings=[this]{return controls?controls->nativeHeldKeyboardBindings():QJsonObject{};};

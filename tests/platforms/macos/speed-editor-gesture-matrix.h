@@ -56,16 +56,19 @@ class SpeedEditorGestureMatrix {
         Routing::enqueue(frame);
         deliver();
     }
-    void setup(const QJsonObject &controls) {
+    void setup(const QJsonObject &controls,const QJsonObject &chords={}) {
         runtime.reset();
         Hardware::reset();
         Hardware::put(Hardware::device.data()+0x90,1);
         const auto path=directory.filePath("matrix.json");
         SpeedEditorProfiles saved(path);
         if((!saved.writable() && !saved.create("Matrix").isEmpty()) ||
-           !saved.edit(controls).isEmpty() || !saved.save().isEmpty()) {
+           !saved.edit(controls).isEmpty()) {
             qFatal("Failed to save the Speed Editor matrix profile");
         }
+        for(auto it=chords.begin();it!=chords.end();++it)
+            if(!saved.assignChord(it.key(),it.value().toString()).isEmpty())qFatal("Failed to assign chord");
+        if(!saved.save().isEmpty())qFatal("Failed to commit matrix profile");
         Runtime::Port port;
         SpeedEditorPhysicalInput::connect(port,route);
         port.acquire=[] {return QString{};};
@@ -200,6 +203,31 @@ public:
         turn(-2);
         turn(2);
         verify("dial","default",{"timeline-zoom-out-2","timeline-zoom-in2"});
+        QJsonObject pairs;
+        for(const auto &first:speedEditorPhysicalKeys)for(const auto &second:speedEditorPhysicalKeys) {
+            if(first.logicalKey==second.logicalKey)continue;
+            const auto pair=SpeedEditorChords::id({first.key,second.key});
+            pairs[pair]=pair+"Chord";
+        }
+        setup({},pairs);
+        for(const auto &first:speedEditorPhysicalKeys)for(const auto &second:speedEditorPhysicalKeys) {
+            if(first.logicalKey==second.logicalKey)continue;
+            const auto pair=SpeedEditorChords::id({first.key,second.key});
+            press(first.logicalKey);
+            Hardware::reportedKeys(first.logicalKey,second.logicalKey);
+            deliver();
+            Hardware::reportedKeys(first.logicalKey);
+            deliver();
+            release(first);
+            deliver(.15);
+            verify(qPrintable(pair),"chord",{pair+"Chord"});
+        }
+        for(const auto &key:speedEditorPhysicalKeys) {
+            press(key.logicalKey);
+            release(key);
+            deliver(.15);
+            verify(key.key,"single on a chord member",{QString("native:")+key.key});
+        }
         std::printf("Speed Editor profile matrix: 40 buttons, 1560 ordered pairs, 3 modes, default dial, %d failures\n",failed);
         return failed;
     }

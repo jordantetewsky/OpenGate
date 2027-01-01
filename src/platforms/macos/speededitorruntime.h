@@ -40,9 +40,8 @@ public:
         port.motion=[this](const QString &id,int steps,bool finish) {
             if(SpeedEditorDialCommands::zoom(id))return zoom(id,steps,finish);
             if(finish && id.isEmpty())zoom({},0,true);
-            const auto sensitivity=trackpad?trackpad->value().motion.linearSensitivity:
-                                           TrackpadPhysics::Settings{}.linearSensitivity;
-            return clipMotion.apply(id,steps,finish,sensitivity);
+            if(!trackpad)return clipMotion.apply(id,steps,finish);
+            return clipMotion.apply(id,steps,finish,trackpad->value().clipMoveFollow);
         };
         port.contexts=[this] {
             const auto page=context.page();
@@ -68,7 +67,8 @@ public:
         delete runtime;runtime=nullptr;
     }
     QString describe(const QString &key) const {return runtime->describe(key);}
-    GestureSpeed::Action gestureSpeedAction() const {return runtime->gestureSpeedAction();}
+    SpeedEditorPrecision &wheelPrecision() const {return runtime->wheelPrecision();}
+    bool wheelActive() const {return runtime->wheelPrecision().current()!=SpeedEditorPrecision::Operation::Jog || routing.jogging();}
     QGraphicsView *activeTimeline() {
         if(context.page()!="edit")return nullptr;
         const auto views=context.activeViews();

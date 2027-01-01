@@ -3,7 +3,6 @@
 #include <QObject>
 #include <QPointer>
 #include <array>
-#include <atomic>
 #include <functional>
 
 namespace Unbound {
@@ -33,7 +32,6 @@ public:
     void select(Action action,Mode rate) {
         if(action==Action::None || mode(action)==rate)return;
         modes[action==Action::Drag]=rate;
-        if(action==Action::Jog)nativeJog.store(rate,std::memory_order_relaxed);
         ++revision[action==Action::Drag];
         if(observer && changed)changed();
     }
@@ -60,13 +58,11 @@ public:
         int scale(Action action,int delta) {
             return apply(use(action),delta);
         }
-        // The native queue runs on the device thread. Read only the published
-        // rate and keep fractional movement local to that device.
-        int scaleNativeJog(int delta) {
-            const auto rate=nativeJog.load(std::memory_order_relaxed);
-            if(rate!=lastJog)remainder=0;
-            lastJog=rate;
-            return apply(factor(Action::Jog,rate),delta);
+        int scaleRate(Action action,Mode rate,int delta) {
+            if(rate!=lastRate || action!=row)remainder=0;
+            row=action;
+            lastRate=rate;
+            return apply(factor(action,rate),delta);
         }
     private:
         int apply(double multiplier,int delta) {
@@ -77,13 +73,12 @@ public:
             remainder=total-steps;
             return steps;
         }
-        Mode lastJog=Mode::Normal;
+        Mode lastRate=Mode::Normal;
         Action row=Action::None;
         unsigned revision=0;
         double remainder=0;
     };
 private:
-    inline static std::atomic<Mode> nativeJog{Mode::Normal};
     std::array<Mode,2> modes{Mode::Normal,Mode::Normal};
     std::array<unsigned,2> revision{};
     QPointer<QObject> observer;

@@ -43,7 +43,7 @@ public:
         presets=next;
         return true;
     }
-    bool handle(QKeyEvent &event,GestureSpeed::Action action,const QString &preset) {
+    bool handle(QKeyEvent &event,GestureSpeed::Action action,const QString &preset,const std::function<void()> &wheel={}) {
         const auto code=event.key();
         if(claimed && code==claimed) {
             if(event.type()==QEvent::KeyRelease && !event.isAutoRepeat())claimed=0;
@@ -57,7 +57,8 @@ public:
         if(modifiers!=int(event.modifiers()))return false;
         if(event.type()==QEvent::KeyPress && !event.isAutoRepeat()) {
             claimed=code;
-            GestureSpeed::session().cycle(action);
+            if(wheel)wheel();
+            else GestureSpeed::session().cycle(action);
         }
         event.accept();
         return true;

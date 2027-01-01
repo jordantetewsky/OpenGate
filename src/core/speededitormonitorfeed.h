@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <functional>
 #include <atomic>
+#include "speededitorprecision.h"
 
 namespace Unbound {
 // GUI-thread bridge. The runtime supplies a snapshot on demand so a hidden
@@ -19,12 +20,14 @@ public:
     using Profile=std::function<QJsonObject()>;
     using Observer=std::function<void(const Frame &)>;
     using Availability=std::function<QString(const QString &)>;
-    static void bind(QObject *owner,Profile getter,std::function<void(bool)> visibility={},Availability availability={}) {
+    static void bind(QObject *owner,Profile getter,std::function<void(bool)> visibility={},Availability availability={},
+                     SpeedEditorPrecision *precision=nullptr) {
         auto &s=state();
         s.owner=owner;
         s.profile=std::move(getter);
         s.visibility=std::move(visibility);
         s.availability=std::move(availability);
+        s.precision=precision;
         if(observed() && s.visibility)s.visibility(true);
         changed();
     }
@@ -37,6 +40,7 @@ public:
         changed();
     }
     static bool observed() {return enabled().load(std::memory_order_relaxed);}
+    static SpeedEditorPrecision *precision() {return state().precision;}
     static void changed() {if(state().refresh)state().refresh();}
     static QJsonObject profile() {
         auto &s=state();
@@ -52,6 +56,7 @@ private:
         QPointer<QObject> owner;
         Profile profile;
         Availability availability;
+        QPointer<SpeedEditorPrecision> precision;
         Observer observe;
         std::function<void()> refresh;
         std::function<void(bool)> visibility;

@@ -17,6 +17,13 @@ public:
         port.controls.append({"shtl",28,0,false});
         port.controls.append({"jog",29,0,false});
         port.controls.append({"scrl",30,0,false});
+        port.setRates=[&routing](const auto &rates){
+            routing.setRates(rates);
+            // A profile with only native buttons still needs the wheel
+            // adapter when a saved rate differs from Resolve's default.
+            if(std::any_of(rates.begin(),rates.end(),[](auto mode){return mode!=GestureSpeed::Mode::Normal;}))
+                routing.acquire();
+        };
         port.acquire=[&routing] {
             const auto result=routing.acquire();
             return result.ok?QString():QString::fromLatin1(result.reason);
@@ -29,6 +36,7 @@ public:
                 item.mode=mapping.mode;
                 item.modifier=mapping.modifier;
                 item.dialPartners.assign(mapping.dialPartners.begin(),mapping.dialPartners.end());
+                item.chordPartners.assign(mapping.chordPartners.begin(),mapping.chordPartners.end());
                 native.push_back(item);
             }
             routing.publish(std::move(native));

@@ -44,7 +44,7 @@ public:
         for(int row=0;row<2;++row)
             labels[row]->setStyleSheet(int(action)==row+1?"color:#eeeeee":"color:#96989b");
     }
-private:
+    // The Speed Editor uses the same button artwork with independent rates.
     class Key : public QAbstractButton {
     public:
         explicit Key(QWidget *parent):QAbstractButton(parent) {
@@ -71,6 +71,7 @@ private:
             p.drawText(face.adjusted(0,6,0,0),Qt::AlignCenter,fontMetrics().elidedText(text(),Qt::ElideRight,face.width()-4));
         }
     };
+private:
     QLabel *labels[2]{};
     Key *keys[2][3]{};
     GestureSpeed::Action active=GestureSpeed::Action::None;

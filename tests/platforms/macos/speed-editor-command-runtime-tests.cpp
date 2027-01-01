@@ -95,6 +95,76 @@ int main(int argc,char **argv) {
     };
     {
         Fixture f;
+        using Op=SpeedEditorPrecision::Operation;
+        using Mode=GestureSpeed::Mode;
+        auto &precision=f.runtime->wheelPrecision();
+        check(f.profiles->create("Rates").isEmpty() &&
+              f.profiles->assign("cut","press",{{"command","cycle-gesture-speed"}}).isEmpty() &&
+              f.profiles->assign("roll","hold",{{"command","speed-editor.native.roll"}}).isEmpty() &&
+              f.profiles->save().isEmpty(),"save wheel speed and Roll");
+        const auto id=f.profiles->activeId();
+        TrackpadGestureMonitor monitor(nullptr);
+        monitor.setAttribute(Qt::WA_DontShowOnScreen);
+        monitor.resize(920,430);
+        monitor.show();
+        monitor.findChild<QComboBox *>("openGateMonitorDevice")->setCurrentIndex(2);
+        app.processEvents();
+        auto *toggle=monitor.findChild<QToolButton *>("openGateWheelPrecisionToggle");
+        toggle->click();
+        auto *pane=monitor.findChild<QWidget *>("openGateWheelPrecisionPane");
+        check(pane->isVisible() && precision.isExpanded(),"open the third pane");
+        for(int i=0;i<SpeedEditorPrecision::count;++i) {
+            const auto name=SpeedEditorPrecision::id(Op(i));
+            const auto mode=Mode(i%3);
+            auto *key=monitor.findChild<QAbstractButton *>("openGateWheel"+name+GestureSpeed::label(mode));
+            key->click();
+            check(precision.mode(Op(i))==mode,"independent precision button");
+        }
+        for(auto size:{QSize(370,250),QSize(720,420),QSize(1400,650)}) {
+            monitor.resize(size);
+            app.processEvents();
+            const auto bounds=[&](QWidget *w){return QRect(w->mapTo(&monitor,{}),w->size());};
+            auto *action=monitor.findChild<QWidget *>("openGateSpeedEditorAction");
+            auto *device=monitor.findChild<QWidget *>("openGateSpeedEditorDiagram");
+            check(!bounds(action).intersects(bounds(pane)) && !bounds(device).intersects(bounds(action)) &&
+                  !bounds(toggle).intersects(bounds(pane)) && monitor.rect().contains(bounds(toggle)),"monitor panes and speed controls fit");
+        }
+        f.press(19);f.runtime->drain();
+        check(precision.current()==Op::Roll && monitor.findChild<QLabel *>("openGateWheelLabelActive")->text()=="Roll",
+              "held edit selects its row before turning");
+        f.press(15);f.press(15,0);f.runtime->drain();
+        check(precision.mode(Op::Roll)==Mode::Normal && precision.mode(Op::Jog)==Mode::Fine,
+              "mapped command changes only the held rate");
+        f.press(19,0);f.runtime->drain();
+        check(precision.current()==Op::Jog,"release returns to Jog");
+        f.press(15);f.press(15,0);f.runtime->drain();
+        check(precision.mode(Op::Jog)==Mode::Normal,"idle speed command changes Jog");
+        SpeedEditorPrecision reopened(f.profiles->precisionPath());
+        reopened.selectProfile(id);
+        check(reopened.isExpanded(),"pane persists");
+        for(int i=0;i<SpeedEditorPrecision::count;++i)
+            check(reopened.mode(Op(i))==precision.mode(Op(i)),"rate persists across restart");
+        check(f.profiles->create("Second").isEmpty() && !precision.isExpanded(),"new profile has its own pane");
+        check(f.profiles->select(id).isEmpty() && precision.isExpanded(),"return to previous profile");
+        monitor.hide();
+    }
+    {
+        Fixture f;
+        check(f.profiles->create("Chords").isEmpty() &&
+              f.profiles->assignChord("cut+dis","savedMarkerAlias").isEmpty() &&
+              f.profiles->assignChord("cut+dis+smth_cut","someOtherAction").isEmpty() &&
+              f.profiles->save().isEmpty(),"save overlapping chords");
+        const auto time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        f.press(16,1,time);f.press(15,1,time+.02);f.press(17,1,time+.04);
+        f.press(16,0,time+.05);f.press(15,0,time+.06);f.press(17,0,time+.07);
+        f.runtime->drain();
+        check(f.otherCalls==1 && !f.markerCalls && f.nativeTaps.isEmpty(),"longer chord wins without leaking individual presses");
+        f.press(15,1,time+.2);f.press(16,1,time+.23);f.press(15,0,time+.25);f.press(16,0,time+.27);
+        f.runtime->drain();
+        check(f.otherCalls==1 && f.markerCalls==1 && f.nativeTaps.isEmpty(),"shorter chord fires once on release");
+    }
+    {
+        Fixture f;
         const QString marker="OpenGate - Add-Edit Marker Color";
         check(f.profiles->create("Marker hold").isEmpty() &&
               f.profiles->assign("audio_only","press",{{"unassigned",true}}).isEmpty() &&
@@ -242,11 +312,12 @@ int main(int argc,char **argv) {
         f.press(16,2,time+.6,-1);f.press(16,2,time+.61,-1);f.press(16,2,time+.62,1);
         f.runtime->drain();
         check(f.motion==QStringList{"horizontal-drag-right2","vertical-drag-up1","vertical-drag-down-1",
-                                     "horizontal-drag-left-2","horizontal-drag-right1"},
+                                     "horizontal-drag-left-3","horizontal-drag-right1"},
               "same-direction turns share an update without merging direction changes or modifier edges");
         using Speed=Unbound::GestureSpeed;
-        check(f.runtime->gestureSpeedAction()==Speed::Action::Drag &&
-              Speed::session().mode(Speed::Action::Drag)==Speed::Mode::Fast,"speed key cycles the live drag");
+        check(f.runtime->wheelPrecision().current()==SpeedEditorPrecision::Operation::Drag &&
+              f.runtime->wheelPrecision().mode(SpeedEditorPrecision::Operation::Drag)==Speed::Mode::Fast &&
+              Speed::session().mode(Speed::Action::Drag)==Speed::Mode::Normal,"speed key cycles only the wheel drag");
         Speed::session().select(Speed::Action::Drag,Speed::Mode::Normal);
         f.press(16,0,time+.7);f.runtime->drain();
         check(f.motion.isEmpty() && !f.executed,"only the drag owner's release finishes");

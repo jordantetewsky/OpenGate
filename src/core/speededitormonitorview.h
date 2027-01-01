@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "speededitormonitorfeed.h"
+#include "speededitorprecisioncontrols.h"
 #include "speededitorassignmentpreview.h"
 #include "markercolorcommands.h"
 #include "trackpadgestureart.h"
@@ -83,12 +84,12 @@ private:
 class SpeedEditorMonitorView : public QWidget {
 public:
     explicit SpeedEditorMonitorView(QWidget *parent):QWidget(parent) {
-        auto *layout=new QHBoxLayout(this);
+        auto *layout=new QVBoxLayout(this);
         layout->setContentsMargins(0,0,0,0);
         auto *split=new QSplitter(Qt::Horizontal,this);
         split->setObjectName("openGateSpeedEditorMonitorSplit");
         split->setChildrenCollapsible(false);
-        layout->addWidget(split);
+        layout->addWidget(split,1);
         auto *left=new QWidget;
         auto *device=new QVBoxLayout(left);
         device->setContentsMargins(0,0,0,0);
@@ -116,15 +117,19 @@ public:
         result->addWidget(action,1);
         split->addWidget(left);
         split->addWidget(right);
+        precision=new SpeedEditorPrecisionControls(this);
+        split->addWidget(precision->makePane(split));
+        layout->addWidget(precision);
         split->setStretchFactor(0,3);
         split->setStretchFactor(1,2);
-        split->setSizes({300,200});
+        split->setSizes({300,200,160});
         redraw.setSingleShot(true);
         connect(&redraw,&QTimer::timeout,this,[this]{present();});
         dialPulse.setSingleShot(true);
         connect(&dialPulse,&QTimer::timeout,this,[this]{present();});
     }
     void refresh() {
+        precision->refresh();
         auto saved=SpeedEditorMonitorFeed::profile();
         const auto name=saved.value("name").toString(tr("Speed Editor"));
         profile->setText(profile->fontMetrics().elidedText(name,Qt::ElideRight,qMax(100,profile->width())));
@@ -182,6 +187,7 @@ private:
     QLabel *profile,*details,*lastCommand;
     SpeedEditorDiagram *diagram;
     SpeedEditorActionView *action;
+    SpeedEditorPrecisionControls *precision;
     QTimer redraw,dialPulse;
     SpeedEditorMonitorFeed::Frame input;
     QString last,command,context;

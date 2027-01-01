@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../../src/platforms/macos/trackpadmousedrag.h"
+#include "../../../src/platforms/macos/speededitorverticaldrag.h"
 #include "../../../src/core/trackpadclipdragassignment.h"
 #include "../../core/workspace-callers/timelineviewportfixtures.h"
 #include <QTemporaryDir>
@@ -125,34 +126,22 @@ static void run(bool scaled) {
         assert(clip->isSelected() && !drag.active());
     }
     assert(clip->presses==4 && clip->moves==4 && clip->releases==4);
-    // The dial lands on the adjacent row once. Further steps match the
-    // four-finger rotation at the same sensitivity, including on reversal.
     const auto original=clip->pos();
-    for(double sensitivity:{180.,360.}) {
-        assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1).isEmpty());
-        const auto landing=clip->pos();
-        assert(qAbs(landing.y()-original.y()+70)<2);
-        assert(drag.moveDial(6,sensitivity));
-        const auto dial=clip->pos();
-        assert(dial.x()==original.x() && dial.y()>landing.y() && dial.y()<original.y());
-        assert(drag.moveDial(-6,sensitivity));
-        assert(qAbs(clip->pos().y()-landing.y())<2);
-        assert(drag.finish().isEmpty());
-        clip->setPos(original);
-        assert(drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,1).isEmpty());
-        drag.sample(0,0,1,true,sensitivity);
-        // The finger has to catch up to the first landing before its
-        // subsequent rotation can be compared with dial travel.
-        const double catchUp=2.*(scaled?140.:70.)/surface->window()->screen()->geometry().height();
-        drag.sample(catchUp,0,1,false,sensitivity);
-        assert(drag.flush(true).isEmpty());
-        assert(qAbs(clip->pos().y()-landing.y())<2);
-        drag.sample(0,0,-6,true,sensitivity);
-        assert(drag.flush(true).isEmpty());
-        assert(qAbs(clip->pos().y()-dial.y())<2);
-        assert(drag.finish().isEmpty());
-        clip->setPos(original);
-    }
+    SpeedEditorVerticalDrag wheel(drag);
+    const auto begin=[&](int direction){
+        return drag.beginMapped(surface,pointer,TimelineClipSelection::selected(view),1,-direction);
+    };
+    assert(wheel.turn(-35,begin).isEmpty() && !drag.active() && clip->pos()==original);
+    assert(wheel.turn(35,begin).isEmpty() && !drag.active());
+    assert(wheel.turn(-36,begin).isEmpty() && drag.active());
+    assert(qAbs(clip->pos().y()-original.y()+70)<2);
+    assert(wheel.turn(72,begin).isEmpty() && qAbs(clip->pos().y()-original.y()-70)<2);
+    assert(wheel.turn(-36,begin).isEmpty() && qAbs(clip->pos().y()-original.y())<2);
+    assert(drag.finish().isEmpty() && clip->pos().x()==original.x());
+    wheel.turn(35,begin);
+    wheel.reset();
+    assert(wheel.turn(1,begin).isEmpty() && !drag.active());
+    clip->setPos(original);
     // Start midway through a scrollable video section, cross the top of
     // the visible rows and reverse without releasing the native grab.
     auto *section=qobject_cast<QGraphicsView *>(view->tracksProxy->widget());
