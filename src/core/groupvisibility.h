@@ -52,6 +52,10 @@ public:
     {
         auto items = root->findChildren<QSplitter *>();
         if (auto splitter = qobject_cast<QSplitter *>(root)) items.prepend(splitter);
+        remember(items);
+    }
+    void remember(const QList<QSplitter *> &items)
+    {
         for (auto splitter : items) {
             const auto sizes=splitter->sizes(); splitters[splitter][mask(splitter)]=sizes;
             if (sizes.size()==splitter->count() && !sizes.contains(0)) splitter->setProperty("unboundVisibleSizes",QVariant::fromValue(sizes));
@@ -61,10 +65,14 @@ public:
     {
         auto items = root->findChildren<QSplitter *>();
         if (auto splitter = qobject_cast<QSplitter *>(root)) items.prepend(splitter);
+        restore(items);
+    }
+    void restore(const QList<QSplitter *> &items)
+    {
         for (auto splitter : items) {
             splitter->refresh();
             const auto sizes = splitters.value(splitter).value(mask(splitter));
-            if (sizes.size() == splitter->count()) splitter->setSizes(sizes);
+            if (sizes.size() == splitter->count() && sizes!=splitter->sizes()) splitter->setSizes(sizes);
         }
     }
     void tabVisibility(QTabWidget *tabs, QWidget *panel, bool visible, bool select)

@@ -127,13 +127,15 @@ public:
         if (changing || !active() || !root || !session || !cell) return false;
         QScopedValueRollback<bool> guard(changing,true);
         UiWorkTiming timing("workspace.native-arrangement.visibility",host->window());
-        visibility.remember(root);
+        const PanelVisibilityPath path(cell,root);
+        visibility.remember(path.splitters);
         if (!visible) visibility.closePath(cell,host);
         session->setHiddenByUser(!visible,false);
         if (!active() || !root || !host || !cell) return false;
-        syncCellVisibility();
+        path.apply(cell,root,visibility,visible);
         if (visible) visibility.selectPath(cell,host);
-        host->layout()->activate(); visibility.restore(root);
+        presentHeaders(&path);
+        host->layout()->activate(); visibility.restore(path.splitters);
         logEvent("workspace.native-arrangement.visibility",{{"panel",id},{"visible",visible}});
         return true;
     }
@@ -356,10 +358,15 @@ private:
         auto header=headers.take(id);if(!header)return;
         header->releaseNativeHeader();header->park();auto bar=header->bar;delete bar.data();header->deleteLater();
     }
-    void presentHeaders() {
+    void presentHeaders(const PanelVisibilityPath *path=nullptr) {
+        const auto affected=[&](QWidget *cell) {
+            if(!path)return true;
+            auto stack=cell?qobject_cast<QStackedWidget *>(cell->parentWidget()):nullptr;
+            return stack && path->tabGroups.contains(qobject_cast<QTabWidget *>(stack->parentWidget()));
+        };
         // Corner controls must leave the old tab before another header takes it.
-        for(auto it=headers.begin();it!=headers.end();++it)if(it.value())it.value()->prepareFor(cells.value(it.key()));
-        for(auto it=headers.begin();it!=headers.end();++it)if(it.value()) {
+        for(auto it=headers.begin();it!=headers.end();++it)if(it.value() && affected(cells.value(it.key())))it.value()->prepareFor(cells.value(it.key()));
+        for(auto it=headers.begin();it!=headers.end();++it)if(it.value() && affected(cells.value(it.key()))) {
             it.value()->presentFor(cells.value(it.key()));
         }
     }
