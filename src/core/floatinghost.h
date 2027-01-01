@@ -199,6 +199,7 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         const auto type = event->type();
+        if(dragging) dockGeometry.observe(object,type);
 #ifdef Q_OS_MAC
         if(type==QEvent::ApplicationStateChange && pinned() && isVisible())updatePin();
 #endif
@@ -285,6 +286,7 @@ private:
         // Release can reject a stale preview, but cannot acquire a new target.
         const auto previewed = attachmentTarget;
         const auto edge = attachmentEdge;
+        dockGeometry.clear();
         if (nativeDragging) { dragPointer = position; previewSnap(geometry(), bypass); }
         else movePointerDrag(position, bypass);
         const bool changed = attachmentTarget != previewed || (attachmentTarget && attachmentEdge != edge);
@@ -298,6 +300,7 @@ private:
         const bool attach = !cancelled && movedEnough && !dragEdges && target && attachRequested && snapping && !bypass;
         if (!cancelled && !dragEdges && snapping && !bypass && snapPosition.isValid()) setGeometry(snapPosition);
         nativeDragging = dragging = false; dragEdges = {}; snapPosition = {}; attachmentTarget = nullptr;
+        dockGeometry.clear();
         delete releaseWatch.data(); releaseWatch = nullptr;
         hidePreviews();
         if (QWidget::mouseGrabber() == this) releaseMouse();
@@ -350,7 +353,7 @@ private:
             DragTiming::Sample lookup(dragTiming,"destination_lookup");
             destination = resolveDockDestination(this, dragPointer,
                 {preview, dropMarker, compass, guideWidgets[0], guideWidgets[1]},
-                nativeDockWindowOrder,hoverDestination,previousPlacement);
+                nativeDockWindowOrder,hoverDestination,previousPlacement,&dockGeometry);
         }
         auto surface = destination.surface;
         const auto surfaceFrame = destination.frame;
@@ -422,6 +425,7 @@ private:
     bool chromeInitialized = false;
     DragTiming dragTiming;
     DragGeometryTrace geometryTrace;
+    DockGeometry dockGeometry;
     bool snapping = true;
     DockCompass *compass = nullptr;
     QPointer<QWidget> hoverDestination;

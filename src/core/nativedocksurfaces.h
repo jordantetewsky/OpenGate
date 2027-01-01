@@ -56,8 +56,8 @@ inline QList<QWidget *> nativeDockSurfaces(QWidget *window,const QPoint *pointer
     }
     return result;
 }
-inline DockScopeHit selectNativeDockScope(QWidget *window,QPoint pointer) {
+inline DockScopeHit selectNativeDockScope(QWidget *window,QPoint pointer,DockGeometry *geometry=nullptr) {
     const auto workspace=nativeWorkspaceDockTarget(window,pointer);
-    return workspace.surface?workspace:selectDockScope(nativeDockSurfaces(window,&pointer),window,pointer,true);
+    return workspace.surface?workspace:selectDockScope(nativeDockSurfaces(window,&pointer),window,pointer,true,geometry);
 }
 }

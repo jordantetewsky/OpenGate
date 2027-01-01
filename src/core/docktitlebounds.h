@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <QPointer>
+#include <QHash>
+#include <QSet>
+#include <QEvent>
 #include <QVariant>
 #include <QTabWidget>
 #include <QTabBar>
@@ -36,4 +39,38 @@ inline QRect dockTitleBounds(QWidget *surface) {
     }
     return {};
 }
+
+// Only geometry survives between pointer samples. Membership, hit testing
+// and window order are evaluated against the current pointer on every move.
+class DockGeometry {
+public:
+    QRect frame(QWidget *widget) {return bounds(widget,frames,dockVisibleBounds);}
+    QRect title(QWidget *widget) {return bounds(widget,titles,dockTitleBounds);}
+    void clear() {frames.clear();titles.clear();windows.clear();}
+    void observe(QObject *object,QEvent::Type type) {
+        if(windows.isEmpty() || !object->isWidgetType())return;
+        switch(type) {
+        case QEvent::Move: case QEvent::Resize: case QEvent::Show: case QEvent::Hide:
+        case QEvent::LayoutRequest: case QEvent::DynamicPropertyChange: case QEvent::StyleChange:
+        case QEvent::ContentsRectChange: case QEvent::WindowStateChange:
+            if(windows.contains(static_cast<QWidget *>(object)->window()))clear();
+            break;
+        case QEvent::ParentChange: case QEvent::Destroy: case QEvent::WinIdChange:
+            clear();
+            break;
+        default: break;
+        }
+    }
+private:
+    QHash<QWidget *,QRect> frames,titles;
+    QSet<QWidget *> windows;
+    QRect bounds(QWidget *widget,QHash<QWidget *,QRect> &cache,QRect (*measure)(QWidget *)) {
+        auto it=cache.constFind(widget);
+        if(it!=cache.cend())return it.value();
+        windows.insert(widget->window());
+        const auto value=measure(widget);
+        cache.insert(widget,value);
+        return value;
+    }
+};
 }

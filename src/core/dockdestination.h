@@ -9,25 +9,26 @@
 namespace Unbound {
 struct DockDestination { QWidget *surface = nullptr; QRect frame; DropSelection drop; };
 inline DockDestination windowDockDestination(QWidget *window, QPoint pointer,
-    QWidget *previousSurface, DropPlacement previousPlacement)
+    QWidget *previousSurface, DropPlacement previousPlacement,DockGeometry *geometry=nullptr)
 {
     DockScopeHit hit;
-    if (!window->objectName().startsWith("unboundFloating_")) hit=selectNativeDockScope(window,pointer);
+    if (!window->objectName().startsWith("unboundFloating_")) hit=selectNativeDockScope(window,pointer,geometry);
     else {
         const auto surfaces=dockSurfaces(window);
-        hit=surfaces.isEmpty()?DockScopeHit{window,window->frameGeometry(),{}}:selectDockScope(surfaces,window,pointer);
+        hit=surfaces.isEmpty()?DockScopeHit{window,window->frameGeometry(),{}}:selectDockScope(surfaces,window,pointer,false,geometry);
     }
     if (!hit.surface) return {};
     if (hit.drop.placement==DropPlacement::None)
         hit.drop=selectPanelDrop(hit.frame,pointer,hit.surface==previousSurface?previousPlacement:DropPlacement::None,
-            dockTitleBounds(hit.surface));
+            geometry?geometry->title(hit.surface):dockTitleBounds(hit.surface));
     return hit.drop.placement==DropPlacement::None?DockDestination{}:DockDestination{hit.surface,hit.frame,hit.drop};
 }
 // Window order matters only when multiple eligible windows cover the pointer.
 // Keep the provider live for overlaps; never retain a stale stack during a drag.
 inline DockDestination resolveDockDestination(QWidget *source, QPoint pointer, const QList<QWidget *> &overlays,
     const std::function<QList<qint64>()> &orderedWindows = nativeDockWindowOrder,
-    QWidget *previousSurface = nullptr, DropPlacement previousPlacement = DropPlacement::None)
+    QWidget *previousSurface = nullptr, DropPlacement previousPlacement = DropPlacement::None,
+    DockGeometry *geometry=nullptr)
 {
     QWidget *destination = nullptr;
     QHash<qint64, QWidget *> windows;
@@ -37,7 +38,7 @@ inline DockDestination resolveDockDestination(QWidget *source, QPoint pointer, c
         if (candidate == source || overlays.contains(candidate) || !candidate->isVisible() || candidate->isMinimized()) continue;
         if (!candidate->frameGeometry().contains(pointer)) continue;
         underPointer.append(candidate);
-        const auto hit=windowDockDestination(candidate,pointer,previousSurface,previousPlacement);
+        const auto hit=windowDockDestination(candidate,pointer,previousSurface,previousPlacement,geometry);
         if (hit.surface) { hits.insert(candidate,hit); possible=true; }
     }
     // Neutral panel content needs no WindowServer query. When a target is possible we

@@ -17,14 +17,15 @@ inline QString dockTargetKey(QWidget *surface) {
 struct DockScopeHit { QWidget *surface=nullptr; QRect frame; DropSelection drop; };
 // The outer eight pixels of a vertical stack select its complete side. Leaf
 // edges remain reachable just inside; inset handles retain other section scopes.
-inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *window,QPoint pointer,bool nativeLeaves=false) {
+inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *window,QPoint pointer,bool nativeLeaves=false,
+                                    DockGeometry *geometry=nullptr) {
     QList<QWidget *> sections;QSet<QWidget *> seen;DockScopeHit leaf;
     for(auto surface:leaves) {
         if(!surface || !surface->isVisible())continue;
         auto cell=nativeLeaves || surface->property("groupPanel").isValid()?surface:surface->parentWidget();
         if(!cell)continue;
-        const QRect frame=dockVisibleBounds(cell);
-        const QRect title=dockTitleBounds(cell);
+        const QRect frame=geometry?geometry->frame(cell):dockVisibleBounds(cell);
+        const QRect title=geometry?geometry->title(cell):dockTitleBounds(cell);
         if (title.contains(pointer)) {
             const auto titledFrame=frame.united(title);
             if(!leaf.surface || qint64(titledFrame.width())*titledFrame.height()<qint64(leaf.frame.width())*leaf.frame.height())
@@ -41,7 +42,7 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
     for(auto section:sections) {
         auto split=qobject_cast<QSplitter *>(section);
         if(!split || split->orientation()!=Qt::Vertical)continue;
-        const auto frame=dockVisibleBounds(section);
+        const auto frame=geometry?geometry->frame(section):dockVisibleBounds(section);
         if(!frame.contains(pointer))continue;
         const int band=qMin(8,qMax(1,frame.width()/8));
         const bool left=pointer.x()<frame.left()+band;
@@ -53,8 +54,9 @@ inline DockScopeHit selectDockScope(const QList<QWidget *> &leaves,QWidget *wind
     }
     bool neutral=false;
     for(auto section:sections) {
-        const QRect frame=dockVisibleBounds(section);if(!frame.contains(pointer))continue;
-        const auto title=dockTitleBounds(section);
+        const QRect frame=geometry?geometry->frame(section):dockVisibleBounds(section);
+        if(!frame.contains(pointer))continue;
+        const auto title=geometry?geometry->title(section):dockTitleBounds(section);
         if (title.contains(pointer)) {
             if (const auto tabs = qobject_cast<QTabWidget *>(section); tabs && leaf.surface) {
                 auto selected = tabs->currentWidget();
