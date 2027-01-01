@@ -19,7 +19,10 @@ namespace Unbound {
 // notifications only refresh presentation; they must never become new intent.
 class NativePanelToggles : public QObject {
 public:
-    explicit NativePanelToggles(QObject *owner) : QObject(owner) {}
+    explicit NativePanelToggles(QObject *owner) : QObject(owner) {
+        refresh.setSingleShot(true);
+        connect(&refresh,&QTimer::timeout,this,[this]{sync();});
+    }
     void add(QString toggle,std::function<bool()> managed,std::function<bool()> shown,
              std::function<void()> request)
     { entries.append({std::move(toggle),std::move(managed),std::move(shown),std::move(request)}); }
@@ -105,11 +108,11 @@ private:
         entries[i].request();schedule();
     }
     void schedule() {
-        if(refreshQueued)return;refreshQueued=true;
-        QTimer::singleShot(0,this,[this]{refreshQueued=false;sync();});
+        if(!refresh.isActive())refresh.start(0);
     }
     void sync(bool nativeSnapshot=false) {
         if(!nativeRoot || unavailable())return;
+        refresh.stop();
         // Block every managed peer before changing any value. Native radio-like
         // groups may uncheck a different button as a side effect of setChecked.
         std::vector<std::unique_ptr<QSignalBlocker>> blockers;
@@ -147,6 +150,6 @@ private:
     QPointer<QWidget> nativeRoot;
     QHash<QAbstractButton *,int> observed;
     QList<Entry> entries;
-    bool refreshQueued=false;
+    QTimer refresh;
 };
 }

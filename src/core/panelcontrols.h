@@ -356,7 +356,7 @@ public:
                 if (auto group = groupFor(i)) group->syncVisibility();
                 nativeWorkspace->queueRestore(page());
                 nativeWorkspace->refreshNativeTargets(page());
-                syncNativeToggles();
+                if(!nativeWorkspace->applyingVisibility())syncNativeToggles();
                 if(toolbarDoors)toolbarDoors->wire(Unbound::panelSurface(page(),"unboundWorkspaceToolbar"));
                 if (viewerMode && page()) viewerMode->refresh(page()->window());
                 updateRow(i); updateNativeSizing(); readyNativeDrag(i); if (!quitting) saveTimer.start();
@@ -905,8 +905,10 @@ private:
         auto group = groupFor(i);
         const bool reveal = session->hiddenByUser() || (group && (group->windowHidden() || !group->selected(session))) ||
             (nativeWorkspace->contains(panels[i].name) && !nativeWorkspace->selected(panels[i].name));
+        const bool arranged=nativeWorkspace->contains(panels[i].name);
         showPanel(i,reveal);
-        syncNativeToggles();
+        // The arrangement's changed callback publishes the final tab selection.
+        if(!arranged)syncNativeToggles();
         Unbound::logEvent(QStringLiteral("panel.visibility.native-toggle"), {{"panel", panels[i].name}, {"visible", reveal}});
     }
     void queuePanelDoor(int i)

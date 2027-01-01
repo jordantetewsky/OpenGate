@@ -270,10 +270,17 @@ public:
         }
         return error;
     }
+    bool applyingVisibility() const {return visibilityChange;}
     bool setVisible(const QString &id,bool visible) {
         auto region=layouts.holding(id);
         if (busy || !region) return false; QScopedValueRollback<bool> guard(busy,true);
-        const bool result=region->setPanelVisible(id,visible); if (result && changed) changed(); return result;
+        bool result=false;
+        {
+            QScopedValueRollback<bool> applying(visibilityChange,true);
+            result=region->setPanelVisible(id,visible);
+        }
+        if (result && changed) changed();
+        return result;
     }
     bool detach(const QString &id) {
         auto region=layouts.holding(id);
@@ -330,6 +337,6 @@ private:
         return {[this](const QString &anchor) { return ensureLayout(anchor); },
             [this](const QString &id) { return titles.value(id,id); },revealAnchor,prepareMount,beforeMount};
     }
-    bool busy=false,queued=false,refreshQueued=false;
+    bool busy=false,queued=false,refreshQueued=false,visibilityChange=false;
 };
 }
