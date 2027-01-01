@@ -39,7 +39,8 @@ protected:
         }
         if(event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease) {
             auto key=static_cast<QKeyEvent *>(event);
-            if(key->key()!=Qt::Key_Space && key->key()!=Qt::Key_Return)return false;
+            if(key->key()==Qt::Key_Space)return true;
+            if(key->key()!=Qt::Key_Return)return false;
             if(event->type()==QEvent::KeyRelease&&!key->isAutoRepeat()&&activate)activate();return true;
         }
         if(event->type()==QEvent::Shortcut){if(activate)activate();return true;}

@@ -86,6 +86,10 @@ int main(int argc,char **argv){
  check(!editor->isVisible() && !checked("Keyframes") && !keyDoor->isChecked(),
        "Space leaves the closed docked editor and both callers off");
  press(keyDoor);
+ nativeDetach->setFocus();
+ QApplication::sendEvent(nativeDetach,&spaceRelease);
+ settle(250);
+ check(editor->window()==&main && checked("Keyframes"),"Playback release cannot undock Keyframes");
  press(nativeDetach);
  Unbound::ManagedPanelSession *keySession=nullptr;for(auto session:controls.findChildren<QObject *>())if(auto candidate=dynamic_cast<Unbound::ManagedPanelSession *>(session))if(candidate->window()&&candidate->window()->objectName()=="unboundFloating_frameEditPageKeyframeEditor")keySession=candidate;
  check(nativeKeyframeDetaches==0,"native Keyframes float control uses OpenGate placement instead of a parallel native tray");

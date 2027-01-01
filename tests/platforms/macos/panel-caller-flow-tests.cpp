@@ -59,6 +59,36 @@ int main(int argc,char **argv){
  buttons["EditIndex"]->setChecked(true);QTimer::singleShot(20,buttons["MediaPool"],[&]{buttons["MediaPool"]->setChecked(false);});settle(400);
  check(binding->saved()["tree"]==tree&&nativeCalls==nativeBefore,"deferred programmatic native radio state cannot cycle or select tabs");
  press(buttons["EditIndex"]);check(binding->selected("frameEditPageEditIndex")&&nativeCalls==nativeBefore,"one physical header click selects an inactive tab without operating native slots");
+ auto *index=buttons["EditIndex"];
+ QApplication::setActiveWindow(&main);
+ index->setFocus();
+ int playback=0;
+ QShortcut play(QKeySequence(Qt::Key_Space),&main);
+ QObject::connect(&play,&QShortcut::activated,[&]{++playback;});
+ for(int i=0;i<4;++i) {
+    QKeyEvent down(QEvent::KeyPress,Qt::Key_Space,Qt::NoModifier," ");
+    QKeyEvent up(QEvent::KeyRelease,Qt::Key_Space,Qt::NoModifier," ");
+    QApplication::sendEvent(index,&down);
+    QApplication::sendEvent(index,&up);
+    settle(100);
+    check(playback==i+1 && checked("Index") && index->isChecked() && nativeCalls==nativeBefore,
+          "Space plays once without toggling the focused Index door");
+ }
+ play.setEnabled(false);
+ QKeyEvent down(QEvent::KeyPress,Qt::Key_Space,Qt::NoModifier," ");
+ QKeyEvent up(QEvent::KeyRelease,Qt::Key_Space,Qt::NoModifier," ");
+ QApplication::sendEvent(index,&down);
+ QApplication::sendEvent(index,&up);
+ settle(100);
+ check(checked("Index") && index->isChecked() && !index->isDown(),"Unmapped Space does not click Index");
+ index->setShortcut(QKeySequence(Qt::Key_Space));
+ QApplication::sendEvent(index,&down);
+ QApplication::sendEvent(index,&up);
+ settle(250);
+ check(!checked("Index") && !index->isChecked() && nativeCalls==nativeBefore,"Explicit Space shortcut toggles Index once");
+ index->setShortcut({});
+ press(index);
+ check(checked("Index") && index->isChecked(),"Index still responds to a click");
  auto detach=controls.findChild<QPushButton *>("undock_frameEditPageMediaPool");if(detach)detach->click();settle(350);
  Unbound::ManagedPanelSession *pool=nullptr;for(auto session:controls.findChildren<QObject *>())if(auto candidate=dynamic_cast<Unbound::ManagedPanelSession *>(session))if(candidate->window()&&candidate->window()->objectName()=="unboundFloating_frameEditPageMediaPool")pool=candidate;
  check(pool&&pool->active(),"Media Pool owns a retained floating session");

@@ -67,20 +67,14 @@ protected:
             }
         } else if(event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease) {
             auto key=static_cast<QKeyEvent *>(event);
-            if (keyframes && key->key() == Qt::Key_Space) {
-                // Resolve handles playback through its window shortcut. A Space
-                // release on the still-focused toolbar button is not another click.
-                button->setDown(false);
-                return true;
-            }
-            if (key->key() == Qt::Key_Space ||
-                (keyframes && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter))) {
+            // Resolve can consume Space for playback and still deliver its
+            // release to the focused button. Only a mapped shortcut may toggle it.
+            if (key->key() == Qt::Key_Space) return true;
+            if (keyframes && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
                 if (event->type() == QEvent::KeyRelease && !key->isAutoRepeat()) activate(button,i);
                 return true;
             }
         } else if (event->type() == QEvent::Shortcut) {
-            if (keyframes && static_cast<QShortcutEvent *>(event)->key() == QKeySequence(Qt::Key_Space))
-                return true;
             activate(button,i);
             return true;
         }
